@@ -398,7 +398,9 @@ final class WorldViewportHostController {
         createdEngine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
         createdEngine.updateAlwaysShowFriends(
             UserDefaults.standard.bool(
-                forKey: AlwaysShowFriendsLabels.defaultsKey))
+                forKey: AlwaysShowFriendsLabels.defaultsKey
+            )
+        )
         createdEngine.setHudSuppressedByRlva(
             RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
         )
@@ -538,7 +540,9 @@ final class WorldViewportHostController {
             engine.updateAvatarRenderOverrides(renderingStore.avatarRenderOverrides)
             engine.updateAlwaysShowFriends(
                 UserDefaults.standard.bool(
-                    forKey: AlwaysShowFriendsLabels.defaultsKey))
+                    forKey: AlwaysShowFriendsLabels.defaultsKey
+                )
+            )
             engine.setHudSuppressedByRlva(
                 RlvaUiGateDecision.decide(store: commerceStore.rlvaRestrictions).hudHidden
             )
@@ -692,12 +696,11 @@ final class WorldViewportHostController {
         let suppressed =
             ShowHudsInMouselookPolicy
                 .suppressedByMouselook(
-                    isMouselook:
-                        engine.cameraState.mode
+                    isMouselook: engine.cameraState.mode
                         == .mouselook,
-                    showHudsInMouselook:
-                        ShowHudsInMouselookStore
-                        .load())
+                    showHudsInMouselook: ShowHudsInMouselookStore
+                        .load()
+                )
         engine.setHudSuppressedByMouselook(suppressed)
         // Session 1749: feed the HUD chip menu's
         // hidden-notice/selection gate from the same
@@ -1622,7 +1625,9 @@ struct WorldViewportHostView: View {
                         isObject: entry.kind == .objectIm,
                         text: entry.text,
                         chatType: entry.chatType,
-                        timestampMs: entry.timestampMs))
+                        timestampMs: entry.timestampMs
+                    )
+                )
             }
             socialChatStore.onMuteFiltersReapplied = {
                 [weak controller, weak socialChatStore] in
@@ -1630,22 +1635,27 @@ struct WorldViewportHostView: View {
                 controller?.engine?.purgeMutedOverheadChat {
                     speakerId, speakerName, ownerId in
                     if socialChatStore.isResidentMuted(
-                        speakerId, name: speakerName) {
+                        speakerId, name: speakerName
+                    ) {
                         return true
                     }
                     if socialChatStore.muteEntry(
-                        id: speakerId, type: .object) != nil
+                        id: speakerId, type: .object
+                    ) != nil
                         || socialChatStore.muteEntry(
                             id: speakerId,
-                            type: .resident) != nil {
+                            type: .resident
+                        ) != nil {
                         return true
                     }
                     guard let ownerId else { return false }
                     return socialChatStore.isResidentMuted(
-                        ownerId)
+                        ownerId
+                    )
                         || socialChatStore.muteEntry(
                             id: ownerId,
-                            type: .resident) != nil
+                            type: .resident
+                        ) != nil
                 }
             }
             syncEepConnectionState()
@@ -1788,7 +1798,8 @@ struct WorldViewportHostView: View {
             .onChange(of: scenePhase) { _, phase in
                 controller.handleScenePhase(phase)
                 clientAoAdapter.setPoseStandSceneActive(
-                    phase == .active)
+                    phase == .active
+                )
                 syncGyroTracking(sceneActive: phase == .active)
                 if phase == .active {
                     _ = pipForegroundTracker.sceneBecameVisible()
@@ -2022,7 +2033,8 @@ struct WorldViewportHostView: View {
                     saleTypeLabel: resolved
                         .localizedSaleTypeLabel(
                             labels: ObjectSaleTypeLabels
-                                .localized(in: locale)),
+                                .localized(in: locale)
+                        ),
                     salePrice: resolved.salePrice,
                     balance: commerceInventoryStore.lindenBalance,
                     contents: capabilities.taskInventory
@@ -2603,7 +2615,8 @@ struct WorldViewportHostView: View {
             cameraDirectorStore.studioLightState
         )
         controller.engine?.updateAlwaysShowFriends(
-            alwaysShowFriends)
+            alwaysShowFriends
+        )
         controller.engine?.privacyShieldActive =
             privacyShieldActive
         controller.engine?.rlvaHideNames =
@@ -4460,7 +4473,6 @@ struct WorldViewportHostView: View {
         controller.engine?.setHudSuppressedForSnapshot(false)
     }
 
-
     /// s1825: live wizard closures for the Build Studio
     /// sheet, built once per presentation from the same
     /// snapshots the EEP sync already feeds (teleport
@@ -4472,8 +4484,7 @@ struct WorldViewportHostView: View {
     /// injected defaults. UNVERIFIED-ON-APPLE.
     @MainActor
     private func makeStudioPlanWizardClosures()
-        -> RezStudioPlanWizardClosures?
-    {
+        -> RezStudioPlanWizardClosures? {
         RezStudioPlanWizardSceneAdapter.closuresIfAnchored(
             store: commerceInventoryStore,
             anchor: controller.engine?.avatarPosition,
@@ -4488,7 +4499,8 @@ struct WorldViewportHostView: View {
                 || teleportStore.isCurrentSessionGodlike,
             scenePrims: { [weak controller] in
                 controller?.engine?.scenePrims ?? []
-            })
+            }
+        )
     }
 
     private func currentSnapshotLocationMetadata() -> SnapshotPreviewPolicy.ProfileFeedLocation? {

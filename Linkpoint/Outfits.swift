@@ -196,7 +196,8 @@ enum WornWearableSubtitleLabels {
                 key: "outfits_worn_required_body_part",
                 slotLabel: slotLabel,
                 fallback: "\(slotLabel) \u{00B7} "
-                    + "Required body part")
+                    + "Required body part"
+            )
         }
         if layerCount > 1 && layerIndex >= 0 {
             let filled = fill(
@@ -204,9 +205,11 @@ enum WornWearableSubtitleLabels {
                 key: "outfits_worn_layer",
                 slotLabel: slotLabel,
                 fallback: "\(slotLabel) \u{00B7} "
-                    + "Layer \(layerIndex + 1)")
+                    + "Layer \(layerIndex + 1)"
+            )
             return filled.replacingOccurrences(
-                of: "%2$lld", with: "\(layerIndex + 1)")
+                of: "%2$lld", with: "\(layerIndex + 1)"
+            )
         }
         return slotLabel
     }
@@ -226,7 +229,8 @@ enum WornWearableSubtitleLabels {
             requiredTemplate: L10n.Shell.Outfits
                 .wornRequiredBodyPart.localized(in: locale),
             layerTemplate: L10n.Shell.Outfits
-                .wornLayer.localized(in: locale))
+                .wornLayer.localized(in: locale)
+        )
     }
 
     private static func fill(
@@ -234,12 +238,14 @@ enum WornWearableSubtitleLabels {
         slotLabel: String, fallback: String
     ) -> String {
         let trimmed = template.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != key,
               trimmed.contains("%1$@") else {
             return fallback
         }
         return trimmed.replacingOccurrences(
-            of: "%1$@", with: slotLabel)
+            of: "%1$@", with: slotLabel
+        )
     }
 }

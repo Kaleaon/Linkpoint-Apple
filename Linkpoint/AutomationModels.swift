@@ -1158,19 +1158,20 @@ enum RoutineBuilderNamePolicy {
         _ name: String, defaultName: String
     ) -> String {
         let trimmed = name.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if !trimmed.isEmpty { return trimmed }
         let fallback = defaultName.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !fallback.isEmpty,
               fallback
-                != "automation_custom_routine_default_name",
+              != "automation_custom_routine_default_name",
               !fallback.contains("%")
         else { return "Custom Routine" }
         return fallback
     }
 }
-
 
 // MARK: - QuickRoutineStatusLabels (mirror cycle 885)
 
@@ -1200,7 +1201,7 @@ struct QuickRoutineStatusLabels: Equatable {
     var triggerSourceNfc = "NFC tag"
     var blockedToolTemplate =
         "Blocked: Quick Routines cannot execute "
-        + "world-building or restricted tool '%1$@'."
+            + "world-building or restricted tool '%1$@'."
 
     static let english = QuickRoutineStatusLabels()
 
@@ -1216,38 +1217,38 @@ struct QuickRoutineStatusLabels: Equatable {
         QuickRoutineStatusLabels(
             stoppedByUser: plain(
                 localized(
-                    L10n.Shell.Automation.quickRoutineStatusStoppedByUser),
+                    L10n.Shell.Automation.quickRoutineStatusStoppedByUser
+                ),
                 key: L10n.Shell.Automation.quickRoutineStatusStoppedByUser,
-                androidKey:
-                    "quick_routine_status_stopped_by_user"
+                androidKey: "quick_routine_status_stopped_by_user"
             ) ?? english.stoppedByUser,
             haltedByKillSwitch: plain(
                 localized(
-                    L10n.Shell.Automation.quickRoutineStatusHaltedByKillSwitch),
+                    L10n.Shell.Automation.quickRoutineStatusHaltedByKillSwitch
+                ),
                 key: L10n.Shell.Automation.quickRoutineStatusHaltedByKillSwitch,
-                androidKey:
-                    "quick_routine_status_halted_by_kill_switch"
+                androidKey: "quick_routine_status_halted_by_kill_switch"
             ) ?? english.haltedByKillSwitch,
             triggerSourceUri: plain(
                 localized(
-                    L10n.Shell.Automation.quickRoutineTriggerSourceUri),
+                    L10n.Shell.Automation.quickRoutineTriggerSourceUri
+                ),
                 key: L10n.Shell.Automation.quickRoutineTriggerSourceUri,
-                androidKey:
-                    "quick_routine_trigger_source_uri"
+                androidKey: "quick_routine_trigger_source_uri"
             ) ?? english.triggerSourceUri,
             triggerSourceNfc: plain(
                 localized(
-                    L10n.Shell.Automation.quickRoutineTriggerSourceNfc),
+                    L10n.Shell.Automation.quickRoutineTriggerSourceNfc
+                ),
                 key: L10n.Shell.Automation.quickRoutineTriggerSourceNfc,
-                androidKey:
-                    "quick_routine_trigger_source_nfc"
+                androidKey: "quick_routine_trigger_source_nfc"
             ) ?? english.triggerSourceNfc,
             blockedToolTemplate: template(
                 localized(
-                    L10n.Shell.Automation.quickRoutineStatusBlockedTool),
+                    L10n.Shell.Automation.quickRoutineStatusBlockedTool
+                ),
                 key: L10n.Shell.Automation.quickRoutineStatusBlockedTool,
-                androidKey:
-                    "quick_routine_status_blocked_tool"
+                androidKey: "quick_routine_status_blocked_tool"
             ) ?? english.blockedToolTemplate
         )
     }
@@ -1273,17 +1274,18 @@ struct QuickRoutineStatusLabels: Equatable {
     ) -> String {
         let androidEnglish =
             "Blocked: Quick Routines cannot execute "
-            + "world-building or restricted tool "
-            + "'\(failedToolName)'."
+                + "world-building or restricted tool "
+                + "'\(failedToolName)'."
         let iosEnglish =
             "Blocked: Quick Routines cannot execute "
-            + "restricted or build tool "
-            + "'\(failedToolName)'."
+                + "restricted or build tool "
+                + "'\(failedToolName)'."
         guard errorMessage == androidEnglish
             || errorMessage == iosEnglish
         else { return errorMessage }
         return blockedToolTemplate.replacingOccurrences(
-            of: "%1$@", with: failedToolName)
+            of: "%1$@", with: failedToolName
+        )
     }
 
     /// Android TriggerSource.Custom: a trimmed custom
@@ -1292,7 +1294,8 @@ struct QuickRoutineStatusLabels: Equatable {
         _ label: String
     ) -> String {
         let trimmed = label.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return trimmed.isEmpty
             ? triggerSourceUri : trimmed
     }
@@ -1307,9 +1310,11 @@ struct QuickRoutineStatusLabels: Equatable {
         let rendered = AppLocalization.plural(
             L10n.Shell.Automation.quickRoutineStatusCompleted.rawValue,
             count: stepsExecuted, locale: locale,
-            stringArguments: [routineName])
+            stringArguments: [routineName]
+        )
         let trimmed = rendered.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               !trimmed.contains("%"),
               trimmed != L10n.Shell.Automation.quickRoutineStatusCompleted.rawValue
@@ -1317,7 +1322,7 @@ struct QuickRoutineStatusLabels: Equatable {
             return stepsExecuted == 1
                 ? "\(routineName) complete (1 step)"
                 : "\(routineName) complete "
-                    + "(\(stepsExecuted) steps)"
+                + "(\(stepsExecuted) steps)"
         }
         return rendered
     }
@@ -1349,9 +1354,10 @@ struct QuickRoutineStatusLabels: Equatable {
               trimmed != key.rawValue,
               trimmed != androidKey,
               trimmed.components(separatedBy: "%1$@").count
-                  == 2,
+              == 2,
               !trimmed.replacingOccurrences(
-                  of: "%1$@", with: "").contains("%"),
+                  of: "%1$@", with: ""
+              ).contains("%"),
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
               })

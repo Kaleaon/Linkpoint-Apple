@@ -1022,20 +1022,17 @@ final class SessionLifecycleStore {
                     ? nil : lastCustomGridUrl,
                 simulatorFeatures: gridHasOpenSimExtras
                     ? ["OpenSimExtras": nil] : nil,
-                isCustomGrid:
-                    CustomGridStore.isCustomKey(lastGridKey)),
+                isCustomGrid: CustomGridStore.isCustomKey(lastGridKey)
+            ),
             seedCapabilityUrl: gridSeedCapabilityUrl,
             capabilities: sessionCapabilities,
             openSimExtras: gridOpenSimExtras,
-            simulatorFeatureBooleans:
-                gridSimulatorFeatureBooleans,
-            simulatorFeatureStrings:
-                gridSimulatorFeatureStrings,
-            simulatorFeatureNumbers:
-                gridSimulatorFeatureNumbers,
-            simulatorFeatureLists:
-                gridSimulatorFeatureLists,
-            loginMaxAgentGroups: gridLoginMaxAgentGroups)
+            simulatorFeatureBooleans: gridSimulatorFeatureBooleans,
+            simulatorFeatureStrings: gridSimulatorFeatureStrings,
+            simulatorFeatureNumbers: gridSimulatorFeatureNumbers,
+            simulatorFeatureLists: gridSimulatorFeatureLists,
+            loginMaxAgentGroups: gridLoginMaxAgentGroups
+        )
     }
 
     /// c913: feed GridCapabilityProfile inputs from the
@@ -1048,11 +1045,11 @@ final class SessionLifecycleStore {
     /// c914: token an async producer stage captures
     /// at start and passes back on completion.
     func gridCapabilityInputToken()
-        -> GridCapabilityInputToken914
-    {
+        -> GridCapabilityInputToken914 {
         GridCapabilityInputToken914(
             generation: gridInputGeneration,
-            gridKey: lastGridKey)
+            gridKey: lastGridKey
+        )
     }
 
     /// c914: token nil is the synchronous same-stage
@@ -1072,11 +1069,11 @@ final class SessionLifecycleStore {
         loginMaxAgentGroups: Int?? = nil
     ) -> Bool {
         if let token,
-            GridCapabilityInputGuard914.decide(
-                captured: token,
-                currentGeneration: gridInputGeneration,
-                currentGridKey: lastGridKey) != .accept
-        {
+           GridCapabilityInputGuard914.decide(
+               captured: token,
+               currentGeneration: gridInputGeneration,
+               currentGridKey: lastGridKey
+           ) != .accept {
             return false
         }
         if let seedCapabilityUrl {
@@ -1114,7 +1111,7 @@ final class SessionLifecycleStore {
     func clearGridCapabilityInputs() {
         gridInputGeneration =
             GridCapabilityInputGuard914
-            .generationAfterClear(gridInputGeneration)
+                .generationAfterClear(gridInputGeneration)
         gridSeedCapabilityUrl = ""
         gridOpenSimExtras = [:]
         gridHasOpenSimExtras = false

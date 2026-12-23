@@ -1578,15 +1578,18 @@ final class MinimapPrivacyShield935Tests: XCTestCase {
         let open = decision(hideNames: false,
                             hideLocation: false)
         XCTAssertEqual(
-            open.applyingPrivacyShield(active: false), open)
+            open.applyingPrivacyShield(active: false), open
+        )
         // Shield off never un-hides an RLVa-hidden
         // location or name (Android effectiveHideLocation).
         let rlva = decision(hideNames: true,
                             hideLocation: true)
         XCTAssertEqual(
-            rlva.applyingPrivacyShield(active: false), rlva)
+            rlva.applyingPrivacyShield(active: false), rlva
+        )
         XCTAssertEqual(
-            rlva.applyingPrivacyShield(active: true), rlva)
+            rlva.applyingPrivacyShield(active: true), rlva
+        )
     }
 
     func testShieldGateTouchesOnlyNamesAndLocation() {

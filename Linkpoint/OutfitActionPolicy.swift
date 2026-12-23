@@ -721,26 +721,31 @@ struct OutfitUpdatingFolderStatusLabels: Equatable {
         OutfitUpdatingFolderStatusLabels(
             updatingTemplate: template(
                 localized(
-                    L10n.Shell.Outfits.updatingFolderStatus)
-            ) ?? english.updatingTemplate)
+                    L10n.Shell.Outfits.updatingFolderStatus
+                )
+            ) ?? english.updatingTemplate
+        )
     }
 
     func status(folderName: String) -> String {
         updatingTemplate.replacingOccurrences(
-            of: "{name}", with: folderName)
+            of: "{name}", with: folderName
+        )
     }
 
     private static func template(
         _ value: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != L10n.Shell.Outfits
                   .updatingFolderStatus.rawValue,
               trimmed != "outfits_updating_folder_status",
               trimmed.components(
-                  separatedBy: "{name}").count == 2,
+                  separatedBy: "{name}"
+              ).count == 2,
               !trimmed.contains("%"),
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters

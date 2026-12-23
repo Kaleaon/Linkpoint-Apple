@@ -148,9 +148,11 @@ struct MovementLocomotionState: Equatable {
 /// leave the Sit chip gated.
 enum OwnAvatarAirborneInference {
     static let fallId = UUID(
-        uuidString: "666307d9-a860-572d-6fd4-c3ab8865c094")!
+        uuidString: "666307d9-a860-572d-6fd4-c3ab8865c094"
+    )!
     static let jumpId = UUID(
-        uuidString: "2305bd75-1ca9-b03b-1faa-b176b8a8c49e")!
+        uuidString: "2305bd75-1ca9-b03b-1faa-b176b8a8c49e"
+    )!
     static let suppressingIds: Set<UUID> = [
         // ANIM_AGENT_SIT / SIT_FEMALE / SIT_GENERIC
         UUID(uuidString: "1a5fe8ac-a804-8a5d-7cbd-56bd83184568")!,

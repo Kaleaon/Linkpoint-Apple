@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		914000000000000000000001 /* GridCapabilityInputGuard914.swift in Sources */ = {isa = PBXBuildFile; fileRef = 914000000000000000000002 /* GridCapabilityInputGuard914.swift */; };
+		914000000000000000000003 /* GridCapabilityInputGuard914Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 914000000000000000000004 /* GridCapabilityInputGuard914Tests.swift */; };
 		A1B2C3D4E5F60001 /* LinkpointApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60011 /* LinkpointApp.swift */; };
 		A1B2C3D4E5F60002 /* SessionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60012 /* SessionBridge.swift */; };
 		A1B2C3D4E5F6D001 /* FlowBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6D002 /* FlowBridge.swift */; };
@@ -1154,6 +1156,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		914000000000000000000002 /* GridCapabilityInputGuard914.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridCapabilityInputGuard914.swift; sourceTree = "<group>"; };
+		914000000000000000000004 /* GridCapabilityInputGuard914Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GridCapabilityInputGuard914Tests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60011 /* LinkpointApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointApp.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60012 /* SessionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBridge.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6D002 /* FlowBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowBridge.swift; sourceTree = "<group>"; };
@@ -2506,6 +2510,7 @@
 				A4A700000000000000000002 /* AvatarHealthSheetView.swift */,
 				A4C100000000000000000002 /* AvatarComplexityCalculator.swift */,
 				A4C100000000000000000004 /* AvatarComplexitySummaryView.swift */,
+				914000000000000000000002 /* GridCapabilityInputGuard914.swift */,
 				B30700000000000000000002 /* WorldPickActionPolicy.swift */,
 				B30700000000000000000004 /* WorldChatBar.swift */,
 				B30700000000000000000006 /* RlvaAuditSheetView.swift */,
@@ -3339,6 +3344,7 @@
 				D5CA1E000000000000000002 /* DisplayScaleAuditTests.swift */,
 				A1B2C3D4E5F6A104 /* MotionAndShadowSharedControlsPolicyTests.swift */,
 				A1B2C3D4E5F60423 /* AppLocalizationTests.swift */,
+				914000000000000000000004 /* GridCapabilityInputGuard914Tests.swift */,
 				A1B2C3D4E5F68304 /* LocalizedMessageTests.swift */,
 				A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */,
 				A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */,
@@ -3753,6 +3759,7 @@
 				A4A700000000000000000001 /* AvatarHealthSheetView.swift in Sources */,
 				A4C100000000000000000001 /* AvatarComplexityCalculator.swift in Sources */,
 				A4C100000000000000000003 /* AvatarComplexitySummaryView.swift in Sources */,
+				914000000000000000000001 /* GridCapabilityInputGuard914.swift in Sources */,
 				B30700000000000000000001 /* WorldPickActionPolicy.swift in Sources */,
 				B30700000000000000000003 /* WorldChatBar.swift in Sources */,
 				B30700000000000000000005 /* RlvaAuditSheetView.swift in Sources */,
@@ -4560,6 +4567,7 @@
 				D5CA1E000000000000000001 /* DisplayScaleAuditTests.swift in Sources */,
 				A1B2C3D4E5F6A103 /* MotionAndShadowSharedControlsPolicyTests.swift in Sources */,
 				A1B2C3D4E5F60422 /* AppLocalizationTests.swift in Sources */,
+				914000000000000000000003 /* GridCapabilityInputGuard914Tests.swift in Sources */,
 				A1B2C3D4E5F68303 /* LocalizedMessageTests.swift in Sources */,
 				A1B2C3D4E5F68403 /* LocalizedMessageCallSitesTests.swift in Sources */,
 				A1B2C3D4E5F68703 /* LocalizedMessagePresentationTests.swift in Sources */,

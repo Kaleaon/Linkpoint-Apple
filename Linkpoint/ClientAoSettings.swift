@@ -584,7 +584,8 @@ struct ClientAoSettingsView: View {
         }
         return AoSubtitleLabels.noOverride(
             slotLabel: runtime.detectedSlot.shortLabel,
-            locale: locale)
+            locale: locale
+        )
     }
 
     private var canBrowseInventory: Bool {
@@ -725,7 +726,8 @@ enum AoSubtitleLabels {
         slotLabel: String, template: String
     ) -> String {
         let trimmed = template.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != "world_ao_subtitle_no_override",
               trimmed.contains("%1$@") else {
@@ -733,7 +735,8 @@ enum AoSubtitleLabels {
                 + "(no override assigned)"
         }
         return trimmed.replacingOccurrences(
-            of: "%1$@", with: slotLabel)
+            of: "%1$@", with: slotLabel
+        )
     }
 
     static func noOverride(
@@ -742,6 +745,7 @@ enum AoSubtitleLabels {
         noOverride(
             slotLabel: slotLabel,
             template: L10n.World.aoSubtitleNoOverride
-                .localized(in: locale))
+                .localized(in: locale)
+        )
     }
 }

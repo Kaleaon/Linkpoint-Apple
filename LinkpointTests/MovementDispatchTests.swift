@@ -782,13 +782,15 @@ final class AirborneLocomotion1795Tests: XCTestCase {
         let applied = MovementSessionApply.apply(
             .zero, alwaysRun: false,
             currentAutoPilot: .idle, isSeated: false,
-            isFalling: true, isJumping: false)
+            isFalling: true, isJumping: false
+        )
         XCTAssertTrue(applied.locomotion.isFalling)
         XCTAssertFalse(applied.locomotion.isJumping)
         let jumping = MovementSessionApply.apply(
             .zero, alwaysRun: false,
             currentAutoPilot: .idle, isSeated: false,
-            isJumping: true)
+            isJumping: true
+        )
         XCTAssertTrue(jumping.locomotion.isJumping)
         XCTAssertFalse(jumping.locomotion.isFalling)
     }
@@ -797,7 +799,8 @@ final class AirborneLocomotion1795Tests: XCTestCase {
         let applied = MovementSessionApply.apply(
             MovementControlState(forward: 1),
             alwaysRun: false, currentAutoPilot: .idle,
-            isSeated: false)
+            isSeated: false
+        )
         XCTAssertFalse(applied.locomotion.isFalling)
         XCTAssertFalse(applied.locomotion.isJumping)
     }
@@ -807,11 +810,13 @@ final class AirborneLocomotion1795Tests: XCTestCase {
 final class AirborneInference1798Tests: XCTestCase {
     func testFallAndJumpIds() {
         let fall = OwnAvatarAirborneInference.infer(
-            activeAnimationIds: [OwnAvatarAirborneInference.fallId])
+            activeAnimationIds: [OwnAvatarAirborneInference.fallId]
+        )
         XCTAssertTrue(fall.isFalling)
         XCTAssertFalse(fall.isJumping)
         let jump = OwnAvatarAirborneInference.infer(
-            activeAnimationIds: [OwnAvatarAirborneInference.jumpId])
+            activeAnimationIds: [OwnAvatarAirborneInference.jumpId]
+        )
         XCTAssertFalse(jump.isFalling)
         XCTAssertTrue(jump.isJumping)
     }
@@ -821,15 +826,18 @@ final class AirborneInference1798Tests: XCTestCase {
             activeAnimationIds: [
                 OwnAvatarAirborneInference.fallId,
                 OwnAvatarAirborneInference.jumpId,
-            ])
+            ]
+        )
         XCTAssertTrue(both.isFalling)
         XCTAssertTrue(both.isJumping)
         let empty = OwnAvatarAirborneInference.infer(
-            activeAnimationIds: [])
+            activeAnimationIds: []
+        )
         XCTAssertFalse(empty.isFalling)
         XCTAssertFalse(empty.isJumping)
         let custom = OwnAvatarAirborneInference.infer(
-            activeAnimationIds: [UUID()])
+            activeAnimationIds: [UUID()]
+        )
         XCTAssertFalse(custom.isFalling)
         XCTAssertFalse(custom.isJumping)
     }
@@ -839,12 +847,14 @@ final class AirborneInference1798Tests: XCTestCase {
             let result = OwnAvatarAirborneInference.infer(
                 activeAnimationIds: [
                     OwnAvatarAirborneInference.fallId, suppressor,
-                ])
+                ]
+            )
             XCTAssertFalse(result.isFalling)
             XCTAssertFalse(result.isJumping)
         }
         XCTAssertEqual(
-            OwnAvatarAirborneInference.suppressingIds.count, 10)
+            OwnAvatarAirborneInference.suppressingIds.count, 10
+        )
     }
 }
 
@@ -870,7 +880,8 @@ final class FlightExit1799Tests: XCTestCase {
             let adjusted = MovementSessionApply
                 .clearingVerticalOnFlightExit(
                     state(up: up, fly: false),
-                    wasFlying: true)
+                    wasFlying: true
+                )
             XCTAssertEqual(adjusted.up, 0)
             XCTAssertEqual(adjusted.forward, 1)
             XCTAssertEqual(adjusted.strafe, 1)
@@ -884,7 +895,8 @@ final class FlightExit1799Tests: XCTestCase {
         let adjusted = MovementSessionApply
             .clearingVerticalOnFlightExit(
                 state(up: 1, fly: false),
-                wasFlying: false)
+                wasFlying: false
+            )
         XCTAssertEqual(adjusted.up, 1)
     }
 
@@ -892,7 +904,8 @@ final class FlightExit1799Tests: XCTestCase {
         let adjusted = MovementSessionApply
             .clearingVerticalOnFlightExit(
                 state(up: -1, fly: true),
-                wasFlying: true)
+                wasFlying: true
+            )
         XCTAssertEqual(adjusted.up, -1)
     }
 
@@ -900,12 +913,14 @@ final class FlightExit1799Tests: XCTestCase {
         let adjusted = MovementSessionApply
             .clearingVerticalOnFlightExit(
                 state(up: 1, fly: false),
-                wasFlying: true)
+                wasFlying: true
+            )
         let applied = MovementSessionApply.apply(
             adjusted,
             alwaysRun: false,
             currentAutoPilot: .idle,
-            isSeated: false)
+            isSeated: false
+        )
         XCTAssertEqual(applied.locomotion.up, 0)
         XCTAssertEqual(applied.locomotion.forward, 1)
         XCTAssertFalse(applied.locomotion.isFlying)

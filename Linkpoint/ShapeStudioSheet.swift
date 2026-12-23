@@ -510,20 +510,22 @@ struct ShapeStudioSheet: View {
                         || syncState.isActive
                         || saveSwitchGuard.isSaving)
                     .accessibilityIdentifier(
-                        "shape_studio_import_xml_button")
+                        "shape_studio_import_xml_button"
+                    )
                     Button {
                         prepareXmlExport()
                     } label: {
                         Label(L10n.Shell.Outfits.appearanceXmlExport.key,
                               systemImage:
-                                "square.and.arrow.up")
+                              "square.and.arrow.up")
                     }
                     .disabled(activeSlot.code
                         != UnifiedShapeEditorPolicy.shapeTypeCode
                         || syncState.isActive
                         || saveSwitchGuard.isSaving)
                     .accessibilityIdentifier(
-                        "shape_studio_export_xml_button")
+                        "shape_studio_export_xml_button"
+                    )
                 } label: {
                     Image(systemName: "ellipsis.circle")
                         .frame(minWidth: CGFloat(BodyShapeEditorPolicy.minTouchTargetPt),
@@ -557,12 +559,14 @@ struct ShapeStudioSheet: View {
         }
         .onAppear {
             clientAoAdapter.onBodyShapeStudioOpened(
-                profile: clientAoStore.profile)
+                profile: clientAoStore.profile
+            )
         }
         .onDisappear {
             commerceInventoryStore.clearLiveShapePreview()
             clientAoAdapter.onBodyShapeStudioClosed(
-                profile: clientAoStore.profile)
+                profile: clientAoStore.profile
+            )
             if startedPoseStandInShapeStudio, clientAoAdapter.runtime.poseStandActive {
                 clientAoAdapter.stopPoseStand(profile: clientAoStore.profile)
             }
@@ -651,7 +655,8 @@ struct ShapeStudioSheet: View {
                 xmlExportError = AppearanceXmlLabels
                     .exportFailed(
                         reason: error.localizedDescription,
-                        resolved: xmlLabelResolved)
+                        resolved: xmlLabelResolved
+                    )
             }
         }
         .sheet(isPresented: Binding(
@@ -666,8 +671,10 @@ struct ShapeStudioSheet: View {
                     onApply: { selected in
                         applyXmlImport(
                             preview: preview,
-                            selectedCategories: selected)
-                    })
+                            selectedCategories: selected
+                        )
+                    }
+                )
                 .presentationDetents([.medium, .large])
             }
         }
@@ -675,7 +682,8 @@ struct ShapeStudioSheet: View {
             L10n.Shell.Outfits.appearanceXmlImport.key,
             isPresented: Binding(
                 get: { xmlImportError != nil },
-                set: { if !$0 { xmlImportError = nil } })
+                set: { if !$0 { xmlImportError = nil } }
+            )
         ) {
             Button(L10n.Common.cancel.key, role: .cancel) {
                 xmlImportError = nil
@@ -687,7 +695,8 @@ struct ShapeStudioSheet: View {
             L10n.Shell.Outfits.appearanceXmlExport.key,
             isPresented: Binding(
                 get: { xmlExportError != nil },
-                set: { if !$0 { xmlExportError = nil } })
+                set: { if !$0 { xmlExportError = nil } }
+            )
         ) {
             Button(L10n.Common.cancel.key, role: .cancel) {
                 xmlExportError = nil
@@ -1352,7 +1361,6 @@ struct ShapeStudioSheet: View {
         }
     }
 
-
     // MARK: - XML Shape Import (c951)
 
     /// c952: catalog resolver for shape-XML labels, bound
@@ -1362,7 +1370,8 @@ struct ShapeStudioSheet: View {
     /// resolves the same way (c953).
     private func xmlLabelResolved(_ key: String) -> String {
         LocalizedStrings.resolve(
-            L10nKey(rawValue: key), locale: locale)
+            L10nKey(rawValue: key), locale: locale
+        )
     }
 
     /// Canonical shape table with sex tags populated from
@@ -1394,7 +1403,9 @@ struct ShapeStudioSheet: View {
             data: Data(ShapeXmlCodec.exportXml(
                 visualParams: currentParams,
                 sliders: xmlImportSliders,
-                archetypeName: name).utf8))
+                archetypeName: name
+            ).utf8)
+        )
         xmlExportFilename = BodyShapeEditorPolicy
             .defaultExportFileName(activeWearableName)
         xmlExportError = nil
@@ -1408,7 +1419,8 @@ struct ShapeStudioSheet: View {
         case .failure(let error):
             xmlImportError = AppearanceXmlLabels.errorText(
                 .readFailed(reason: error.localizedDescription),
-                resolved: xmlLabelResolved)
+                resolved: xmlLabelResolved
+            )
         case .success(let urls):
             guard let url = urls.first else { return }
             let didAccess =
@@ -1420,7 +1432,8 @@ struct ShapeStudioSheet: View {
             }
             do {
                 if let size = try url.resourceValues(
-                    forKeys: [.fileSizeKey]).fileSize,
+                       forKeys: [.fileSizeKey]
+                   ).fileSize,
                    size > ShapeXmlCodec.maxImportBytes {
                     xmlImportError = AppearanceXmlLabels
                         .errorText(.tooLarge, resolved: xmlLabelResolved)
@@ -1428,12 +1441,14 @@ struct ShapeStudioSheet: View {
                 }
                 let data = try Data(contentsOf: url)
                 switch ShapeXmlCodec.importXml(
-                    data, sliders: xmlImportSliders) {
+                    data, sliders: xmlImportSliders
+                ) {
                 case .failure(let error):
                     xmlImportError = AppearanceXmlLabels
                         .errorText(
                             Self.xmlImportLabelError(error),
-                            resolved: xmlLabelResolved)
+                            resolved: xmlLabelResolved
+                        )
                 case .success(let ok):
                     xmlImportPreview = BodyShapeEditorPolicy
                         .buildImportDiffPreview(
@@ -1442,16 +1457,17 @@ struct ShapeStudioSheet: View {
                             currentParams: currentParams,
                             importedParams: ok.parameters,
                             sliders: xmlImportSliders,
-                            skippedNonShapeCount:
-                                ok.skippedNonShapeCount,
-                            wornShapeModifiable:
-                                canModifyActiveWearable)
+                            skippedNonShapeCount: ok.skippedNonShapeCount,
+                            wornShapeModifiable: canModifyActiveWearable
+                        )
                 }
             } catch {
                 xmlImportError = AppearanceXmlLabels.errorText(
                     .readFailed(
-                        reason: error.localizedDescription),
-                    resolved: xmlLabelResolved)
+                        reason: error.localizedDescription
+                    ),
+                    resolved: xmlLabelResolved
+                )
             }
         }
     }
@@ -1478,15 +1494,18 @@ struct ShapeStudioSheet: View {
             .filterImportedParamsByCategories(
                 preview: preview.sexPreview,
                 selectedCategories: selectedCategories,
-                sliders: sliders)
+                sliders: sliders
+            )
         xmlImportPreview = nil
         guard !filtered.isEmpty else { return }
         let beforeParams = currentParams
         let beforeDraft = editorState.activeWearable(
-            slotCode: activeSlot.code)
+            slotCode: activeSlot.code
+        )
         let nextParams = BodyShapeEditorPolicy
             .applyingImportedParams(
-                filtered, sliders: sliders, to: beforeParams)
+                filtered, sliders: sliders, to: beforeParams
+            )
         var nextDraft = draftOrScaffoldWearable(for: activeSlot)
         for spec in sliders {
             guard let value = filtered[spec.id] else { continue }
@@ -1494,17 +1513,22 @@ struct ShapeStudioSheet: View {
                 spec,
                 BodyShapeEditorPolicy
                     .wearableFloatToNormalized(
-                        spec: spec, value: value))
+                        spec: spec, value: value
+                    )
+            )
         }
         previewHover = PreviewHover(
             x: previewHover.x, y: previewHover.y,
             z: UnifiedShapeEditorPolicy.hoverHeightZ(
-                params: nextParams))
+                params: nextParams
+            )
+        )
         recordAndApplyEdit(
             beforeParams: beforeParams,
             beforeDraft: beforeDraft,
             nextParams: nextParams,
-            nextDraft: nextDraft)
+            nextDraft: nextDraft
+        )
     }
 
     // MARK: - Loading & Lifecycle
@@ -1857,7 +1881,6 @@ private struct ShapeSliderRow: View {
     }
 }
 
-
 // MARK: - XML Shape Import Preview Sheet (c949)
 
 struct ShapeXmlImportPreviewSheet: View {
@@ -1876,7 +1899,8 @@ struct ShapeXmlImportPreviewSheet: View {
     /// reached the preview title/banners/counts/footer.
     private func labelResolved(_ key: String) -> String {
         LocalizedStrings.resolve(
-            L10nKey(rawValue: key), locale: locale)
+            L10nKey(rawValue: key), locale: locale
+        )
     }
 
     @State private var selectedCategories: Set<String>
@@ -1903,82 +1927,92 @@ struct ShapeXmlImportPreviewSheet: View {
         BodyShapeEditorPolicy.effectiveChangedByCategory(
             preview: preview.sexPreview,
             selectedCategories: selectedCategories,
-            sliders: sliders)
+            sliders: sliders
+        )
     }
 
     private var selectedCount: Int {
         ShapeXmlImportSheetPolicy.selectedChangedCount(
             effective: effective,
-            selectedCategories: selectedCategories)
+            selectedCategories: selectedCategories
+        )
     }
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(preview.fileName)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Text(AppearanceXmlLabels.counts(
-                            changed: preview.totalChangedCount,
-                            unchanged: preview.unchangedCount,
-                            locale: locale,
-                            resolved: labelResolved))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityIdentifier(
-                        "shape_import_preview_file_card")
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(preview.fileName)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(AppearanceXmlLabels.counts(
+                        changed: preview.totalChangedCount,
+                        unchanged: preview.unchangedCount,
+                        locale: locale,
+                        resolved: labelResolved
+                    ))
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
                 }
-                if ShapeXmlImportSheetPolicy
-                    .showsNoModifyBanner(preview) {
-                    banner(
-                        AppearanceXmlLabels.noModifyNotice(
-                            resolved: labelResolved),
-                        icon: "info.circle",
-                        identifier:
-                            "shape_import_preview_no_modify_banner")
-                }
-                switch ShapeXmlImportSheetPolicy.sexBanner(
-                    preview: preview,
-                    selectedCategories: selectedCategories,
-                    sliders: sliders) {
-                case .none:
-                    EmptyView()
-                case .toMale:
-                    banner(
-                        AppearanceXmlLabels.sexChangeNotice(
-                            toMale: true, resolved: labelResolved),
-                        icon: "exclamationmark.triangle",
-                        identifier:
-                            "shape_import_preview_sex_change_banner")
-                case .toFemale:
-                    banner(
-                        AppearanceXmlLabels.sexChangeNotice(
-                            toMale: false, resolved: labelResolved),
-                        icon: "exclamationmark.triangle",
-                        identifier:
-                            "shape_import_preview_sex_change_banner")
-                }
-                if effective.isEmpty {
-                    Text(AppearanceXmlLabels.noChanges(
-                        resolved: labelResolved))
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier(
-                            "shape_import_preview_no_changes")
-                }
-                ForEach(effective, id: \.category) { entry in
-                    categorySection(entry)
-                }
+                .accessibilityIdentifier(
+                    "shape_import_preview_file_card"
+                )
             }
-            .accessibilityIdentifier("shape_import_preview_sheet")
-            .navigationTitle(
-                AppearanceXmlLabels.previewTitle(
-                    resolved: labelResolved))
-            .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) { footer }
+            if ShapeXmlImportSheetPolicy
+                .showsNoModifyBanner(preview) {
+                banner(
+                    AppearanceXmlLabels.noModifyNotice(
+                        resolved: labelResolved
+                    ),
+                    icon: "info.circle",
+                    identifier: "shape_import_preview_no_modify_banner"
+                )
+            }
+            switch ShapeXmlImportSheetPolicy.sexBanner(
+                preview: preview,
+                selectedCategories: selectedCategories,
+                sliders: sliders
+            ) {
+            case .none:
+                EmptyView()
+            case .toMale:
+                banner(
+                    AppearanceXmlLabels.sexChangeNotice(
+                        toMale: true, resolved: labelResolved
+                    ),
+                    icon: "exclamationmark.triangle",
+                    identifier: "shape_import_preview_sex_change_banner"
+                )
+            case .toFemale:
+                banner(
+                    AppearanceXmlLabels.sexChangeNotice(
+                        toMale: false, resolved: labelResolved
+                    ),
+                    icon: "exclamationmark.triangle",
+                    identifier: "shape_import_preview_sex_change_banner"
+                )
+            }
+            if effective.isEmpty {
+                Text(AppearanceXmlLabels.noChanges(
+                    resolved: labelResolved
+                ))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier(
+                    "shape_import_preview_no_changes"
+                )
+            }
+            ForEach(effective, id: \.category) { entry in
+                categorySection(entry)
+            }
         }
+        .accessibilityIdentifier("shape_import_preview_sheet")
+        .safeAreaInset(edge: .bottom) { footer }
+        .linkpointSheetChrome(
+            verbatimTitle: AppearanceXmlLabels.previewTitle(
+                resolved: labelResolved
+            ),
+            showsDismissButton: false
+        )
     }
 
     private func banner(
@@ -1987,7 +2021,7 @@ struct ShapeXmlImportPreviewSheet: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
                 .accessibilityHidden(true)
-            Text(text).font(.footnote)
+            Text(text).linkpointFont(.footnote)
         }
         .accessibilityIdentifier(identifier)
     }
@@ -1999,20 +2033,20 @@ struct ShapeXmlImportPreviewSheet: View {
     ) -> some View {
         let category = entry.category
         let expanded = expandedCategories.contains(category)
+        let categoryTitle = AppearanceXmlLabels.categoryHeader(
+            category: category,
+            changed: entry.diffs.count,
+            locale: locale,
+            resolved: labelResolved
+        ) ?? category
         Section {
             HStack(spacing: 8) {
-                Toggle(isOn: selectionBinding(category)) {
-                    Text(AppearanceXmlLabels.categoryHeader(
-                        category: category,
-                        changed: entry.diffs.count,
-                        locale: locale,
-                        resolved: labelResolved) ?? category)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .frame(minHeight: 44)
-                .accessibilityIdentifier(
-                    "shape_import_cat_checkbox_\(category)")
+                AccessibleInlineToggle(
+                    title: categoryTitle,
+                    isOn: selectionBinding(category),
+                    accessibilityLabel: categoryTitle,
+                    accessibilityIdentifier: "shape_import_cat_checkbox_\(category)"
+                )
                 Button {
                     if expanded {
                         expandedCategories.remove(category)
@@ -2028,9 +2062,12 @@ struct ShapeXmlImportPreviewSheet: View {
                     AppearanceXmlLabels.disclosureLabel(
                         category: category,
                         expanded: expanded,
-                        resolved: labelResolved) ?? category)
+                        resolved: labelResolved
+                    ) ?? category
+                )
                 .accessibilityIdentifier(
-                    "shape_import_cat_toggle_\(category)")
+                    "shape_import_cat_toggle_\(category)"
+                )
             }
             if expanded {
                 ForEach(entry.diffs, id: \.spec.id) { diff in
@@ -2041,12 +2078,13 @@ struct ShapeXmlImportPreviewSheet: View {
                         Spacer(minLength: 0)
                         Text("\(diff.beforeText) \u{2192} "
                             + "\(diff.afterText)")
-                            .font(.footnote)
+                            .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier(
-                        "shape_import_diff_row_\(diff.spec.id)")
+                        "shape_import_diff_row_\(diff.spec.id)"
+                    )
                 }
             }
         }
@@ -2063,7 +2101,8 @@ struct ShapeXmlImportPreviewSheet: View {
                 } else {
                     selectedCategories.remove(category)
                 }
-            })
+            }
+        )
     }
 
     private var footer: some View {
@@ -2077,7 +2116,8 @@ struct ShapeXmlImportPreviewSheet: View {
             Button(AppearanceXmlLabels.applyButton(
                 changed: selectedCount,
                 locale: locale,
-                resolved: labelResolved)) {
+                resolved: labelResolved
+            )) {
                 onApply(selectedCategories)
             }
             .buttonStyle(.borderedProminent)

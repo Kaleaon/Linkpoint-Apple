@@ -32,7 +32,7 @@
 
 import Foundation
 #if canImport(CryptoKit)
-import CryptoKit
+    import CryptoKit
 #endif
 
 /// The 15 textured wearable kinds that own registry slots.
@@ -364,7 +364,6 @@ enum LegacyBakeHashScopePolicy {
     }
 }
 
-
 // Mirror cycle 903 (iOS): MD5 bake-hash caller, the
 // caller half owed since c902. Byte-for-byte Android
 // LegacyBakeHasher.computeCacheHash @06182b08: v3
@@ -413,7 +412,7 @@ struct LegacyBakeWornWearable: Equatable {
 }
 
 extension LegacyBakeHashScopePolicy {
-    static func uuidBytes(_ id: UUID) -> [UInt8] {
+    private static func uuidBytes(_ id: UUID) -> [UInt8] {
         withUnsafeBytes(of: id.uuid) { Array($0) }
     }
 
@@ -436,23 +435,25 @@ extension LegacyBakeHashScopePolicy {
                 bytes.append(kind.wireCode)
                 let effectiveId =
                     worn.assetId != AvatarTextureSlots.nullId
-                    ? worn.assetId : worn.itemId
+                        ? worn.assetId : worn.itemId
                 bytes.append(contentsOf: uuidBytes(effectiveId))
             }
         }
         bytes.append(contentsOf: scopedParamBytes(
             channel: channel,
             visualParams: visualParams,
-            wireIndicesByKind: wireIndicesByKind))
+            wireIndicesByKind: wireIndicesByKind
+        ))
         #if canImport(CryptoKit)
-        let digest = Array(Insecure.MD5.hash(data: Data(bytes)))
-        return UUID(uuid: (
-            digest[0], digest[1], digest[2], digest[3],
-            digest[4], digest[5], digest[6], digest[7],
-            digest[8], digest[9], digest[10], digest[11],
-            digest[12], digest[13], digest[14], digest[15]))
+            let digest = Array(Insecure.MD5.hash(data: Data(bytes)))
+            return UUID(uuid: (
+                digest[0], digest[1], digest[2], digest[3],
+                digest[4], digest[5], digest[6], digest[7],
+                digest[8], digest[9], digest[10], digest[11],
+                digest[12], digest[13], digest[14], digest[15]
+            ))
         #else
-        return AvatarTextureSlots.nullId
+            return AvatarTextureSlots.nullId
         #endif
     }
 
@@ -467,9 +468,10 @@ extension LegacyBakeHashScopePolicy {
         BakedTextureChannel.allCases.map { channel in
             (bakeIndex: channel.rawValue,
              hash: computeCacheHash(
-                channel: channel, wearables: wearables,
-                visualParams: visualParams,
-                wireIndicesByKind: wireIndicesByKind))
+                 channel: channel, wearables: wearables,
+                 visualParams: visualParams,
+                 wireIndicesByKind: wireIndicesByKind
+             ))
         }
     }
 }

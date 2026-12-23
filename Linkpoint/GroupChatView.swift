@@ -2202,7 +2202,8 @@ private struct GroupNoticeAttachmentView: View {
     private var localizedAttachmentTypeLabel: String? {
         guard notice.hasAttachment else { return nil }
         return AssetTypeLabels.localized(in: locale).label(
-            for: notice.attachmentAssetType ?? -1)
+            for: notice.attachmentAssetType ?? -1
+        )
     }
 
     var body: some View {

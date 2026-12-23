@@ -585,7 +585,8 @@ final class WorldTextureUploadDriver<GpuTexture> {
         destroy: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
     ) -> [UUID] {
         let evicted = residency.evictAllUnusedThisFrame(
-            flushAndWait: flushAndWait)
+            flushAndWait: flushAndWait
+        )
         for id in evicted {
             if let removed = gpuTextures.removeValue(forKey: id) {
                 destroy?(id, removed)

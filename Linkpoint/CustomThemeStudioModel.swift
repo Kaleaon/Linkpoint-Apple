@@ -353,7 +353,8 @@ enum CustomThemeCodec {
         let fallbackTrimmed = localizedDefaultName
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackCapped = String(
-            fallbackTrimmed.prefix(maxThemeNameLength))
+            fallbackTrimmed.prefix(maxThemeNameLength)
+        )
         let fallback = fallbackCapped.isEmpty
             ? defaultThemeName : fallbackCapped
         guard let raw else { return fallback }
@@ -470,7 +471,8 @@ enum CustomThemeCodec {
             rawName = nil
         }
         let themeName = normalizeThemeName(
-            rawName, localizedDefaultName: localizedDefaultName)
+            rawName, localizedDefaultName: localizedDefaultName
+        )
 
         return .success(
             CustomTheme(
@@ -498,7 +500,8 @@ enum CustomThemeCodec {
             "active": theme.active,
             "name": normalizeThemeName(
                 theme.name,
-                localizedDefaultName: localizedDefaultName),
+                localizedDefaultName: localizedDefaultName
+            ),
             "colors": colorsDict,
         ]
         var options: JSONSerialization.WritingOptions = [.sortedKeys]
@@ -522,7 +525,8 @@ enum CustomThemeCodec {
         let trimmed = rawJson.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let result = validateThemeJson(
-            trimmed, localizedDefaultName: localizedDefaultName)
+            trimmed, localizedDefaultName: localizedDefaultName
+        )
         return result.valid ? result.theme : nil
     }
 
@@ -535,7 +539,8 @@ enum CustomThemeCodec {
     ) -> String {
         let compactJson = toJsonString(
             theme, pretty: false,
-            localizedDefaultName: localizedDefaultName)
+            localizedDefaultName: localizedDefaultName
+        )
         let base64 = Data(compactJson.utf8).base64EncodedString()
         return base64
             .replacingOccurrences(of: "+", with: "-")
@@ -583,7 +588,8 @@ enum CustomThemeCodec {
             return nil
         }
         let result = validateThemeJson(
-            json, localizedDefaultName: localizedDefaultName)
+            json, localizedDefaultName: localizedDefaultName
+        )
         return result.valid ? result.theme : nil
     }
 

@@ -780,7 +780,6 @@ final class ChatAnnouncementPluralLabelsTests: XCTestCase {
     }
 }
 
-
 final class GridConsoleSeverityLabelsTests: XCTestCase {
     func testEnglishVerbatimAndroid() {
         let e = GridConsoleSeverityLabels.english
@@ -808,7 +807,8 @@ final class GridConsoleSeverityLabelsTests: XCTestCase {
                 .resolve { _ in bad }
             XCTAssertEqual(
                 labels,
-                GridConsoleSeverityLabels.english)
+                GridConsoleSeverityLabels.english
+            )
         }
     }
 }
@@ -818,18 +818,23 @@ final class ParcelFallbackLabelsTests: XCTestCase {
         let e = ParcelFallbackLabels.english
         XCTAssertEqual(e.title(parcelName: ""), "Parcel")
         XCTAssertEqual(
-            e.title(parcelName: "  \n "), "Parcel")
+            e.title(parcelName: "  \n "), "Parcel"
+        )
         XCTAssertEqual(
-            e.title(parcelName: "Ahern"), "Ahern")
+            e.title(parcelName: "Ahern"), "Ahern"
+        )
         XCTAssertEqual(
             e.name(parcelName: "", localId: 42),
-            "Parcel #42")
+            "Parcel #42"
+        )
         XCTAssertEqual(
             e.name(parcelName: " ", localId: 7),
-            "Parcel #7")
+            "Parcel #7"
+        )
         XCTAssertEqual(
             e.name(parcelName: "Ahern", localId: 42),
-            "Ahern")
+            "Ahern"
+        )
     }
 
     func testResolveUsesLocalizedTemplate() {
@@ -840,7 +845,8 @@ final class ParcelFallbackLabelsTests: XCTestCase {
         XCTAssertEqual(labels.fallback, "Parzelle")
         XCTAssertEqual(
             labels.name(parcelName: "", localId: 3),
-            "Parzelle #3")
+            "Parzelle #3"
+        )
     }
 
     func testResolveDegradesBadTemplateToEnglish() {
@@ -853,22 +859,24 @@ final class ParcelFallbackLabelsTests: XCTestCase {
             let labels = ParcelFallbackLabels
                 .resolve { _ in bad }
             XCTAssertEqual(
-                labels.fallbackWithId, "Parcel #%1$lld")
+                labels.fallbackWithId, "Parcel #%1$lld"
+            )
         }
     }
 }
-
 
 final class TextureRefreshLabelsTests: XCTestCase {
     func testEnglishDefaultsMatchAndroid() {
         let labels = TextureRefreshLabels.english
         XCTAssertEqual(labels.action, "Texture Refresh")
         XCTAssertEqual(
-            labels.noTextures, "No textures to refresh")
+            labels.noTextures, "No textures to refresh"
+        )
         XCTAssertEqual(labels.avatarTitle, "Refresh Textures")
         XCTAssertEqual(
             labels.avatarSubtitle,
-            "Reload your avatar and worn attachment textures")
+            "Reload your avatar and worn attachment textures"
+        )
     }
 
     func testStatusZeroAndNegativeReadNoTextures() {
@@ -876,10 +884,12 @@ final class TextureRefreshLabelsTests: XCTestCase {
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             labels.status(count: 0, locale: en),
-            "No textures to refresh")
+            "No textures to refresh"
+        )
         XCTAssertEqual(
             labels.status(count: -3, locale: en),
-            "No textures to refresh")
+            "No textures to refresh"
+        )
     }
 
     func testStatusPluralEnglish() {
@@ -887,10 +897,12 @@ final class TextureRefreshLabelsTests: XCTestCase {
         let en = Locale(identifier: "en")
         XCTAssertEqual(
             labels.status(count: 1, locale: en),
-            "Refreshed 1 texture")
+            "Refreshed 1 texture"
+        )
         XCTAssertEqual(
             labels.status(count: 3, locale: en),
-            "Refreshed 3 textures")
+            "Refreshed 3 textures"
+        )
     }
 
     func testResolveUsesLocalizedValues() {
@@ -910,11 +922,14 @@ final class TextureRefreshLabelsTests: XCTestCase {
         XCTAssertEqual(labels.action, "Texturen aktualisieren")
         XCTAssertEqual(
             labels.noTextures,
-            "Keine Texturen zum Aktualisieren")
+            "Keine Texturen zum Aktualisieren"
+        )
         XCTAssertEqual(
-            labels.avatarTitle, "Texturen aktualisieren")
+            labels.avatarTitle, "Texturen aktualisieren"
+        )
         XCTAssertEqual(
-            labels.avatarSubtitle, "Avatar-Texturen neu laden")
+            labels.avatarSubtitle, "Avatar-Texturen neu laden"
+        )
     }
 
     func testResolveDegradesBadValuesToEnglish() {
@@ -929,19 +944,26 @@ final class TextureRefreshLabelsTests: XCTestCase {
     func testTypedKeys() {
         XCTAssertEqual(
             L10n.World.actionTextureRefresh.rawValue,
-            "world_action_texture_refresh")
+            "world_action_texture_refresh"
+        )
         XCTAssertEqual(
             L10n.World.actionStatusTexturesRefreshed.rawValue,
-            "world_action_status_textures_refreshed")
+            "world_action_status_textures_refreshed"
+        )
         XCTAssertEqual(
             L10n.Shell.AvatarHealth.refreshTextures.rawValue,
-            "shell.avatar_health.refresh_textures")
+            "shell.avatar_health.refresh_textures"
+        )
         XCTAssertTrue(
             L10n.World.allKeys.contains(
-                L10n.World.actionTextureRefresh))
+                L10n.World.actionTextureRefresh
+            )
+        )
         XCTAssertTrue(
             L10n.Shell.AvatarHealth.allKeys.contains(
-                L10n.Shell.AvatarHealth.refreshTextures))
+                L10n.Shell.AvatarHealth.refreshTextures
+            )
+        )
     }
 }
 
@@ -953,20 +975,26 @@ final class DirectDeliveryErrorLabelsTests: XCTestCase {
         let labels = DirectDeliveryErrorLabels.english
         XCTAssertEqual(
             labels.message(for: .unsupportedGrid),
-            "Direct Delivery Marketplace is not supported on this grid.")
+            "Direct Delivery Marketplace is not supported on this grid."
+        )
         XCTAssertEqual(
             labels.message(for: .missingCapability),
-            "Direct Delivery is not available on this region.")
+            "Direct Delivery is not available on this region."
+        )
         XCTAssertEqual(
             labels.message(
-                for: .httpFailure(statusCode: 503, serverDetail: nil)),
-            "Marketplace request failed (HTTP 503).")
+                for: .httpFailure(statusCode: 503, serverDetail: nil)
+            ),
+            "Marketplace request failed (HTTP 503)."
+        )
         XCTAssertEqual(
             labels.message(for: .invalidResponse),
-            "Received an invalid response from Marketplace.")
+            "Received an invalid response from Marketplace."
+        )
         XCTAssertEqual(
             labels.message(for: .loadFailed),
-            "Failed to load Marketplace listings.")
+            "Failed to load Marketplace listings."
+        )
         XCTAssertEqual(labels.fallbackTitle(listingId: 42),
                        "Listing #42")
     }
@@ -976,20 +1004,27 @@ final class DirectDeliveryErrorLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.message(for: .httpFailure(
                 statusCode: 422,
-                serverDetail: "  Version folder is empty  ")),
+                serverDetail: "  Version folder is empty  "
+            )),
             "Marketplace request failed (HTTP 422): "
-                + "Version folder is empty")
+                + "Version folder is empty"
+        )
         let long = String(repeating: "A", count: 250)
         let capped = labels.message(for: .httpFailure(
-            statusCode: 500, serverDetail: long))
+            statusCode: 500, serverDetail: long
+        ))
         XCTAssertTrue(capped.contains(
-            String(repeating: "A", count: 200)))
+            String(repeating: "A", count: 200)
+        ))
         XCTAssertFalse(capped.contains(
-            String(repeating: "A", count: 201)))
+            String(repeating: "A", count: 201)
+        ))
         XCTAssertEqual(
             labels.message(for: .httpFailure(
-                statusCode: 500, serverDetail: "   ")),
-            "Marketplace request failed (HTTP 500).")
+                statusCode: 500, serverDetail: "   "
+            )),
+            "Marketplace request failed (HTTP 500)."
+        )
     }
 
     func testResolveDegradesBadFieldsToEnglish() {
@@ -1008,12 +1043,16 @@ final class DirectDeliveryErrorLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.message(
-                for: .httpFailure(statusCode: 503, serverDetail: nil)),
-            "Marketplace request failed (HTTP 503).")
+                for: .httpFailure(statusCode: 503, serverDetail: nil)
+            ),
+            "Marketplace request failed (HTTP 503)."
+        )
         XCTAssertEqual(
             labels.message(for: .httpFailure(
-                statusCode: 422, serverDetail: "leer")),
-            "Marketplace request failed (HTTP 422): leer")
+                statusCode: 422, serverDetail: "leer"
+            )),
+            "Marketplace request failed (HTTP 422): leer"
+        )
         XCTAssertEqual(labels.message(for: .loadFailed),
                        "Failed to load Marketplace listings.")
         XCTAssertEqual(labels.message(for: .unsupportedGrid),
@@ -1021,51 +1060,63 @@ final class DirectDeliveryErrorLabelsTests: XCTestCase {
     }
 }
 
-
 final class TerrainRawXferErrorLabelsTests: XCTestCase {
     func testEnglishMessagesForEveryFailure() {
         let labels = TerrainRawXferErrorLabels.english
         XCTAssertEqual(
             labels.message(for: .downloadInitiateTimeout),
             "Timed out waiting for the simulator to start "
-                + "the RAW terrain download.")
+                + "the RAW terrain download."
+        )
         XCTAssertEqual(
             labels.message(for: .uploadTimeout),
             "Timed out uploading the RAW terrain file "
-                + "to the simulator.")
+                + "to the simulator."
+        )
         XCTAssertEqual(
             labels.message(for: .invalidFileSize(
-                actualBytes: 12, expectedBytes: 100)),
+                actualBytes: 12, expectedBytes: 100
+            )),
             "RAW terrain file must be exactly 100 bytes "
-                + "(got 12 bytes).")
+                + "(got 12 bytes)."
+        )
         XCTAssertEqual(
             labels.message(for: .simulatorAbortedDownload(
-                abortCode: 7)),
+                abortCode: 7
+            )),
             "Simulator aborted the RAW terrain download "
-                + "(code 7).")
+                + "(code 7)."
+        )
         XCTAssertEqual(
             labels.message(for: .uploadPacketStalled(
-                packetNumber: 42)),
+                packetNumber: 42
+            )),
             "RAW terrain upload stalled waiting for "
-                + "confirmation of packet 42.")
+                + "confirmation of packet 42."
+        )
         XCTAssertEqual(
             labels.message(for: .sessionDisconnected),
             "Session disconnected during the RAW terrain "
-                + "transfer.")
+                + "transfer."
+        )
     }
 
     func testSizeExceededShowsBytesOnlyWhenDeclared() {
         let labels = TerrainRawXferErrorLabels.english
         XCTAssertEqual(
             labels.message(for: .downloadSizeExceeded(
-                declaredBytes: 999, maxBytes: 100)),
+                declaredBytes: 999, maxBytes: 100
+            )),
             "RAW terrain download exceeded the maximum "
-                + "allowed size (999 bytes).")
+                + "allowed size (999 bytes)."
+        )
         XCTAssertEqual(
             labels.message(for: .downloadSizeExceeded(
-                declaredBytes: nil, maxBytes: 100)),
+                declaredBytes: nil, maxBytes: 100
+            )),
             "RAW terrain download exceeded the maximum "
-                + "allowed size.")
+                + "allowed size."
+        )
     }
 
     func testTypedKeysCoverCatalogVocabulary() {
@@ -1089,11 +1140,14 @@ final class TerrainRawXferErrorLabelsTests: XCTestCase {
         for key in typed {
             XCTAssertTrue(
                 key.rawValue.hasPrefix(
-                    "settings_estate_admin_terrain_"),
-                key.rawValue)
+                    "settings_estate_admin_terrain_"
+                ),
+                key.rawValue
+            )
             XCTAssertTrue(
                 L10n.Settings.allKeys.contains(key),
-                key.rawValue)
+                key.rawValue
+            )
         }
     }
 
@@ -1114,47 +1168,61 @@ final class TerrainRawXferErrorLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.message(for: .uploadTimeout),
-            "Upload-Zeitueberschreitung.")
+            "Upload-Zeitueberschreitung."
+        )
         XCTAssertEqual(
             labels.message(for: .invalidFileSize(
-                actualBytes: 1, expectedBytes: 2)),
+                actualBytes: 1, expectedBytes: 2
+            )),
             "RAW terrain file must be exactly 2 bytes "
-                + "(got 1 bytes).")
+                + "(got 1 bytes)."
+        )
         XCTAssertEqual(
             labels.message(for: .sessionDisconnected),
             TerrainRawXferErrorLabels.english
-                .sessionDisconnected)
+                .sessionDisconnected
+        )
         XCTAssertEqual(
             labels.errorReadSelectedFile,
-            "Unable to read the selected file.")
+            "Unable to read the selected file."
+        )
     }
 }
-
 
 final class StudioPlanFailureLabelsTests: XCTestCase {
     func testEnglishParseMessages() {
         let labels = StudioPlanFailureLabels.english
         XCTAssertEqual(
             labels.message(for: StudioPlanParseFailure.emptyFile),
-            "Studio plan file is empty.")
+            "Studio plan file is empty."
+        )
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanParseFailure
                     .unsupportedSchemaVersion(
-                        version: 3, expectedVersion: 2)),
-            "Unsupported .pfs schema version 3 (expected 2).")
+                        version: 3, expectedVersion: 2
+                    )
+            ),
+            "Unsupported .pfs schema version 3 (expected 2)."
+        )
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanParseFailure
                     .rootIndexOutOfRange(
-                        rootIndex: 5, primCount: 1)),
-            "Root prim index 5 is out of range for 1 prim.")
+                        rootIndex: 5, primCount: 1
+                    )
+            ),
+            "Root prim index 5 is out of range for 1 prim."
+        )
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanParseFailure
                     .rootIndexOutOfRange(
-                        rootIndex: 5, primCount: 4)),
-            "Root prim index 5 is out of range for 4 prims.")
+                        rootIndex: 5, primCount: 4
+                    )
+            ),
+            "Root prim index 5 is out of range for 4 prims."
+        )
     }
 
     func testEnglishInterruptionMessages() {
@@ -1163,17 +1231,24 @@ final class StudioPlanFailureLabelsTests: XCTestCase {
             labels.message(
                 for: StudioPlanRezInterruption
                     .disconnectedAfterRezzingPrims(
-                        rezzedCount: 2, totalPrims: 4)),
-            "Disconnected after rezzing 2 of 4 prims.")
+                        rezzedCount: 2, totalPrims: 4
+                    )
+            ),
+            "Disconnected after rezzing 2 of 4 prims."
+        )
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanRezInterruption
-                    .disconnectedBeforeLinking(rezzedCount: 1)),
-            "Disconnected before linking 1 rezzed prim.")
+                    .disconnectedBeforeLinking(rezzedCount: 1)
+            ),
+            "Disconnected before linking 1 rezzed prim."
+        )
         XCTAssertEqual(
             labels.message(
-                for: StudioPlanRezInterruption.connectionLost),
-            "Connection lost during rez.")
+                for: StudioPlanRezInterruption.connectionLost
+            ),
+            "Connection lost during rez."
+        )
     }
 
     func testEnglishFailureMessages() {
@@ -1181,13 +1256,17 @@ final class StudioPlanFailureLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanRezFailure
-                    .rezBlockedBySession(primName: "Box")),
+                    .rezBlockedBySession(primName: "Box")
+            ),
             "Rezzing prim \"Box\" was blocked by "
-                + "the viewer session.")
+                + "the viewer session."
+        )
         XCTAssertEqual(
             labels.message(
-                for: StudioPlanRezFailure.unexpectedError),
-            "Failed to rez the studio plan.")
+                for: StudioPlanRezFailure.unexpectedError
+            ),
+            "Failed to rez the studio plan."
+        )
     }
 
     func testResolveDegradesPerField() {
@@ -1203,20 +1282,26 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         let labels = StudioPlanFailureLabels.english
         let one = labels.message(
             for: .rootIndexOutOfRange(
-                rootIndex: 5, primCount: 1),
-            locale: Locale(identifier: "en"))
+                rootIndex: 5, primCount: 1
+            ),
+            locale: Locale(identifier: "en")
+        )
         XCTAssertEqual(
             one,
             "Root prim index 5 is out of range "
-                + "for 1 prim.")
+                + "for 1 prim."
+        )
         let other = labels.message(
             for: .rootIndexOutOfRange(
-                rootIndex: 5, primCount: 2),
-            locale: Locale(identifier: "en"))
+                rootIndex: 5, primCount: 2
+            ),
+            locale: Locale(identifier: "en")
+        )
         XCTAssertEqual(
             other,
             "Root prim index 5 is out of range "
-                + "for 2 prims.")
+                + "for 2 prims."
+        )
     }
 
     func testAfterPrimsAndBeforeLinkingPlurals() {
@@ -1224,33 +1309,46 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(
             labels.message(
                 for: .disconnectedAfterRezzingPrims(
-                    rezzedCount: 1, totalPrims: 1),
-                locale: Locale(identifier: "en")),
-            "Disconnected after rezzing 1 of 1 prim.")
+                    rezzedCount: 1, totalPrims: 1
+                ),
+                locale: Locale(identifier: "en")
+            ),
+            "Disconnected after rezzing 1 of 1 prim."
+        )
         XCTAssertEqual(
             labels.message(
                 for: .disconnectedBeforeLinking(
-                    rezzedCount: 1),
-                locale: Locale(identifier: "en")),
-            "Disconnected before linking 1 rezzed prim.")
+                    rezzedCount: 1
+                ),
+                locale: Locale(identifier: "en")
+            ),
+            "Disconnected before linking 1 rezzed prim."
+        )
         XCTAssertEqual(
             labels.message(
                 for: .disconnectedBeforeLinking(
-                    rezzedCount: 3),
-                locale: Locale(identifier: "en")),
-            "Disconnected before linking 3 rezzed prims.")
+                    rezzedCount: 3
+                ),
+                locale: Locale(identifier: "en")
+            ),
+            "Disconnected before linking 3 rezzed prims."
+        )
     }
 
     func testRussianFewManyCategoriesKeepArgOrder() {
         let labels = StudioPlanFailureLabels.english
         let few = labels.message(
             for: .rootIndexOutOfRange(
-                rootIndex: 7, primCount: 2),
-            locale: Locale(identifier: "ru"))
+                rootIndex: 7, primCount: 2
+            ),
+            locale: Locale(identifier: "ru")
+        )
         let many = labels.message(
             for: .rootIndexOutOfRange(
-                rootIndex: 7, primCount: 5),
-            locale: Locale(identifier: "ru"))
+                rootIndex: 7, primCount: 5
+            ),
+            locale: Locale(identifier: "ru")
+        )
         XCTAssertNotEqual(few, many)
         XCTAssertTrue(few.contains("7"))
         XCTAssertTrue(few.contains("2"))
@@ -1265,17 +1363,23 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanParseFailure.emptyFile,
-                locale: Locale(identifier: "ru")),
+                locale: Locale(identifier: "ru")
+            ),
             labels.message(
-                for: StudioPlanParseFailure.emptyFile))
+                for: StudioPlanParseFailure.emptyFile
+            )
+        )
         XCTAssertEqual(
             labels.message(
                 for: StudioPlanRezInterruption
                     .connectionLost,
-                locale: Locale(identifier: "ru")),
+                locale: Locale(identifier: "ru")
+            ),
             labels.message(
                 for: StudioPlanRezInterruption
-                    .connectionLost))
+                    .connectionLost
+            )
+        )
     }
 
     // MARK: - Studio plan preflight (mirror cycle 922)
@@ -1290,14 +1394,16 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             localId: localId, name: name, ownerId: ownerId,
             groupId: groupId, isGroupOwned: isGroupOwned,
             parcelFlags: parcelFlags, maxPrims: maxPrims,
-            totalPrims: totalPrims)
+            totalPrims: totalPrims
+        )
     }
 
     func testStudioPlanPreflightBlockerOrderAndEarlyReturn() {
         let result = StudioPlanPreflightPolicy.evaluate(
             isConnected: false, parcel: nil, selfId: nil,
             activeGroupId: nil, groups: [],
-            rlvaAllowsRez: false, requiredPrims: 0)
+            rlvaAllowsRez: false, requiredPrims: 0
+        )
         XCTAssertEqual(result.blockers, [
             .notConnected, .rlvaRezRestricted, .emptyPlan,
             .parcelUnavailable,
@@ -1312,7 +1418,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             isConnected: true,
             parcel: preflightParcel(localId: -1),
             selfId: nil, activeGroupId: nil, groups: [],
-            rlvaAllowsRez: true, requiredPrims: 5)
+            rlvaAllowsRez: true, requiredPrims: 5
+        )
         XCTAssertEqual(negative.blockers, [.parcelUnavailable])
     }
 
@@ -1320,7 +1427,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         let me = UUID()
         let group = UUID()
         let nullUuid = UUID(
-            uuidString: "00000000-0000-0000-0000-000000000000")!
+            uuidString: "00000000-0000-0000-0000-000000000000"
+        )!
         func canCreate(
             _ parcel: StudioPlanPreflightParcel,
             selfId: UUID? = nil, active: UUID? = nil,
@@ -1330,49 +1438,65 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             StudioPlanPreflightPolicy.canCreateObjects(
                 parcel: parcel, selfId: selfId,
                 activeGroupId: active, groups: groups,
-                isGodlike: godlike)
+                isGodlike: godlike
+            )
         }
         // Owner, but never via a null self id or group-owned.
         XCTAssertTrue(canCreate(
-            preflightParcel(ownerId: me), selfId: me))
+            preflightParcel(ownerId: me), selfId: me
+        ))
         XCTAssertFalse(canCreate(
             preflightParcel(ownerId: nullUuid),
-            selfId: nullUuid))
+            selfId: nullUuid
+        ))
         XCTAssertFalse(canCreate(
             preflightParcel(ownerId: me, isGroupOwned: true),
-            selfId: me))
+            selfId: me
+        ))
         // Public create flag; group flag needs membership or
         // the active group, via groupId or group owner.
         XCTAssertTrue(canCreate(preflightParcel(
             parcelFlags: StudioPlanPreflightPolicy
-                .createObjectsFlag)))
+                .createObjectsFlag
+        )))
         let groupFlag = StudioPlanPreflightPolicy
             .createGroupObjectsFlag
         XCTAssertFalse(canCreate(preflightParcel(
-            groupId: group, parcelFlags: groupFlag)))
+            groupId: group, parcelFlags: groupFlag
+        )))
         XCTAssertTrue(canCreate(
             preflightParcel(
-                groupId: group, parcelFlags: groupFlag),
-            active: group))
+                groupId: group, parcelFlags: groupFlag
+            ),
+            active: group
+        ))
         XCTAssertTrue(canCreate(
             preflightParcel(
                 ownerId: group, isGroupOwned: true,
-                parcelFlags: groupFlag),
+                parcelFlags: groupFlag
+            ),
             groups: [StudioPlanPreflightGroup(
-                id: group, powers: 0)]))
+                id: group, powers: 0
+            )]
+        ))
         // Owning-group LAND_ALLOW_CREATE power, and godlike.
         XCTAssertTrue(canCreate(
             preflightParcel(ownerId: group, isGroupOwned: true),
             groups: [StudioPlanPreflightGroup(
                 id: group,
                 powers: StudioPlanPreflightPolicy
-                    .landAllowCreatePower)]))
+                    .landAllowCreatePower
+            )]
+        ))
         XCTAssertFalse(canCreate(
             preflightParcel(ownerId: group, isGroupOwned: true),
             groups: [StudioPlanPreflightGroup(
-                id: group, powers: 0)]))
+                id: group, powers: 0
+            )]
+        ))
         XCTAssertTrue(canCreate(
-            preflightParcel(), godlike: true))
+            preflightParcel(), godlike: true
+        ))
     }
 
     func testStudioPlanPreflightCapacityAndName() {
@@ -1384,42 +1508,52 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             StudioPlanPreflightPolicy.evaluate(
                 isConnected: true, parcel: parcel, selfId: me,
                 activeGroupId: nil, groups: [],
-                rlvaAllowsRez: true, requiredPrims: required)
+                rlvaAllowsRez: true, requiredPrims: required
+            )
         }
         let ok = evaluate(
-            preflightParcel(ownerId: me), required: 90)
+            preflightParcel(ownerId: me), required: 90
+        )
         XCTAssertTrue(ok.canRez)
         XCTAssertEqual(ok.remainingPrims, 90)
         XCTAssertEqual(ok.parcelName, "Home")
         let over = evaluate(
-            preflightParcel(ownerId: me), required: 91)
+            preflightParcel(ownerId: me), required: 91
+        )
         XCTAssertEqual(over.blockers, [
             .insufficientPrimCapacity(
-                required: 91, available: 90),
+                required: 91, available: 90
+            ),
         ])
         // Over-full parcel clamps remaining at zero; unknown
         // capacity (either count nil) never blocks.
         let full = evaluate(
             preflightParcel(
-                ownerId: me, maxPrims: 10, totalPrims: 25),
-            required: 1)
+                ownerId: me, maxPrims: 10, totalPrims: 25
+            ),
+            required: 1
+        )
         XCTAssertEqual(full.remainingPrims, 0)
         XCTAssertEqual(full.blockers, [
             .insufficientPrimCapacity(required: 1, available: 0),
         ])
         XCTAssertTrue(evaluate(
             preflightParcel(ownerId: me, maxPrims: nil),
-            required: 10_000).canRez)
+            required: 10_000
+        ).canRez)
         XCTAssertTrue(evaluate(
             preflightParcel(ownerId: me, totalPrims: nil),
-            required: 10_000).canRez)
+            required: 10_000
+        ).canRez)
         // Blank name is nil; padded name kept verbatim.
         XCTAssertNil(evaluate(
             preflightParcel(name: "  ", ownerId: me),
-            required: 1).parcelName)
+            required: 1
+        ).parcelName)
         XCTAssertEqual(evaluate(
             preflightParcel(name: " Home ", ownerId: me),
-            required: 1).parcelName, " Home ")
+            required: 1
+        ).parcelName, " Home ")
     }
 
     func testStudioPlanEnvelopeDefaults() {
@@ -1428,67 +1562,93 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             StudioPlanEnvelopeCodec.parse("{}"),
             .success(StudioPlanEnvelope(
                 name: "Studio Plan", primCount: 0,
-                rootIndex: 0, localTextures: [])))
+                rootIndex: 0, localTextures: []
+            ))
+        )
         // Blank name defaults; padded name trims; an
         // empty plan's claimed root is forced to 0.
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
-                #"{"name":"  ","rootIndex":7,"prims":[]}"#),
+                #"{"name":"  ","rootIndex":7,"prims":[]}"#
+            ),
             .success(StudioPlanEnvelope(
                 name: "Studio Plan", primCount: 0,
-                rootIndex: 0, localTextures: [])))
+                rootIndex: 0, localTextures: []
+            ))
+        )
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
                 #"{"name":"  Cottage ","prims":[{},{}],"#
-                    + #""rootIndex":1}"#),
+                    + #""rootIndex":1}"#
+            ),
             .success(StudioPlanEnvelope(
                 name: "Cottage", primCount: 2,
-                rootIndex: 1, localTextures: [])))
+                rootIndex: 1, localTextures: []
+            ))
+        )
     }
 
     func testStudioPlanEnvelopeFailuresInAndroidOrder() {
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse("  \n "),
-            .failure(.emptyFile))
+            .failure(.emptyFile)
+        )
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse("{nope"),
-            .failure(.invalidJson))
+            .failure(.invalidJson)
+        )
         // Root must be an object, prims an array.
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse("[1,2]"),
-            .failure(.invalidJson))
+            .failure(.invalidJson)
+        )
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(#"{"prims":{}}"#),
-            .failure(.invalidJson))
+            .failure(.invalidJson)
+        )
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(#"{"version":2}"#),
             .failure(.unsupportedSchemaVersion(
-                version: 2, expectedVersion: 1)))
+                version: 2, expectedVersion: 1
+            ))
+        )
         // Non-integer versions default to current
         // (Android intOrNull), never fail.
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
-                #"{"version":"2"}"#),
+                #"{"version":"2"}"#
+            ),
             .success(StudioPlanEnvelope(
                 name: "Studio Plan", primCount: 0,
-                rootIndex: 0, localTextures: [])))
+                rootIndex: 0, localTextures: []
+            ))
+        )
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
-                #"{"prims":[{}],"rootIndex":1}"#),
+                #"{"prims":[{}],"rootIndex":1}"#
+            ),
             .failure(.rootIndexOutOfRange(
-                rootIndex: 1, primCount: 1)))
+                rootIndex: 1, primCount: 1
+            ))
+        )
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
-                #"{"prims":[{}],"rootIndex":-1}"#),
+                #"{"prims":[{}],"rootIndex":-1}"#
+            ),
             .failure(.rootIndexOutOfRange(
-                rootIndex: -1, primCount: 1)))
+                rootIndex: -1, primCount: 1
+            ))
+        )
         // Root beats a bad local texture (Android order).
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
                 #"{"prims":[{}],"rootIndex":9,"#
-                    + #""localTextures":[{"localTextureId":"x"}]}"#),
+                    + #""localTextures":[{"localTextureId":"x"}]}"#
+            ),
             .failure(.rootIndexOutOfRange(
-                rootIndex: 9, primCount: 1)))
+                rootIndex: 9, primCount: 1
+            ))
+        )
     }
 
     func testStudioPlanEnvelopeLocalTextures() {
@@ -1498,42 +1658,51 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
                 + #""localTextureId":" \#(id) ","#
                 + #""name":"  Sign ","#
                 + #""imageBytesBase64":"aGk="},{"#
-                + #""localTextureId":"\#(id)"}]}"#)
+                + #""localTextureId":"\#(id)"}]}"#
+        )
         XCTAssertEqual(parsed, .success(StudioPlanEnvelope(
             name: "Studio Plan", primCount: 1, rootIndex: 0,
             localTextures: [
                 StudioPlanLocalTexture(
                     localTextureId: UUID(uuidString: id)!,
                     name: "Sign",
-                    imageBytes: Data("hi".utf8)),
+                    imageBytes: Data("hi".utf8)
+                ),
                 StudioPlanLocalTexture(
                     localTextureId: UUID(uuidString: id)!,
                     name: "Studio Texture",
-                    imageBytes: Data()),
-            ])))
+                    imageBytes: Data()
+                ),
+            ]
+        )))
         // Missing/blank/malformed ids are the typed
         // failure, not a crash or a guessed UUID.
         for bad in [#"{}"#, #"{"localTextureId":" "}"#,
                     #"{"localTextureId":"nope"}"#] {
             XCTAssertEqual(
                 StudioPlanEnvelopeCodec.parse(
-                    #"{"localTextures":[\#(bad)]}"#),
-                .failure(.invalidLocalTextureId))
+                    #"{"localTextures":[\#(bad)]}"#
+                ),
+                .failure(.invalidLocalTextureId)
+            )
         }
         // Malformed base64 fails closed typed (Android
         // throws uncaught; flagged tightening).
         XCTAssertEqual(
             StudioPlanEnvelopeCodec.parse(
                 #"{"localTextures":[{"localTextureId":"\#(id)","#
-                    + #""imageBytesBase64":"!!"}]}"#),
-            .failure(.invalidJson))
+                    + #""imageBytesBase64":"!!"}]}"#
+            ),
+            .failure(.invalidJson)
+        )
     }
 
     func testStudioPlanPrimBodyDefaults() {
         guard case .success(let bodies) =
             StudioPlanPrimBodyCodec.parse(
-                #"{"prims":[{}]}"#),
-              bodies.count == 1
+                #"{"prims":[{}]}"#
+            ),
+            bodies.count == 1
         else { return XCTFail("expected one prim body") }
         let body = bodies[0]
         XCTAssertEqual(body.name, "Prim 1")
@@ -1546,7 +1715,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(body.rotation, .identity)
         XCTAssertEqual(
             body.scale,
-            StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5))
+            StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5)
+        )
         XCTAssertEqual(body.flags, StudioPlanPrimFlags())
         XCTAssertNil(body.light)
         XCTAssertNil(body.lightImage)
@@ -1555,7 +1725,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         // No prims key is an empty body list, not a failure.
         XCTAssertEqual(
             StudioPlanPrimBodyCodec.parse("{}"),
-            .success([]))
+            .success([])
+        )
     }
 
     func testStudioPlanPrimBodyFieldsAndPreset() {
@@ -1572,7 +1743,7 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             + #""profileCurve":33},"rotation":[2,0,0,0]}]}"#
         guard case .success(let bodies) =
             StudioPlanPrimBodyCodec.parse(json),
-              bodies.count == 2
+            bodies.count == 2
         else { return XCTFail("expected two prim bodies") }
         // Name is not trimmed; string/number flags and
         // a string float fall back to defaults.
@@ -1582,11 +1753,13 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(bodies[0].params.pathEnd, 1)
         XCTAssertEqual(
             bodies[0].positionOffset,
-            StudioPlanVec3(x: 1, y: 2, z: 0))
+            StudioPlanVec3(x: 1, y: 2, z: 0)
+        )
         XCTAssertEqual(bodies[0].rotation, .identity)
         XCTAssertEqual(
             bodies[0].scale,
-            StudioPlanVec3(x: 1, y: 0, z: 0))
+            StudioPlanVec3(x: 1, y: 0, z: 0)
+        )
         XCTAssertTrue(bodies[0].flags.usePhysics)
         XCTAssertFalse(bodies[0].flags.isPhantom)
         XCTAssertFalse(bodies[0].flags.castShadows)
@@ -1594,7 +1767,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         // Android per-field defaults.
         XCTAssertEqual(bodies[0].light, StudioPlanLight())
         XCTAssertEqual(
-            bodies[0].textures, StudioPlanTextureEntry())
+            bodies[0].textures, StudioPlanTextureEntry()
+        )
         XCTAssertNil(bodies[0].lightImage)
         XCTAssertNil(bodies[0].flexible)
         // Blank name falls back; unknown preset infers
@@ -1604,21 +1778,27 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(bodies[1].preset, .tube)
         XCTAssertEqual(
             bodies[1].rotation,
-            StudioPlanQuat(x: 1, y: 0, z: 0, w: 0))
+            StudioPlanQuat(x: 1, y: 0, z: 0, w: 0)
+        )
     }
 
     func testStudioPlanPrimBodyFailures() {
         XCTAssertEqual(
             StudioPlanPrimBodyCodec.parse("  "),
-            .failure(.emptyFile))
+            .failure(.emptyFile)
+        )
         XCTAssertEqual(
             StudioPlanPrimBodyCodec.parse("{nope"),
-            .failure(.invalidJson))
+            .failure(.invalidJson)
+        )
         XCTAssertEqual(
             StudioPlanPrimBodyCodec.parse(
-                #"{"version":2,"prims":[]}"#),
+                #"{"version":2,"prims":[]}"#
+            ),
             .failure(.unsupportedSchemaVersion(
-                version: 2, expectedVersion: 1)))
+                version: 2, expectedVersion: 1
+            ))
+        )
         // Android throws uncaught on these shapes; iOS
         // fails closed typed.
         for bad in [
@@ -1633,14 +1813,16 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         ] {
             XCTAssertEqual(
                 StudioPlanPrimBodyCodec.parse(bad),
-                .failure(.invalidJson), bad)
+                .failure(.invalidJson), bad
+            )
         }
         // A zero quaternion normalizes to identity,
         // never NaN components.
         guard case .success(let bodies) =
             StudioPlanPrimBodyCodec.parse(
-                #"{"prims":[{"rotation":[0,0,0,0]}]}"#),
-              bodies.count == 1
+                #"{"prims":[{"rotation":[0,0,0,0]}]}"#
+            ),
+            bodies.count == 1
         else { return XCTFail("expected one prim body") }
         XCTAssertEqual(bodies[0].rotation, .identity)
     }
@@ -1662,7 +1844,7 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             + #""-1":{},"x":{}}}}]}"#
         guard case .success(let bodies) =
             StudioPlanPrimBodyCodec.parse(json),
-              bodies.count == 1
+            bodies.count == 1
         else { return XCTFail("expected one prim body") }
         let body = bodies[0]
         XCTAssertEqual(body.light?.colorR, 0.5)
@@ -1676,29 +1858,35 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(body.lightImage?.isSpotlight, false)
         XCTAssertEqual(
             body.lightImage?.fov ?? 0, Float.pi / 2,
-            accuracy: 0.0001)
+            accuracy: 0.0001
+        )
         XCTAssertEqual(body.lightImage?.focus, 0.5)
         XCTAssertEqual(body.flexible?.softness, 3)
         XCTAssertEqual(body.flexible?.gravity, 0.1)
         XCTAssertEqual(body.flexible?.drag, 2)
         XCTAssertEqual(
             body.flexible?.force,
-            StudioPlanVec3(x: 1, y: 2, z: 0))
+            StudioPlanVec3(x: 1, y: 2, z: 0)
+        )
         // A 3-component colour is white, not partial.
         XCTAssertEqual(
-            body.textures?.defaultFace.color, [1, 1, 1, 1])
+            body.textures?.defaultFace.color, [1, 1, 1, 1]
+        )
         XCTAssertEqual(
             body.textures?.defaultFace.textureId,
-            StudioPlanFaceAppearance.blankTextureId)
+            StudioPlanFaceAppearance.blankTextureId
+        )
         XCTAssertEqual(body.textures?.defaultFace.repeatU, 2)
         XCTAssertEqual(
-            body.textures?.defaultFace.fullbright, true)
+            body.textures?.defaultFace.fullbright, true
+        )
         XCTAssertEqual(body.textures?.defaultFace.texGen, 2)
         XCTAssertNil(body.textures?.defaultFace.materialId)
         // Negative/non-integer face keys are skipped.
         XCTAssertEqual(body.textures?.faces.count, 1)
         XCTAssertEqual(
-            body.textures?.faces[1]?.color, [0, 0, 0, 0.5])
+            body.textures?.faces[1]?.color, [0, 0, 0, 0.5]
+        )
         XCTAssertEqual(body.textures?.faces[1]?.glow, 0.25)
         // Non-object section shapes fail closed.
         for bad in [
@@ -1709,7 +1897,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         ] {
             XCTAssertEqual(
                 StudioPlanPrimBodyCodec.parse(bad),
-                .failure(.invalidJson), bad)
+                .failure(.invalidJson), bad
+            )
         }
     }
 
@@ -1748,8 +1937,10 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(plan.localTextures.count, 1)
         XCTAssertEqual(
             plan.referencedLocalTextureIds().map(
-                \.uuidString.lowercased),
-            [a, b, c])
+                \.uuidString.lowercased
+            ),
+            [a, b, c]
+        )
     }
 
     func testStudioPlanFullDecodeFailureOrder() {
@@ -1757,23 +1948,31 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         // parses prims first, kt:161-173).
         XCTAssertEqual(
             StudioPlanCodec.parse(
-                #"{"rootIndex":9,"prims":[{"params":1}]}"#),
-            .failure(.invalidJson))
+                #"{"rootIndex":9,"prims":[{"params":1}]}"#
+            ),
+            .failure(.invalidJson)
+        )
         XCTAssertEqual(
             StudioPlanCodec.parse(
-                #"{"rootIndex":9,"prims":[{}]}"#),
+                #"{"rootIndex":9,"prims":[{}]}"#
+            ),
             .failure(.rootIndexOutOfRange(
-                rootIndex: 9, primCount: 1)))
+                rootIndex: 9, primCount: 1
+            ))
+        )
         XCTAssertEqual(
             StudioPlanCodec.parse(
                 #"{"prims":[{}],"localTextures":"#
-                + #"[{"localTextureId":"nope"}]}"#),
-            .failure(.invalidLocalTextureId))
+                    + #"[{"localTextureId":"nope"}]}"#
+            ),
+            .failure(.invalidLocalTextureId)
+        )
         // Codec failures render through the c916 labels:
         // one shared failure type, not two.
         XCTAssertFalse(
             StudioPlanFailureLabels.english
-                .message(for: .emptyFile).isEmpty)
+                .message(for: .emptyFile).isEmpty
+        )
     }
 
     func testStudioPlanWizardGating() {
@@ -1781,78 +1980,103 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         // No plan: rez hidden-gate fails, picker shows,
         // sheet dismissible, no section.
         XCTAssertTrue(
-            StudioPlanWizardPolicy.canDismiss(state))
+            StudioPlanWizardPolicy.canDismiss(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.showsCancelButton(state))
+            StudioPlanWizardPolicy.showsCancelButton(state)
+        )
         XCTAssertTrue(
-            StudioPlanWizardPolicy.showsRezButton(state))
+            StudioPlanWizardPolicy.showsRezButton(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.rezEnabled(state))
+            StudioPlanWizardPolicy.rezEnabled(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.canStartRez(state))
+            StudioPlanWizardPolicy.canStartRez(state)
+        )
         XCTAssertEqual(
-            StudioPlanWizardPolicy.section(state), .none)
+            StudioPlanWizardPolicy.section(state), .none
+        )
         // Plan + clean preflight enables rez; quoting
         // disables the button but not the start guard.
         state.hasPlan = true
         state.preflight = StudioPlanPreflightResult(
             parcelName: "P", canCreateObjects: true,
             remainingPrims: 10, requiredPrims: 2,
-            blockers: [])
+            blockers: []
+        )
         state.referencedLocalTextureCount = 1
         XCTAssertTrue(
-            StudioPlanWizardPolicy.rezEnabled(state))
+            StudioPlanWizardPolicy.rezEnabled(state)
+        )
         XCTAssertEqual(
             StudioPlanWizardPolicy.section(state),
-            .preflight)
+            .preflight
+        )
         XCTAssertTrue(
-            StudioPlanWizardPolicy.texturesVisible(state))
+            StudioPlanWizardPolicy.texturesVisible(state)
+        )
         state.isQuoting = true
         XCTAssertFalse(
-            StudioPlanWizardPolicy.rezEnabled(state))
+            StudioPlanWizardPolicy.rezEnabled(state)
+        )
         XCTAssertTrue(
-            StudioPlanWizardPolicy.canStartRez(state))
+            StudioPlanWizardPolicy.canStartRez(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.canQuote(state))
+            StudioPlanWizardPolicy.canQuote(state)
+        )
         state.isQuoting = false
         state.isConnected = true
         XCTAssertTrue(
-            StudioPlanWizardPolicy.canQuote(state))
+            StudioPlanWizardPolicy.canQuote(state)
+        )
         // Blocked preflight never enables rez.
         state.preflight = StudioPlanPreflightResult(
             parcelName: nil, canCreateObjects: false,
             remainingPrims: nil, requiredPrims: 2,
-            blockers: [.parcelUnavailable])
+            blockers: [.parcelUnavailable]
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.rezEnabled(state))
+            StudioPlanWizardPolicy.rezEnabled(state)
+        )
         // Running: no dismiss/picker/rez button, cancel
         // shows, progress section beats outcome.
         state.isRunning = true
         state.hasProgress = true
         state.hasOutcome = true
         XCTAssertFalse(
-            StudioPlanWizardPolicy.canDismiss(state))
+            StudioPlanWizardPolicy.canDismiss(state)
+        )
         XCTAssertTrue(
-            StudioPlanWizardPolicy.showsCancelButton(state))
+            StudioPlanWizardPolicy.showsCancelButton(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.showsRezButton(state))
+            StudioPlanWizardPolicy.showsRezButton(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.pickerVisible(state))
+            StudioPlanWizardPolicy.pickerVisible(state)
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.canStartRez(state))
+            StudioPlanWizardPolicy.canStartRez(state)
+        )
         XCTAssertEqual(
             StudioPlanWizardPolicy.section(state),
-            .progress)
+            .progress
+        )
         // Outcome without running hides the rez button.
         state.isRunning = false
         state.hasProgress = false
         XCTAssertFalse(
-            StudioPlanWizardPolicy.showsRezButton(state))
+            StudioPlanWizardPolicy.showsRezButton(state)
+        )
         XCTAssertEqual(
             StudioPlanWizardPolicy.section(state),
-            .outcome)
+            .outcome
+        )
         XCTAssertFalse(
-            StudioPlanWizardPolicy.texturesVisible(state))
+            StudioPlanWizardPolicy.texturesVisible(state)
+        )
     }
 
     func testStudioPlanWizardProgressMath() {
@@ -1865,20 +2089,24 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(initial.activeLabel, "Forge")
         XCTAssertEqual(
             StudioPlanWizardPolicy
-                .progressFraction(initial), 0)
+                .progressFraction(initial), 0
+        )
         let step = StudioPlanWizardPolicy
             .displayStep(initial)
         XCTAssertEqual(step.current, 1)
         XCTAssertEqual(step.total, 1)
         XCTAssertNil(
-            StudioPlanWizardPolicy.phaseCounts(initial))
+            StudioPlanWizardPolicy.phaseCounts(initial)
+        )
         // Fraction clamps both ends; zero total is 0.
         let over = StudioPlanRezProgress(
             phase: .rezzingPrims, currentStep: 9,
             totalSteps: 4, rezzedPrimsCount: 4,
-            totalPrimsCount: 4, activeLabel: "Root")
+            totalPrimsCount: 4, activeLabel: "Root"
+        )
         XCTAssertEqual(
-            StudioPlanWizardPolicy.progressFraction(over), 1)
+            StudioPlanWizardPolicy.progressFraction(over), 1
+        )
         let counts = StudioPlanWizardPolicy
             .phaseCounts(over)
         XCTAssertEqual(counts?.current, 4)
@@ -1887,7 +2115,8 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             phase: .uploadingTextures, currentStep: 1,
             totalSteps: 3, rezzedPrimsCount: 0,
             totalPrimsCount: 2, uploadedTexturesCount: 0,
-            totalTexturesCount: 0, activeLabel: "Tex")
+            totalTexturesCount: 0, activeLabel: "Tex"
+        )
         let uploadCounts = StudioPlanWizardPolicy
             .phaseCounts(uploading)
         XCTAssertEqual(uploadCounts?.current, 1)
@@ -1895,41 +2124,56 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         let linking = StudioPlanRezProgress(
             phase: .linking, currentStep: 3, totalSteps: 3,
             rezzedPrimsCount: 2, totalPrimsCount: 2,
-            activeLabel: "Forge")
+            activeLabel: "Forge"
+        )
         XCTAssertNil(
-            StudioPlanWizardPolicy.phaseCounts(linking))
+            StudioPlanWizardPolicy.phaseCounts(linking)
+        )
     }
 
     func testStudioPlanPickerEffectsAndOutcome() {
         XCTAssertEqual(
             StudioPlanPickerPolicy.effects(for: .cancelled),
-            StudioPlanPickerEffects())
+            StudioPlanPickerEffects()
+        )
         XCTAssertEqual(
             StudioPlanPickerPolicy.effects(
-                for: .loadStarted),
+                for: .loadStarted
+            ),
             StudioPlanPickerEffects(
-                clearsLoadError: true, clearsOutcome: true))
+                clearsLoadError: true, clearsOutcome: true
+            )
+        )
         XCTAssertEqual(
             StudioPlanPickerPolicy.effects(for: .loaded),
-            StudioPlanPickerEffects(resetsQuote: true))
+            StudioPlanPickerEffects(resetsQuote: true)
+        )
         XCTAssertEqual(
             StudioPlanPickerPolicy.effects(
-                for: .loadFailed),
+                for: .loadFailed
+            ),
             StudioPlanPickerEffects(
-                clearsPlan: true, resetsQuote: true))
+                clearsPlan: true, resetsQuote: true
+            )
+        )
         XCTAssertEqual(
             StudioPlanRezOutcome.completed(
                 rezzedCount: 2, linked: true,
                 uploadedTexturesCount: 1,
-                localIds: [7, 8]).rezzedCount, 2)
+                localIds: [7, 8]
+            ).rezzedCount, 2
+        )
         XCTAssertNil(
             StudioPlanRezOutcome.blocked(
                 preflight: StudioPlanPreflightResult(
                     parcelName: nil,
                     canCreateObjects: false,
                     remainingPrims: nil, requiredPrims: 1,
-                    blockers: [.notConnected]))
-                .rezzedCount)
+                    blockers: [.notConnected]
+                )
+            )
+            .rezzedCount
+        )
     }
 
     func testStudioPlanQuoteSummaryAndMissing() async throws {
@@ -1958,17 +2202,20 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             .quoteLocalTextureUploads(
                 plan: plan,
                 sessionEntries: [bId: StudioPlanSessionTextureEntry(
-                    displayName: "  ", pngBytes: Data([1]))]
+                    displayName: "  ", pngBytes: Data([1])
+                )]
             ) { name, description in
                 box.calls.append(name + "|" + description)
                 return NewFileAgentInventoryQuote(
                     uploaderURL: URL(
-                        string: "https://example.invalid/up")!,
+                        string: "https://example.invalid/up"
+                    )!,
                     uploadPrice: name == "A" ? 10 : 7,
                     targetFolderId: UUID(),
                     assetType: "texture",
                     inventoryType: "texture",
-                    expectedUploadCost: name == "A" ? 10 : 7)
+                    expectedUploadCost: name == "A" ? 10 : 7
+                )
             }
         // Embedded A first, session B renamed, C missing.
         XCTAssertEqual(box.calls, [
@@ -1979,12 +2226,15 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
         XCTAssertEqual(summary.quotesByLocalId.count, 2)
         XCTAssertEqual(
             summary.missingPayloadIds.map(
-                \.uuidString.lowercased), [c])
+                \.uuidString.lowercased
+            ), [c]
+        )
     }
 
     func testStudioPlanQuoteEmptyAndPayloadFallback() async throws {
         guard case .success(let plan) = StudioPlanCodec.parse(
-            #"{"prims":[{}]}"#) else {
+            #"{"prims":[{}]}"#
+        ) else {
             XCTFail("decode failed")
             return
         }
@@ -1995,26 +2245,34 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
             }
         XCTAssertEqual(summary, StudioPlanTextureQuoteSummary(
             quotesByLocalId: [:], totalUploadPrice: 0,
-            missingPayloadIds: []))
+            missingPayloadIds: []
+        ))
         // Empty embedded bytes fall through to the
         // session entry; empty session bytes are missing.
         let id = UUID()
         let embedded = [id: StudioPlanLocalTexture(
             localTextureId: id, name: "Empty",
-            imageBytes: Data())]
+            imageBytes: Data()
+        )]
         XCTAssertEqual(
             StudioPlanQuotePolicy.resolvePayload(
                 localTextureId: id, embeddedById: embedded,
                 sessionEntries: [id: StudioPlanSessionTextureEntry(
-                    displayName: "Kept", pngBytes: Data([2]))])?.name,
-            "Kept")
+                    displayName: "Kept", pngBytes: Data([2])
+                )]
+            )?.name,
+            "Kept"
+        )
         XCTAssertNil(StudioPlanQuotePolicy.resolvePayload(
             localTextureId: id, embeddedById: embedded,
             sessionEntries: [id: StudioPlanSessionTextureEntry(
-                displayName: "Kept", pngBytes: Data())]))
+                displayName: "Kept", pngBytes: Data()
+            )]
+        ))
         XCTAssertNil(StudioPlanQuotePolicy.resolvePayload(
             localTextureId: id, embeddedById: [:],
-            sessionEntries: [:]))
+            sessionEntries: [:]
+        ))
     }
 
     func testStudioPlanQuoteFailureAborts() async throws {
@@ -2045,11 +2303,13 @@ final class StudioPlanPluralLocaleTests: XCTestCase {
                     if name == "B" { throw QuoteBoom() }
                     return NewFileAgentInventoryQuote(
                         uploaderURL: URL(
-                            string: "https://example.invalid/up")!,
+                            string: "https://example.invalid/up"
+                        )!,
                         uploadPrice: 10, targetFolderId: UUID(),
                         assetType: "texture",
                         inventoryType: "texture",
-                        expectedUploadCost: 10)
+                        expectedUploadCost: 10
+                    )
                 }
             XCTFail("quote failure must propagate")
         } catch is QuoteBoom {
@@ -2065,7 +2325,8 @@ final class DesktopChromeLabelsTests: XCTestCase {
         XCTAssertEqual(labels.camHud, "CAM HUD")
         XCTAssertEqual(labels.floaterOpen, "Open")
         XCTAssertEqual(
-            labels.nearbyChatPlaceholder, "Nearby Chat\u{2026}")
+            labels.nearbyChatPlaceholder, "Nearby Chat\u{2026}"
+        )
         XCTAssertEqual(labels.sayButton, "SAY")
         XCTAssertEqual(labels.themeStudio, "Theme Studio")
     }
@@ -2074,7 +2335,8 @@ final class DesktopChromeLabelsTests: XCTestCase {
         for key in L10n.Shell.Desktop.allKeys {
             XCTAssertTrue(
                 LocalizedStrings.allKeys.contains(key),
-                key.rawValue)
+                key.rawValue
+            )
         }
         XCTAssertEqual(L10n.Shell.Desktop.allKeys.count, 5)
     }
@@ -2097,7 +2359,8 @@ final class DesktopChromeLabelsTests: XCTestCase {
         XCTAssertEqual(labels.camHud, "KAM-HUD")
         XCTAssertEqual(labels.floaterOpen, "Open")
         XCTAssertEqual(
-            labels.nearbyChatPlaceholder, "Nearby Chat\u{2026}")
+            labels.nearbyChatPlaceholder, "Nearby Chat\u{2026}"
+        )
         XCTAssertEqual(labels.sayButton, "SAY")
         XCTAssertEqual(labels.themeStudio, "Theme Studio")
     }
@@ -2110,7 +2373,8 @@ final class WizardClosures1802Tests: XCTestCase {
     func testClosuresPassThroughToRootView() async throws {
         let plan = StudioPlan(
             name: "Closures", prims: [], rootIndex: 0,
-            localTextures: [])
+            localTextures: []
+        )
         var preflightNames: [String] = []
         var quoteNames: [String] = []
         var rezLinks: [Bool] = []
@@ -2121,37 +2385,46 @@ final class WizardClosures1802Tests: XCTestCase {
                 return StudioPlanPreflightResult(
                     parcelName: nil, canCreateObjects: true,
                     remainingPrims: 10, requiredPrims: 0,
-                    blockers: [])
+                    blockers: []
+                )
             },
             onQuote: { plan in
                 quoteNames.append(plan.name)
                 return StudioPlanTextureQuoteSummary(
                     quotesByLocalId: [:],
                     totalUploadPrice: 0,
-                    missingPayloadIds: [])
+                    missingPayloadIds: []
+                )
             },
             onRez: { _, link, _, _ in
                 rezLinks.append(link)
                 return .completed(
                     rezzedCount: 0, linked: link,
-                    uploadedTexturesCount: 0, localIds: [])
+                    uploadedTexturesCount: 0, localIds: []
+                )
             },
-            onCancelRez: { cancelCount += 1 })
+            onCancelRez: { cancelCount += 1 }
+        )
         let view = closures.rootView(
-            isConnected: true, isBuildSurfaceActive: false)
+            isConnected: true, isBuildSurfaceActive: false
+        )
         XCTAssertTrue(view.isConnected)
         XCTAssertFalse(view.isBuildSurfaceActive)
         XCTAssertEqual(
-            view.preflightForPlan(plan)?.canRez, true)
+            view.preflightForPlan(plan)?.canRez, true
+        )
         let quote = try await view.onQuote(plan)
         XCTAssertEqual(quote.totalUploadPrice, 0)
         let outcome = await view.onRez(
-            plan, true, quote) { _ in }
+            plan, true, quote
+        ) { _ in }
         XCTAssertEqual(
             outcome,
             .completed(
                 rezzedCount: 0, linked: true,
-                uploadedTexturesCount: 0, localIds: []))
+                uploadedTexturesCount: 0, localIds: []
+            )
+        )
         view.onCancelRez()
         XCTAssertEqual(preflightNames, ["Closures"])
         XCTAssertEqual(quoteNames, ["Closures"])
@@ -2166,14 +2439,17 @@ final class WizardClosures1802Tests: XCTestCase {
                 StudioPlanTextureQuoteSummary(
                     quotesByLocalId: [:],
                     totalUploadPrice: 0,
-                    missingPayloadIds: [])
+                    missingPayloadIds: []
+                )
             },
             onRez: { _, _, _, _ in
                 .cancelled(rezzedCount: 0, localIds: [])
-            })
+            }
+        )
         closures.onCancelRez()
         let view = closures.rootView(
-            isConnected: false, isBuildSurfaceActive: true)
+            isConnected: false, isBuildSurfaceActive: true
+        )
         XCTAssertFalse(view.isConnected)
         XCTAssertTrue(view.isBuildSurfaceActive)
     }

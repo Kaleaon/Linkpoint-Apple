@@ -513,7 +513,8 @@ final class BackgroundSessionLifecycleController {
             }
             group.addTask {
                 try? await Task.sleep(
-                    for: .milliseconds(budgetMs))
+                    for: .milliseconds(budgetMs)
+                )
             }
             _ = await group.next()
             group.cancelAll()
@@ -574,7 +575,8 @@ final class BackgroundSessionLifecycleController {
                 self.keepaliveScheduleTarget = nil
                 self.keepaliveTickTask = nil
                 _ = await self.executeBackgroundHeartbeat(
-                    work: flush)
+                    work: flush
+                )
             case .reconnectBackoff:
                 guard self.autoReloginTask == nil else { return }
                 self.keepaliveScheduleTarget = nil
@@ -917,7 +919,8 @@ final class BackgroundSessionLifecycleController {
                 return
             case .waitDelayThenLogin:
                 updateAutoReconnectPhase(
-                    .scheduled(delayMs: BackgroundSessionPolicy.autoReloginDelayMs))
+                    .scheduled(delayMs: BackgroundSessionPolicy.autoReloginDelayMs)
+                )
                 setReloginState(
                     active: true,
                     status: BackgroundSessionPolicy.statusReconnecting,

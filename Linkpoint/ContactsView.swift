@@ -362,14 +362,15 @@ struct ContactsView: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.linkpointFocusable)
                     .accessibilityLabel(
                         ContactsDeleteLabels
                             .localized(in: locale)
                             .label(name: entry.displayName)
                     )
                     .accessibilityIdentifier(
-                        "contact_delete_\(entry.id)")
+                        "contact_delete_\(entry.id)"
+                    )
                 }
             }
             .frame(minHeight: rowMinHeight, alignment: .leading)
@@ -567,7 +568,6 @@ private struct ContactEditorSheet: View {
     }
 }
 
-
 // MARK: - ContactsDeleteLabels (session 1723)
 
 /// Android e32c4bef: the contact-row delete icon's
@@ -600,13 +600,16 @@ struct ContactsDeleteLabels: Equatable {
         ContactsDeleteLabels(
             deleteTemplate: template(
                 localized(
-                    L10n.Shell.Contacts.deleteContactNameA11y)
-            ) ?? english.deleteTemplate)
+                    L10n.Shell.Contacts.deleteContactNameA11y
+                )
+            ) ?? english.deleteTemplate
+        )
     }
 
     func label(name: String) -> String {
         deleteTemplate.replacingOccurrences(
-            of: "{name}", with: name)
+            of: "{name}", with: name
+        )
     }
 
     /// Exactly the onDelete scope: local-only rows.
@@ -620,13 +623,15 @@ struct ContactsDeleteLabels: Equatable {
         _ value: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != L10n.Shell.Contacts
                   .deleteContactNameA11y.rawValue,
               trimmed != "social_contacts_delete_cd",
               trimmed.components(
-                  separatedBy: "{name}").count == 2,
+                  separatedBy: "{name}"
+              ).count == 2,
               !trimmed.contains("%"),
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters

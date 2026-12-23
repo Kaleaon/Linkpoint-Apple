@@ -343,30 +343,36 @@ final class MapSearchTeleportPolicyTests: XCTestCase {
     }
 }
 
-
 final class RegionRatingLabelsTests: XCTestCase {
     func testRatingKindMappingMatchesAndroid() {
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: 13),
-            .general)
+            .general
+        )
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: 21),
-            .moderate)
+            .moderate
+        )
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: 42),
-            .adult)
+            .adult
+        )
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: 254),
-            .offline)
+            .offline
+        )
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: 255),
-            .water)
+            .water
+        )
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: nil),
-            .unknown)
+            .unknown
+        )
         XCTAssertEqual(
             MapSearchTeleportPolicy.ratingKind(access: 99),
-            .unknown)
+            .unknown
+        )
     }
 
     func testEnglishLabelsMatchRatingName() {
@@ -374,9 +380,12 @@ final class RegionRatingLabelsTests: XCTestCase {
             XCTAssertEqual(
                 RegionRatingLabels.english.label(
                     for: MapSearchTeleportPolicy
-                        .ratingKind(access: access)),
+                        .ratingKind(access: access)
+                ),
                 MapSearchTeleportPolicy.ratingName(
-                    access: access))
+                    access: access
+                )
+            )
         }
     }
 
@@ -398,15 +407,18 @@ final class RegionRatingLabelsTests: XCTestCase {
         XCTAssertEqual(labels.water, "Water")
         XCTAssertEqual(labels.moderate, "OK")
         XCTAssertEqual(
-            labels.label(for: .unknown), "OK")
+            labels.label(for: .unknown), "OK"
+        )
     }
 
     func testRatingKeysAreTyped() {
         XCTAssertEqual(
             L10n.World.mapSimRatingGeneral.rawValue,
-            "world_map_sim_rating_general")
+            "world_map_sim_rating_general"
+        )
         XCTAssertTrue(L10n.World.allKeys.contains(
-            L10n.World.mapSimStatusWater))
+            L10n.World.mapSimStatusWater
+        ))
     }
 }
 
@@ -414,9 +426,11 @@ final class RegionFlagLabelsTests: XCTestCase {
     func testDecodeZeroAndUnknownBitsEmpty() {
         XCTAssertEqual(RegionFlagKind.decode(flags: 0), [])
         XCTAssertEqual(
-            RegionFlagKind.decode(flags: 0x0000_0008), [])
+            RegionFlagKind.decode(flags: 0x0000_0008), []
+        )
         XCTAssertEqual(
-            RegionFlagKind.decodeLabels(flags: 0), [])
+            RegionFlagKind.decodeLabels(flags: 0), []
+        )
     }
 
     func testDecodeOrderMatchesAndroid() {
@@ -430,7 +444,8 @@ final class RegionFlagLabelsTests: XCTestCase {
             ["Damage", "Allow Landmark", "Allow Set Home",
              "Fixed Sun", "No Collisions", "No Scripts",
              "No Physics", "Sandbox", "No Fly",
-             "Direct TP", "No Push", "Voice"])
+             "Direct TP", "No Push", "Voice"]
+        )
     }
 
     func testEnglishLabelsByteIdentical() {
@@ -438,10 +453,12 @@ final class RegionFlagLabelsTests: XCTestCase {
             .damage, .allowLandmark, .allowSetHome,
             .fixedSun, .noCollisions, .noScripts,
             .noPhysics, .sandbox, .noFly, .directTp,
-            .noPush, .voice]
+            .noPush, .voice,
+        ]
         XCTAssertEqual(
             RegionFlagLabels.english.labels(for: kinds),
-            kinds.map { $0.label })
+            kinds.map { $0.label }
+        )
     }
 
     func testResolveDegradesPerField() {
@@ -464,31 +481,39 @@ final class RegionFlagLabelsTests: XCTestCase {
     }
 }
 
-
 final class MapItemTypeLabelsTests: XCTestCase {
     func testEnglishMatchesAndroidCoreLabel() {
         let labels = MapItemTypeLabels.english
         XCTAssertEqual(labels.label(forItemType: 1), "Telehub")
         XCTAssertEqual(
-            labels.label(forItemType: 2), "General Event")
+            labels.label(forItemType: 2), "General Event"
+        )
         XCTAssertEqual(
-            labels.label(forItemType: 3), "Moderate Event")
+            labels.label(forItemType: 3), "Moderate Event"
+        )
         XCTAssertEqual(
-            labels.label(forItemType: 11), "Adult Event")
+            labels.label(forItemType: 11), "Adult Event"
+        )
         XCTAssertEqual(
-            labels.label(forItemType: 4), "Popular Place")
+            labels.label(forItemType: 4), "Popular Place"
+        )
         XCTAssertEqual(labels.label(forItemType: 5), "Infohub")
         XCTAssertEqual(
-            labels.label(forItemType: 6), "Land for Sale")
+            labels.label(forItemType: 6), "Land for Sale"
+        )
         XCTAssertEqual(
-            labels.label(forItemType: 8), "Land for Sale")
+            labels.label(forItemType: 8), "Land for Sale"
+        )
         XCTAssertEqual(
             labels.label(forItemType: 10),
-            "Adult Land for Sale")
+            "Adult Land for Sale"
+        )
         XCTAssertEqual(
-            labels.label(forItemType: 7), "Residents")
+            labels.label(forItemType: 7), "Residents"
+        )
         XCTAssertEqual(
-            labels.label(forItemType: 9), "Classified")
+            labels.label(forItemType: 9), "Classified"
+        )
         XCTAssertEqual(labels.label(forItemType: 0), "Map Item")
         XCTAssertEqual(labels.label(forItemType: 99), "Map Item")
     }
@@ -502,7 +527,8 @@ final class MapItemTypeLabelsTests: XCTestCase {
         }
         XCTAssertEqual(labels.label(forItemType: 1), "Tele X")
         XCTAssertEqual(
-            labels.label(forItemType: 7), "Residents")
+            labels.label(forItemType: 7), "Residents"
+        )
     }
 }
 
@@ -513,20 +539,26 @@ final class WorldMapAccessibilityLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.gridDescription(
                 regionName: " Ahern ", gridX: 1000,
-                gridY: 1000),
+                gridY: 1000
+            ),
             "5 by 5 region map centered on current "
-                + "region Ahern")
+                + "region Ahern"
+        )
         XCTAssertEqual(
             labels.gridDescription(
                 regionName: "  ", gridX: 1000,
-                gridY: 1001),
+                gridY: 1001
+            ),
             "5 by 5 region map centered on current "
-                + "region 1000, 1001")
+                + "region 1000, 1001"
+        )
         XCTAssertEqual(
             labels.gridDescription(
-                regionName: nil, gridX: 1, gridY: 2),
+                regionName: nil, gridX: 1, gridY: 2
+            ),
             "5 by 5 region map centered on current "
-                + "region 1, 2")
+                + "region 1, 2"
+        )
     }
 
     func testEnglishTileDescriptions() {
@@ -535,24 +567,32 @@ final class WorldMapAccessibilityLabelsTests: XCTestCase {
             labels.tileDescription(
                 regionName: "Ahern", gridX: 1000,
                 gridY: 1000, isCurrent: false,
-                isOnline: true),
-            "Ahern, grid 1000, 1000")
+                isOnline: true
+            ),
+            "Ahern, grid 1000, 1000"
+        )
         XCTAssertEqual(
             labels.tileDescription(
                 regionName: "Ahern", gridX: 1000,
                 gridY: 1000, isCurrent: true,
-                isOnline: true),
-            "Ahern, grid 1000, 1000, current region")
+                isOnline: true
+            ),
+            "Ahern, grid 1000, 1000, current region"
+        )
         XCTAssertEqual(
             labels.tileDescription(
                 regionName: nil, gridX: 3, gridY: 4,
-                isCurrent: true, isOnline: true),
-            "Region at grid 3, 4, current region")
+                isCurrent: true, isOnline: true
+            ),
+            "Region at grid 3, 4, current region"
+        )
         XCTAssertEqual(
             labels.tileDescription(
                 regionName: "Ahern", gridX: 3, gridY: 4,
-                isCurrent: true, isOnline: false),
-            "Offline water tile at 3, 4")
+                isCurrent: true, isOnline: false
+            ),
+            "Offline water tile at 3, 4"
+        )
     }
 
     func testResolveDegradesPerField() {
@@ -571,13 +611,18 @@ final class WorldMapAccessibilityLabelsTests: XCTestCase {
         XCTAssertEqual(
             labels.tileDescription(
                 regionName: "Ahern", gridX: 1, gridY: 2,
-                isCurrent: false, isOnline: true),
-            "Ahern, Raster 1, 2")
+                isCurrent: false, isOnline: true
+            ),
+            "Ahern, Raster 1, 2"
+        )
         XCTAssertEqual(
             labels.gridDescription(
-                regionName: nil, gridX: 1, gridY: 2),
+                regionName: nil, gridX: 1, gridY: 2
+            ),
             WorldMapAccessibilityLabels.english
                 .gridDescription(
-                    regionName: nil, gridX: 1, gridY: 2))
+                    regionName: nil, gridX: 1, gridY: 2
+                )
+        )
     }
 }

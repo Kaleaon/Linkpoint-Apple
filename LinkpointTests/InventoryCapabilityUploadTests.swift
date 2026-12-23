@@ -705,7 +705,8 @@ final class InventoryCapabilityUploadTests: XCTestCase {
         let store = CommerceInventoryStore()
         do {
             _ = try await store.requestTextureUploadQuote(
-                name: "Studio Texture")
+                name: "Studio Texture"
+            )
             XCTFail("Expected noSession")
         } catch let error as AssetUploadBridgeError {
             XCTAssertEqual(error, .noSession)
@@ -716,7 +717,8 @@ final class InventoryCapabilityUploadTests: XCTestCase {
         // seam; the wizard passes "Uploaded from <plan>".
         do {
             _ = try await store.requestTextureUploadQuote(
-                name: "A", description: "Uploaded from Forge")
+                name: "A", description: "Uploaded from Forge"
+            )
             XCTFail("Expected noSession")
         } catch let error as AssetUploadBridgeError {
             XCTAssertEqual(error, .noSession)
@@ -729,7 +731,8 @@ final class InventoryCapabilityUploadTests: XCTestCase {
     func testQuoteStudioPlanLocalTexturesEmptyPlan() async throws {
         let store = CommerceInventoryStore()
         guard case .success(let plan) = StudioPlanCodec.parse(
-            #"{"prims":[{}]}"#) else {
+            #"{"prims":[{}]}"#
+        ) else {
             XCTFail("decode failed")
             return
         }
@@ -739,9 +742,11 @@ final class InventoryCapabilityUploadTests: XCTestCase {
             .quoteStudioPlanLocalTextures(plan: plan)
         XCTAssertEqual(summary, StudioPlanTextureQuoteSummary(
             quotesByLocalId: [:], totalUploadPrice: 0,
-            missingPayloadIds: []))
+            missingPayloadIds: []
+        ))
         XCTAssertEqual(
-            UploadAssetKind.image.expectedUploadCostLinden, 10)
+            UploadAssetKind.image.expectedUploadCostLinden, 10
+        )
         XCTAssertEqual(UploadAssetKind.image.defaultFolderType, 0)
     }
 

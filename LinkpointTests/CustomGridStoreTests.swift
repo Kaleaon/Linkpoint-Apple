@@ -684,9 +684,9 @@ final class CustomGridStoreTests: XCTestCase {
         XCTAssertFalse(strict.allowInsecureTls)
         // Legacy JSON without the key decodes strict.
         let legacy = Data(
-            ("\u{5B}{"key":"custom:legacy","
+            ("\u{5B}{"key":"custom: legacy","
                 + ""label":"Legacy","
-                + ""loginUrl":"https://legacy.example/"}"
+                + ""loginUrl":"https: // legacy.example/"}"
                 + "\u{5D}").utf8
         )
         let decoded = try! JSONDecoder().decode(

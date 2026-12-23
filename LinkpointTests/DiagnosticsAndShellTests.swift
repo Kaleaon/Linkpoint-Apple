@@ -3658,25 +3658,30 @@ final class TeleportMilestoneStateLabelsTests: XCTestCase {
         XCTAssertEqual(
             L10n.Shell.Teleport.milestoneStateCompleted
                 .rawValue,
-            "shell.teleport.milestone_state_completed")
+            "shell.teleport.milestone_state_completed"
+        )
         XCTAssertEqual(
             L10n.Shell.Teleport.milestoneStateFailed.rawValue,
-            "shell.teleport.milestone_state_failed")
+            "shell.teleport.milestone_state_failed"
+        )
         XCTAssertEqual(
             L10n.Shell.Teleport.milestoneStateInProgress
                 .rawValue,
-            "shell.teleport.milestone_state_in_progress")
+            "shell.teleport.milestone_state_in_progress"
+        )
         XCTAssertEqual(
             L10n.Shell.Teleport.milestoneStatePending
                 .rawValue,
-            "shell.teleport.milestone_state_pending")
+            "shell.teleport.milestone_state_pending"
+        )
         for key in [L10n.Shell.Teleport.milestoneStateCompleted,
                     L10n.Shell.Teleport.milestoneStateFailed,
                     L10n.Shell.Teleport
                         .milestoneStateInProgress,
                     L10n.Shell.Teleport.milestoneStatePending] {
             XCTAssertTrue(
-                L10n.Shell.Teleport.allKeys.contains(key))
+                L10n.Shell.Teleport.allKeys.contains(key)
+            )
         }
     }
 }

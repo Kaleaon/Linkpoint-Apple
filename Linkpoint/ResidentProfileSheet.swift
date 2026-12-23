@@ -2127,7 +2127,6 @@ private struct ResidentProfileClassifiedEditorSheet: View {
     }
 }
 
-
 /// Session 1698 (iOS): Android ef5f69be render-override
 /// chips + ARC label localization. Android chips are
 /// Auto / Always Render / JellyDoll; iOS settings are
@@ -2178,7 +2177,8 @@ enum AvatarRenderOverrideLabels {
         let resolved = AppLocalization.plural(
             key.rawValue, count: attachmentCount,
             locale: locale,
-            additionalArguments: [Int64(score)])
+            additionalArguments: [Int64(score)]
+        )
         if !resolved.isEmpty, resolved != key.rawValue,
            !resolved.contains("%") {
             return resolved

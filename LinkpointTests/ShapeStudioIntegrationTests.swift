@@ -91,7 +91,8 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         // No paramIndex collision with non-shape catalog.
         let shapeIdx = Set(sliders.map(\.paramIndex))
         let nonShapeIdx = Set(
-            ShapeSliderCatalog.nonShapeSliders.map { $0.spec.paramIndex })
+            ShapeSliderCatalog.nonShapeSliders.map { $0.spec.paramIndex }
+        )
         XCTAssertTrue(shapeIdx.isDisjoint(with: nonShapeIdx))
     }
 

@@ -412,11 +412,14 @@ struct PresenceSettingsView: View {
         )
         _sendTyping = State(initialValue: config.sendTyping)
         _playTypingAnimation = State(
-            initialValue: chatTypingPreferences.playAnimation)
+            initialValue: chatTypingPreferences.playAnimation
+        )
         _sendLocalTyping = State(
-            initialValue: chatTypingPreferences.sendLocal)
+            initialValue: chatTypingPreferences.sendLocal
+        )
         _sendImTyping = State(
-            initialValue: chatTypingPreferences.sendIm)
+            initialValue: chatTypingPreferences.sendIm
+        )
     }
 
     private func autoAwayLabel(for preset: PresenceAutoAwayTimeoutPreset) -> L10nKey {
@@ -597,25 +600,25 @@ struct PresenceSettingsView: View {
                     title: typingLabels.playAnimationTitle,
                     isOn: $playTypingAnimation,
                     summary: typingLabels.playAnimationSummary(
-                        on: playTypingAnimation),
-                    accessibilityIdentifier:
-                        "presence_chat_play_typing_animation_switch"
+                        on: playTypingAnimation
+                    ),
+                    accessibilityIdentifier: "presence_chat_play_typing_animation_switch"
                 )
                 AccessibleSwitchRow(
                     title: typingLabels.sendLocalTitle,
                     isOn: $sendLocalTyping,
                     summary: typingLabels.sendLocalSummary(
-                        on: sendLocalTyping),
-                    accessibilityIdentifier:
-                        "presence_chat_send_local_typing_switch"
+                        on: sendLocalTyping
+                    ),
+                    accessibilityIdentifier: "presence_chat_send_local_typing_switch"
                 )
                 AccessibleSwitchRow(
                     title: typingLabels.sendImTitle,
                     isOn: $sendImTyping,
                     summary: typingLabels.sendImSummary(
-                        on: sendImTyping),
-                    accessibilityIdentifier:
-                        "presence_chat_send_im_typing_switch"
+                        on: sendImTyping
+                    ),
+                    accessibilityIdentifier: "presence_chat_send_im_typing_switch"
                 )
             }
         }

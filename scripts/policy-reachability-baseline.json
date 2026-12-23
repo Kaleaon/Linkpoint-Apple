@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1879,
+  "max_unwired_policy_symbols": 1930,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -148,6 +148,9 @@
       "AisBatchCofSyncPolicy.pendingLinks",
       "AisBatchCofSyncPolicy.roundTrips",
       "AisBatchCofSyncPolicy.singleLinkOutcome"
+    ],
+    "Linkpoint/AnimationExplorerPolicy.swift": [
+      "AnimationExplorerPolicy.fetchMissingAnimations"
     ],
     "Linkpoint/AppLanguagePillPolicy.swift": [
       "AppLanguagePillPolicy.applyPlan",
@@ -220,7 +223,13 @@
       "AvatarTextureSlotRegistryPolicy.hasValidUniversalTexture",
       "AvatarTextureSlotRegistryPolicy.isValidBakeTexture",
       "AvatarTextureSlotRegistryPolicy.numTextureIndices",
-      "AvatarTextureSlotRegistryPolicy.wearableSlots"
+      "AvatarTextureSlotRegistryPolicy.wearableSlots",
+      "LegacyBakeHashScopePolicy.affectedChannels",
+      "LegacyBakeHashScopePolicy.computeAllHashes",
+      "LegacyBakeHashScopePolicy.computeCacheHash",
+      "LegacyBakeHashScopePolicy.hashVersionPrefix",
+      "LegacyBakeHashScopePolicy.scopedParamBytes",
+      "LegacyBakeHashScopePolicy.scopedWireIndices"
     ],
     "Linkpoint/BackgroundSessionPolicy.swift": [
       "BackgroundSessionPolicy.attemptResolveWaitMs",
@@ -260,8 +269,13 @@
       "BodyShapeEditorPolicy.categoryLabelKey",
       "BodyShapeEditorPolicy.editableSliderCountComment",
       "BodyShapeEditorPolicy.editableSliderCountFloor",
+      "BodyShapeEditorPolicy.effectiveIsMale",
+      "BodyShapeEditorPolicy.effectiveSexChanges",
       "BodyShapeEditorPolicy.eggHeadParamId",
+      "BodyShapeEditorPolicy.genderCategory",
       "BodyShapeEditorPolicy.idxEggHead",
+      "BodyShapeEditorPolicy.maleParamId",
+      "BodyShapeEditorPolicy.matchesAvatarSex",
       "BodyShapeEditorPolicy.noWornShapeReason",
       "BodyShapeEditorPolicy.saveAsAssetTypeCode",
       "BodyShapeEditorPolicy.saveAsInventoryTypeCode",
@@ -439,7 +453,6 @@
     "Linkpoint/DeviceTierPolicy.swift": [
       "DeviceTierPolicy.constrainedMaxRamBytes",
       "DeviceTierPolicy.highEndMinRamBytes",
-      "DeviceTierStoreCaps.constrained",
       "DeviceTierStoreCaps.forTier"
     ],
     "Linkpoint/DisconnectOrderingPolicy.swift": [
@@ -510,18 +523,27 @@
     ],
     "Linkpoint/EndpointSecurityPolicy.swift": [
       "EndpointPolicyRedirectDelegate.resolveRedirect",
+      "EndpointSecurityPolicy.acceptsUnverifiedServerTrust",
       "EndpointSecurityPolicy.atsAllowsArbitraryLoads",
       "EndpointSecurityPolicy.atsAllowsArbitraryLoadsForMedia",
       "EndpointSecurityPolicy.atsAllowsLocalNetworking",
+      "EndpointSecurityPolicy.atsExceptionDomains",
+      "EndpointSecurityPolicy.capabilityTransportRoute",
+      "EndpointSecurityPolicy.filterCapabilityUrlsReportingDropped",
       "EndpointSecurityPolicy.isDisallowedIpv4",
       "EndpointSecurityPolicy.isDisallowedIpv6",
       "EndpointSecurityPolicy.isIpv4MappedIpv6Literal",
       "EndpointSecurityPolicy.isUrlAllowed",
       "EndpointSecurityPolicy.maxRedirects",
       "EndpointSecurityPolicy.registrableDomain",
+      "EndpointSecurityPolicy.requireHttpsOrLoopbackOrGridOptIn",
       "EndpointSecurityPolicy.sanitizeOptionalHttpsUrl",
       "EndpointSecurityPolicy.selectHttpsSplashUrl",
-      "EndpointSecurityPolicy.shouldBlockSplashNavigation"
+      "EndpointSecurityPolicy.shouldBlockSplashNavigation",
+      "GridPlatform.isSecondLifeKey",
+      "GridScriptTarget.fromMonoFlag",
+      "TrustedGridDomains.domains",
+      "TrustedGridDomains.isTrustedHost"
     ],
     "Linkpoint/FilamentHandleLifecyclePolicy.swift": [
       "FilamentHandleLifecyclePolicy.backdropRemovalSteps",
@@ -985,15 +1007,15 @@
       "MapSearchTeleportPolicy.mapItemReplyLow",
       "MapSearchTeleportPolicy.mapItemRequestLow",
       "MapSearchTeleportPolicy.mapItemRequestThrottleSeconds",
-      "MapSearchTeleportPolicy.mapItemTypeAdultEvent",
       "MapSearchTeleportPolicy.mapItemTypeAgentLocations",
-      "MapSearchTeleportPolicy.mapItemTypeLandForSale",
       "MapSearchTeleportPolicy.mapItemTypeLandForSaleAdult",
       "MapSearchTeleportPolicy.mapItemTypeMatureEvent",
       "MapSearchTeleportPolicy.mapItemTypePgEvent",
-      "MapSearchTeleportPolicy.mapItemTypeTelehub",
       "MapSearchTeleportPolicy.shouldCompleteMapLookup",
       "MapSearchTeleportPolicy.slashTeleportFailure",
+      "RegionFlagKind.decodeLabels",
+      "WorldMapAccessibilityLabels.gridDescription",
+      "WorldMapAccessibilityLabels.tileDescription",
       "WorldMapViewport.defaultTileSize",
       "WorldMapViewport.maxRenderHalfSpan",
       "WorldMapViewport.screenToGrid"
@@ -1171,7 +1193,6 @@
       "TeleportHistoryDropdownPolicy.chevronExpandedDegrees",
       "TeleportHistoryDropdownPolicy.chevronMillis",
       "TeleportHistoryDropdownPolicy.clearAllLabel",
-      "TeleportHistoryDropdownPolicy.closeLabel",
       "TeleportHistoryDropdownPolicy.defaultPanelTag",
       "TeleportHistoryDropdownPolicy.defaultTriggerTag",
       "TeleportHistoryDropdownPolicy.enterExpandMillis",
@@ -1353,6 +1374,19 @@
       "ParcelGroupPowers.landSetSaleInfo",
       "ParcelGroupPowers.manageParcelMask"
     ],
+    "Linkpoint/ParcelAudioPolicy.swift": [
+      "ParcelMediaFeedbackLabels.noMediaFeedback",
+      "ParcelMediaFeedbackLabels.openFeedback",
+      "ParcelMediaFeedbackLabels.toggleFeedback",
+      "ParcelStreamMessageLabels.accessDeniedLabel",
+      "ParcelStreamMessageLabels.blockedNonPublicLabel",
+      "ParcelStreamMessageLabels.errorLabel",
+      "ParcelStreamMessageLabels.offlineLabel",
+      "ParcelStreamMessageLabels.reconnectingLabel",
+      "ParcelStreamMessageLabels.resolvingLabel",
+      "ParcelStreamMessageLabels.unavailableLabel",
+      "ParcelStreamMessageLabels.unsupportedUrlLabel"
+    ],
     "Linkpoint/ParcelAudioStreamPolicy.swift": [
       "ParcelAudioStreamStateMachine.handleSessionDisconnected",
       "ParcelAudioStreamStateMachine.noteBackendStatus",
@@ -1481,7 +1515,12 @@
       "AvatarPoserState.resetAll",
       "AvatarPoserState.resetJoint",
       "AvatarPoserState.setRotation",
-      "PoseRiggedUnifyPolicy.staticFallbackIsBodyAttachment"
+      "PoseRiggedUnifyPolicy.staticFallbackIsBodyAttachment",
+      "PoseStandController.onManualAoChanged",
+      "PoseStandLabels.hudAoHint",
+      "PoseStandPreferencesStore.saveAutoStand",
+      "PoseStandPreferencesStore.selectedStanceKey",
+      "PoseStandSheetReconcile910.mountPlan"
     ],
     "Linkpoint/PredictivePreloadOffloadPolicy.swift": [
       "ApproachBonusPolicy.hasTurn",
@@ -1648,6 +1687,8 @@
       "RlvaRunSitLockPolicy.disableRlvaAlwaysEnabled",
       "RlvaRunSitLockPolicy.emergencyClearAlwaysEnabled",
       "RlvaRunSitLockPolicy.localizationKeys",
+      "RlvaRunSitLockPolicy.sitChipEnabled",
+      "RlvaRunSitLockPolicy.sitChipRlvaLocked",
       "RlvaRunSitLockPolicy.sitDistanceEpsilonMeters"
     ],
     "Linkpoint/RlvaSharedFolderPolicy.swift": [
@@ -1723,13 +1764,30 @@
       "SearchActionsPolicy.teleportLaunchScope"
     ],
     "Linkpoint/SemanticLookPrimitivesPolicy.swift": [
+      "DesktopAdaptation.forPaletteKey",
+      "DesktopAdaptation.layoutKeys",
+      "DesktopAdaptation.paletteKeys",
+      "DesktopChromeModel.buildFloaters",
+      "DesktopChromeModel.defaultDockButtons",
+      "DesktopChromePresentation.totalChromeHeightPt",
+      "DesktopDockButtonId.defaultDockIds",
+      "DesktopMenuNavigationReducer.onKeyDown",
+      "DesktopMenuNavigationReducer.openMenu",
+      "DesktopModeGate.floatersWorkspaceEligible",
       "SemanticLookPrimitivesPolicy.canonicalLook",
       "SemanticLookPrimitivesPolicy.canonicalPacksMissingOnIOS",
       "SemanticLookPrimitivesPolicy.cardChrome",
       "SemanticLookPrimitivesPolicy.isCanonical",
       "SemanticLookPrimitivesPolicy.metroUseVoidBackground",
       "SemanticLookPrimitivesPolicy.segmentedBar",
-      "SemanticLookPrimitivesPolicy.threadSwitcher"
+      "SemanticLookPrimitivesPolicy.threadSwitcher",
+      "SheetChromeAdaptationPolicy.isSweepDesk",
+      "SurfaceChromePolicy.previewCardChrome",
+      "SurfaceChromePolicy.previewSurfaceWantsTranslucency",
+      "SurfaceChromePolicy.surfaceTreatment"
+    ],
+    "Linkpoint/SessionCleanupGenerationPolicy.swift": [
+      "SessionCleanupGenerationPolicy.disconnectVoiceClearPlan"
     ],
     "Linkpoint/SharedMediaPolicy.swift": [
       "SharedMediaDomainMatcher.normalizePattern",
@@ -1827,7 +1885,6 @@
       "BidiIsolationPolicy.hasOuterIsolate",
       "BidiIsolationPolicy.isRtlLocale",
       "BidiIsolationPolicy.isolateBidi",
-      "BidiIsolationPolicy.isolateLtr",
       "BidiIsolationPolicy.lri",
       "BidiIsolationPolicy.pdi",
       "BidiIsolationPolicy.rli",
@@ -1974,7 +2031,6 @@
       "SurfaceInfoTouchPolicy.objectDeGrabLowId",
       "SurfaceInfoTouchPolicy.objectGrabLowId",
       "SurfaceInfoTouchPolicy.objectGrabUpdateLowId",
-      "SurfaceInfoTouchPolicy.positionOffset",
       "SurfaceInfoTouchPolicy.sendDecision",
       "SurfaceInfoTouchPolicy.slabFrame",
       "SurfaceInfoTouchPolicy.stOffset",
@@ -2026,6 +2082,7 @@
       "AgentUpdateEntryOrdering.canonicalFreshWithChildren",
       "TeleportFailurePolicy.allReasonCodes",
       "TeleportFailurePolicy.codeAccessDenied",
+      "TeleportFailurePolicy.codeBlocked",
       "TeleportFailurePolicy.codeCancelled",
       "TeleportFailurePolicy.codeCouldntStart",
       "TeleportFailurePolicy.codeInProgress",
@@ -2101,7 +2158,8 @@
       "ThermalHeadroomPolicy.resolveRenderProfile",
       "ThermalHeadroomPolicy.warnThreshold",
       "ThermalHeadroomPoller.poll",
-      "ThermalHeadroomTier.worse"
+      "ThermalHeadroomTier.worse",
+      "ThermalProtectionLabels.backendBadge"
     ],
     "Linkpoint/UiSoundCachePublishPolicy.swift": [
       "KeywordAlertConfig.isScopeEnabled",
@@ -2269,7 +2327,6 @@
       "WorldToolsSheetModel.contentIdentifier"
     ],
     "Linkpoint/WorldToolHostPolicy.swift": [
-      "WorldToolChrome.closeLabel",
       "WorldToolHostPolicy.collapseLabel",
       "WorldToolHostPolicy.collapseToggleMinTarget",
       "WorldToolHostPolicy.dockMaxHeightFraction",

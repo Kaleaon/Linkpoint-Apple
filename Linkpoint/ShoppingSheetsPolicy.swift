@@ -167,7 +167,8 @@ enum ObjectBuySheetLogic {
             }
             return labels.contentsNamedTemplate
                 .replacingOccurrences(
-                    of: "%1$@", with: objectName)
+                    of: "%1$@", with: objectName
+                )
         default: return labels.receivedItems
         }
     }
@@ -375,7 +376,8 @@ struct ShoppingTaskItem: Equatable, Identifiable {
             mask: nextOwnerMask, labels: labels
         )
         let type = localizedTypeLabel(
-            assetTypeLabels: assetTypeLabels)
+            assetTypeLabels: assetTypeLabels
+        )
         return "\(type) · \(perms)"
     }
 }
@@ -850,7 +852,6 @@ struct ObjectBuyNextOwnerPermLabels: Equatable {
     }
 }
 
-
 // MARK: - ObjectBuyDeliveryLabels (session 1699)
 
 /// Android dd710e67: localized object-buy delivery
@@ -886,37 +887,37 @@ struct ObjectBuyDeliveryLabels: Equatable {
         ObjectBuyDeliveryLabels(
             original: plain(
                 localized(
-                    L10n.World.objectBuyDeliveryOriginal),
+                    L10n.World.objectBuyDeliveryOriginal
+                ),
                 key: L10n.World.objectBuyDeliveryOriginal,
-                androidKey:
-                    "world_object_buy_delivery_original"
+                androidKey: "world_object_buy_delivery_original"
             ) ?? english.original,
             contentsDefault: plain(
                 localized(
                     L10n.World
-                        .objectBuyDeliveryContentsDefault),
+                        .objectBuyDeliveryContentsDefault
+                ),
                 key: L10n.World
                     .objectBuyDeliveryContentsDefault,
-                androidKey:
-                    "world_object_buy_delivery_contents_default"
+                androidKey: "world_object_buy_delivery_contents_default"
             ) ?? english.contentsDefault,
             contentsNamedTemplate: template(
                 localized(
                     L10n.World
-                        .objectBuyDeliveryContentsNamed),
+                        .objectBuyDeliveryContentsNamed
+                ),
                 key: L10n.World
                     .objectBuyDeliveryContentsNamed,
-                androidKey:
-                    "world_object_buy_delivery_contents_named"
+                androidKey: "world_object_buy_delivery_contents_named"
             ) ?? english.contentsNamedTemplate,
             receivedItems: plain(
                 localized(
                     L10n.World
-                        .objectBuyDeliveryReceivedItems),
+                        .objectBuyDeliveryReceivedItems
+                ),
                 key: L10n.World
                     .objectBuyDeliveryReceivedItems,
-                androidKey:
-                    "world_object_buy_delivery_received_items"
+                androidKey: "world_object_buy_delivery_received_items"
             ) ?? english.receivedItems
         )
     }
@@ -958,7 +959,6 @@ struct ObjectBuyDeliveryLabels: Equatable {
         return trimmed
     }
 }
-
 
 // MARK: - ObjectSaleTypeLabels (mirror cycle 870)
 

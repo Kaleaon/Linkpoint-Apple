@@ -264,11 +264,13 @@ struct AvatarHealthSheetView: View {
         .accessibilityIdentifier("avatar_health_sheet")
         .onAppear {
             clientAoAdapter.claimPoseStandSheet(
-                .legacyClientAoPreset)
+                .legacyClientAoPreset
+            )
         }
         .onDisappear {
             clientAoAdapter.releasePoseStandSheet(
-                .legacyClientAoPreset)
+                .legacyClientAoPreset
+            )
         }
     }
 
@@ -659,7 +661,8 @@ struct PoseStandSheetView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier(
-                        "pose_stand_local_preview")
+                        "pose_stand_local_preview"
+                    )
                 }
             }
 
@@ -703,9 +706,10 @@ struct PoseStandSheetView: View {
                     !PoseStandLocalPreviewPolicy
                         .toggleEnabled(
                             isConnected: isConnected,
-                            hasMappedStance:
-                                selectedPreset.stance != nil,
-                            isActive: isActive))
+                            hasMappedStance: selectedPreset.stance != nil,
+                            isActive: isActive
+                        )
+                )
                 .accessibilityIdentifier("pose_stand_toggle_button")
                 AccessibleSwitchRow(
                     title: labels.autoStand,
@@ -715,9 +719,12 @@ struct PoseStandSheetView: View {
                             autoStand = value
                             clientAoAdapter
                                 .setPoseStandAutoStand(value)
-                        }))
-                    .accessibilityIdentifier(
-                        "pose_stand_auto_stand_toggle")
+                        }
+                    )
+                )
+                .accessibilityIdentifier(
+                    "pose_stand_auto_stand_toggle"
+                )
             }
 
             Section {

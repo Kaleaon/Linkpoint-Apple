@@ -1333,8 +1333,10 @@ final class AoSubtitleLabelsTests: XCTestCase {
             AoSubtitleLabels.noOverride(
                 slotLabel: "Stand",
                 template: "Active \u{00B7} %1$@ "
-                    + "(no override assigned)"),
-            "Active \u{00B7} Stand (no override assigned)")
+                    + "(no override assigned)"
+            ),
+            "Active \u{00B7} Stand (no override assigned)"
+        )
     }
 
     func testDegradation() {
@@ -1342,12 +1344,13 @@ final class AoSubtitleLabelsTests: XCTestCase {
                     "Active"] {
             XCTAssertEqual(
                 AoSubtitleLabels.noOverride(
-                    slotLabel: "Walk", template: bad),
-                "Active \u{00B7} Walk (no override assigned)")
+                    slotLabel: "Walk", template: bad
+                ),
+                "Active \u{00B7} Walk (no override assigned)"
+            )
         }
     }
 }
-
 
 final class ClientAoTypingOverride1760Tests: XCTestCase {
     private func entry(_ n: Int) -> ClientAoAnimEntry {
@@ -1356,7 +1359,8 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
                 "00000000-0000-0000-0000-00000000000\(n)")!,
             assetId: UUID(uuidString:
                 "11111111-1111-1111-1111-11111111111\(n)")!,
-            name: "Typing \(n)")
+            name: "Typing \(n)"
+        )
     }
 
     private func profile(
@@ -1369,7 +1373,9 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
             sets: [ClientAoSet(
                 id: "s", name: "S",
                 slots: [.typing: typing
-                    ?? [entry(1), entry(2)]])])
+                    ?? [entry(1), entry(2)]]
+            )]
+        )
     }
 
     func testSelectedIndexWins() {
@@ -1377,8 +1383,10 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
             ClientAoTypingOverridePolicy.animationId(
                 profile: profile(),
                 yieldedToHudAo: false,
-                selectedIndex: 1),
-            entry(2).assetId)
+                selectedIndex: 1
+            ),
+            entry(2).assetId
+        )
     }
 
     func testOutOfRangeIndexFallsBackToFirst() {
@@ -1387,8 +1395,10 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
                 ClientAoTypingOverridePolicy.animationId(
                     profile: profile(),
                     yieldedToHudAo: false,
-                    selectedIndex: index),
-                entry(1).assetId)
+                    selectedIndex: index
+                ),
+                entry(1).assetId
+            )
         }
     }
 
@@ -1397,17 +1407,23 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
             ClientAoTypingOverridePolicy.animationId(
                 profile: profile(enabled: false),
                 yieldedToHudAo: false,
-                selectedIndex: 0))
+                selectedIndex: 0
+            )
+        )
         XCTAssertNil(
             ClientAoTypingOverridePolicy.animationId(
                 profile: profile(),
                 yieldedToHudAo: true,
-                selectedIndex: 0))
+                selectedIndex: 0
+            )
+        )
         XCTAssertNil(
             ClientAoTypingOverridePolicy.animationId(
                 profile: profile(typing: []),
                 yieldedToHudAo: false,
-                selectedIndex: 0))
+                selectedIndex: 0
+            )
+        )
     }
 
     @MainActor
@@ -1415,8 +1431,10 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
         let adapter = ClientAoSessionAdapter()
         XCTAssertEqual(
             adapter.typingAnimationId(profile: profile()),
-            entry(1).assetId)
+            entry(1).assetId
+        )
         XCTAssertNil(adapter.typingAnimationId(
-            profile: profile(enabled: false)))
+            profile: profile(enabled: false)
+        ))
     }
 }

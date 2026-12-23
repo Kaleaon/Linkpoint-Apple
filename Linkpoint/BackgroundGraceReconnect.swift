@@ -351,12 +351,14 @@ enum BackgroundGraceReconnectPolicy {
         if case .scheduled(let delayMs) = autoReconnectPhase {
             return KeepaliveScheduleTarget(
                 mode: .reconnectBackoff,
-                delayMs: max(0, delayMs))
+                delayMs: max(0, delayMs)
+            )
         }
         if (connectionState == .connected
             || connectionState == .reconnecting) && agentPaused {
             return KeepaliveScheduleTarget(
-                mode: .keepalive, delayMs: intervalMs)
+                mode: .keepalive, delayMs: intervalMs
+            )
         }
         return nil
     }

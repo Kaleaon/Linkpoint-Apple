@@ -61,7 +61,6 @@
 
 import SwiftUI
 
-
 /// Layout-pack tile chrome (session 1769). Android
 /// `LayoutPackTile` (AppearancePicker.kt:2009-2098, read
 /// live @5b5ac291) does NOT tint a tile by its own pack's
@@ -156,11 +155,12 @@ struct LiveDesignPreviewCard: View {
         if layout.navChrome == .pipBoy {
             labels.append(
                 AppearanceStatusLabels(locale: locale)
-                    .crtBadge(enabled: crtEffectsEnabled))
+                    .crtBadge(enabled: crtEffectsEnabled)
+            )
         } else {
             labels.append(palette.light ? "Daylight"
                 : AppearanceStatusLabels(locale: locale)
-                    .modeDark)
+                .modeDark)
         }
         return labels
     }
@@ -177,10 +177,12 @@ struct LiveDesignPreviewCard: View {
         ) {
             return theme.translucentSurfaceStyle(
                 .regularMaterial,
-                reduceTransparency: reduceTransparency)
+                reduceTransparency: reduceTransparency
+            )
         }
         return AnyShapeStyle(
-            theme.scheme.surfaceContainer.color)
+            theme.scheme.surfaceContainer.color
+        )
     }
 
     var body: some View {
@@ -228,9 +230,11 @@ struct LiveDesignPreviewCard: View {
                     if isPipBoy {
                         AppearancePreviewBadge(
                             text: AppearanceStatusLabels(
-                                locale: locale)
-                                .crtBadge(
-                                    enabled: crtEffectsEnabled),
+                                locale: locale
+                            )
+                            .crtBadge(
+                                enabled: crtEffectsEnabled
+                            ),
                             accent: crtEffectsEnabled
                                 ? theme.extra.ok
                                 : theme.scheme.onSurfaceVariant,
@@ -240,7 +244,8 @@ struct LiveDesignPreviewCard: View {
                         AppearancePreviewBadge(
                             text: palette.light ? "Daylight"
                                 : AppearanceStatusLabels(
-                                    locale: locale).modeDark,
+                                    locale: locale
+                                ).modeDark,
                             accent: theme.extra.info,
                             layout: layout
                         )
@@ -330,7 +335,7 @@ struct AppearanceStatusLabels {
     var badgeGlassPaused = "GLASS PAUSED"
     var effectsPausedNote =
         "Paused while Battery Saver or thermal "
-        + "protection is active"
+            + "protection is active"
     var paletteLightCd = "Light palette"
     var paletteDarkCd = "Dark palette"
 
@@ -342,67 +347,80 @@ struct AppearanceStatusLabels {
             L10n.Shell.Appearance.modeLight
                 .localized(in: locale),
             key: "settings_appearance_mode_light",
-            fallback: modeLight)
+            fallback: modeLight
+        )
         modeDark = Self.pick(
             L10n.Shell.Appearance.modeDark
                 .localized(in: locale),
             key: "settings_appearance_mode_dark",
-            fallback: modeDark)
+            fallback: modeDark
+        )
         crtOn = Self.pick(
             L10n.Shell.Appearance.crtOn
                 .localized(in: locale),
             key: "settings_appearance_crt_on",
-            fallback: crtOn)
+            fallback: crtOn
+        )
         crtOff = Self.pick(
             L10n.Shell.Appearance.crtOff
                 .localized(in: locale),
             key: "settings_appearance_crt_off",
-            fallback: crtOff)
+            fallback: crtOff
+        )
         badgeCrtOn = Self.pick(
             L10n.Shell.Appearance.badgeCrtOn
                 .localized(in: locale),
             key: "settings_appearance_badge_crt_on",
-            fallback: badgeCrtOn)
+            fallback: badgeCrtOn
+        )
         badgeCrtOff = Self.pick(
             L10n.Shell.Appearance.badgeCrtOff
                 .localized(in: locale),
             key: "settings_appearance_badge_crt_off",
-            fallback: badgeCrtOff)
+            fallback: badgeCrtOff
+        )
         badgeCrtPaused = Self.pick(
             L10n.Shell.Appearance.badgeCrtPaused
                 .localized(in: locale),
             key: "settings_appearance_badge_crt_paused",
-            fallback: badgeCrtPaused)
+            fallback: badgeCrtPaused
+        )
         badgeGlassOn = Self.pick(
             L10n.Shell.Appearance.badgeGlassOn
                 .localized(in: locale),
             key: "settings_appearance_badge_glass_on",
-            fallback: badgeGlassOn)
+            fallback: badgeGlassOn
+        )
         badgeGlassOff = Self.pick(
             L10n.Shell.Appearance.badgeGlassOff
                 .localized(in: locale),
             key: "settings_appearance_badge_glass_off",
-            fallback: badgeGlassOff)
+            fallback: badgeGlassOff
+        )
         badgeGlassPaused = Self.pick(
             L10n.Shell.Appearance.badgeGlassPaused
                 .localized(in: locale),
             key: "settings_appearance_badge_glass_paused",
-            fallback: badgeGlassPaused)
+            fallback: badgeGlassPaused
+        )
         effectsPausedNote = Self.pick(
             L10n.Shell.Appearance.effectsPausedNote
                 .localized(in: locale),
             key: "settings_appearance_effects_paused_note",
-            fallback: effectsPausedNote)
+            fallback: effectsPausedNote
+        )
         paletteLightCd = Self.pick(
             L10n.Shell.Appearance.paletteLightCd
                 .localized(in: locale),
             key: "settings_appearance_palette_light_cd",
-            fallback: paletteLightCd)
+            fallback: paletteLightCd
+        )
         paletteDarkCd = Self.pick(
             L10n.Shell.Appearance.paletteDarkCd
                 .localized(in: locale),
             key: "settings_appearance_palette_dark_cd",
-            fallback: paletteDarkCd)
+            fallback: paletteDarkCd
+        )
     }
 
     func mode(light: Bool) -> String {
@@ -434,7 +452,8 @@ struct AppearanceStatusLabels {
         _ value: String, key: String, fallback: String
     ) -> String {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != key,
               !trimmed.contains("%")
         else { return fallback }

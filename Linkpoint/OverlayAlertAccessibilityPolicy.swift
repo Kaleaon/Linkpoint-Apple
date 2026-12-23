@@ -334,7 +334,6 @@ enum OverlayAlertAccessibilityPolicy {
     }
 #endif
 
-
 // MARK: - GriefGuardDetailLabels (session 1728)
 
 /// Android 00d6df02 (PR #2614) localized the Grief Guard
@@ -358,11 +357,14 @@ enum OverlayAlertAccessibilityPolicy {
 /// clamp to zero — all as Android.
 enum GriefGuardIncidentDetail: Equatable {
     case particleFlood(
-        spriteCount: Int, budgetSharePercent: Int?)
+        spriteCount: Int, budgetSharePercent: Int?
+    )
     case soundSpam(
-        triggeredCount: Int, windowSeconds: Int64)
+        triggeredCount: Int, windowSeconds: Int64
+    )
     case avatarCrasherArc(
-        arcScore: Int, attachmentCount: Int)
+        arcScore: Int, attachmentCount: Int
+    )
     case avatarAttachmentBurst(burstDelta: Int)
 }
 
@@ -381,25 +383,30 @@ enum GriefGuardDetailLabels {
                     count: n, locale: locale,
                     stringArguments: [
                         grouped(n, locale),
-                        grouped(budget, locale)])
+                        grouped(budget, locale),
+                    ]
+                )
                 return sanitized(
                     rendered,
                     key: L10n.World
                         .griefGuardDetailParticleFloodBudget,
                     english: "\(grouped(n, locale)) sprites "
-                        + "(\(grouped(budget, locale))% budget)")
+                        + "(\(grouped(budget, locale))% budget)"
+                )
             }
             let rendered = AppLocalization.plural(
                 L10n.World.griefGuardDetailParticleFlood
                     .rawValue,
                 count: n, locale: locale,
-                stringArguments: [grouped(n, locale)])
+                stringArguments: [grouped(n, locale)]
+            )
             return sanitized(
                 rendered,
                 key: L10n.World.griefGuardDetailParticleFlood,
                 english: n == 1
                     ? "1 sprite"
-                    : "\(grouped(n, locale)) sprites")
+                    : "\(grouped(n, locale)) sprites"
+            )
         case let .soundSpam(count, windowSeconds):
             let n = max(0, count)
             let seconds = Int(max(0, windowSeconds))
@@ -409,19 +416,24 @@ enum GriefGuardDetailLabels {
                         .rawValue,
                     locale: locale,
                     placeholders: [
-                        "seconds": grouped(seconds, locale)]),
+                        "seconds": grouped(seconds, locale),
+                    ]
+                ),
                 key: L10n.World.griefGuardDetailWindowSeconds,
-                english: "\(grouped(seconds, locale))s")
+                english: "\(grouped(seconds, locale))s"
+            )
             let rendered = AppLocalization.plural(
                 L10n.World.griefGuardDetailSoundSpam.rawValue,
                 count: n, locale: locale,
-                stringArguments: [grouped(n, locale), window])
+                stringArguments: [grouped(n, locale), window]
+            )
             return sanitized(
                 rendered,
                 key: L10n.World.griefGuardDetailSoundSpam,
                 english: n == 1
                     ? "1 trigger/\(window)"
-                    : "\(grouped(n, locale)) triggers/\(window)")
+                    : "\(grouped(n, locale)) triggers/\(window)"
+            )
         case let .avatarCrasherArc(score, count):
             let n = max(0, count)
             let rendered = AppLocalization.plural(
@@ -429,13 +441,16 @@ enum GriefGuardDetailLabels {
                 count: n, locale: locale,
                 stringArguments: [
                     grouped(max(0, score), locale),
-                    grouped(n, locale)])
+                    grouped(n, locale),
+                ]
+            )
             return sanitized(
                 rendered,
                 key: L10n.World.griefGuardDetailCrasherArc,
                 english: "ARC \(grouped(max(0, score), locale)) "
                     + "(\(grouped(n, locale)) "
-                    + (n == 1 ? "attachment)" : "attachments)"))
+                    + (n == 1 ? "attachment)" : "attachments)")
+            )
         case let .avatarAttachmentBurst(delta):
             let n = max(0, delta)
             let signed = "\u{2066}+"
@@ -444,12 +459,14 @@ enum GriefGuardDetailLabels {
                 L10n.World.griefGuardDetailAttachmentBurst
                     .rawValue,
                 count: n, locale: locale,
-                stringArguments: [signed])
+                stringArguments: [signed]
+            )
             return sanitized(
                 rendered,
                 key: L10n.World.griefGuardDetailAttachmentBurst,
                 english: "\(signed) "
-                    + (n == 1 ? "attachment" : "attachments"))
+                    + (n == 1 ? "attachment" : "attachments")
+            )
         }
     }
 
@@ -457,7 +474,8 @@ enum GriefGuardDetailLabels {
         _ rendered: String, key: L10nKey, english: String
     ) -> String {
         let trimmed = rendered.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%1$"),
@@ -475,6 +493,7 @@ enum GriefGuardDetailLabels {
         formatter.numberStyle = .decimal
         formatter.locale = locale
         return formatter.string(
-            from: NSNumber(value: value)) ?? String(value)
+            from: NSNumber(value: value)
+        ) ?? String(value)
     }
 }

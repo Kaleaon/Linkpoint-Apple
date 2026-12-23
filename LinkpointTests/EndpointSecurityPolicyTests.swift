@@ -2008,7 +2008,6 @@ private final class ScriptSourceRedirectMockURLProtocol: URLProtocol {
     }
 }
 
-
 final class TrustedGridDomainsTests: XCTestCase {
     private typealias Policy = TrustedGridDomains
 
@@ -2036,7 +2035,8 @@ final class TrustedGridDomainsTests: XCTestCase {
 
     func testNormalization() {
         XCTAssertTrue(Policy.isTrustedHost(
-            "  SIMHOST.Agni.SecondLife.IO. "))
+            "  SIMHOST.Agni.SecondLife.IO. "
+        ))
         XCTAssertTrue(Policy.isTrustedHost("secondlife.com.."))
     }
 
@@ -2064,10 +2064,12 @@ final class TrustedGridDomainsTests: XCTestCase {
         }
         XCTAssertFalse(Policy.isTrustedHost(nil))
         XCTAssertFalse(Policy.isTrustedHost(
-            "secondlife.io\u{0000}"))
+            "secondlife.io\u{0000}"
+        ))
         // Cyrillic lookalike fails closed.
         XCTAssertFalse(Policy.isTrustedHost(
-            "s\u{0435}condlife.io"))
+            "s\u{0435}condlife.io"
+        ))
     }
 
     func testParcelMediaCleartextDeniedForAllRegistry() {
@@ -2080,16 +2082,21 @@ final class TrustedGridDomainsTests: XCTestCase {
             XCTAssertFalse(
                 EndpointSecurityPolicy
                     .isParcelMediaUrlAllowed(
-                        "http://" + host + "/audio"),
-                host)
+                        "http://" + host + "/audio"
+                    ),
+                host
+            )
         }
         XCTAssertTrue(
             EndpointSecurityPolicy.atsExceptionDomains
-                .isEmpty)
+                .isEmpty
+        )
         XCTAssertFalse(
-            EndpointSecurityPolicy.atsAllowsArbitraryLoads)
+            EndpointSecurityPolicy.atsAllowsArbitraryLoads
+        )
     }
 }
+
 final class SharedMediaExternalGuardPolicyTests: XCTestCase {
     func testCanOpenExternalUrlMatchesAndroidVectors() {
         // Allowed public HTTP and HTTPS parcel media
@@ -2097,26 +2104,31 @@ final class SharedMediaExternalGuardPolicyTests: XCTestCase {
         XCTAssertTrue(SharedMediaExternalGuardPolicy
             .canOpenExternalUrl(
                 "https://public4.example/kiosk",
-                isBlockedByGuard: false))
+                isBlockedByGuard: false
+            ))
         XCTAssertTrue(SharedMediaExternalGuardPolicy
             .canOpenExternalUrl(
                 "http://public4.example/stream.mp4",
-                isBlockedByGuard: false))
+                isBlockedByGuard: false
+            ))
         XCTAssertTrue(SharedMediaExternalGuardPolicy
             .canOpenExternalUrl(
                 "https://secondlife.com/media",
-                isBlockedByGuard: false))
+                isBlockedByGuard: false
+            ))
 
         // Suppressed whenever the active probe blocked
         // the target.
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .canOpenExternalUrl(
                 "https://public4.example/kiosk",
-                isBlockedByGuard: true))
+                isBlockedByGuard: true
+            ))
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .canOpenExternalUrl(
                 "http://public4.example/stream.mp4",
-                isBlockedByGuard: true))
+                isBlockedByGuard: true
+            ))
 
         // Loopback, private IPs, userinfo credentials,
         // cleartext grid hosts, non-HTTP schemes.
@@ -2138,8 +2150,10 @@ final class SharedMediaExternalGuardPolicyTests: XCTestCase {
             XCTAssertFalse(
                 SharedMediaExternalGuardPolicy
                     .canOpenExternalUrl(
-                        url, isBlockedByGuard: false),
-                url)
+                        url, isBlockedByGuard: false
+                    ),
+                url
+            )
         }
     }
 
@@ -2147,83 +2161,99 @@ final class SharedMediaExternalGuardPolicyTests: XCTestCase {
         XCTAssertTrue(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "https://public4.example/page",
-                to: "http://public4.example/insecure"))
+                to: "http://public4.example/insecure"
+            ))
         XCTAssertTrue(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "https://public4.example/page",
-                to: "http://other.example/path"))
+                to: "http://other.example/path"
+            ))
         XCTAssertTrue(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "HTTPS://public4.example/page",
-                to: "HTTP://public4.example/path"))
+                to: "HTTP://public4.example/path"
+            ))
 
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "https://public4.example/page",
-                to: "https://other.example/path"))
+                to: "https://other.example/path"
+            ))
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "http://public4.example/page",
-                to: "https://public4.example/secure"))
+                to: "https://public4.example/secure"
+            ))
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "http://public4.example/page",
-                to: "http://other.example/page"))
+                to: "http://other.example/page"
+            ))
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "https://public4.example/page",
-                to: "about:blank"))
+                to: "about:blank"
+            ))
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: nil,
-                to: "http://public4.example/page"))
+                to: "http://public4.example/page"
+            ))
         XCTAssertFalse(SharedMediaExternalGuardPolicy
             .isHttpsToHttpDowngrade(
                 from: "about:blank",
-                to: "http://public4.example/page"))
+                to: "http://public4.example/page"
+            ))
     }
 }
-
 
 final class GridPlatformTests: XCTestCase {
     func testKeyPrecedenceWinsOverHostAndFeatures() {
         XCTAssertEqual(GridPlatform.detect(
             gridKey: " Agni ",
             loginUrl: "https://evil.example/login",
-            simulatorFeatures: ["OpenSimExtras": nil]),
-            .secondLife)
+            simulatorFeatures: ["OpenSimExtras": nil]
+        ),
+        .secondLife)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "local",
             loginUrl: "https://login.agni.secondlife.com/",
-            simulatorFeatures: nil), .local)
+            simulatorFeatures: nil
+        ), .local)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "osgrid", loginUrl: nil,
-            simulatorFeatures: nil), .opensim)
+            simulatorFeatures: nil
+        ), .opensim)
     }
 
     func testIosOnlyKeys() {
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "mock", loginUrl: nil,
-            simulatorFeatures: nil), .local)
+            simulatorFeatures: nil
+        ), .local)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "legacy-mock", loginUrl: nil,
-            simulatorFeatures: nil), .local)
+            simulatorFeatures: nil
+        ), .local)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "opensim-local",
             loginUrl: "http://127.0.0.1:9000/",
-            simulatorFeatures: nil), .opensim)
+            simulatorFeatures: nil
+        ), .opensim)
     }
 
     func testCustomFallsThrough() {
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "custom",
             loginUrl: "https://login.agni.secondlife.com/",
-            simulatorFeatures: nil), .secondLife)
+            simulatorFeatures: nil
+        ), .secondLife)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "custom",
             loginUrl: "https://grid.example.org/",
             simulatorFeatures: nil,
-            isCustomGrid: true), .opensim)
+            isCustomGrid: true
+        ), .opensim)
     }
 
     func testLoopbackNeedsExtrasForOpensim() {
@@ -2232,11 +2262,13 @@ final class GridPlatformTests: XCTestCase {
                     "http://[::1]:9000/"] {
             XCTAssertEqual(GridPlatform.detect(
                 gridKey: nil, loginUrl: url,
-                simulatorFeatures: nil), .local, url)
+                simulatorFeatures: nil
+            ), .local, url)
             XCTAssertEqual(GridPlatform.detect(
                 gridKey: nil, loginUrl: url,
-                simulatorFeatures: ["OpenSimExtras": nil]),
-                .opensim, url)
+                simulatorFeatures: ["OpenSimExtras": nil]
+            ),
+            .opensim, url)
         }
     }
 
@@ -2244,42 +2276,48 @@ final class GridPlatformTests: XCTestCase {
         XCTAssertEqual(GridPlatform.detect(
             gridKey: nil,
             loginUrl: "https://login.secondlife.io/",
-            simulatorFeatures: ["OpenSimExtras": "x"]),
-            .secondLife)
+            simulatorFeatures: ["OpenSimExtras": "x"]
+        ),
+        .secondLife)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: nil,
             loginUrl: "https://secondlife.com.evil.example/",
-            simulatorFeatures: nil), .opensim)
+            simulatorFeatures: nil
+        ), .opensim)
     }
 
     func testExtrasGridInfoAndCatchAll() {
         XCTAssertEqual(GridPlatform.detect(
             gridKey: nil, loginUrl: nil,
-            simulatorFeatures: ["OpenSimExtras": nil]),
-            .opensim)
+            simulatorFeatures: ["OpenSimExtras": nil]
+        ),
+        .opensim)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: nil, loginUrl: nil,
             simulatorFeatures: nil,
-            hasGridInfoUrl: true), .opensim)
+            hasGridInfoUrl: true
+        ), .opensim)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: nil,
             loginUrl: "https://unknown.example.net/",
-            simulatorFeatures: nil), .opensim)
+            simulatorFeatures: nil
+        ), .opensim)
     }
 
     func testUnknownAndSecondLifeKey() {
         XCTAssertEqual(GridPlatform.detect(
             gridKey: nil, loginUrl: nil,
-            simulatorFeatures: nil), .unknown)
+            simulatorFeatures: nil
+        ), .unknown)
         XCTAssertEqual(GridPlatform.detect(
             gridKey: "", loginUrl: "not a url",
-            simulatorFeatures: [:]), .unknown)
+            simulatorFeatures: [:]
+        ), .unknown)
         XCTAssertTrue(GridPlatform.isSecondLifeKey("ADITI"))
         XCTAssertFalse(GridPlatform.isSecondLifeKey("osgrid"))
         XCTAssertFalse(GridPlatform.isSecondLifeKey(nil))
     }
 }
-
 
 final class GridCapabilityProfileTests: XCTestCase {
     private func profile(
@@ -2292,7 +2330,8 @@ final class GridCapabilityProfileTests: XCTestCase {
             platform: platform,
             capabilities: caps,
             openSimExtras: extras,
-            simulatorFeatureBooleans: booleans)
+            simulatorFeatureBooleans: booleans
+        )
     }
 
     func testSecondLifeOnlyFlags() {
@@ -2305,7 +2344,8 @@ final class GridCapabilityProfileTests: XCTestCase {
                            platform == .secondLife)
             XCTAssertEqual(
                 p.supportsUdpInventoryFolderFetch,
-                platform != .secondLife)
+                platform != .secondLife
+            )
         }
     }
 
@@ -2331,7 +2371,8 @@ final class GridCapabilityProfileTests: XCTestCase {
                 "ViewerAsset": " https://x/va ",
                 "Blank": "   ",
                 "  ": "https://x/no-key",
-            ])
+            ]
+        )
         XCTAssertEqual(p.seedCapabilityUrl,
                        "https://x/seed")
         XCTAssertEqual(p.capability("ViewerAsset"),
@@ -2360,20 +2401,23 @@ final class GridCapabilityProfileTests: XCTestCase {
             .supportsPbrMaterials)
         XCTAssertFalse(profile(
             .secondLife, caps: caps,
-            booleans: ["PBRTerrainEnabled": false])
-            .supportsPbrMaterials)
+            booleans: ["PBRTerrainEnabled": false]
+        )
+        .supportsPbrMaterials)
         XCTAssertFalse(profile(.local, caps: caps)
             .supportsPbrMaterials)
         XCTAssertFalse(profile(.secondLife)
             .supportsPbrMaterials)
         XCTAssertTrue(profile(
             .opensim,
-            booleans: ["BakesOnMeshEnabled": true])
-            .supportsBakesOnMesh)
+            booleans: ["BakesOnMeshEnabled": true]
+        )
+        .supportsBakesOnMesh)
         XCTAssertFalse(profile(
             .opensim,
-            booleans: ["BakesOnMeshEnabled": false])
-            .supportsBakesOnMesh)
+            booleans: ["BakesOnMeshEnabled": false]
+        )
+        .supportsBakesOnMesh)
         XCTAssertTrue(profile(.secondLife, caps: [
             "UpdateAvatarAppearance": "https://x/ua",
         ]).supportsBakesOnMesh)
@@ -2421,7 +2465,6 @@ final class GridCapabilityProfileTests: XCTestCase {
     }
 }
 
-
 final class GridCapabilityProfileSessionWiring1758Tests:
     XCTestCase {
     private func makeStore() -> (SessionLifecycleStore, String) {
@@ -2439,7 +2482,8 @@ final class GridCapabilityProfileSessionWiring1758Tests:
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "agni", name: "", start: "")
+            gridKey: "agni", name: "", start: ""
+        )
         store.applyCapabilities([
             "ViewerAsset":
                 "https://sim.example.com/cap/viewer-asset",
@@ -2455,7 +2499,8 @@ final class GridCapabilityProfileSessionWiring1758Tests:
         XCTAssertTrue(profile.supportsAis3)
         XCTAssertTrue(profile.singleUseSeedCapability)
         XCTAssertFalse(
-            profile.supportsUdpInventoryFolderFetch)
+            profile.supportsUdpInventoryFolderFetch
+        )
     }
 
     func testOpenSimProfileRefusesDirectDelivery() {
@@ -2465,7 +2510,8 @@ final class GridCapabilityProfileSessionWiring1758Tests:
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "osgrid", name: "", start: "")
+            gridKey: "osgrid", name: "", start: ""
+        )
         store.applyCapabilities([
             "DirectDelivery":
                 "https://sim.example.com/cap/direct",
@@ -2474,7 +2520,8 @@ final class GridCapabilityProfileSessionWiring1758Tests:
         XCTAssertEqual(profile.platform, .opensim)
         XCTAssertFalse(profile.supportsDirectDelivery)
         XCTAssertTrue(
-            profile.supportsUdpInventoryFolderFetch)
+            profile.supportsUdpInventoryFolderFetch
+        )
         XCTAssertFalse(profile.singleUseSeedCapability)
     }
 
@@ -2485,7 +2532,8 @@ final class GridCapabilityProfileSessionWiring1758Tests:
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "local", name: "", start: "")
+            gridKey: "local", name: "", start: ""
+        )
         store.applyCapabilities([
             "ViewerAsset":
                 "https://sim.example.com/cap/viewer-asset",
@@ -2503,31 +2551,37 @@ final class GridCapabilityProfileSessionWiring1758Tests:
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "agni", name: "", start: "")
+            gridKey: "agni", name: "", start: ""
+        )
         let envUrl = "https://sim.example.com/cap/env"
         store.applyCapabilities(["ExtEnvironment": envUrl])
         XCTAssertTrue(
             store.gridCapabilityProfile
-                .supportsEnvironmentCap)
+                .supportsEnvironmentCap
+        )
         XCTAssertTrue(store.forgetGoneCapability(
-            "ExtEnvironment", matching: envUrl))
+            "ExtEnvironment", matching: envUrl
+        ))
         XCTAssertFalse(
             store.gridCapabilityProfile
-                .supportsEnvironmentCap)
+                .supportsEnvironmentCap
+        )
         store.applyCapabilities([
             "ViewerAsset":
                 "https://sim.example.com/cap/viewer-asset",
         ])
         XCTAssertTrue(
-            store.gridCapabilityProfile.supportsViewerAsset)
+            store.gridCapabilityProfile.supportsViewerAsset
+        )
         store.resetForLogout()
         XCTAssertFalse(
-            store.gridCapabilityProfile.supportsViewerAsset)
+            store.gridCapabilityProfile.supportsViewerAsset
+        )
         XCTAssertTrue(
-            store.gridCapabilityProfile.capabilities.isEmpty)
+            store.gridCapabilityProfile.capabilities.isEmpty
+        )
     }
 }
-
 
 final class GridCapabilityInputsFeed913Tests: XCTestCase {
     private func makeStore() -> (SessionLifecycleStore, String) {
@@ -2545,19 +2599,22 @@ final class GridCapabilityInputsFeed913Tests: XCTestCase {
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "osgrid", name: "", start: "")
+            gridKey: "osgrid", name: "", start: ""
+        )
         XCTAssertFalse(
-            store.gridCapabilityProfile.supportsOpenSimExport)
+            store.gridCapabilityProfile.supportsOpenSimExport
+        )
         store.applyGridCapabilityInputs(
-            seedCapabilityUrl:
-                " https://sim.example.com/cap/seed ",
+            seedCapabilityUrl: " https://sim.example.com/cap/seed ",
             openSimExtras: ["export-supported": "TRUE"],
-            simulatorFeatureBooleans: nil)
+            simulatorFeatureBooleans: nil
+        )
         let profile = store.gridCapabilityProfile
         XCTAssertTrue(profile.supportsOpenSimExport)
         XCTAssertEqual(
             profile.seedCapabilityUrl,
-            "https://sim.example.com/cap/seed")
+            "https://sim.example.com/cap/seed"
+        )
     }
 
     func testFeatureBooleansFeedPbrAndBakesOnMesh() {
@@ -2567,22 +2624,26 @@ final class GridCapabilityInputsFeed913Tests: XCTestCase {
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "agni", name: "", start: "")
+            gridKey: "agni", name: "", start: ""
+        )
         store.applyCapabilities([
             "ViewerAsset":
                 "https://sim.example.com/cap/viewer-asset",
         ])
         XCTAssertTrue(
-            store.gridCapabilityProfile.supportsPbrMaterials)
+            store.gridCapabilityProfile.supportsPbrMaterials
+        )
         XCTAssertFalse(
-            store.gridCapabilityProfile.supportsBakesOnMesh)
+            store.gridCapabilityProfile.supportsBakesOnMesh
+        )
         store.applyGridCapabilityInputs(
             seedCapabilityUrl: nil,
             openSimExtras: ["export-supported": "true"],
             simulatorFeatureBooleans: [
                 "PBRTerrainEnabled": false,
                 "BakesOnMeshEnabled": true,
-            ])
+            ]
+        )
         let profile = store.gridCapabilityProfile
         XCTAssertFalse(profile.supportsPbrMaterials)
         XCTAssertTrue(profile.supportsBakesOnMesh)
@@ -2598,34 +2659,41 @@ final class GridCapabilityInputsFeed913Tests: XCTestCase {
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "osgrid", name: "", start: "")
+            gridKey: "osgrid", name: "", start: ""
+        )
         store.applyGridCapabilityInputs(
             seedCapabilityUrl: "https://sim.example.com/seed",
             openSimExtras: ["export-supported": "true"],
             simulatorFeatureBooleans: [
                 "BakesOnMeshEnabled": true,
-            ])
+            ]
+        )
         store.applyGridCapabilityInputs(
             seedCapabilityUrl: nil,
             openSimExtras: nil,
             simulatorFeatureBooleans: [
                 "BakesOnMeshEnabled": false,
-            ])
+            ]
+        )
         let profile = store.gridCapabilityProfile
         XCTAssertEqual(
             profile.seedCapabilityUrl,
-            "https://sim.example.com/seed")
+            "https://sim.example.com/seed"
+        )
         XCTAssertTrue(profile.supportsOpenSimExport)
         XCTAssertFalse(profile.supportsBakesOnMesh)
         // Explicit empty clears, nil does not.
         store.applyGridCapabilityInputs(
             seedCapabilityUrl: "",
             openSimExtras: [:],
-            simulatorFeatureBooleans: nil)
+            simulatorFeatureBooleans: nil
+        )
         XCTAssertEqual(
-            store.gridCapabilityProfile.seedCapabilityUrl, "")
+            store.gridCapabilityProfile.seedCapabilityUrl, ""
+        )
         XCTAssertFalse(
-            store.gridCapabilityProfile.supportsOpenSimExport)
+            store.gridCapabilityProfile.supportsOpenSimExport
+        )
     }
 
     func testLogoutClearsGridInputs() {
@@ -2635,26 +2703,29 @@ final class GridCapabilityInputsFeed913Tests: XCTestCase {
                 .removePersistentDomain(forName: suite)
         }
         store.persistLoginSuccessPrefs(
-            gridKey: "osgrid", name: "", start: "")
+            gridKey: "osgrid", name: "", start: ""
+        )
         store.applyGridCapabilityInputs(
             seedCapabilityUrl: "https://sim.example.com/seed",
             openSimExtras: ["export-supported": "true"],
             simulatorFeatureBooleans: [
                 "BakesOnMeshEnabled": true,
-            ])
+            ]
+        )
         XCTAssertTrue(
-            store.gridCapabilityProfile.supportsOpenSimExport)
+            store.gridCapabilityProfile.supportsOpenSimExport
+        )
         store.resetForLogout()
         let profile = store.gridCapabilityProfile
         XCTAssertEqual(profile.seedCapabilityUrl, "")
         XCTAssertTrue(profile.openSimExtras.isEmpty)
         XCTAssertTrue(
-            profile.simulatorFeatureBooleans.isEmpty)
+            profile.simulatorFeatureBooleans.isEmpty
+        )
         XCTAssertFalse(profile.supportsOpenSimExport)
         XCTAssertFalse(profile.supportsBakesOnMesh)
     }
 }
-
 
 final class GridSluaAndLimits1759Tests: XCTestCase {
     func testSluaBooleanAndStringAndNumberFlags() {
@@ -2682,7 +2753,9 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
     func testSluaAdvertisedTargetsAndSupportedList() {
         let profile = GridCapabilityProfile(
             simulatorFeatureLists: [
-                "ScriptLanguages": [" LSL ", "SLua"]])
+                "ScriptLanguages": [" LSL ", "SLua"],
+            ]
+        )
         XCTAssertTrue(profile.supportsSlua)
         XCTAssertEqual(profile.supportedScriptTargets,
                        [.mono, .lsl2, .slua])
@@ -2694,19 +2767,26 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         XCTAssertEqual(GridCapabilityProfile(
             simulatorFeatureStrings: [
                 "SLuaTarget": " Custom ",
-                "ScriptTargetSLua": "slua"])
-            .sluaTargetWireValue, "custom")
+                "ScriptTargetSLua": "slua",
+            ]
+        )
+        .sluaTargetWireValue, "custom")
         XCTAssertEqual(GridCapabilityProfile(
             simulatorFeatureLists: [
-                "ScriptTargets": ["slua", "luau"]])
-            .sluaTargetWireValue, "luau")
+                "ScriptTargets": ["slua", "luau"],
+            ]
+        )
+        .sluaTargetWireValue, "luau")
         XCTAssertEqual(GridCapabilityProfile(
             simulatorFeatureLists: [
-                "ScriptTargets": ["slua"]])
-            .sluaTargetWireValue, "slua")
+                "ScriptTargets": ["slua"],
+            ]
+        )
+        .sluaTargetWireValue, "slua")
         XCTAssertEqual(GridCapabilityProfile(
-            simulatorFeatureBooleans: ["SLuaEnabled": true])
-            .sluaTargetWireValue, "luau")
+            simulatorFeatureBooleans: ["SLuaEnabled": true]
+        )
+        .sluaTargetWireValue, "luau")
         XCTAssertEqual(GridCapabilityProfile()
             .sluaTargetWireValue, "luau")
     }
@@ -2737,15 +2817,19 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
             openSimExtras: ["say-range": "25.5",
                             "shout-range": "bad"],
             simulatorFeatureBooleans: [
-                "MeshRezEnabled": true],
+                "MeshRezEnabled": true,
+            ],
             simulatorFeatureStrings: [
                 "MaxInventoryItemsTransfer": " 42 ",
                 "ShoutRange": "100",
-                "WhisperRange": "2.5"],
+                "WhisperRange": "2.5",
+            ],
             simulatorFeatureNumbers: [
                 "MaxAgentGroups": 60.9,
-                "SayRange": 20],
-            loginMaxAgentGroups: 30)
+                "SayRange": 20,
+            ],
+            loginMaxAgentGroups: 30
+        )
         let limits = profile.serverLimits
         XCTAssertEqual(limits.maxAgentGroups, 60)
         XCTAssertEqual(limits.maxInventoryItemsTransfer, 42)
@@ -2754,8 +2838,9 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         XCTAssertEqual(limits.whisperRange, 2.5)
         XCTAssertEqual(limits.meshUploadEnabled, true)
         XCTAssertEqual(GridCapabilityProfile(
-            loginMaxAgentGroups: 30)
-            .serverLimits.maxAgentGroups, 30)
+            loginMaxAgentGroups: 30
+        )
+        .serverLimits.maxAgentGroups, 30)
         XCTAssertEqual(GridCapabilityProfile()
             .serverLimits, GridServerLimits())
     }
@@ -2763,7 +2848,8 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
     func testExtrasRangesIsolatedOffOpenSim() {
         let profile = GridCapabilityProfile(
             platform: .secondLife,
-            openSimExtras: ["say-range": "25.5"])
+            openSimExtras: ["say-range": "25.5"]
+        )
         XCTAssertNil(profile.serverLimits.sayRange)
     }
 
@@ -2776,16 +2862,19 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         let opted = P.policyForGrid(
             key: "osgrid", localKey: "local", isCustom: false,
             loginUrl: "http://login.osgrid.org/",
-            allowCleartextCaps: true, allowInsecureTls: true)
+            allowCleartextCaps: true, allowInsecureTls: true
+        )
         XCTAssertFalse(opted.allowsLocal)
         XCTAssertTrue(opted.allowCleartextCaps)
         XCTAssertTrue(opted.allowInsecureTls)
         XCTAssertNoThrow(try opted
             .requireHttpsOrLoopbackOrGridOptIn(
-                "http://login.osgrid.org/cap"))
+                "http://login.osgrid.org/cap"
+            ))
         XCTAssertThrowsError(try P.publicOnly
             .requireHttpsOrLoopbackOrGridOptIn(
-                "http://login.osgrid.org/cap"))
+                "http://login.osgrid.org/cap"
+            ))
         let strict = P.publicOnly
             .filterCapabilityUrlsReportingDropped([
                 "ViewerAsset":
@@ -2818,40 +2907,48 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         let opted = P.policyForGrid(
             key: "osgrid", localKey: "local", isCustom: false,
             loginUrl: "http://login.osgrid.org/",
-            allowCleartextCaps: true, allowInsecureTls: false)
+            allowCleartextCaps: true, allowInsecureTls: false
+        )
         let httpsCap = URL(string: "https://sim.example.com/cap")!
         // Strict grid: public downgrade still blocked.
         XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
             method: "GET", current: httpsCap,
-            location: "http://sim.example.com/cap"))
+            location: "http://sim.example.com/cap"
+        ))
         // Cleartext-opted grid: downgrade followed.
         XCTAssertNoThrow(try opted.validateRedirectHop(
             method: "GET", current: httpsCap,
-            location: "http://sim.example.com/cap"))
+            location: "http://sim.example.com/cap"
+        ))
         // Linden CDN GET downgrade allowed even strict;
         // POST downgrade to the same host is not.
         XCTAssertNoThrow(try P.publicOnly.validateRedirectHop(
             method: "GET", current: httpsCap,
-            location: "http://asset-cdn.glb.agni.lindenlab.com/a"))
+            location: "http://asset-cdn.glb.agni.lindenlab.com/a"
+        ))
         XCTAssertThrowsError(try P.publicOnly.validateRedirectHop(
             method: "POST", current: httpsCap,
-            location: "http://asset-cdn.glb.agni.lindenlab.com/a"))
+            location: "http://asset-cdn.glb.agni.lindenlab.com/a"
+        ))
         // Same-host http->https POST upgrade allowed.
         XCTAssertNoThrow(try opted.validateRedirectHop(
             method: "POST",
             current: URL(string: "http://login.osgrid.org/cap")!,
-            location: "https://login.osgrid.org/cap"))
+            location: "https://login.osgrid.org/cap"
+        ))
         // 303 POST same-host preserved; 303 GET rewrites.
         let post303 = try P.publicOnly.redirectDecision(
             status: 303, method: "POST", current: httpsCap,
             location: "https://sim.example.com/done",
-            redirectsSoFar: 0)
+            redirectsSoFar: 0
+        )
         XCTAssertEqual(post303.nextMethod, "POST")
         XCTAssertFalse(post303.dropBody)
         let get303 = try P.publicOnly.redirectDecision(
             status: 303, method: "GET", current: httpsCap,
             location: "https://sim.example.com/done",
-            redirectsSoFar: 0)
+            redirectsSoFar: 0
+        )
         XCTAssertEqual(get303.nextMethod, "GET")
         XCTAssertTrue(get303.dropBody)
         // Cross-host POST 302 is an error, never a
@@ -2859,7 +2956,8 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         XCTAssertThrowsError(try P.publicOnly.redirectDecision(
             status: 302, method: "POST", current: httpsCap,
             location: "https://other.example.com/done",
-            redirectsSoFar: 0))
+            redirectsSoFar: 0
+        ))
     }
 
     // c964: unverified-TLS opt-in decision -- only a
@@ -2869,27 +2967,28 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         let opted = P.policyForGrid(
             key: "custom", localKey: "local", isCustom: true,
             loginUrl: "https://sim.example.com/",
-            allowCleartextCaps: false, allowInsecureTls: true)
+            allowCleartextCaps: false, allowInsecureTls: true
+        )
         XCTAssertTrue(opted.acceptsUnverifiedServerTrust(
-            authenticationMethod:
-                NSURLAuthenticationMethodServerTrust))
+            authenticationMethod: NSURLAuthenticationMethodServerTrust
+        ))
         // Strict grids never accept unverified trust.
         XCTAssertFalse(P.publicOnly
             .acceptsUnverifiedServerTrust(
-                authenticationMethod:
-                    NSURLAuthenticationMethodServerTrust))
+                authenticationMethod: NSURLAuthenticationMethodServerTrust
+            ))
         XCTAssertFalse(P.allowLocal
             .acceptsUnverifiedServerTrust(
-                authenticationMethod:
-                    NSURLAuthenticationMethodServerTrust))
+                authenticationMethod: NSURLAuthenticationMethodServerTrust
+            ))
         // Non-server-trust challenges keep default
         // handling even on an opted-in grid.
         XCTAssertFalse(opted.acceptsUnverifiedServerTrust(
-            authenticationMethod:
-                NSURLAuthenticationMethodHTTPBasic))
+            authenticationMethod: NSURLAuthenticationMethodHTTPBasic
+        ))
         XCTAssertFalse(opted.acceptsUnverifiedServerTrust(
-            authenticationMethod:
-                NSURLAuthenticationMethodClientCertificate))
+            authenticationMethod: NSURLAuthenticationMethodClientCertificate
+        ))
     }
 
     // c966: ATS scoped cleartext route -- https is
@@ -2902,24 +3001,30 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
         let opted = P.policyForGrid(
             key: "custom", localKey: "local", isCustom: true,
             loginUrl: "https://sim.example.com/",
-            allowCleartextCaps: true, allowInsecureTls: false)
+            allowCleartextCaps: true, allowInsecureTls: false
+        )
         XCTAssertEqual(
             P.publicOnly.capabilityTransportRoute(for: httpsCap),
-            .urlSession)
+            .urlSession
+        )
         XCTAssertEqual(
             P.publicOnly.capabilityTransportRoute(for: httpCap),
-            .blocked)
+            .blocked
+        )
         XCTAssertFalse(P.publicOnly.isCapabilitySchemeAllowed(httpCap))
         XCTAssertEqual(
             opted.capabilityTransportRoute(for: httpCap),
-            .pinnedCleartext)
+            .pinnedCleartext
+        )
         XCTAssertTrue(opted.isCapabilitySchemeAllowed(httpCap))
         XCTAssertEqual(
             P.allowLocal.capabilityTransportRoute(for: httpCap),
-            .pinnedCleartext)
+            .pinnedCleartext
+        )
         // Non-http(s) schemes never ride either route.
         let ftpCap = URL(string: "ftp://sim.example.com/cap")!
         XCTAssertEqual(
-            opted.capabilityTransportRoute(for: ftpCap), .blocked)
+            opted.capabilityTransportRoute(for: ftpCap), .blocked
+        )
     }
 }

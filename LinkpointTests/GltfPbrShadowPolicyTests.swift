@@ -122,23 +122,24 @@ final class GltfPbrShadowPolicyTests: XCTestCase {
     }
 }
 
-
 final class SunMoonProjectorSummaryLabelsTests:
     XCTestCase {
     func testEnglishMatchesPolicyConstants() {
         let e = SunMoonProjectorSummaryLabels.english
         XCTAssertEqual(
             e.sunMoonSummary,
-            GltfPbrShadowPolicy.sunMoonSummary)
+            GltfPbrShadowPolicy.sunMoonSummary
+        )
         XCTAssertEqual(
             e.projectorsSummary,
-            GltfPbrShadowPolicy.projectorsSummary)
+            GltfPbrShadowPolicy.projectorsSummary
+        )
     }
 
     func testResolveUsesLocalizedValues() {
         let labels = SunMoonProjectorSummaryLabels
             .resolve {
-                $0 == L10n.Graphics
+                $0 == L10n.Shell.Graphics
                     .backendSunMoonSummaryFilament
                     ? "Gerichtete Schattenkarten" : "x"
             }
@@ -160,11 +161,13 @@ final class SunMoonProjectorSummaryLabelsTests:
             XCTAssertEqual(
                 labels.sunMoonSummary,
                 SunMoonProjectorSummaryLabels.english
-                    .sunMoonSummary)
+                    .sunMoonSummary
+            )
             XCTAssertEqual(
                 labels.projectorsSummary,
                 SunMoonProjectorSummaryLabels.english
-                    .projectorsSummary)
+                    .projectorsSummary
+            )
         }
     }
 }

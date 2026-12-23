@@ -2177,7 +2177,8 @@ private struct ParcelAccessListSheetView: View {
                 newResidentUuid = ""
                 newResidentName = ""
                 statusMessage = ParcelAccessRequestLabels.message(
-                    isBan: isBan, name: requestedName, locale: locale)
+                    isBan: isBan, name: requestedName, locale: locale
+                )
                     ?? L10n.Shell.Typed.Status.parcelUpdatedList.formatted(in: locale, ["tab": tabLabel])
             } else {
                 statusMessage = teleportStore.parcelAdminStatusMessage ?? ParcelAdminGatingPolicy.notAuthorizedMessage

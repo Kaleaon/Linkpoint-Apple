@@ -795,14 +795,15 @@ final class SocialChatStore {
                 lastOverheadChatId = Int64.min
             }
             for entry in filtered
-            where entry.id > lastOverheadChatId
+                where entry.id > lastOverheadChatId
                 && !entry.history
                 && entry.kind != .system
                 && entry.fromId != nil {
                 onLiveLocalChatEntry?(entry)
             }
             lastOverheadChatId = max(
-                lastOverheadChatId, maxId)
+                lastOverheadChatId, maxId
+            )
         }
         var latestRecentSnapshot: [RecentPerson]?
         for entry in filtered {
@@ -1173,13 +1174,15 @@ final class SocialChatStore {
         let old = chatTypingPreferences
         chatTypingPreferences = preferences
         ChatTypingPreferencesStore.save(
-            preferences, to: preferencesDefaults)
+            preferences, to: preferencesDefaults
+        )
         let actions = ChatTypingPreferencePolicy.transitionActions(
             from: old,
             to: preferences,
             activeChannels: activeOutgoingTypingPartners.isEmpty
                 ? [] : [.instantMessage],
-            animationPlaying: false)
+            animationPlaying: false
+        )
         if actions.contains(.sendStop(.instantMessage)) {
             flushActiveOutgoingTypingStops()
         }
@@ -1189,7 +1192,9 @@ final class SocialChatStore {
             localTypingProducer.preferencesChanged(
                 from: old, to: preferences,
                 connected: gate.connected,
-                canSendChat: gate.canSendChat))
+                canSendChat: gate.canSendChat
+            )
+        )
     }
 
     /// Composer typing edge for local chat (s1750):
@@ -1205,7 +1210,9 @@ final class SocialChatStore {
                 connected: gate.connected,
                 canSendChat: gate.canSendChat,
                 animationId: typingAnimationIdProvider?()
-                    ?? LocalTypingWire.defaultAnimationId))
+                    ?? LocalTypingWire.defaultAnimationId
+            )
+        )
     }
 
     private func dispatchLocalTypingActions(
@@ -3486,7 +3493,8 @@ final class SocialChatStore {
                   ChatTypingPreferencePolicy.shouldSendTyping(
                       channel: .instantMessage,
                       isTyping: true,
-                      preferences: chatTypingPreferences)
+                      preferences: chatTypingPreferences
+                  )
             else { return }
             activeOutgoingTypingPartners.insert(partnerId)
             onSendImTyping?(partnerId, true)

@@ -1324,14 +1324,16 @@ protocol WorldRenderEngine: AnyObject {
     /// Default conformers record nothing and
     /// snapshot empty (bubble surface absent).
     func recordOverheadChat(
-        _ utterance: OverheadChatUtterance)
+        _ utterance: OverheadChatUtterance
+    )
     func overheadChatSnapshot(
         nowMs: Int64
     ) -> [UUID: [OverheadChatUtterance]]
     /// Mirror cycle 939: drop recorded bubbles whose
     /// speaker/owner the host now reports muted.
     func purgeMutedOverheadChat(
-        _ isMuted: (UUID, String, UUID?) -> Bool)
+        _ isMuted: (UUID, String, UUID?) -> Bool
+    )
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -3025,7 +3027,7 @@ enum SelfPickFilterPolicy {
         while grew {
             grew = false
             for prim in prims
-            where !excluded.contains(prim.localId)
+                where !excluded.contains(prim.localId)
                 && excluded.contains(prim.parentId) {
                 excluded.insert(prim.localId)
                 grew = true
@@ -3855,16 +3857,17 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         nameTagSettings.effective(
             privacyShieldActive: privacyShieldActive,
             rlvaHideNames: rlvaHideNames,
-            rlvaCanReceiveChat: rlvaCanReceiveChat)
+            rlvaCanReceiveChat: rlvaCanReceiveChat
+        )
     }
 
     var hasVisibleInWorldLabels: Bool {
         WorldBillboardLabelProjector.hasEligibleLabels(
             prims: scenePrims,
             settings: effectiveNameTagSettings,
-            overheadChatUtterances:
-                overheadChatSnapshot(
-                    nowMs: Self.epochNowMs()),
+            overheadChatUtterances: overheadChatSnapshot(
+                nowMs: Self.epochNowMs()
+            ),
             nowMs: Self.epochNowMs()
         )
     }
@@ -3890,7 +3893,8 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     ) -> [UUID: [OverheadChatUtterance]] {
         overheadChatBuffer.snapshotActive(
             settings: effectiveNameTagSettings,
-            nowMs: nowMs)
+            nowMs: nowMs
+        )
     }
 
     func purgeMutedOverheadChat(
@@ -5496,13 +5500,15 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                 prims: scenePrims,
                 ignoreLocalId: SelfPickFilterPolicy
                     .effectiveIgnoreLocalId(
-                        isMouselook:
-                            cameraState.mode == .mouselook,
+                        isMouselook: cameraState.mode == .mouselook,
                         visibility: MouselookSelfVisibilityStore.load(),
                         ownLocalId: selfAvatarLocalId
                             ?? scenePrims.first(
-                                where: \.isSelfAvatar)?
-                                .localId))
+                                where: \.isSelfAvatar
+                            )?
+                            .localId
+                    )
+            )
         let worldPrims = scenePrims.filter { prim in
             !hudPrimLocalIds.contains(prim.localId)
                 && !selfPickExcluded.contains(prim.localId)
@@ -7293,8 +7299,8 @@ extension MouselookSelfVisibility {
             if mode.storageKey.caseInsensitiveCompare(key)
                 == .orderedSame
                 || mode.androidName
-                    .caseInsensitiveCompare(key)
-                    == .orderedSame {
+                .caseInsensitiveCompare(key)
+                == .orderedSame {
                 return mode
             }
         }
@@ -7334,7 +7340,8 @@ enum MouselookSelfVisibilityStore {
         resolve(
             stored: defaults.string(forKey: canonicalKey),
             legacyHide: defaults.object(forKey: legacyKey)
-                as? Bool)
+                as? Bool
+        )
     }
 
     static func save(
@@ -7361,14 +7368,14 @@ struct MouselookSelfVisibilityLabels: Equatable {
     var showAll = "Show All"
     var summaryHideAll =
         "Hides your avatar body and all body "
-        + "attachments while in first-person Mouselook."
+            + "attachments while in first-person Mouselook."
     var summaryHideHeadOnly =
         "Hides your classic head, eyes, and "
-        + "head-region attachments while keeping body "
-        + "and held attachments visible in Mouselook."
+            + "head-region attachments while keeping body "
+            + "and held attachments visible in Mouselook."
     var summaryShowAll =
         "Renders your full avatar body and all body "
-        + "attachments during Mouselook."
+            + "attachments during Mouselook."
 
     static let english = MouselookSelfVisibilityLabels()
 
@@ -7411,42 +7418,49 @@ struct MouselookSelfVisibilityLabels: Equatable {
                   androidKey: androidKey) ?? fallback
         }
         let e = english
-        let c = L10n.Shell.Controls.self
         return MouselookSelfVisibilityLabels(
             title: field(
-                c.mouselookSelfVisibilityTitle,
+                L10n.Shell.Controls.mouselookSelfVisibilityTitle,
                 "settings_mouselook_self_visibility_title",
-                e.title),
+                e.title
+            ),
             hideAll: field(
-                c.mouselookSelfVisibilityHideAll,
+                L10n.Shell.Controls.mouselookSelfVisibilityHideAll,
                 "settings_mouselook_self_visibility"
                     + "_hide_all",
-                e.hideAll),
+                e.hideAll
+            ),
             hideHeadOnly: field(
-                c.mouselookSelfVisibilityHideHeadOnly,
+                L10n.Shell.Controls.mouselookSelfVisibilityHideHeadOnly,
                 "settings_mouselook_self_visibility"
                     + "_hide_head_only",
-                e.hideHeadOnly),
+                e.hideHeadOnly
+            ),
             showAll: field(
-                c.mouselookSelfVisibilityShowAll,
+                L10n.Shell.Controls.mouselookSelfVisibilityShowAll,
                 "settings_mouselook_self_visibility"
                     + "_show_all",
-                e.showAll),
+                e.showAll
+            ),
             summaryHideAll: field(
-                c.mouselookSelfVisibilitySummaryHideAll,
+                L10n.Shell.Controls.mouselookSelfVisibilitySummaryHideAll,
                 "settings_mouselook_self_visibility"
                     + "_summary_hide_all",
-                e.summaryHideAll),
+                e.summaryHideAll
+            ),
             summaryHideHeadOnly: field(
-                c.mouselookSelfVisibilitySummaryHideHeadOnly,
+                L10n.Shell.Controls.mouselookSelfVisibilitySummaryHideHeadOnly,
                 "settings_mouselook_self_visibility"
                     + "_summary_hide_head_only",
-                e.summaryHideHeadOnly),
+                e.summaryHideHeadOnly
+            ),
             summaryShowAll: field(
-                c.mouselookSelfVisibilitySummaryShowAll,
+                L10n.Shell.Controls.mouselookSelfVisibilitySummaryShowAll,
                 "settings_mouselook_self_visibility"
                     + "_summary_show_all",
-                e.summaryShowAll))
+                e.summaryShowAll
+            )
+        )
     }
 
     private static func plain(
@@ -7454,7 +7468,8 @@ struct MouselookSelfVisibilityLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("%"),
@@ -7468,7 +7483,6 @@ struct MouselookSelfVisibilityLabels: Equatable {
         return trimmed
     }
 }
-
 
 // MARK: - ShowHudsInMouselook (s1747)
 
@@ -7487,8 +7501,8 @@ enum ShowHudsInMouselookPolicy {
         rlvaCanShowHud
             && !suppressedByMouselook(
                 isMouselook: isMouselook,
-                showHudsInMouselook:
-                    showHudsInMouselook)
+                showHudsInMouselook: showHudsInMouselook
+            )
     }
 
     /// Mouselook-only suppression, independent of
@@ -7526,12 +7540,12 @@ struct ShowHudsInMouselookLabels: Equatable {
     var title = "Show HUDs in mouselook"
     var summary =
         "Keep worn HUD attachments visible and "
-        + "interactive during first-person Mouselook "
-        + "unless blocked by RLVa."
+            + "interactive during first-person Mouselook "
+            + "unless blocked by RLVa."
     var hiddenNotice =
         "Worn HUDs are hidden in Mouselook. Exit "
-        + "Mouselook or enable Show HUDs in mouselook "
-        + "in Controls settings."
+            + "Mouselook or enable Show HUDs in mouselook "
+            + "in Controls settings."
 
     static let english = ShowHudsInMouselookLabels()
 
@@ -7552,20 +7566,23 @@ struct ShowHudsInMouselookLabels: Equatable {
                   androidKey: androidKey) ?? fallback
         }
         let e = english
-        let c = L10n.Shell.Controls.self
         return ShowHudsInMouselookLabels(
             title: field(
-                c.showHudsInMouselookTitle,
+                L10n.Shell.Controls.showHudsInMouselookTitle,
                 "settings_show_huds_in_mouselook_title",
-                e.title),
+                e.title
+            ),
             summary: field(
-                c.showHudsInMouselookSummary,
+                L10n.Shell.Controls.showHudsInMouselookSummary,
                 "settings_show_huds_in_mouselook_summary",
-                e.summary),
+                e.summary
+            ),
             hiddenNotice: field(
-                c.showHudsInMouselookHiddenNotice,
+                L10n.Shell.Controls.showHudsInMouselookHiddenNotice,
                 "world_hud_mouselook_hidden_notice",
-                e.hiddenNotice))
+                e.hiddenNotice
+            )
+        )
     }
 
     private static func plain(
@@ -7573,7 +7590,8 @@ struct ShowHudsInMouselookLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("%"),

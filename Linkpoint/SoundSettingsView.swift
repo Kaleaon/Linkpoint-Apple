@@ -873,22 +873,18 @@ struct SoundSettingsView: View {
                         .localized(in: locale),
                     offlineHttp: L10n.Shell.Sound.streamOfflineHttp
                         .localized(in: locale),
-                    accessDeniedHttp:
-                        L10n.Shell.Sound.streamAccessDeniedHttp
-                            .localized(in: locale),
-                    unavailableHttp:
-                        L10n.Shell.Sound.streamUnavailableHttp
-                            .localized(in: locale),
-                    blockedNonPublic:
-                        L10n.Shell.Sound.streamBlockedNonPublic
-                            .localized(in: locale),
+                    accessDeniedHttp: L10n.Shell.Sound.streamAccessDeniedHttp
+                        .localized(in: locale),
+                    unavailableHttp: L10n.Shell.Sound.streamUnavailableHttp
+                        .localized(in: locale),
+                    blockedNonPublic: L10n.Shell.Sound.streamBlockedNonPublic
+                        .localized(in: locale),
                     blockedPolicy: L10n.Shell.Sound.streamBlockedPolicy
                         .localized(in: locale),
                     noPlayableUrl: L10n.Shell.Sound.streamNoPlayableUrl
                         .localized(in: locale),
-                    unsupportedUrl:
-                        L10n.Shell.Sound.streamUnsupportedUrl
-                            .localized(in: locale),
+                    unsupportedUrl: L10n.Shell.Sound.streamUnsupportedUrl
+                        .localized(in: locale),
                     errorDetail: L10n.Shell.Sound.streamErrorDetail
                         .localized(in: locale),
                     statusWrapper: L10n.Shell.Sound.streamStatusWrapper

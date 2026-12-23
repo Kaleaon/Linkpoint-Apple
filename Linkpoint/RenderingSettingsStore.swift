@@ -515,14 +515,13 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// clearing every gate restores it immediately.
     var effectivePredictivePreloadingEnabled: Bool {
         ReactivePreloadingPolicy.effectivePredictivePreloading(
-            savedEnabled:
-                graphicsRenderPreferences
-                    .predictiveTexturePreloading,
+            savedEnabled: graphicsRenderPreferences
+                .predictiveTexturePreloading,
             isConstrainedTier: isConstrainedDeviceTier,
             effectiveBatterySaver: effectiveBatterySaverEnabled,
             thermalProtectionActive: thermalProtectionActive,
-            dataSaverSuspends:
-                dataSaverCaps.suspendPredictivePreloading)
+            dataSaverSuspends: dataSaverCaps.suspendPredictivePreloading
+        )
     }
 
     /// Avatar-prefetch cap for the current tier
@@ -533,7 +532,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// the store starter that hands it over (s1745).
     var avatarPrefetchMaxAvatars: Int {
         ReactivePreloadingPolicy.avatarPrefetchMaxAvatars(
-            isConstrainedTier: isConstrainedDeviceTier)
+            isConstrainedTier: isConstrainedDeviceTier
+        )
     }
 
     /// Starts the background-cache avatar prefetcher
@@ -563,10 +563,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             maxAvatarsProvider: {
                 ReactivePreloadingPolicy
                     .avatarPrefetchMaxAvatars(
-                        isConstrainedTier:
-                            DeviceTierPolicy.classify(.current())
-                            == .constrained)
-            })
+                        isConstrainedTier: DeviceTierPolicy.classify(.current())
+                            == .constrained
+                    )
+            }
+        )
         return true
     }
 
@@ -592,7 +593,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     ) -> BackgroundAssetCacheEngine {
         backgroundCacheEngine?.stop()
         let engine = BackgroundAssetCacheEngine(
-            cacheManager: manager)
+            cacheManager: manager
+        )
         backgroundCacheEngine = engine
         engine.start()
         return engine
@@ -613,8 +615,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             dataSaverCaps.suspendPredictivePreloading
         predictivePreloader.suspendedByReactivePolicy =
             isConstrainedDeviceTier
-            || effectiveBatterySaverEnabled
-            || thermalProtectionActive
+                || effectiveBatterySaverEnabled
+                || thermalProtectionActive
     }
 
     /// Applies non-destructive Data Saver runtime caps without mutating
@@ -1003,7 +1005,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             glassEffectsEnabled: appearance.glassEffectsEnabled,
             persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(
                 appearance.customThemeJson,
-                localizedDefaultName: localizedThemeDefaultName),
+                localizedDefaultName: localizedThemeDefaultName
+            ),
             previewCustomTheme: nil
         )
         #if !SWIFT_PACKAGE
@@ -1785,7 +1788,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 self.streamingCacheController = result.controller
                 self.cacheManager = result.manager
                 self.installBackgroundCacheEngine(
-                    manager: result.manager)
+                    manager: result.manager
+                )
                 self.isCacheReady = true
                 self.cacheOverviewCoordinator.publishPrecomputed(
                     result.overview,
@@ -1973,8 +1977,9 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
                 paletteKey: pending.paletteKey,
                 glassEffectsEnabled: pending.glassEffectsEnabled,
                 persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(
-                pending.customThemeJson,
-                localizedDefaultName: localizedThemeDefaultName),
+                    pending.customThemeJson,
+                    localizedDefaultName: localizedThemeDefaultName
+                ),
                 previewCustomTheme: nil
             )
             return
@@ -1988,7 +1993,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             glassEffectsEnabled: parsed.glassEffectsEnabled,
             persistedCustomTheme: CustomThemeCodec.parsePersistedOrNull(
                 parsed.customThemeJson,
-                localizedDefaultName: localizedThemeDefaultName),
+                localizedDefaultName: localizedThemeDefaultName
+            ),
             previewCustomTheme: nil
         )
     }
@@ -2055,7 +2061,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             active: true,
             name: CustomThemeCodec.normalizeThemeName(
                 theme.name,
-                localizedDefaultName: localizedThemeDefaultName),
+                localizedDefaultName: localizedThemeDefaultName
+            ),
             colors: theme.colors
         )
         applyAppearance(
@@ -2073,7 +2080,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     @discardableResult
     func importCustomThemeJson(_ json: String) -> ThemeValidationResult {
         let validation = CustomThemeCodec.validateThemeJson(
-            json, localizedDefaultName: localizedThemeDefaultName)
+            json, localizedDefaultName: localizedThemeDefaultName
+        )
         if validation.valid, let imported = validation.theme {
             saveCustomTheme(imported)
         }
@@ -2350,7 +2358,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         let customJson = persistedCustomTheme.map {
             CustomThemeCodec.toJsonString(
                 $0, pretty: false,
-                localizedDefaultName: localizedThemeDefaultName)
+                localizedDefaultName: localizedThemeDefaultName
+            )
         }
         let value = AppearanceValue(
             layoutKey: appearanceLayoutKey,
@@ -2596,7 +2605,8 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         switch PoseStandPreviewRendererPolicy915.action(
             previousApplied: poseStandPreviewAppliedId,
             next: next,
-            currentRenderer: activeLocalPreviewAnimationId) {
+            currentRenderer: activeLocalPreviewAnimationId
+        ) {
         case .none:
             break
         case .set(let id):

@@ -291,7 +291,8 @@ final class AirborneSnapshot1795Tests: XCTestCase {
     func testFallingSnapshotDetectsFall() {
         let snap = LocomotionSnapshotFeed.snapshot(
             axes: WorldInputAxes(),
-            avatar: AvatarLocomotionFlags(isFalling: true))
+            avatar: AvatarLocomotionFlags(isFalling: true)
+        )
         XCTAssertTrue(snap.isFalling)
         XCTAssertEqual(snap.detectSlot(), .fall)
     }
@@ -299,7 +300,8 @@ final class AirborneSnapshot1795Tests: XCTestCase {
     func testJumpingSnapshotDetectsJump() {
         let snap = LocomotionSnapshotFeed.snapshot(
             axes: WorldInputAxes(),
-            avatar: AvatarLocomotionFlags(isJumping: true))
+            avatar: AvatarLocomotionFlags(isJumping: true)
+        )
         XCTAssertTrue(snap.isJumping)
         XCTAssertEqual(snap.detectSlot(), .jump)
     }

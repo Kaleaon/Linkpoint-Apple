@@ -388,7 +388,6 @@ final class PresenceIdleAutoAwayPolicyTests: XCTestCase {
     }
 }
 
-
 final class OfferNotificationAssetTypeLocaleTests: XCTestCase {
     @MainActor
     func testBusyDeclinedInventoryOfferBodyUsesNotificationLocale() {
@@ -396,7 +395,8 @@ final class OfferNotificationAssetTypeLocaleTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = SocialChatStore(
-            chatLogStore: nil, muteDefaults: defaults)
+            chatLogStore: nil, muteDefaults: defaults
+        )
         store.notificationLocale = Locale(identifier: "de")
         let offerId = UUID().uuidString
         store.recordBusyAutoDeclinedInventory(
@@ -406,7 +406,8 @@ final class OfferNotificationAssetTypeLocaleTests: XCTestCase {
             text: "",
             assetType: 6,
             fromTask: true,
-            nowMs: 1_000)
+            nowMs: 1_000
+        )
         let expected = AssetTypeLabels
             .localized(in: Locale(identifier: "de"))
             .label(for: 6)
@@ -428,10 +429,12 @@ final class OfferNotificationAssetTypeLocaleTests: XCTestCase {
             text: "Gift",
             assetType: 7,
             objectId: UUID(),
-            fromTask: false)
+            fromTask: false
+        )
         store.applyPendingOffers([offer])
         store.syncLiveOffersAndDialogsToNotifications(
-            nowMs: 1_700_000_000_000)
+            nowMs: 1_700_000_000_000
+        )
         let expected = AssetTypeLabels
             .localized(in: Locale(identifier: "de"))
             .label(for: 7)

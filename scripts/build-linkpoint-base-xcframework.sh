@@ -739,7 +739,23 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     esac
   done
 
-  AVAILABLE_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
+  GRADLE_TASKS_ERR="$(mktemp "${TMPDIR:-/tmp}/linkpoint-gradle-tasks-err.XXXXXX")"
+  GRADLE_TASKS_STATUS=0
+  AVAILABLE_TASKS="$(./gradlew --no-daemon tasks --all 2>"$GRADLE_TASKS_ERR")" || GRADLE_TASKS_STATUS=$?
+  if [ "$GRADLE_TASKS_STATUS" -ne 0 ]; then
+    echo "FAIL: './gradlew --no-daemon tasks --all' failed in $BASE (exit $GRADLE_TASKS_STATUS)." >&2
+    if [ -s "$GRADLE_TASKS_ERR" ]; then
+      echo "--- Gradle stderr ---" >&2
+      cat "$GRADLE_TASKS_ERR" >&2
+    fi
+    if [ -n "$AVAILABLE_TASKS" ]; then
+      echo "--- Gradle stdout (last 40 lines) ---" >&2
+      printf '%s\n' "$AVAILABLE_TASKS" | tail -n 40 >&2
+    fi
+    rm -f "$GRADLE_TASKS_ERR"
+    exit "$GRADLE_TASKS_STATUS"
+  fi
+  rm -f "$GRADLE_TASKS_ERR"
 
   # Only probe docs/linkpoint-base-visionos-targets.patch when an xros slice is
   # explicitly requested and native :linkReleaseFrameworkXros* tasks are not yet
@@ -756,14 +772,24 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     if git -C "$BASE" apply --check "$VISIONOS_TARGETS_PATCH" 2>/dev/null; then
       echo "Probing native Kotlin/Native visionOS targets via docs/linkpoint-base-visionos-targets.patch..."
       git -C "$BASE" apply "$VISIONOS_TARGETS_PATCH"
-      PROBED_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
-      if printf '%s\n' "$PROBED_TASKS" | grep -Eq "(^|[[:space:]]):?linkReleaseFrameworkXros(Simulator)?Arm64([[:space:]]|$)"; then
+      PROBE_ERR="$(mktemp "${TMPDIR:-/tmp}/linkpoint-gradle-probe-err.XXXXXX")"
+      PROBE_STATUS=0
+      PROBED_TASKS="$(./gradlew --no-daemon tasks --all 2>"$PROBE_ERR")" || PROBE_STATUS=$?
+      if [ "$PROBE_STATUS" -eq 0 ] \
+        && printf '%s\n' "$PROBED_TASKS" | grep -Eq "(^|[[:space:]]):?linkReleaseFrameworkXros(Simulator)?Arm64([[:space:]]|$)"; then
         echo "Native Kotlin/Native visionOS targets resolved! Keeping docs/linkpoint-base-visionos-targets.patch applied."
         AVAILABLE_TASKS="$PROBED_TASKS"
       else
+        if [ "$PROBE_STATUS" -ne 0 ]; then
+          echo "visionOS targets probe './gradlew --no-daemon tasks --all' exited $PROBE_STATUS:" >&2
+          if [ -s "$PROBE_ERR" ]; then
+            tail -n 20 "$PROBE_ERR" >&2
+          fi
+        fi
         echo "Kotlin/Native toolchain does not yet support xrosArm64()/xrosSimulatorArm64(); reverting visionOS targets patch and using vtool fallback."
         git -C "$BASE" apply -R "$VISIONOS_TARGETS_PATCH"
       fi
+      rm -f "$PROBE_ERR"
     fi
   fi
 
