@@ -1,0 +1,9 @@
+# Session 1796 - base ChatEntry ownerId provenance
+
+CI: d9116510 Lint + Appetize completed/failure, Swift Lint queued; 1a79e08e all completed/failure/cancelled (standing class). Android abab49a8..1b98fcce ahead96 Stitch train (camera anchor, media domain filter, RLVa lock prune, contacts unified, trash banner, CAM/GFX pill, extractions) -- no bounded iOS contract taken this session; RLVa prune + media filter remain mirror candidates.
+
+Landed in linkpoint-base (claimed in docs/WORK-QUEUE.md first, claim 5af47a15): **4ff6978b** parent 5af47a15, compare ahead1/behind0, 4 files +67/-2, readback x4. `ChatEntry.ownerId: Uuid? = null` (defaulted last field, positional callers unchanged), `ViewerSession` feeds `m.ownerId.takeIf { it != Uuid.ZERO }` on ChatFromSimulator rows (zero = absent, speaker never substituted), omnifilter copy() preserves it, 4 commonTest cases in new ChatEntryTest. Verified: standalone kotlinc 2.4.21 harness (Uuid + ChatEntry block + asserts) 5/5; full JVM suite not run (socket classes excluded in sandbox, per standing rule); base CI queued/pending at land. Native compile unverified.
+
+Apple side: LocalChatEntry.ownerId (c941) + host bubble feed already consume it; SessionBridge mapping (`ownerId: entry.ownerId.map { UUID(uuidString: "\($0)") }`) is one line at the chatType site but must wait for the linkpoint-base.rev pin bump -- pin 4fa5741c is 35 commits behind 4ff6978b, and referencing the field against the pinned XCFramework would not compile. Pin bump is its own session (35 Stitch commits incl. message codes). This session only updates the stale c941 comment + this doc on Apple.
+
+Owed: pin bump + SessionBridge ownerId mapping, Android/mac/Windows/Linux ownerId consumption at their gates, wizard coordinator closures, scene adapter/hooks, bridge AvatarAnimation inference caller, on-device. UNVERIFIED-ON-APPLE.

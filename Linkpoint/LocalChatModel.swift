@@ -50,11 +50,13 @@ public struct LocalChatEntry: Identifiable, Equatable {
     /// mute purge and llSay-object anchoring. Nil
     /// when the feed carries none -- never the
     /// speaker id substituted, never the local
-    /// avatar. Base `ChatEntry` does not surface it
-    /// yet (ViewerSession drops m.ownerId after the
-    /// mute/omnifilter checks), so bridge rows
-    /// arrive nil until that base claim lands; the
-    /// shell no longer drops it on the floor.
+    /// avatar. Base `ChatEntry.ownerId` landed
+    /// s1796 (linkpoint-base 4ff6978b); bridge rows
+    /// still arrive nil until the linkpoint-base.rev
+    /// pin bump (35 commits behind at s1796) lets
+    /// SessionBridge map entry.ownerId -- referencing
+    /// it against the pinned framework would not
+    /// compile. The shell drops nothing.
     public let ownerId: UUID?
 
     public init(
