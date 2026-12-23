@@ -341,6 +341,13 @@ final class SocialChatStore {
     @ObservationIgnored private var recentPeopleAccount: (gridKey: String, name: String)?
     @ObservationIgnored private var previousNearbyResidentIds: Set<UUID> = []
     @ObservationIgnored private var lastRecentLocalChatId: Int64 = Int64.min
+    /// Mirror cycle 939: highest local-chat row id
+    /// already offered to onLiveLocalChatEntry, so
+    /// full-list republication never re-records a
+    /// bubble. A stream whose ids restart below the
+    /// watermark (new session) resets it.
+    @ObservationIgnored private var lastOverheadChatId:
+        Int64 = Int64.min
     @ObservationIgnored private var lastRecentImChatId: Int64 = Int64.min
     @ObservationIgnored private let muteStore: ResidentMuteStore
     @ObservationIgnored private let preferencesDefaults: UserDefaults
@@ -349,6 +356,21 @@ final class SocialChatStore {
     @ObservationIgnored private var seenLoadUrlOfferIds: Set<String> = []
     @ObservationIgnored var socialActionsGateway: any SocialActionsGateway = PendingBaseSocialActionsGateway()
     @ObservationIgnored var onSetVoicePeerMuted: ((UUID, Bool) -> Void)?
+    /// Mirror cycle 939: live local-chat rows for the
+    /// overhead chat-bubble host feed. Fired once per
+    /// newly seen, mute-filtered, non-history,
+    /// non-system row with a speaker id (watermark
+    /// below); the viewport host maps rows to
+    /// OverheadChatUtterance and records them on the
+    /// render engine. Nil when no viewport is up.
+    @ObservationIgnored var onLiveLocalChatEntry:
+        ((LocalChatEntry) -> Void)?
+    /// Mirror cycle 939: fired after mute filters are
+    /// reapplied (mute/unmute/grid reconcile) so the
+    /// host can purge already-recorded bubbles from
+    /// newly muted speakers/owners.
+    @ObservationIgnored var onMuteFiltersReapplied:
+        (() -> Void)?
     /// In-app locale for persisted notification text
     /// (Android 5f1807bd fromContext): LinkpointApp
     /// keeps this on RenderingSettingsStore.appLocale;
@@ -761,6 +783,27 @@ final class SocialChatStore {
     func applyLocalChatEntries(_ rows: [LocalChatEntry]) {
         let filtered = muteStore.filterLocalChat(rows)
         localChatEntries = filtered
+        // Mirror cycle 939: overhead bubble host feed.
+        // Rows arrive as full-list republications, so
+        // emit only ids past the watermark; history,
+        // system rows, and speaker-less rows never
+        // become bubbles. Muted rows are already gone
+        // (filterLocalChat above). Chat-type gating
+        // (typing/debug) stays in OverheadChatBuffer.
+        if let maxId = filtered.map(\.id).max() {
+            if maxId < lastOverheadChatId {
+                lastOverheadChatId = Int64.min
+            }
+            for entry in filtered
+            where entry.id > lastOverheadChatId
+                && !entry.history
+                && entry.kind != .system
+                && entry.fromId != nil {
+                onLiveLocalChatEntry?(entry)
+            }
+            lastOverheadChatId = max(
+                lastOverheadChatId, maxId)
+        }
         var latestRecentSnapshot: [RecentPerson]?
         for entry in filtered {
             if let fromId = entry.fromId {
@@ -4017,6 +4060,7 @@ final class SocialChatStore {
         mutedResidentIds = Set(mutedResidents.map(\.id))
         muteListLoaded = loaded
         refreshProfileTargetIfNeeded()
+        onMuteFiltersReapplied?()
     }
 
     func isResidentMuted(id: UUID) -> Bool {
@@ -6057,6 +6101,7 @@ final class SocialChatStore {
             return !muteStore.isMuted(agentId: senderId, name: offer.blockableSenderName)
         }
         recomputeChatUnreadCounts()
+        onMuteFiltersReapplied?()
     }
 
     /// Snapshots the live (non-history) local, IM, and

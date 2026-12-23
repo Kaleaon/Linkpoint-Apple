@@ -1328,6 +1328,10 @@ protocol WorldRenderEngine: AnyObject {
     func overheadChatSnapshot(
         nowMs: Int64
     ) -> [UUID: [OverheadChatUtterance]]
+    /// Mirror cycle 939: drop recorded bubbles whose
+    /// speaker/owner the host now reports muted.
+    func purgeMutedOverheadChat(
+        _ isMuted: (UUID, String, UUID?) -> Bool)
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -1523,6 +1527,12 @@ extension WorldRenderEngine {
     ) -> [UUID: [OverheadChatUtterance]] {
         _ = nowMs
         return [:]
+    }
+
+    func purgeMutedOverheadChat(
+        _ isMuted: (UUID, String, UUID?) -> Bool
+    ) {
+        _ = isMuted
     }
 
     func evictTextures(_ ids: Set<UUID>) {
@@ -3874,6 +3884,13 @@ class BaseWorldRenderEngine: WorldRenderEngine {
         overheadChatBuffer.snapshotActive(
             settings: effectiveNameTagSettings,
             nowMs: nowMs)
+    }
+
+    func purgeMutedOverheadChat(
+        _ isMuted: (UUID, String, UUID?) -> Bool
+    ) {
+        overheadChatBuffer.purgeMuted(isMuted)
+        noteHudOverlayChanged()
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.

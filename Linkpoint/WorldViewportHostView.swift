@@ -1574,6 +1574,55 @@ struct WorldViewportHostView: View {
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
+            // Mirror cycle 939: bubble host feed. The
+            // store emits each new live local-chat row
+            // once (mute-filtered, watermarked); map it
+            // to an utterance on the current engine.
+            // ownerId is not carried by LocalChatEntry
+            // yet, so object-owner mute purge and
+            // llSay-object anchoring stay owed on base
+            // provenance; object IM rows anchor as
+            // objects, local rows as avatars.
+            socialChatStore.onLiveLocalChatEntry = {
+                [weak controller] entry in
+                guard let speakerId = entry.fromId else {
+                    return
+                }
+                controller?.engine?.recordOverheadChat(
+                    OverheadChatUtterance(
+                        id: entry.id,
+                        speakerId: speakerId,
+                        speakerName: entry.fromName,
+                        ownerId: nil,
+                        isObject: entry.kind == .objectIm,
+                        text: entry.text,
+                        chatType: entry.chatType,
+                        timestampMs: entry.timestampMs))
+            }
+            socialChatStore.onMuteFiltersReapplied = {
+                [weak controller, weak socialChatStore] in
+                guard let socialChatStore else { return }
+                controller?.engine?.purgeMutedOverheadChat {
+                    speakerId, speakerName, ownerId in
+                    if socialChatStore.isResidentMuted(
+                        speakerId, name: speakerName) {
+                        return true
+                    }
+                    if socialChatStore.muteEntry(
+                        id: speakerId, type: .object) != nil
+                        || socialChatStore.muteEntry(
+                            id: speakerId,
+                            type: .resident) != nil {
+                        return true
+                    }
+                    guard let ownerId else { return false }
+                    return socialChatStore.isResidentMuted(
+                        ownerId)
+                        || socialChatStore.muteEntry(
+                            id: ownerId,
+                            type: .resident) != nil
+                }
+            }
             syncEepConnectionState()
             renderingSettingsStore.bindViewportPhotoToolActions(
                 onOpenEepStudio: {
@@ -1632,6 +1681,8 @@ struct WorldViewportHostView: View {
             #endif
             _ = pipForegroundTracker.sceneBecameHidden()
             pipAnnouncementTracker.reset()
+            socialChatStore.onLiveLocalChatEntry = nil
+            socialChatStore.onMuteFiltersReapplied = nil
             renderingSettingsStore.clearViewportPhotoToolActions()
             renderingSettingsStore.worldInputController.onAction = nil
             onZenModeChanged?(false)

@@ -9774,7 +9774,12 @@ final class SessionBridge {
                     outgoing: entry.outgoing,
                     timestampMs: entry.timestampMs,
                     history: entry.history,
-                    isMention: isMention
+                    isMention: isMention,
+                    // Mirror cycle 939: carry the wire
+                    // chat type (whisper/say/shout);
+                    // omitting it defaulted every row
+                    // to say, flattening bubble ranges.
+                    chatType: Int(entry.chatType)
                 )
             }
             let groupEntries = list.compactMap { entry -> GroupChatEntry? in

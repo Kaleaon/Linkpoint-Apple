@@ -520,4 +520,67 @@ final class SocialActionsGatewayTests: XCTestCase {
 
         defaults.removePersistentDomain(forName: suite)
     }
+
+    func testOverheadChatHostFeedWatermarkAndMutePurge() {
+        let suite = "social-bubble-feed-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        let store = SocialChatStore(muteDefaults: defaults)
+        store.socialActionsGateway = MockSocialActionsGateway()
+        store.bindSession(
+            gridKey: "agni", name: "User One",
+            agentId: UUID().uuidString,
+            displayName: "User One")
+        let speaker = UUID()
+        let other = UUID()
+        var fed: [Int64] = []
+        var purgeCount = 0
+        store.onLiveLocalChatEntry = { fed.append($0.id) }
+        store.onMuteFiltersReapplied = { purgeCount += 1 }
+        func row(
+            _ id: Int64, _ kind: LocalChatKind = .local,
+            from: UUID? = nil, history: Bool = false,
+            chatType: Int = 1
+        ) -> LocalChatEntry {
+            LocalChatEntry(
+                id: id, kind: kind, fromId: from,
+                fromName: "Speaker", text: "hi",
+                outgoing: false, timestampMs: id * 10,
+                history: history, isMention: false,
+                chatType: chatType)
+        }
+        // History, system, and speaker-less rows never
+        // feed; live local/object rows feed once even
+        // under full-list republication.
+        let first = [
+            row(1, from: speaker, history: true),
+            row(2, .system),
+            row(3),
+            row(4, from: speaker, chatType: 0),
+            row(5, .objectIm, from: other, chatType: 2),
+        ]
+        store.applyLocalChatEntries(first)
+        XCTAssertEqual(fed, [4, 5])
+        store.applyLocalChatEntries(first)
+        XCTAssertEqual(fed, [4, 5])
+        store.applyLocalChatEntries(
+            first + [row(6, from: speaker)])
+        XCTAssertEqual(fed, [4, 5, 6])
+        // A restarted id stream (new session) resets
+        // the watermark instead of swallowing rows.
+        store.applyLocalChatEntries([row(1, from: speaker)])
+        XCTAssertEqual(fed, [4, 5, 6, 1])
+        // Muting reapplies filters and signals the
+        // host to purge recorded bubbles; muted rows
+        // stop feeding.
+        let before = purgeCount
+        _ = store.muteResident(
+            agentId: speaker, name: "Speaker",
+            nowMs: 1_000)
+        XCTAssertGreaterThan(purgeCount, before)
+        store.applyLocalChatEntries([
+            row(2, from: speaker), row(3, from: other),
+        ])
+        XCTAssertEqual(fed, [4, 5, 6, 1, 3])
+        defaults.removePersistentDomain(forName: suite)
+    }
 }
