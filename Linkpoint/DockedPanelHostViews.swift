@@ -6246,3 +6246,91 @@ struct RezStudioPlanWizardClosures {
             onStatus: onStatus)
     }
 }
+
+// MARK: - Desktop shortcut sheet (c948)
+
+/// Presentation constants for the shortcut sheet,
+/// kept testable without a view host.
+enum DesktopShortcutSheetPolicy {
+    static let rowMinHeight: Double = 44
+    static let sheetIdentifier =
+        "desktop_shortcut_sheet"
+    static let closeIdentifier =
+        "desktop_shortcut_sheet_close"
+    static func rowIdentifier(_ id: String) -> String {
+        "desktop_shortcut_" + id
+    }
+    static func sectionIdentifier(
+        _ group: DesktopShortcutSheetGroup
+    ) -> String {
+        "desktop_shortcut_group_" + group.rawValue
+    }
+}
+
+/// Keyboard-shortcut sheet consumer (queued after
+/// c947 group titles + s1804 item labels; Android
+/// resolves the same catalog in its system Meta+/
+/// sheet, MainActivity.buildDesktopKeyboardShortcutGroups).
+/// iOS translation: a single-window SwiftUI sheet
+/// (safe areas honoured by List/NavigationStack),
+/// touch rows at the 44pt floor, localized group
+/// and item labels via labelKey, chord display
+/// monospaced. Read-only: rows dispatch nothing;
+/// presentation/dismissal stay the caller's.
+struct DesktopShortcutSheetView: View {
+    var items: [DesktopShortcutSheetItem] =
+        DesktopShortcutSheetItem.all
+    var onClose: () -> Void = {}
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(
+                    DesktopShortcutSheetItem.sections(
+                        items: items),
+                    id: \.group
+                ) { section in
+                    Section {
+                        ForEach(section.items, id: \.id) { item in
+                            HStack(spacing: 12) {
+                                Text(item.labelKey.key)
+                                Spacer(minLength: 12)
+                                Text(item.chordDisplay)
+                                    .font(.system(
+                                        .body,
+                                        design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(minHeight: DesktopShortcutSheetPolicy.rowMinHeight)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier(
+                                DesktopShortcutSheetPolicy.rowIdentifier(item.id))
+                        }
+                    } header: {
+                        Text(section.group.labelKey.key)
+                            .accessibilityIdentifier(
+                                DesktopShortcutSheetPolicy.sectionIdentifier(section.group))
+                    }
+                }
+            }
+            .navigationTitle(Text(
+                L10n.Shell.Desktop.menuItemHelpShortcuts.key))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        onClose()
+                    } label: {
+                        Text(L10n.Common.close.key)
+                            .frame(
+                                minWidth: DesktopShortcutSheetPolicy.rowMinHeight,
+                                minHeight: DesktopShortcutSheetPolicy.rowMinHeight)
+                    }
+                    .accessibilityIdentifier(
+                        DesktopShortcutSheetPolicy.closeIdentifier)
+                }
+            }
+        }
+        .accessibilityIdentifier(
+            DesktopShortcutSheetPolicy.sheetIdentifier)
+    }
+}

@@ -2111,3 +2111,19 @@ final class DesktopShortcutItemLocalization1804Tests: XCTestCase {
         XCTAssertTrue(DesktopShortcutSheetItem.sections(items: []).isEmpty)
     }
 }
+
+/// Mirror cycle 948: shortcut sheet consumer.
+final class DesktopShortcutSheetView948Tests: XCTestCase {
+    func testPolicyConstantsAndIdentifiers() {
+        XCTAssertEqual(DesktopShortcutSheetPolicy.rowMinHeight, 44)
+        XCTAssertEqual(DesktopShortcutSheetPolicy.sheetIdentifier, "desktop_shortcut_sheet")
+        XCTAssertEqual(DesktopShortcutSheetPolicy.rowIdentifier("take_snapshot"), "desktop_shortcut_take_snapshot")
+        XCTAssertEqual(DesktopShortcutSheetPolicy.sectionIdentifier(.floatersAndWindows), "desktop_shortcut_group_floaters_windows")
+    }
+
+    func testSheetSectionsCoverAllItemsOnce() {
+        let sections = DesktopShortcutSheetItem.sections()
+        XCTAssertEqual(sections.flatMap { $0.items }.map(\.id), DesktopShortcutSheetItem.all.map(\.id))
+        XCTAssertEqual(L10n.Shell.Desktop.menuItemHelpShortcuts.rawValue, "shell.desktop.menu_item_help_shortcuts")
+    }
+}
