@@ -366,6 +366,22 @@ final class AppearanceXmlSheetLabels1806Tests: XCTestCase {
                 + "match your current draft.")
     }
 
+    func testExportFailedCatalogAndFloor() {
+        XCTAssertEqual(
+            AppearanceXmlLabels.exportFailed(
+                reason: "disk full", resolved: raw),
+            "Could not export shape XML: disk full")
+        XCTAssertEqual(
+            AppearanceXmlLabels.exportFailed(
+                reason: "disk full",
+                resolved: { _ in "Export fehlgeschlagen: {reason}" }),
+            "Export fehlgeschlagen: disk full")
+        XCTAssertEqual(
+            AppearanceXmlLabels.exportFailed(
+                reason: "  ", resolved: { _ in "{reason} {reason}" }),
+            "Could not export shape XML: unknown")
+    }
+
     func testCatalogValueWinsAndBadValuesDegrade() {
         XCTAssertEqual(
             AppearanceXmlLabels.previewTitle(

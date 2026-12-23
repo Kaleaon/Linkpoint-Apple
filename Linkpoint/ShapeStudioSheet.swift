@@ -493,15 +493,16 @@ struct ShapeStudioSheet: View {
                 .accessibilityLabel(L10n.Shell.ShapeStudio.resetSlidersA11y.key)
                 .accessibilityIdentifier("shape_studio_reset_button")
 
-                // Mirror cycle 951: shape-XML import entry.
-                // English floor label until an xcstrings key
-                // lands (disclosed); shape slot only, since
-                // apply writes the active slot's draft.
+                // Mirror cycle 951: shape-XML import entry;
+                // c952 labels resolve via the s1729 catalog
+                // keys (Android "Import XML"/"Export XML").
+                // Shape slot only, since apply writes the
+                // active slot's draft.
                 Menu {
                     Button {
                         showingXmlImporter = true
                     } label: {
-                        Label("Import Shape XML\u{2026}",
+                        Label(L10n.Shell.Outfits.appearanceXmlImport.key,
                               systemImage: "square.and.arrow.down")
                     }
                     .disabled(activeSlot.code
@@ -513,7 +514,7 @@ struct ShapeStudioSheet: View {
                     Button {
                         prepareXmlExport()
                     } label: {
-                        Label("Export Shape XML\u{2026}",
+                        Label(L10n.Shell.Outfits.appearanceXmlExport.key,
                               systemImage:
                                 "square.and.arrow.up")
                     }
@@ -649,7 +650,8 @@ struct ShapeStudioSheet: View {
             case .failure(let error):
                 xmlExportError = AppearanceXmlLabels
                     .exportFailed(
-                        reason: error.localizedDescription)
+                        reason: error.localizedDescription,
+                        resolved: xmlLabelResolved)
             }
         }
         .sheet(isPresented: Binding(
@@ -670,7 +672,7 @@ struct ShapeStudioSheet: View {
             }
         }
         .alert(
-            "Import Shape XML",
+            L10n.Shell.Outfits.appearanceXmlImport.key,
             isPresented: Binding(
                 get: { xmlImportError != nil },
                 set: { if !$0 { xmlImportError = nil } })
@@ -682,7 +684,7 @@ struct ShapeStudioSheet: View {
             Text(xmlImportError ?? "")
         }
         .alert(
-            "Export Shape XML",
+            L10n.Shell.Outfits.appearanceXmlExport.key,
             isPresented: Binding(
                 get: { xmlExportError != nil },
                 set: { if !$0 { xmlExportError = nil } })
@@ -1353,6 +1355,16 @@ struct ShapeStudioSheet: View {
 
     // MARK: - XML Shape Import (c951)
 
+    /// c952: catalog resolver for shape-XML labels, bound
+    /// to the sheet locale (keys x11 since s1729; blank or
+    /// raw-key values still degrade to English floors in
+    /// AppearanceXmlLabels). Preview-sheet labels keep
+    /// identity resolution until their own wiring lands.
+    private func xmlLabelResolved(_ key: String) -> String {
+        LocalizedStrings.resolve(
+            L10nKey(rawValue: key), locale: locale)
+    }
+
     /// Canonical shape table with sex tags populated from
     /// the catalog's sexTaggedShapeSliders, so codec /
     /// preview / filter sex rules are live (canonicalSliders
@@ -1396,7 +1408,7 @@ struct ShapeStudioSheet: View {
         case .failure(let error):
             xmlImportError = AppearanceXmlLabels.errorText(
                 .readFailed(reason: error.localizedDescription),
-                resolved: { $0 })
+                resolved: xmlLabelResolved)
         case .success(let urls):
             guard let url = urls.first else { return }
             let didAccess =
@@ -1411,7 +1423,7 @@ struct ShapeStudioSheet: View {
                     forKeys: [.fileSizeKey]).fileSize,
                    size > ShapeXmlCodec.maxImportBytes {
                     xmlImportError = AppearanceXmlLabels
-                        .errorText(.tooLarge, resolved: { $0 })
+                        .errorText(.tooLarge, resolved: xmlLabelResolved)
                     return
                 }
                 let data = try Data(contentsOf: url)
@@ -1421,7 +1433,7 @@ struct ShapeStudioSheet: View {
                     xmlImportError = AppearanceXmlLabels
                         .errorText(
                             Self.xmlImportLabelError(error),
-                            resolved: { $0 })
+                            resolved: xmlLabelResolved)
                 case .success(let ok):
                     xmlImportPreview = BodyShapeEditorPolicy
                         .buildImportDiffPreview(
@@ -1439,7 +1451,7 @@ struct ShapeStudioSheet: View {
                 xmlImportError = AppearanceXmlLabels.errorText(
                     .readFailed(
                         reason: error.localizedDescription),
-                    resolved: { $0 })
+                    resolved: xmlLabelResolved)
             }
         }
     }

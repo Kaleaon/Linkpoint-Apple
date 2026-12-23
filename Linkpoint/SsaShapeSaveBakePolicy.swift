@@ -670,11 +670,17 @@ enum AppearanceXmlLabels {
     }
 
     /// Export write failure (Android
-    /// settings_outfits_appearance_xml_export_failed
-    /// English floor; no catalog key yet, disclosed).
-    static func exportFailed(reason: String) -> String {
+    /// settings_outfits_appearance_xml_export_failed;
+    /// catalog key x11 since s1729, English floor when
+    /// the resolved value is blank/raw/malformed).
+    static func exportFailed(
+        reason: String,
+        resolved: (String) -> String
+    ) -> String {
         fill(
-            englishExportFailed,
+            resolved(
+                L10n.Shell.Outfits
+                    .appearanceXmlExportFailed.rawValue),
             english: englishExportFailed,
             slots: ["reason": clean(reason) ?? "unknown"])
     }
