@@ -710,3 +710,418 @@ struct InventoryNavigationHistoryState: Equatable, Sendable {
         return result
     }
 }
+
+// MARK: - Bounded mutation undo/redo (mirror cycle 985;
+// Android 4f898232 InventoryUndoCoordinator.kt, the half
+// left as a separate intake by c984/s1852). Pure value-type
+// state + execution PLAN: this file decides what an undo or
+// redo would do against an InventorySnapshot and returns
+// the ordered actions; the caller executes them through the
+// existing inventory verbs (rename/move/trash/restore) and
+// reports the resolution back. No protocol behaviour is
+// invented here and no live wiring is claimed: recording
+// from the mutation hosts, the executor, and 44pt
+// undo/redo header buttons remain owed (see
+// docs/MIRROR-CYCLE-985.md). Permanent operations (empty
+// trash / lost-and-found, permanent deletion) must never
+// be recorded, exactly as on Android. Session memory only,
+// capacity 20, clear on disconnect/account switch.
+
+/// Reversible inventory mutation captured before execution.
+enum InventoryUndoCommand: Equatable, Sendable {
+    struct MovedEntry: Equatable, Sendable {
+        let id: UUID
+        let isFolder: Bool
+        let name: String
+        let previousParentId: UUID
+    }
+
+    struct TrashedEntry: Equatable, Sendable {
+        let id: UUID
+        let isFolder: Bool
+        let name: String
+        let previousParentId: UUID
+    }
+
+    case rename(targetId: UUID, isFolder: Bool,
+                previousName: String, newName: String)
+    case move(entries: [MovedEntry],
+              destinationFolderId: UUID, destinationName: String)
+    case trash(entries: [TrashedEntry])
+
+    /// Android isNonEmpty: a rename to the same name and
+    /// empty move/trash batches are never recorded.
+    var isNonEmpty: Bool {
+        switch self {
+        case .rename(_, _, let previousName, let newName):
+            return previousName != newName
+        case .move(let entries, _, _):
+            return !entries.isEmpty
+        case .trash(let entries):
+            return !entries.isEmpty
+        }
+    }
+
+    var targetCount: Int {
+        switch self {
+        case .rename:
+            return 1
+        case .move(let entries, _, _):
+            return entries.count
+        case .trash(let entries):
+            return entries.count
+        }
+    }
+}
+
+/// One executor step of an undo/redo plan, in order.
+/// Single-target groups stay single; groups of 2+ use the
+/// bulk form, matching Android's executor calls.
+enum InventoryUndoAction: Equatable, Sendable {
+    case renameFolder(id: UUID, name: String)
+    case renameItem(id: UUID, name: String)
+    case moveFolder(id: UUID, destinationFolderId: UUID)
+    case moveItem(id: UUID, destinationFolderId: UUID)
+    case moveBulk(folderIds: [UUID], itemIds: [UUID],
+                  destinationFolderId: UUID)
+    case trashFolder(id: UUID)
+    case trashItem(id: UUID)
+    case trashBulk(folderIds: [UUID], itemIds: [UUID])
+    case restoreFolderFromTrash(id: UUID)
+    case restoreItemFromTrash(id: UUID)
+    case restoreBulkFromTrash(folderIds: [UUID], itemIds: [UUID])
+}
+
+/// What undoing/redoing one command would do right now.
+/// `isStale` (no actions) is Android StaleTarget: the
+/// caller drops the command without touching the other
+/// stack. `plannedCount` counts targets the plan covers;
+/// a bulk executor may still succeed on fewer, and the
+/// caller reports `.applied` only when at least one target
+/// actually applied (Android: applied == 0 is stale).
+struct InventoryUndoPlan: Equatable, Sendable {
+    let command: InventoryUndoCommand
+    let isRedo: Bool
+    let actions: [InventoryUndoAction]
+    let plannedCount: Int
+    let skippedMissingCount: Int
+
+    var isStale: Bool { actions.isEmpty }
+}
+
+/// How an executed plan ended, fed back into the state.
+/// Android: Applied moves the command to the other stack,
+/// StaleTarget drops it, Failed leaves both stacks as-is.
+enum InventoryUndoResolution: Equatable, Sendable {
+    case applied, stale, failed
+}
+
+/// Bounded session-scoped undo/redo stacks (Android
+/// InventoryUndoState + coordinator transitions).
+struct InventoryUndoState: Equatable, Sendable {
+    static let defaultMaxCapacity = 20
+
+    private(set) var undoStack: [InventoryUndoCommand]
+    private(set) var redoStack: [InventoryUndoCommand]
+    let maxCapacity: Int
+
+    init(undoStack: [InventoryUndoCommand] = [],
+         redoStack: [InventoryUndoCommand] = [],
+         maxCapacity: Int = InventoryUndoState
+            .defaultMaxCapacity) {
+        precondition(maxCapacity > 0, "maxCapacity must be positive")
+        self.undoStack = undoStack
+        self.redoStack = redoStack
+        self.maxCapacity = maxCapacity
+    }
+
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+    var peekUndo: InventoryUndoCommand? { undoStack.last }
+    var peekRedo: InventoryUndoCommand? { redoStack.last }
+
+    /// Records a completed reversible mutation, evicting
+    /// the oldest past capacity and clearing redo.
+    func record(_ command: InventoryUndoCommand)
+        -> InventoryUndoState {
+        guard command.isNonEmpty else { return self }
+        return InventoryUndoState(
+            undoStack: Array((undoStack + [command])
+                .suffix(maxCapacity)),
+            redoStack: [], maxCapacity: maxCapacity)
+    }
+
+    /// Drops commands with no live target left.
+    func pruneStale(_ snapshot: InventorySnapshot)
+        -> InventoryUndoState {
+        let prunedUndo = undoStack.filter {
+            Self.hasAnyLiveTarget($0, snapshot)
+        }
+        let prunedRedo = redoStack.filter {
+            Self.hasAnyLiveTarget($0, snapshot)
+        }
+        if prunedUndo == undoStack && prunedRedo == redoStack {
+            return self
+        }
+        return InventoryUndoState(
+            undoStack: prunedUndo, redoStack: prunedRedo,
+            maxCapacity: maxCapacity)
+    }
+
+    func clear() -> InventoryUndoState {
+        if undoStack.isEmpty && redoStack.isEmpty { return self }
+        return InventoryUndoState(maxCapacity: maxCapacity)
+    }
+
+    /// Plan for undoing the top command, nil when empty
+    /// (Android NothingToApply).
+    func planUndo(_ snapshot: InventorySnapshot)
+        -> InventoryUndoPlan? {
+        guard let command = peekUndo else { return nil }
+        return Self.plan(command, isRedo: false, snapshot)
+    }
+
+    func planRedo(_ snapshot: InventorySnapshot)
+        -> InventoryUndoPlan? {
+        guard let command = peekRedo else { return nil }
+        return Self.plan(command, isRedo: true, snapshot)
+    }
+
+    /// Stack transition after executing a plan. Mirrors
+    /// Android, including only dropping the top entry when
+    /// it is still the planned command.
+    func resolving(_ plan: InventoryUndoPlan,
+                   _ resolution: InventoryUndoResolution)
+        -> InventoryUndoState {
+        switch resolution {
+        case .failed:
+            return self
+        case .stale:
+            if plan.isRedo {
+                return InventoryUndoState(
+                    undoStack: undoStack,
+                    redoStack: redoStack.last == plan.command
+                        ? Array(redoStack.dropLast()) : redoStack,
+                    maxCapacity: maxCapacity)
+            }
+            return InventoryUndoState(
+                undoStack: undoStack.last == plan.command
+                    ? Array(undoStack.dropLast()) : undoStack,
+                redoStack: redoStack, maxCapacity: maxCapacity)
+        case .applied:
+            if plan.isRedo {
+                return InventoryUndoState(
+                    undoStack: Array((undoStack + [plan.command])
+                        .suffix(maxCapacity)),
+                    redoStack: redoStack.last == plan.command
+                        ? Array(redoStack.dropLast()) : redoStack,
+                    maxCapacity: maxCapacity)
+            }
+            return InventoryUndoState(
+                undoStack: undoStack.last == plan.command
+                    ? Array(undoStack.dropLast()) : undoStack,
+                redoStack: Array((redoStack + [plan.command])
+                    .suffix(maxCapacity)),
+                maxCapacity: maxCapacity)
+        }
+    }
+
+    // MARK: Plan construction (Android executeInverse /
+    // executeForward, as data instead of executor calls)
+
+    static func plan(_ command: InventoryUndoCommand,
+                     isRedo: Bool,
+                     _ snapshot: InventorySnapshot)
+        -> InventoryUndoPlan {
+        func make(_ actions: [InventoryUndoAction],
+                  _ planned: Int) -> InventoryUndoPlan {
+            InventoryUndoPlan(
+                command: command, isRedo: isRedo,
+                actions: actions, plannedCount: planned,
+                skippedMissingCount: max(
+                    0, command.targetCount - planned))
+        }
+        switch command {
+        case .rename(let targetId, let isFolder,
+                     let previousName, let newName):
+            guard targetExists(snapshot, targetId, isFolder)
+            else { return make([], 0) }
+            let name = isRedo ? newName : previousName
+            return make([isFolder
+                ? .renameFolder(id: targetId, name: name)
+                : .renameItem(id: targetId, name: name)], 1)
+        case .move(let entries, let destinationFolderId, _):
+            if isRedo {
+                guard snapshot.folders[destinationFolderId] != nil
+                else { return make([], 0) }
+                let valid = entries.filter {
+                    targetExists(snapshot, $0.id, $0.isFolder)
+                        && canMoveIntoDestination(
+                            snapshot, $0.id, $0.isFolder,
+                            destinationFolderId)
+                }
+                guard !valid.isEmpty else { return make([], 0) }
+                return make(
+                    moveActions(valid.map {
+                        ($0.id, $0.isFolder)
+                    }, destinationFolderId), valid.count)
+            }
+            let valid = entries.filter {
+                targetExists(snapshot, $0.id, $0.isFolder)
+                    && canMoveIntoDestination(
+                        snapshot, $0.id, $0.isFolder,
+                        $0.previousParentId)
+            }
+            guard !valid.isEmpty else { return make([], 0) }
+            var actions: [InventoryUndoAction] = []
+            for (destId, group) in groupedByPreviousParent(valid) {
+                actions += moveActions(
+                    group.map { ($0.id, $0.isFolder) }, destId)
+            }
+            return make(actions, valid.count)
+        case .trash(let entries):
+            let live = entries.filter {
+                targetExists(snapshot, $0.id, $0.isFolder)
+            }
+            guard !live.isEmpty else { return make([], 0) }
+            if isRedo {
+                if live.count == 1 {
+                    let single = live[0]
+                    return make([single.isFolder
+                        ? .trashFolder(id: single.id)
+                        : .trashItem(id: single.id)], 1)
+                }
+                return make([.trashBulk(
+                    folderIds: live.filter { $0.isFolder }
+                        .map { $0.id },
+                    itemIds: live.filter { !$0.isFolder }
+                        .map { $0.id })], live.count)
+            }
+            // Undo trash: move straight back when the old
+            // parent still exists outside trash and accepts
+            // the entry; otherwise fall back to restore.
+            let trashId = snapshot.trashFolderId()
+            var direct: [InventoryUndoCommand.TrashedEntry] = []
+            var fallback: [InventoryUndoCommand.TrashedEntry] = []
+            for entry in live {
+                let parentExists =
+                    snapshot.folders[entry.previousParentId] != nil
+                let parentInTrash = trashId.map {
+                    snapshot.isInSubtree(
+                        entry.previousParentId, $0)
+                } ?? false
+                if parentExists && !parentInTrash
+                    && canMoveIntoDestination(
+                        snapshot, entry.id, entry.isFolder,
+                        entry.previousParentId) {
+                    direct.append(entry)
+                } else {
+                    fallback.append(entry)
+                }
+            }
+            var actions: [InventoryUndoAction] = []
+            for (destId, group) in groupedByPreviousParent(direct) {
+                actions += moveActions(
+                    group.map { ($0.id, $0.isFolder) }, destId)
+            }
+            if fallback.count == 1 {
+                let single = fallback[0]
+                actions.append(single.isFolder
+                    ? .restoreFolderFromTrash(id: single.id)
+                    : .restoreItemFromTrash(id: single.id))
+            } else if fallback.count > 1 {
+                actions.append(.restoreBulkFromTrash(
+                    folderIds: fallback.filter { $0.isFolder }
+                        .map { $0.id },
+                    itemIds: fallback.filter { !$0.isFolder }
+                        .map { $0.id }))
+            }
+            return make(actions, live.count)
+        }
+    }
+
+    private static func moveActions(
+        _ targets: [(id: UUID, isFolder: Bool)],
+        _ destinationFolderId: UUID
+    ) -> [InventoryUndoAction] {
+        if targets.count == 1 {
+            let single = targets[0]
+            return [single.isFolder
+                ? .moveFolder(id: single.id,
+                              destinationFolderId: destinationFolderId)
+                : .moveItem(id: single.id,
+                            destinationFolderId: destinationFolderId)]
+        }
+        return [.moveBulk(
+            folderIds: targets.filter { $0.isFolder }.map { $0.id },
+            itemIds: targets.filter { !$0.isFolder }.map { $0.id },
+            destinationFolderId: destinationFolderId)]
+    }
+
+    /// First-seen destination order, like Android groupBy.
+    private static func groupedByPreviousParent<T>(
+        _ entries: [T]
+    ) -> [(UUID, [T])]
+        where T: InventoryUndoPreviousParent {
+        var order: [UUID] = []
+        var groups: [UUID: [T]] = [:]
+        for entry in entries {
+            if groups[entry.previousParentId] == nil {
+                order.append(entry.previousParentId)
+            }
+            groups[entry.previousParentId, default: []]
+                .append(entry)
+        }
+        return order.map { ($0, groups[$0] ?? []) }
+    }
+
+    private static func targetExists(
+        _ snapshot: InventorySnapshot, _ id: UUID,
+        _ isFolder: Bool
+    ) -> Bool {
+        isFolder ? snapshot.folders[id] != nil
+            : snapshot.findItem(id: id) != nil
+    }
+
+    private static func canMoveIntoDestination(
+        _ snapshot: InventorySnapshot, _ targetId: UUID,
+        _ isFolder: Bool, _ destinationFolderId: UUID
+    ) -> Bool {
+        guard snapshot.folders[destinationFolderId] != nil
+        else { return false }
+        // isInSubtree is inclusive, covering destination ==
+        // target as well as destination inside the target.
+        if isFolder && snapshot.isInSubtree(
+            destinationFolderId, targetId) {
+            return false
+        }
+        return true
+    }
+
+    private static func hasAnyLiveTarget(
+        _ command: InventoryUndoCommand,
+        _ snapshot: InventorySnapshot
+    ) -> Bool {
+        switch command {
+        case .rename(let targetId, let isFolder, _, _):
+            return targetExists(snapshot, targetId, isFolder)
+        case .move(let entries, _, _):
+            return entries.contains {
+                targetExists(snapshot, $0.id, $0.isFolder)
+            }
+        case .trash(let entries):
+            return entries.contains {
+                targetExists(snapshot, $0.id, $0.isFolder)
+            }
+        }
+    }
+}
+
+protocol InventoryUndoPreviousParent {
+    var previousParentId: UUID { get }
+}
+
+extension InventoryUndoCommand.MovedEntry:
+    InventoryUndoPreviousParent {}
+extension InventoryUndoCommand.TrashedEntry:
+    InventoryUndoPreviousParent {}

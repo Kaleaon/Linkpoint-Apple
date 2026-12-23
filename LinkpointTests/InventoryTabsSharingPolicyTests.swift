@@ -605,3 +605,179 @@ final class InventoryNavigationHistoryTests: XCTestCase {
             loc(.inbox, [gone]), snapshot()))
     }
 }
+
+// Mirror cycle 985: bounded mutation undo/redo state +
+// plan (Android 4f898232 InventoryUndoCoordinator).
+final class InventoryUndoStateTests: XCTestCase {
+    private let root = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000101")!
+    private let trash = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000102")!
+    private let folderA = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000103")!
+    private let folderB = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000104")!
+    private let itemId = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000105")!
+    private let gone = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000106")!
+
+    private func folder(_ id: UUID, parent: UUID?,
+                        _ name: String, type: Int = -1)
+        -> InventoryFolderInfo {
+        InventoryFolderInfo(id: id, parentId: parent, name: name,
+                            typeDefault: type, version: 1)
+    }
+
+    private func snapshot() -> InventorySnapshot {
+        let item = InventoryItemInfo(
+            id: itemId, parentId: folderA, name: "Thing",
+            assetType: 6, description: "", assetId: nil,
+            baseMask: InventoryPermissions.permAll,
+            ownerMask: InventoryPermissions.permAll,
+            creationDate: 0)
+        return InventorySnapshot(
+            rootId: root,
+            folders: [
+                root: folder(root, parent: nil, "My Inventory",
+                             type: 8),
+                trash: folder(trash, parent: root, "Trash",
+                              type: 14),
+                folderA: folder(folderA, parent: root, "A"),
+                folderB: folder(folderB, parent: root, "B"),
+            ],
+            items: [folderA: [item]])
+    }
+
+    func testRecordCapacityRedoClearAndEmptyRejected() {
+        var state = InventoryUndoState(maxCapacity: 2)
+        let rename = InventoryUndoCommand.rename(
+            targetId: itemId, isFolder: false,
+            previousName: "Old", newName: "New")
+        state = state.record(rename)
+        XCTAssertTrue(state.canUndo)
+        XCTAssertEqual(state.peekUndo, rename)
+        // Same-name rename and empty batches never record.
+        XCTAssertEqual(state.record(.rename(
+            targetId: itemId, isFolder: false,
+            previousName: "New", newName: "New")), state)
+        XCTAssertEqual(state.record(.trash(entries: [])), state)
+        let move = InventoryUndoCommand.move(
+            entries: [.init(id: itemId, isFolder: false,
+                            name: "Thing",
+                            previousParentId: folderA)],
+            destinationFolderId: folderB, destinationName: "B")
+        let trashed = InventoryUndoCommand.trash(entries: [
+            .init(id: itemId, isFolder: false, name: "Thing",
+                  previousParentId: folderA)])
+        state = state.record(move).record(trashed)
+        XCTAssertEqual(state.undoStack, [move, trashed])
+        XCTAssertFalse(state.canRedo)
+    }
+
+    func testRenamePlanUndoRedoAndStale() {
+        let snap = snapshot()
+        let state = InventoryUndoState().record(.rename(
+            targetId: itemId, isFolder: false,
+            previousName: "Old", newName: "New"))
+        let undo = state.planUndo(snap)
+        XCTAssertEqual(undo?.actions,
+                       [.renameItem(id: itemId, name: "Old")])
+        XCTAssertEqual(undo?.plannedCount, 1)
+        let applied = state.resolving(undo!, .applied)
+        XCTAssertFalse(applied.canUndo)
+        XCTAssertTrue(applied.canRedo)
+        XCTAssertEqual(applied.planRedo(snap)?.actions,
+                       [.renameItem(id: itemId, name: "New")])
+        let staleState = InventoryUndoState().record(.rename(
+            targetId: gone, isFolder: true,
+            previousName: "Old", newName: "New"))
+        let stale = staleState.planUndo(snap)
+        XCTAssertEqual(stale?.isStale, true)
+        XCTAssertEqual(stale?.skippedMissingCount, 1)
+        XCTAssertFalse(
+            staleState.resolving(stale!, .stale).canUndo)
+        XCTAssertEqual(state.resolving(undo!, .failed), state)
+        XCTAssertNil(InventoryUndoState().planUndo(snap))
+    }
+
+    func testMovePlanGroupingCycleAndMissingDestination() {
+        let snap = snapshot()
+        // Undo a 2-entry move: same previous parent groups
+        // into one bulk action.
+        let bulk = InventoryUndoCommand.move(
+            entries: [
+                .init(id: itemId, isFolder: false, name: "Thing",
+                      previousParentId: folderA),
+                .init(id: folderB, isFolder: true, name: "B",
+                      previousParentId: folderA),
+            ],
+            destinationFolderId: root, destinationName: "Root")
+        let plan = InventoryUndoState.plan(
+            bulk, isRedo: false, snap)
+        XCTAssertEqual(plan.actions, [.moveBulk(
+            folderIds: [folderB], itemIds: [itemId],
+            destinationFolderId: folderA)])
+        XCTAssertEqual(plan.plannedCount, 2)
+        // Moving a folder into itself is never planned.
+        let cycle = InventoryUndoCommand.move(
+            entries: [.init(id: folderA, isFolder: true,
+                            name: "A", previousParentId: root)],
+            destinationFolderId: folderA, destinationName: "A")
+        XCTAssertTrue(InventoryUndoState.plan(
+            cycle, isRedo: true, snap).isStale)
+        // Redo into a missing destination is stale.
+        let missing = InventoryUndoCommand.move(
+            entries: [.init(id: itemId, isFolder: false,
+                            name: "Thing",
+                            previousParentId: folderA)],
+            destinationFolderId: gone, destinationName: "Gone")
+        XCTAssertTrue(InventoryUndoState.plan(
+            missing, isRedo: true, snap).isStale)
+    }
+
+    func testTrashUndoDirectVsFallbackAndRedo() {
+        let snap = snapshot()
+        // Previous parent alive outside trash: move back.
+        let direct = InventoryUndoCommand.trash(entries: [
+            .init(id: itemId, isFolder: false, name: "Thing",
+                  previousParentId: folderA)])
+        XCTAssertEqual(InventoryUndoState.plan(
+            direct, isRedo: false, snap).actions,
+            [.moveItem(id: itemId,
+                       destinationFolderId: folderA)])
+        // Previous parent gone: restore-from-trash fallback.
+        let fallback = InventoryUndoCommand.trash(entries: [
+            .init(id: itemId, isFolder: false, name: "Thing",
+                  previousParentId: gone)])
+        XCTAssertEqual(InventoryUndoState.plan(
+            fallback, isRedo: false, snap).actions,
+            [.restoreItemFromTrash(id: itemId)])
+        // Previous parent inside trash also falls back.
+        let inTrash = InventoryUndoCommand.trash(entries: [
+            .init(id: itemId, isFolder: false, name: "Thing",
+                  previousParentId: trash)])
+        XCTAssertEqual(InventoryUndoState.plan(
+            inTrash, isRedo: false, snap).actions,
+            [.restoreItemFromTrash(id: itemId)])
+        XCTAssertEqual(InventoryUndoState.plan(
+            direct, isRedo: true, snap).actions,
+            [.trashItem(id: itemId)])
+    }
+
+    func testPruneStaleAndClear() {
+        let live = InventoryUndoCommand.rename(
+            targetId: itemId, isFolder: false,
+            previousName: "Old", newName: "New")
+        let dead = InventoryUndoCommand.trash(entries: [
+            .init(id: gone, isFolder: false, name: "Gone",
+                  previousParentId: folderA)])
+        let state = InventoryUndoState(
+            undoStack: [dead, live], redoStack: [dead])
+        let pruned = state.pruneStale(snapshot())
+        XCTAssertEqual(pruned.undoStack, [live])
+        XCTAssertEqual(pruned.redoStack, [])
+        XCTAssertFalse(pruned.clear().canUndo)
+        XCTAssertFalse(pruned.clear().canRedo)
+    }
+}
