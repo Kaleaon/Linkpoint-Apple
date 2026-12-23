@@ -464,83 +464,83 @@ struct ThermalProtectionLabels: Equatable {
     static func resolve(
         localized: (L10nKey) -> String
     ) -> ThermalProtectionLabels {
-        let g = L10n.Graphics.self
         return ThermalProtectionLabels(
             backendLimit: template(
-                localized(g.thermalBackendLimit),
-                rawKey: g.thermalBackendLimit.rawValue,
+                localized(L10n.Shell.Graphics.thermalBackendLimit),
+                rawKey: L10n.Shell.Graphics.thermalBackendLimit.rawValue,
                 androidKey: "phototools_backend_thermal_limit"
             ) ?? english.backendLimit,
             offscreenDisabled: plain(
-                localized(g.thermalOffscreenDisabled),
-                rawKey: g.thermalOffscreenDisabled.rawValue,
+                localized(L10n.Shell.Graphics.thermalOffscreenDisabled),
+                rawKey: L10n.Shell.Graphics.thermalOffscreenDisabled.rawValue,
                 androidKey: "phototools_offscreen_disabled_thermal"
             ) ?? english.offscreenDisabled,
             aaSummary: plain(
-                localized(g.thermalAaSummary),
-                rawKey: g.thermalAaSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalAaSummary),
+                rawKey: L10n.Shell.Graphics.thermalAaSummary.rawValue,
                 androidKey: "settings_graphics_aa_summary_thermal"
             ) ?? english.aaSummary,
             badgeLimit: plain(
-                localized(g.thermalBadgeLimit),
-                rawKey: g.thermalBadgeLimit.rawValue,
+                localized(L10n.Shell.Graphics.thermalBadgeLimit),
+                rawKey: L10n.Shell.Graphics.thermalBadgeLimit.rawValue,
                 androidKey: "settings_graphics_badge_thermal_limit"
             ) ?? english.badgeLimit,
             bloomStrengthSummary: plain(
-                localized(g.thermalBloomStrengthSummary),
-                rawKey: g.thermalBloomStrengthSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalBloomStrengthSummary),
+                rawKey: L10n.Shell.Graphics.thermalBloomStrengthSummary.rawValue,
                 androidKey: "settings_graphics_bloom_strength_summary_thermal"
             ) ?? english.bloomStrengthSummary,
             dynamicResSummary: plain(
-                localized(g.thermalDynamicResSummary),
-                rawKey: g.thermalDynamicResSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalDynamicResSummary),
+                rawKey: L10n.Shell.Graphics.thermalDynamicResSummary.rawValue,
                 androidKey: "settings_graphics_dynamic_res_summary_thermal"
             ) ?? english.dynamicResSummary,
             glowSummary: plain(
-                localized(g.thermalGlowSummary),
-                rawKey: g.thermalGlowSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalGlowSummary),
+                rawKey: L10n.Shell.Graphics.thermalGlowSummary.rawValue,
                 androidKey: "settings_graphics_glow_summary_thermal"
             ) ?? english.glowSummary,
             godRaysSummary: plain(
-                localized(g.thermalGodRaysSummary),
-                rawKey: g.thermalGodRaysSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalGodRaysSummary),
+                rawKey: L10n.Shell.Graphics.thermalGodRaysSummary.rawValue,
                 androidKey: "settings_graphics_god_rays_summary_thermal"
             ) ?? english.godRaysSummary,
             phototoolsPostfxNotice: plain(
-                localized(g.thermalPhototoolsPostfxNotice),
-                rawKey: g.thermalPhototoolsPostfxNotice.rawValue,
+                localized(L10n.Shell.Graphics.thermalPhototoolsPostfxNotice),
+                rawKey: L10n.Shell.Graphics.thermalPhototoolsPostfxNotice.rawValue,
                 androidKey: "settings_graphics_phototools_postfx_thermal_notice"
             ) ?? english.phototoolsPostfxNotice,
             predictivePreloadSummary: plain(
-                localized(g.thermalPredictivePreloadSummary),
-                rawKey: g.thermalPredictivePreloadSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalPredictivePreloadSummary),
+                rawKey: L10n.Shell.Graphics.thermalPredictivePreloadSummary.rawValue,
                 androidKey: "settings_graphics_predictive_preload_summary_thermal"
             ) ?? english.predictivePreloadSummary,
             shadowProjectorsSummary: plain(
-                localized(g.thermalShadowProjectorsSummary),
-                rawKey: g.thermalShadowProjectorsSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalShadowProjectorsSummary),
+                rawKey: L10n.Shell.Graphics.thermalShadowProjectorsSummary.rawValue,
                 androidKey: "settings_graphics_shadow_projectors_summary_thermal"
             ) ?? english.shadowProjectorsSummary,
             skyAuroraSummary: plain(
-                localized(g.thermalSkyAuroraSummary),
-                rawKey: g.thermalSkyAuroraSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalSkyAuroraSummary),
+                rawKey: L10n.Shell.Graphics.thermalSkyAuroraSummary.rawValue,
                 androidKey: "settings_graphics_sky_aurora_summary_thermal"
             ) ?? english.skyAuroraSummary,
             ssaoSummary: plain(
-                localized(g.thermalSsaoSummary),
-                rawKey: g.thermalSsaoSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalSsaoSummary),
+                rawKey: L10n.Shell.Graphics.thermalSsaoSummary.rawValue,
                 androidKey: "settings_graphics_ssao_summary_thermal"
             ) ?? english.ssaoSummary,
             ssrSummary: plain(
-                localized(g.thermalSsrSummary),
-                rawKey: g.thermalSsrSummary.rawValue,
+                localized(L10n.Shell.Graphics.thermalSsrSummary),
+                rawKey: L10n.Shell.Graphics.thermalSsrSummary.rawValue,
                 androidKey: "settings_graphics_ssr_summary_thermal"
             ) ?? english.ssrSummary,
             phototoolsQualityNote: plain(
-                localized(g.thermalPhototoolsQualityNote),
-                rawKey: g.thermalPhototoolsQualityNote.rawValue,
+                localized(L10n.Shell.Graphics.thermalPhototoolsQualityNote),
+                rawKey: L10n.Shell.Graphics.thermalPhototoolsQualityNote.rawValue,
                 androidKey: "world_phototools_quality_thermal_note"
-            ) ?? english.phototoolsQualityNote)
+            ) ?? english.phototoolsQualityNote
+        )
     }
 
     /// Backend badge with the renderer name substituted
@@ -549,17 +549,20 @@ struct ThermalProtectionLabels: Equatable {
     /// never rendered as a dangling separator.
     func backendBadge(backend: String) -> String? {
         let name = backend.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !name.isEmpty, name.count <= 64,
               !name.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters
                       .contains($0)
               }),
               let range = backendLimit.range(
-                  of: "{backend}")
+                  of: "{backend}"
+              )
         else { return nil }
         return backendLimit.replacingCharacters(
-            in: range, with: name)
+            in: range, with: name
+        )
     }
 
     private static func template(
@@ -568,10 +571,12 @@ struct ThermalProtectionLabels: Equatable {
     ) -> String? {
         guard let plain = plain(
             value, rawKey: rawKey,
-            androidKey: androidKey, allowBraces: true)
+            androidKey: androidKey, allowBraces: true
+        )
         else { return nil }
         let parts = plain.components(
-            separatedBy: "{backend}")
+            separatedBy: "{backend}"
+        )
         guard parts.count == 2,
               !plain.contains("%"),
               !parts[0].contains("{"),
@@ -586,7 +591,8 @@ struct ThermalProtectionLabels: Equatable {
         allowBraces: Bool = false
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != rawKey,
               trimmed != androidKey,

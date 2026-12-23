@@ -182,7 +182,8 @@ enum InventoryRecentGivePolicy {
                               query: String = "",
                               selfId: UUID? = nil,
                               nowEpochSec: Int64 = Int64(
-                                  Date().timeIntervalSince1970),
+                                  Date().timeIntervalSince1970
+                              ),
                               lastLogoffEpochSec: Int64? = nil,
                               loginEpochSec: Int64? = nil) -> [InventoryItemInfo] {
         let filtered = items.filter { item in

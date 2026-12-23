@@ -1352,7 +1352,8 @@ enum DesktopFloaterHostPolicy {
         let sized = LpRect(
             xDp: rect.xDp, yDp: rect.yDp,
             widthDp: max(rect.widthDp, minW),
-            heightDp: max(rect.heightDp, minH))
+            heightDp: max(rect.heightDp, minH)
+        )
         return LpLayoutModel.clampFloatRect(sized, viewport)
     }
 
@@ -1369,15 +1370,18 @@ enum DesktopFloaterHostPolicy {
     ) -> LpRect {
         if let persistedRect {
             return enforceFloaterRect(
-                persistedRect, viewport: viewport)
+                persistedRect, viewport: viewport
+            )
         }
         let geometry = LpLayoutModel.geometryFor(packKey)
         let defaultW = max(
             geometry.floatingDefaultWidthDp,
-            minFloaterWidthDp)
+            minFloaterWidthDp
+        )
         let defaultH = max(
             geometry.floatingDefaultHeightDp,
-            minFloaterHeightDp)
+            minFloaterHeightDp
+        )
         let margin = 16
         let raw: LpRect
         switch panelId {
@@ -1387,46 +1391,54 @@ enum DesktopFloaterHostPolicy {
                 yDp: max(viewport.height - defaultH - margin,
                          margin),
                 widthDp: max(defaultW, 440),
-                heightDp: max(min(defaultH, 320), 220))
+                heightDp: max(min(defaultH, 320), 220)
+            )
         case "friends":
             raw = LpRect(
                 xDp: margin, yDp: margin,
-                widthDp: 340, heightDp: 420)
+                widthDp: 340, heightDp: 420
+            )
         case "radar":
             raw = LpRect(
                 xDp: max(viewport.width - 340 - margin,
                          margin),
                 yDp: margin,
-                widthDp: 340, heightDp: 380)
+                widthDp: 340, heightDp: 380
+            )
         case "inventory":
             raw = LpRect(
                 xDp: max(viewport.width - 420 - margin,
                          margin),
                 yDp: max(viewport.height - 460 - margin,
                          margin),
-                widthDp: 420, heightDp: 440)
+                widthDp: 420, heightDp: 440
+            )
         case "map":
             raw = LpRect(
                 xDp: max((viewport.width - 460) / 2, margin),
                 yDp: margin + 24,
-                widthDp: 460, heightDp: 400)
+                widthDp: 460, heightDp: 400
+            )
         default:
             let idx = max(
                 LpLayoutModel.registry.firstIndex {
                     $0.id == panelId
-                } ?? 0, 0)
+                } ?? 0, 0
+            )
             let step = (idx % 8)
                 * LpLayoutModel.floatCascadeDp
             raw = LpRect(
                 xDp: margin + 48 + step,
                 yDp: margin + 48 + step,
-                widthDp: defaultW, heightDp: defaultH)
+                widthDp: defaultW, heightDp: defaultH
+            )
         }
         return enforceFloaterRect(raw, viewport: viewport)
     }
 }
 
 // MARK: - Desktop floater host composition (session 1779)
+
 //
 // Pure composition seam for the SwiftUI DesktopFloatersHost
 // still owed: which panels render as floaters, in what
@@ -1530,7 +1542,8 @@ enum DesktopFloaterCompositionPolicy {
     ) -> LpViewport {
         LpViewport(
             widthPx: max(widthDp, 1),
-            heightPx: max(heightDp, 1))
+            heightPx: max(heightDp, 1)
+        )
     }
 
     /// Android shows the modal overlay only when title,
@@ -1613,7 +1626,8 @@ enum DesktopFloaterCompositionPolicy {
         guard !state.zen else {
             return DesktopFloaterComposition(
                 visible: [], minimised: [],
-                topStackIndex: 0)
+                topStackIndex: 0
+            )
         }
         let openEntries: [(LpPanelDef, LpPanelState)] =
             registry.compactMap { panelDef in
@@ -1637,15 +1651,15 @@ enum DesktopFloaterCompositionPolicy {
                 rect: DesktopFloaterHostPolicy
                     .resolveFloaterRect(
                         panelId: panelDef.id,
-                        persistedRect:
-                            panelState.floatRectDp,
+                        persistedRect: panelState.floatRectDp,
                         viewport: state.viewport,
-                        packKey: state.packKey),
-                isFocused:
-                    panelState.stackIndex
-                        == topStackIndex,
+                        packKey: state.packKey
+                    ),
+                isFocused: panelState.stackIndex
+                    == topStackIndex,
                 shaded: shadedPanelIds
-                    .contains(panelDef.id))
+                    .contains(panelDef.id)
+            )
         }
         let minimised = openEntries
             .filter { $0.1.minimised }
@@ -1656,11 +1670,13 @@ enum DesktopFloaterCompositionPolicy {
                     rect: nil,
                     isFocused: false,
                     shaded: shadedPanelIds
-                        .contains(panelDef.id))
+                        .contains(panelDef.id)
+                )
             }
         return DesktopFloaterComposition(
             visible: visible,
             minimised: minimised,
-            topStackIndex: topStackIndex)
+            topStackIndex: topStackIndex
+        )
     }
 }

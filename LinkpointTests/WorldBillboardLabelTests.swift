@@ -260,34 +260,41 @@ final class SelfAttachmentLabelVisibilityPolicyTests: XCTestCase {
     func testHeadOnlyHidesOnlyHeadSelfLabels() {
         XCTAssertTrue(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: true, attachmentPoint: 2,
-            hideSelfAttachments: false, hideSelfHeadOnly: true))
+            hideSelfAttachments: false, hideSelfHeadOnly: true
+        ))
         XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: true, attachmentPoint: 1,
-            hideSelfAttachments: false, hideSelfHeadOnly: true))
+            hideSelfAttachments: false, hideSelfHeadOnly: true
+        ))
         XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: true, attachmentPoint: 6,
-            hideSelfAttachments: false, hideSelfHeadOnly: true))
+            hideSelfAttachments: false, hideSelfHeadOnly: true
+        ))
     }
 
     func testOtherAvatarNeverHides() {
         XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: false, attachmentPoint: 11,
-            hideSelfAttachments: true, hideSelfHeadOnly: true))
+            hideSelfAttachments: true, hideSelfHeadOnly: true
+        ))
     }
 
     func testHideAllAndShowAllPreserved() {
         XCTAssertTrue(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: true, attachmentPoint: 1,
-            hideSelfAttachments: true, hideSelfHeadOnly: false))
+            hideSelfAttachments: true, hideSelfHeadOnly: false
+        ))
         XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: true, attachmentPoint: 2,
-            hideSelfAttachments: false, hideSelfHeadOnly: false))
+            hideSelfAttachments: false, hideSelfHeadOnly: false
+        ))
     }
 
     func testHeadOnlyTakesPrecedenceOverHideAll() {
         XCTAssertFalse(Policy.shouldHideSelfAttachmentLabel(
             isSelfOwner: true, attachmentPoint: 1,
-            hideSelfAttachments: true, hideSelfHeadOnly: true))
+            hideSelfAttachments: true, hideSelfHeadOnly: true
+        ))
     }
 }
 
@@ -303,7 +310,8 @@ final class BillboardRlvaShownames1789Tests: XCTestCase {
     func testRlvaHideNamesSuppressesNameTagsOnly() {
         let gated = saved.effective(
             privacyShieldActive: false,
-            rlvaHideNames: true)
+            rlvaHideNames: true
+        )
         XCTAssertEqual(gated.nameTagMode, .off)
         // Hover text has no RLVa term on Android.
         XCTAssertTrue(gated.showHoverText)
@@ -313,28 +321,34 @@ final class BillboardRlvaShownames1789Tests: XCTestCase {
     func testShieldAndRlvaComposeAndRestore() {
         let both = saved.effective(
             privacyShieldActive: true,
-            rlvaHideNames: true)
+            rlvaHideNames: true
+        )
         XCTAssertEqual(both.nameTagMode, .off)
         XCTAssertFalse(both.showHoverText)
         // Lifting the shield never un-hides RLVa names.
         let rlvaOnly = saved.effective(
             privacyShieldActive: false,
-            rlvaHideNames: true)
+            rlvaHideNames: true
+        )
         XCTAssertEqual(rlvaOnly.nameTagMode, .off)
         // Both lifted: saved settings restore exactly.
         XCTAssertEqual(
             saved.effective(
                 privacyShieldActive: false,
-                rlvaHideNames: false),
-            saved)
+                rlvaHideNames: false
+            ),
+            saved
+        )
     }
 
     func testDefaultRlvaTermKeepsShieldOnlyGate() {
         XCTAssertEqual(
             saved.effective(privacyShieldActive: false),
-            saved)
+            saved
+        )
         let shielded = saved.effective(
-            privacyShieldActive: true)
+            privacyShieldActive: true
+        )
         XCTAssertEqual(shielded.nameTagMode, .off)
         XCTAssertFalse(shielded.showHoverText)
     }
@@ -359,7 +373,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
         saved.nameTagMode = .all
         let gated = saved.effective(
             privacyShieldActive: false,
-            rlvaCanReceiveChat: false)
+            rlvaCanReceiveChat: false
+        )
         XCTAssertFalse(gated.showChatBubbles)
         // @recvchat has no name/hover term.
         XCTAssertEqual(gated.nameTagMode, .all)
@@ -371,7 +386,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
         let gated = WorldBillboardLabelSettings()
             .effective(
                 privacyShieldActive: false,
-                rlvaHideNames: true)
+                rlvaHideNames: true
+            )
         XCTAssertEqual(gated.nameTagMode, .off)
         // @shownames has no bubble term on Android.
         XCTAssertTrue(gated.showChatBubbles)
@@ -382,13 +398,15 @@ final class BillboardChatBubble937Tests: XCTestCase {
         let gated = saved.effective(
             privacyShieldActive: true,
             rlvaHideNames: true,
-            rlvaCanReceiveChat: false)
+            rlvaCanReceiveChat: false
+        )
         XCTAssertEqual(gated.nameTagMode, .off)
         XCTAssertFalse(gated.showHoverText)
         XCTAssertFalse(gated.showChatBubbles)
         XCTAssertEqual(
             saved.effective(privacyShieldActive: false),
-            saved)
+            saved
+        )
     }
 
     func testClampOpacityAndFade() {
@@ -401,9 +419,11 @@ final class BillboardChatBubble937Tests: XCTestCase {
         saved.chatBubbleOpacity = 2.0
         saved.chatBubbleFadeSeconds = 20
         XCTAssertEqual(
-            saved.clamped().chatBubbleOpacity, 1.00)
+            saved.clamped().chatBubbleOpacity, 1.00
+        )
         XCTAssertEqual(
-            saved.clamped().chatBubbleFadeSeconds, 20)
+            saved.clamped().chatBubbleFadeSeconds, 20
+        )
     }
 
     func testLegacyPersistedSettingsDecode() throws {
@@ -416,7 +436,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
         """
         let decoded = try JSONDecoder().decode(
             WorldBillboardLabelSettings.self,
-            from: Data(legacy.utf8))
+            from: Data(legacy.utf8)
+        )
         XCTAssertEqual(decoded.nameTagMode, .all)
         XCTAssertFalse(decoded.showUsername)
         XCTAssertFalse(decoded.showHoverText)
@@ -443,7 +464,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
             isObject: isObject,
             text: text,
             chatType: chatType,
-            timestampMs: timestampMs)
+            timestampMs: timestampMs
+        )
     }
 
     func testOverheadBufferRingAndTruncation() {
@@ -451,19 +473,24 @@ final class BillboardChatBubble937Tests: XCTestCase {
         let avatar = UUID()
         buffer.record(utterance(1, avatar, "First", at: 1_000))
         buffer.record(
-            utterance(2, avatar, "Second\nline", at: 2_000))
+            utterance(2, avatar, "Second\nline", at: 2_000)
+        )
         buffer.record(
             utterance(
                 3, avatar,
                 String(repeating: "a", count: 160),
-                chatType: 2, at: 3_000))
+                chatType: 2, at: 3_000
+            )
+        )
         let lines = buffer.snapshotActive(
-            nowMs: 4_000, maxAgeMs: 12_000)[avatar] ?? []
+            nowMs: 4_000, maxAgeMs: 12_000
+        )[avatar] ?? []
         XCTAssertEqual(lines.count, 2)
         XCTAssertEqual(lines.first?.text, "Second line")
         XCTAssertEqual(
             lines.last?.text.count,
-            OverheadChatBuffer.maxLineChars)
+            OverheadChatBuffer.maxLineChars
+        )
         XCTAssertTrue(lines.last?.text.hasSuffix("\u{2026}") ?? false)
     }
 
@@ -476,20 +503,27 @@ final class BillboardChatBubble937Tests: XCTestCase {
         buffer.record(
             utterance(
                 3, object, "Welcome", at: 9_000,
-                isObject: true, ownerId: UUID()))
+                isObject: true, ownerId: UUID()
+            )
+        )
         let avatarOnly = buffer.snapshotActive(
-            nowMs: 13_500, maxAgeMs: 12_000)
+            nowMs: 13_500, maxAgeMs: 12_000
+        )
         XCTAssertEqual(Set(avatarOnly.keys), [avatar])
         XCTAssertEqual(
-            avatarOnly[avatar]?.map(\.text), ["Fresh"])
+            avatarOnly[avatar]?.map(\.text), ["Fresh"]
+        )
         let withObjects = buffer.snapshotActive(
             nowMs: 13_500, maxAgeMs: 12_000,
-            includeObjects: true)
+            includeObjects: true
+        )
         XCTAssertEqual(Set(withObjects.keys), [avatar, object])
         XCTAssertTrue(
             buffer.snapshotActive(
                 nowMs: 25_000, maxAgeMs: 12_000,
-                includeObjects: true).isEmpty)
+                includeObjects: true
+            ).isEmpty
+        )
     }
 
     func testOverheadBufferExclusionsPurgeAndSettings() {
@@ -501,42 +535,59 @@ final class BillboardChatBubble937Tests: XCTestCase {
             buffer.record(
                 utterance(
                     id, avatar, "typing", chatType: type,
-                    at: 1_000))
+                    at: 1_000
+                )
+            )
         }
         XCTAssertTrue(
             buffer.snapshotActive(
-                nowMs: 1_500, includeObjects: true).isEmpty)
+                nowMs: 1_500, includeObjects: true
+            ).isEmpty
+        )
         buffer.record(utterance(4, avatar, "Hello", at: 2_000))
         buffer.record(
             utterance(
                 5, object, "Sale", chatType: 2, at: 2_000,
-                isObject: true, ownerId: mutedOwner))
+                isObject: true, ownerId: mutedOwner
+            )
+        )
         var settings = WorldBillboardLabelSettings()
         // Object bubbles default off in settings seam.
         XCTAssertEqual(
             Set(buffer.snapshotActive(
-                settings: settings, nowMs: 2_500).keys),
-            [avatar])
+                settings: settings, nowMs: 2_500
+            ).keys),
+            [avatar]
+        )
         settings.showObjectChatBubbles = true
         XCTAssertEqual(
             Set(buffer.snapshotActive(
-                settings: settings, nowMs: 2_500).keys),
-            [avatar, object])
+                settings: settings, nowMs: 2_500
+            ).keys),
+            [avatar, object]
+        )
         settings.showChatBubbles = false
         XCTAssertTrue(
             buffer.snapshotActive(
-                settings: settings, nowMs: 2_500).isEmpty)
+                settings: settings, nowMs: 2_500
+            ).isEmpty
+        )
         buffer.purgeMuted { _, _, owner in owner == mutedOwner }
         XCTAssertEqual(
             Set(buffer.snapshotActive(
-                nowMs: 2_500, includeObjects: true).keys),
-            [avatar])
+                nowMs: 2_500, includeObjects: true
+            ).keys),
+            [avatar]
+        )
         buffer.clear()
         XCTAssertTrue(
             buffer.snapshotActive(
-                nowMs: 2_500, includeObjects: true).isEmpty)
+                nowMs: 2_500, includeObjects: true
+            ).isEmpty
+        )
         XCTAssertNil(
-            OverheadChatBuffer.sanitizeLine("   \n\r\t  "))
+            OverheadChatBuffer.sanitizeLine("   \n\r\t  ")
+        )
     }
 
     func testOverheadBufferSpeakerLruEviction() {
@@ -551,47 +602,68 @@ final class BillboardChatBubble937Tests: XCTestCase {
         buffer.record(utterance(4, c, "c", at: 1_200))
         XCTAssertEqual(
             Set(buffer.snapshotActive(nowMs: 1_300).keys),
-            [a, c])
+            [a, c]
+        )
     }
 
     func testChatBubbleAlphaCurve() {
         typealias Projector = WorldBillboardLabelProjector
         XCTAssertEqual(
             Projector.chatBubbleAlpha(
-                ageMs: 0, durationMs: 12_000), 1)
+                ageMs: 0, durationMs: 12_000
+            ), 1
+        )
         XCTAssertEqual(
             Projector.chatBubbleAlpha(
-                ageMs: 9_000, durationMs: 12_000), 1)
+                ageMs: 9_000, durationMs: 12_000
+            ), 1
+        )
         XCTAssertEqual(
             Projector.chatBubbleAlpha(
-                ageMs: 11_000, durationMs: 12_000),
-            0.5, accuracy: 0.001)
+                ageMs: 11_000, durationMs: 12_000
+            ),
+            0.5, accuracy: 0.001
+        )
         XCTAssertEqual(
             Projector.chatBubbleAlpha(
-                ageMs: 12_000, durationMs: 12_000), 0)
+                ageMs: 12_000, durationMs: 12_000
+            ), 0
+        )
         XCTAssertEqual(
             Projector.chatBubbleAlpha(
-                ageMs: 100, durationMs: 0), 0)
+                ageMs: 100, durationMs: 0
+            ), 0
+        )
         XCTAssertEqual(
             Projector.chatBubbleAlpha(
-                ageMs: 4_500, durationMs: 5_000),
-            0.3, accuracy: 0.001)
+                ageMs: 4_500, durationMs: 5_000
+            ),
+            0.3, accuracy: 0.001
+        )
     }
 
     func testChatBubbleDistanceRanges() {
         typealias Projector = WorldBillboardLabelProjector
         XCTAssertEqual(
             Projector.maxChatBubbleDistanceMeters(
-                chatType: 0, maxDistanceMeters: 64), 10)
+                chatType: 0, maxDistanceMeters: 64
+            ), 10
+        )
         XCTAssertEqual(
             Projector.maxChatBubbleDistanceMeters(
-                chatType: 1, maxDistanceMeters: 64), 20)
+                chatType: 1, maxDistanceMeters: 64
+            ), 20
+        )
         XCTAssertEqual(
             Projector.maxChatBubbleDistanceMeters(
-                chatType: 2, maxDistanceMeters: 64), 64)
+                chatType: 2, maxDistanceMeters: 64
+            ), 64
+        )
         XCTAssertEqual(
             Projector.maxChatBubbleDistanceMeters(
-                chatType: 2, maxDistanceMeters: 256), 100)
+                chatType: 2, maxDistanceMeters: 256
+            ), 100
+        )
     }
 
     func testChatBubbleProjectionAvatarAndGates() {
@@ -611,8 +683,9 @@ final class BillboardChatBubble937Tests: XCTestCase {
                     id: 1, speakerId: speakerId,
                     speakerName: "Nova", ownerId: nil,
                     isObject: false, text: "hello there",
-                    chatType: 1, timestampMs: nowMs - 1_000)
-            ]
+                    chatType: 1, timestampMs: nowMs - 1_000
+                ),
+            ],
         ]
         var settings = WorldBillboardLabelSettings
             .defaultSettings
@@ -625,7 +698,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
                 viewportSize: SIMD2<Float>(800, 600),
                 settings: settings,
                 overheadChatUtterances: utterances,
-                nowMs: nowMs)
+                nowMs: nowMs
+            )
         XCTAssertEqual(labels.count, 1)
         XCTAssertEqual(labels.first?.descriptor.kind,
                        .chatBubble)
@@ -633,12 +707,14 @@ final class BillboardChatBubble937Tests: XCTestCase {
                        "hello there")
         XCTAssertEqual(
             labels.first?.descriptor.alpha ?? 0,
-            0.80, accuracy: 0.001)
+            0.80, accuracy: 0.001
+        )
         XCTAssertTrue(WorldBillboardLabelProjector
             .hasEligibleLabels(
                 prims: [avatar], settings: settings,
                 overheadChatUtterances: utterances,
-                nowMs: nowMs))
+                nowMs: nowMs
+            ))
         settings.showChatBubbles = false
         XCTAssertTrue(WorldBillboardLabelProjector
             .collectAndProject(
@@ -647,7 +723,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
                 viewportSize: SIMD2<Float>(800, 600),
                 settings: settings,
                 overheadChatUtterances: utterances,
-                nowMs: nowMs).isEmpty)
+                nowMs: nowMs
+            ).isEmpty)
         settings.showChatBubbles = true
         let whisper: [UUID: [OverheadChatUtterance]] = [
             speakerId: [
@@ -655,8 +732,9 @@ final class BillboardChatBubble937Tests: XCTestCase {
                     id: 2, speakerId: speakerId,
                     speakerName: "Nova", ownerId: nil,
                     isObject: false, text: "psst",
-                    chatType: 0, timestampMs: nowMs - 1_000)
-            ]
+                    chatType: 0, timestampMs: nowMs - 1_000
+                ),
+            ],
         ]
         XCTAssertTrue(WorldBillboardLabelProjector
             .collectAndProject(
@@ -665,7 +743,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
                 viewportSize: SIMD2<Float>(800, 600),
                 settings: settings,
                 overheadChatUtterances: whisper,
-                nowMs: nowMs).isEmpty)
+                nowMs: nowMs
+            ).isEmpty)
     }
 
     func testChatBubbleObjectGate() {
@@ -685,8 +764,9 @@ final class BillboardChatBubble937Tests: XCTestCase {
                     id: 3, speakerId: objectId,
                     speakerName: "Greeter", ownerId: nil,
                     isObject: true, text: "welcome",
-                    chatType: 1, timestampMs: nowMs - 500)
-            ]
+                    chatType: 1, timestampMs: nowMs - 500
+                ),
+            ],
         ]
         var settings = WorldBillboardLabelSettings
             .defaultSettings
@@ -699,7 +779,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
                 viewportSize: SIMD2<Float>(800, 600),
                 settings: settings,
                 overheadChatUtterances: utterances,
-                nowMs: nowMs).isEmpty)
+                nowMs: nowMs
+            ).isEmpty)
         settings.showObjectChatBubbles = true
         let labels = WorldBillboardLabelProjector
             .collectAndProject(
@@ -708,7 +789,8 @@ final class BillboardChatBubble937Tests: XCTestCase {
                 viewportSize: SIMD2<Float>(800, 600),
                 settings: settings,
                 overheadChatUtterances: utterances,
-                nowMs: nowMs)
+                nowMs: nowMs
+            )
         XCTAssertEqual(labels.count, 1)
         XCTAssertEqual(labels.first?.descriptor.kind,
                        .chatBubble)

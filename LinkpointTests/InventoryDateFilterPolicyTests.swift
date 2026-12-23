@@ -28,10 +28,12 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         XCTAssertEqual(filter.totalAgeSeconds, 7_200)
         XCTAssertTrue(filter.matches(
             creationDateSec: Int32(now - 7_200), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now - 7_201), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
     }
 
     func testOlderThanDaysWindowAndNegativeSanitised() {
@@ -41,37 +43,47 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         XCTAssertEqual(filter.totalAgeSeconds, 86_400)
         XCTAssertTrue(filter.matches(
             creationDateSec: Int32(now - 86_400), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now - 86_399), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
     }
 
     func testSinceLogoffAnchorPreferenceAndWinOverAge() {
         let filter = InventoryDateFilter(sinceLogoff: true, daysAgo: 30)
         XCTAssertEqual(
             InventoryDateFilter.sinceLogoffAnchor(
-                lastLogoffEpochSec: now - 100, loginEpochSec: now - 50),
-            now - 100)
+                lastLogoffEpochSec: now - 100, loginEpochSec: now - 50
+            ),
+            now - 100
+        )
         XCTAssertEqual(
             InventoryDateFilter.sinceLogoffAnchor(
-                lastLogoffEpochSec: nil, loginEpochSec: now - 50),
-            now - 50)
+                lastLogoffEpochSec: nil, loginEpochSec: now - 50
+            ),
+            now - 50
+        )
         XCTAssertTrue(filter.matches(
             creationDateSec: Int32(now - 100), nowEpochSec: now,
-            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50))
+            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now - 101), nowEpochSec: now,
-            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50))
+            lastLogoffEpochSec: now - 100, loginEpochSec: now - 50
+        ))
     }
 
     func testSinceLogoffWithoutAnchorMatchesNothing() {
         let filter = InventoryDateFilter(sinceLogoff: true)
         XCTAssertNil(InventoryDateFilter.sinceLogoffAnchor(
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
         XCTAssertFalse(filter.matches(
             creationDateSec: Int32(now), nowEpochSec: now,
-            lastLogoffEpochSec: nil, loginEpochSec: nil))
+            lastLogoffEpochSec: nil, loginEpochSec: nil
+        ))
     }
 
     func testParseAgeInputClamps() {
@@ -100,30 +112,36 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         let root = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
         let folder = InventoryFolderInfo(
             id: root, parentId: root, name: "My Inventory",
-            typeDefault: 8, version: 1)
+            typeDefault: 8, version: 1
+        )
         let item = InventoryItemInfo(
             id: UUID(), parentId: root, name: "new", assetType: 6,
             description: "", assetId: nil,
             baseMask: InventoryPermissions.permAll,
             ownerMask: InventoryPermissions.permAll,
-            creationDate: Int32(now - 10))
+            creationDate: Int32(now - 10)
+        )
         let snapshot = InventorySnapshot(
             rootId: root, folders: [root: folder],
-            items: [root: [item]], loaded: [root])
+            items: [root: [item]], loaded: [root]
+        )
         var filter = InventoryFilterState()
         filter.dateFilter = InventoryDateFilter(sinceLogoff: true)
         XCTAssertTrue(InventoryTabsPolicy.matchesFilters(
             state: snapshot, item: item, query: "", filter: filter,
             nowEpochSec: now, lastLogoffEpochSec: now - 100,
-            loginEpochSec: now - 5))
+            loginEpochSec: now - 5
+        ))
         XCTAssertFalse(InventoryTabsPolicy.matchesFilters(
             state: snapshot, item: item, query: "", filter: filter,
             nowEpochSec: now, lastLogoffEpochSec: now - 5,
-            loginEpochSec: nil))
+            loginEpochSec: nil
+        ))
         // No anchor threaded: matches nothing, never everything.
         XCTAssertFalse(InventoryTabsPolicy.matchesFilters(
             state: snapshot, item: item, query: "", filter: filter,
-            nowEpochSec: now))
+            nowEpochSec: now
+        ))
     }
 
     func testLastLogoffStoreRoundTripPerAccount() {
@@ -131,16 +149,21 @@ final class InventoryDateFilterPolicyTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         XCTAssertNil(InventoryLastLogoffStore.load(
-            gridKey: "agni", name: "Tester", defaults: defaults))
+            gridKey: "agni", name: "Tester", defaults: defaults
+        ))
         XCTAssertFalse(InventoryLastLogoffStore.save(
-            0, gridKey: "agni", name: "Tester", defaults: defaults))
+            0, gridKey: "agni", name: "Tester", defaults: defaults
+        ))
         XCTAssertTrue(InventoryLastLogoffStore.save(
             now - 100, gridKey: "agni", name: "Tester",
-            defaults: defaults))
+            defaults: defaults
+        ))
         XCTAssertEqual(InventoryLastLogoffStore.load(
-            gridKey: "agni", name: "Tester", defaults: defaults),
-            now - 100)
+            gridKey: "agni", name: "Tester", defaults: defaults
+        ),
+        now - 100)
         XCTAssertNil(InventoryLastLogoffStore.load(
-            gridKey: "agni", name: "Other", defaults: defaults))
+            gridKey: "agni", name: "Other", defaults: defaults
+        ))
     }
 }

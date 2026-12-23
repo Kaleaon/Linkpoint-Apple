@@ -388,7 +388,8 @@ extension RlvaRunSitLockPolicy {
         isConnected && !isFlying && !isFalling
             && !isJumping
             && groundSitChipEnabled(
-                restrictions: restrictions)
+                restrictions: restrictions
+            )
             && (!isSeated || restrictions.canUnsit)
     }
 
@@ -424,7 +425,8 @@ extension RlvaRunSitLockPolicy {
             restrictions: restrictions,
             isFlying: isFlying,
             isFalling: isFalling,
-            isJumping: isJumping)
+            isJumping: isJumping
+        )
     }
 
     static func postureChipRlvaLocked(
@@ -435,6 +437,7 @@ extension RlvaRunSitLockPolicy {
             return !restrictions.canUnsit
         }
         return sitChipRlvaLocked(
-            isSeated: false, restrictions: restrictions)
+            isSeated: false, restrictions: restrictions
+        )
     }
 }

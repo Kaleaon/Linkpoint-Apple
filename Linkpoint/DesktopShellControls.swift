@@ -236,7 +236,6 @@ enum DesktopPointerGestureClassifier {
     }
 }
 
-
 // MARK: - Desktop menu action routing (session 1783)
 
 /// Maps desktop menu/dock actions (s1781 menu bar,

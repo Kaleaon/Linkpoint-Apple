@@ -122,7 +122,7 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     ) -> Bool {
         allowInsecureTls
             && authenticationMethod
-                == NSURLAuthenticationMethodServerTrust
+            == NSURLAuthenticationMethodServerTrust
     }
 
     /// c966 ATS scoped cleartext route: which
@@ -1008,7 +1008,8 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
     ) {
         guard policy.acceptsUnverifiedServerTrust(
                   authenticationMethod: challenge
-                      .protectionSpace.authenticationMethod),
+                      .protectionSpace.authenticationMethod
+              ),
               let serverTrust = challenge
                   .protectionSpace.serverTrust else {
             completionHandler(.performDefaultHandling, nil)
@@ -1016,7 +1017,8 @@ public final class EndpointPolicyRedirectDelegate: NSObject, URLSessionTaskDeleg
         }
         completionHandler(
             .useCredential,
-            URLCredential(trust: serverTrust))
+            URLCredential(trust: serverTrust)
+        )
     }
 
     private func clearRedirectCount(for taskIdentifier: Int) {
@@ -1383,11 +1385,13 @@ enum TrustedGridDomains {
         // (never locale-sensitive: Turkish-i class bug),
         // strip trailing root dot(s).
         var host = rawHost.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         host = String(host.unicodeScalars.map { scalar in
             if scalar.value >= 65, scalar.value <= 90 {
                 return Character(
-                    UnicodeScalar(scalar.value + 32)!)
+                    UnicodeScalar(scalar.value + 32)!
+                )
             }
             return Character(scalar)
         })
@@ -1451,11 +1455,13 @@ enum GridPlatform: Equatable {
     ) -> String {
         guard let key else { return "" }
         let trimmed = key.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return String(trimmed.unicodeScalars.map { s in
             if s.value >= 65, s.value <= 90 {
                 return Character(
-                    UnicodeScalar(s.value + 32)!)
+                    UnicodeScalar(s.value + 32)!
+                )
             }
             return Character(s)
         })
@@ -1487,7 +1493,8 @@ enum GridPlatform: Equatable {
             .keys.contains("OpenSimExtras") ?? false
         let host = loginUrl.flatMap {
             URL(string: $0.trimmingCharacters(
-                in: .whitespacesAndNewlines))?.host
+                in: .whitespacesAndNewlines
+            ))?.host
         } ?? ""
         let foldedHost = asciiFoldedKey(host)
         if foldedHost == "127.0.0.1"
@@ -1583,7 +1590,8 @@ enum GridScriptTarget: Equatable {
     static func fromWireValue(_ raw: String?)
         -> GridScriptTarget {
         switch raw?.trimmingCharacters(
-            in: .whitespacesAndNewlines).lowercased() {
+            in: .whitespacesAndNewlines
+        ).lowercased() {
         case "lsl2", "lso": return .lsl2
         case "luau", "slua": return .slua
         default: return .mono
@@ -1595,12 +1603,12 @@ enum GridScriptTarget: Equatable {
 /// did not advertise an explicit limit (Android
 /// GridServerLimits).
 struct GridServerLimits: Equatable {
-    var maxAgentGroups: Int? = nil
-    var maxInventoryItemsTransfer: Int? = nil
-    var sayRange: Double? = nil
-    var shoutRange: Double? = nil
-    var whisperRange: Double? = nil
-    var meshUploadEnabled: Bool? = nil
+    var maxAgentGroups: Int?
+    var maxInventoryItemsTransfer: Int?
+    var sayRange: Double?
+    var shoutRange: Double?
+    var whisperRange: Double?
+    var meshUploadEnabled: Bool?
 }
 
 struct GridCapabilityProfile: Equatable {
@@ -1628,12 +1636,15 @@ struct GridCapabilityProfile: Equatable {
         self.platform = platform
         self.seedCapabilityUrl = seedCapabilityUrl
             .trimmingCharacters(
-                in: .whitespacesAndNewlines)
+                in: .whitespacesAndNewlines
+            )
         self.capabilities = capabilities.filter { entry in
             !entry.key.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty
+                in: .whitespacesAndNewlines
+            ).isEmpty
                 && !entry.value.trimmingCharacters(
-                    in: .whitespacesAndNewlines).isEmpty
+                    in: .whitespacesAndNewlines
+                ).isEmpty
         }
         self.openSimExtras = platform == .opensim
             ? openSimExtras : [:]
@@ -1650,12 +1661,13 @@ struct GridCapabilityProfile: Equatable {
     func capability(_ name: String) -> String? {
         guard let value = capabilities[name],
               !value.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty
+                  in: .whitespacesAndNewlines
+              ).isEmpty
         else { return nil }
         return value
     }
 
-    func hasCapability(_ name: String) -> Bool {
+    private func hasCapability(_ name: String) -> Bool {
         capability(name) != nil
     }
 
@@ -1692,13 +1704,15 @@ struct GridCapabilityProfile: Equatable {
     var supportsPbrMaterials: Bool {
         supportsViewerAsset && platform != .local
             && simulatorFeatureBooleans[
-                "PBRTerrainEnabled"] != false
+                "PBRTerrainEnabled"
+            ] != false
     }
 
     var supportsBakesOnMesh: Bool {
         hasCapability("UpdateAvatarAppearance")
             || simulatorFeatureBooleans[
-                "BakesOnMeshEnabled"] == true
+                "BakesOnMeshEnabled"
+            ] == true
     }
 
     var supportsWebRtcVoice: Bool {
@@ -1719,9 +1733,11 @@ struct GridCapabilityProfile: Equatable {
 
     var supportsServerChatHistoryCap: Bool {
         hasCapability(
-            "PersistentChatConversationsRequest")
+            "PersistentChatConversationsRequest"
+        )
             && hasCapability(
-                "PersistentChatHistoryRequest")
+                "PersistentChatHistoryRequest"
+            )
     }
 
     var supportsMapLayerCap: Bool {
@@ -1739,7 +1755,7 @@ struct GridCapabilityProfile: Equatable {
     var supportsOpenSimExport: Bool {
         platform == .opensim
             && openSimExtras["export-supported"]?
-                .lowercased() == "true"
+            .lowercased() == "true"
     }
 
     private func isTruthyFeatureFlag(_ key: String)
@@ -1763,8 +1779,9 @@ struct GridCapabilityProfile: Equatable {
             (simulatorFeatureLists[key] ?? []).compactMap {
                 entry in
                 let cleaned = entry.trimmingCharacters(
-                    in: .whitespacesAndNewlines)
-                    .lowercased()
+                    in: .whitespacesAndNewlines
+                )
+                .lowercased()
                 return cleaned.isEmpty ? nil : cleaned
             }
         }
@@ -1816,7 +1833,8 @@ struct GridCapabilityProfile: Equatable {
         guard let string = simulatorFeatureStrings[key]
         else { return nil }
         return Int(string.trimmingCharacters(
-            in: .whitespacesAndNewlines))
+            in: .whitespacesAndNewlines
+        ))
     }
 
     private func featureRange(
@@ -1824,7 +1842,8 @@ struct GridCapabilityProfile: Equatable {
     ) -> Double? {
         if let extra = openSimExtras[extrasKey],
            let value = Double(extra.trimmingCharacters(
-               in: .whitespacesAndNewlines)) {
+               in: .whitespacesAndNewlines
+           )) {
             return value
         }
         if let number = simulatorFeatureNumbers[featureKey] {
@@ -1834,29 +1853,34 @@ struct GridCapabilityProfile: Equatable {
             simulatorFeatureStrings[featureKey]
         else { return nil }
         return Double(string.trimmingCharacters(
-            in: .whitespacesAndNewlines))
+            in: .whitespacesAndNewlines
+        ))
     }
 
     var serverLimits: GridServerLimits {
         GridServerLimits(
             maxAgentGroups: featureInt("MaxAgentGroups")
                 ?? loginMaxAgentGroups,
-            maxInventoryItemsTransfer:
-                featureInt("MaxInventoryItemsTransfer"),
+            maxInventoryItemsTransfer: featureInt("MaxInventoryItemsTransfer"),
             sayRange: featureRange(
                 extrasKey: "say-range",
-                featureKey: "SayRange"),
+                featureKey: "SayRange"
+            ),
             shoutRange: featureRange(
                 extrasKey: "shout-range",
-                featureKey: "ShoutRange"),
+                featureKey: "ShoutRange"
+            ),
             whisperRange: featureRange(
                 extrasKey: "whisper-range",
-                featureKey: "WhisperRange"),
-            meshUploadEnabled:
-                simulatorFeatureBooleans[
-                    "MeshUploadEnabled"]
+                featureKey: "WhisperRange"
+            ),
+            meshUploadEnabled: simulatorFeatureBooleans[
+                "MeshUploadEnabled"
+            ]
                 ?? simulatorFeatureBooleans[
-                    "MeshRezEnabled"])
+                    "MeshRezEnabled"
+                ]
+        )
     }
 }
 
@@ -1901,7 +1925,9 @@ enum SharedMediaExternalGuardPolicy {
         guard let rawUrl else { return nil }
         return URLComponents(
             string: rawUrl.trimmingCharacters(
-                in: .whitespacesAndNewlines))?.scheme?
+                in: .whitespacesAndNewlines
+            )
+        )?.scheme?
             .lowercased()
     }
 }

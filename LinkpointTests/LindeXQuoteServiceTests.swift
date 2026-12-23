@@ -271,8 +271,10 @@ final class LindeXQuoteServiceTests: XCTestCase {
     func testTransportCapMirrorsParserCap() {
         XCTAssertEqual(
             LindeXQuoteService.maxTransportResponseBytes,
-            LindeXQuoteXMLRPC.maxResponseBytes)
+            LindeXQuoteXMLRPC.maxResponseBytes
+        )
         XCTAssertEqual(
-            LindeXQuoteService.maxTransportResponseBytes, 64 * 1024)
+            LindeXQuoteService.maxTransportResponseBytes, 64 * 1024
+        )
     }
 }

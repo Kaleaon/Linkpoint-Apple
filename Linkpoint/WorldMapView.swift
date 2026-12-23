@@ -743,10 +743,11 @@ struct WorldMapView: View {
             coordsText = "(\(Int(localX)), \(Int(localY)), 25)"
             rating = overlayItem?.maturityLabel
                 ?? RegionRatingLabels.localized(in: locale)
-                    .label(for: MapSearchTeleportPolicy.ratingKind(access: access))
+                .label(for: MapSearchTeleportPolicy.ratingKind(access: access))
             flagLabels = RegionFlagLabels.localized(in: locale)
                 .labels(for: RegionFlagKind.decode(
-                    flags: navigation.mapBlocks["\(gx),\(gy)"]?.regionFlags ?? 0))
+                    flags: navigation.mapBlocks["\(gx),\(gy)"]?.regionFlags ?? 0
+                ))
             agents = overlayItem?.category == .people
                 ? overlayItem?.agentCount
                 : navigation.mapBlocks["\(gx),\(gy)"]?.agents

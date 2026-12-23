@@ -970,7 +970,6 @@ public final class MapTileLRUCache<Value> {
     }
 }
 
-
 // MARK: - RegionRatingLabels (session 1703)
 
 /// Android 06d02979: localized region-rating label.
@@ -1278,7 +1277,6 @@ struct RegionFlagLabels: Equatable {
     }
 }
 
-
 // MARK: - MapItemTypeLabels (session 1715)
 
 /// Android 77546ffc: localized world-map item type
@@ -1377,10 +1375,10 @@ struct MapItemTypeLabels: Equatable {
             ) ?? english.landForSale,
             adultLandForSale: plain(
                 localized(
-                    L10n.World.mapItemTypeAdultLandForSale),
+                    L10n.World.mapItemTypeAdultLandForSale
+                ),
                 key: L10n.World.mapItemTypeAdultLandForSale,
-                androidKey:
-                    "world_map_item_type_adult_land_for_sale"
+                androidKey: "world_map_item_type_adult_land_for_sale"
             ) ?? english.adultLandForSale,
             residents: plain(
                 localized(L10n.World.mapItemTypeResidents),
@@ -1471,15 +1469,18 @@ struct WorldMapAccessibilityLabels: Equatable {
     ) -> String {
         if !isOnline {
             return String(
-                format: tileOfflineWater, gridX, gridY)
+                format: tileOfflineWater, gridX, gridY
+            )
         }
         let base: String
         if let name = Self.cleaned(regionName) {
             base = String(
-                format: tileNamed, name, gridX, gridY)
+                format: tileNamed, name, gridX, gridY
+            )
         } else {
             base = String(
-                format: tileUnnamed, gridX, gridY)
+                format: tileUnnamed, gridX, gridY
+            )
         }
         return isCurrent
             ? String(format: tileCurrentRegion, base)
@@ -1490,7 +1491,8 @@ struct WorldMapAccessibilityLabels: Equatable {
         _ name: String?
     ) -> String? {
         let trimmed = name?.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return (trimmed?.isEmpty == false) ? trimmed : nil
     }
 
@@ -1540,7 +1542,8 @@ struct WorldMapAccessibilityLabels: Equatable {
         _ value: String, key: L10nKey, androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               trimmed != androidKey,
@@ -1559,13 +1562,14 @@ struct WorldMapAccessibilityLabels: Equatable {
         specifiers: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               trimmed != androidKey,
               specifiers.allSatisfy({ trimmed.contains($0) }),
               trimmed.filter({ $0 == "%" }).count
-                  == specifiers.count,
+              == specifiers.count,
               !trimmed.unicodeScalars.contains(where: {
                   CharacterSet.controlCharacters.contains($0)
               })

@@ -150,10 +150,11 @@ struct WorldPickResolvedActions: Equatable {
     func localizedBuyLabel(buyWord: String) -> String? {
         guard showBuy else { return nil }
         let trimmed = buyWord.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         let word = (trimmed.isEmpty
             || trimmed
-                == L10n.Shell.Docked.areaBuyAction.rawValue
+            == L10n.Shell.Docked.areaBuyAction.rawValue
             || trimmed.contains("%")
             || trimmed.contains("{"))
             ? "Buy" : trimmed

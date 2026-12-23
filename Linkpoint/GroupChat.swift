@@ -1750,7 +1750,6 @@ func assetTypeLabel(for assetType: Int) -> String {
     }
 }
 
-
 // MARK: - Localized asset type labels (mirror c871)
 
 /// Android 63aac986 + 1bc7f74f: inventory-offer and
@@ -1825,7 +1824,8 @@ struct AssetTypeLabels: Equatable {
             return label(for: assetType)
         default:
             return itemWithCode.replacingOccurrences(
-                of: "%1$lld", with: String(assetType))
+                of: "%1$lld", with: String(assetType)
+            )
         }
     }
 
@@ -1838,7 +1838,9 @@ struct AssetTypeLabels: Equatable {
         return linkSuffix.replacingOccurrences(
             of: "%1$@",
             with: inventoryLabel(
-                for: effectiveAssetType))
+                for: effectiveAssetType
+            )
+        )
     }
 
     static func resolve(
@@ -1922,7 +1924,8 @@ struct AssetTypeLabels: Equatable {
             in: .whitespacesAndNewlines
         )
         let parts = trimmed.components(
-            separatedBy: placeholder)
+            separatedBy: placeholder
+        )
         guard parts.count == 2,
               trimmed != key.rawValue,
               !parts.joined().contains("%"),

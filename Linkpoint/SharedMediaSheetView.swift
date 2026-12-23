@@ -425,11 +425,12 @@ final class SharedMediaWebViewCoordinator: NSObject, WKNavigationDelegate {
         if isTopLevel, let rawUrl,
            SharedMediaExternalGuardPolicy.isHttpsToHttpDowngrade(
                from: lastTopLevelUrlString,
-               to: rawUrl) {
+               to: rawUrl
+           ) {
             Task { @MainActor [weak self] in
                 self?.controller.blockedReason =
                     "Blocked Shared Media HTTPS-to-HTTP"
-                    + " downgrade navigation."
+                        + " downgrade navigation."
                 self?.controller.isLoading = false
             }
             decisionHandler(.cancel)
@@ -729,8 +730,8 @@ struct SharedMediaSheetView: View {
         if case .allowed(let url, _) = decision,
            SharedMediaExternalGuardPolicy.canOpenExternalUrl(
                candidate,
-               isBlockedByGuard:
-                   webController.blockedReason != nil) {
+               isBlockedByGuard: webController.blockedReason != nil
+           ) {
             return url
         }
         return nil

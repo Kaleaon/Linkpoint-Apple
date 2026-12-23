@@ -197,10 +197,12 @@ final class TeleportFailurePolicyTests: XCTestCase {
             XCTAssertTrue(classified.expectedUserError)
             XCTAssertFalse(classified.autoReportEligible)
             XCTAssertFalse(
-                classified.message.contains("blocked_tport"))
+                classified.message.contains("blocked_tport")
+            )
             XCTAssertEqual(
                 classified.localizationKey,
-                "session.teleport.error.blocked_tport")
+                "session.teleport.error.blocked_tport"
+            )
         }
     }
 
@@ -212,15 +214,18 @@ final class TeleportFailurePolicyTests: XCTestCase {
         XCTAssertTrue(classified.expectedUserError)
         XCTAssertFalse(classified.autoReportEligible)
         XCTAssertFalse(
-            classified.message.contains("some_future_tport"))
+            classified.message.contains("some_future_tport")
+        )
         // Canonical table still wins over the generic branch.
         XCTAssertEqual(
             TeleportFailurePolicy
                 .classifyFailure("invalid_tport").reasonCode,
-            TeleportFailurePolicy.codeInvalidTeleport)
+            TeleportFailurePolicy.codeInvalidTeleport
+        )
         // Non-tport unknown prose stays unexpected.
         let unknown = TeleportFailurePolicy.classifyFailure(
-            "Unexpected internal sim failure 0x42")
+            "Unexpected internal sim failure 0x42"
+        )
         XCTAssertNil(unknown.reasonCode)
         XCTAssertFalse(unknown.expectedUserError)
     }

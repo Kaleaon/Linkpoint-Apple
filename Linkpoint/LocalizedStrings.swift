@@ -3888,7 +3888,8 @@ extension LocalizedStrings.Shell {
         public static let shortcutMyProfile = L10nKey(rawValue: "shell.desktop.shortcut_my_profile")
         public static let shortcutDiagnosticsStats = L10nKey(rawValue: "shell.desktop.shortcut_diagnostics_stats")
         public static let shortcutCycleSidePane = L10nKey(rawValue: "shell.desktop.shortcut_cycle_side_pane")
-        public static let allKeys: [L10nKey] = [camHud, floaterOpen, nearbyChatPlaceholder, sayButton, themeStudio, menuItemFileUpload, menuItemFileSnapshot, menuItemFilePreferences, menuItemFileAppearance, menuItemFileLogout, menuItemEditUndo, menuItemEditRedo, menuItemEditProfile, menuItemEditOutfits, menuItemEditAo, menuItemEditGestures, menuItemWorldTeleportHome, menuItemWorldMap, menuItemWorldMinimap, menuItemWorldPlaces, menuItemWorldFly, menuItemWorldSit, menuItemWorldEnvironment, menuItemWorldParcel, menuItemBuildTools, menuItemBuildFocus, menuItemBuildMove, menuItemBuildRotate, menuItemBuildStretch, menuItemBuildScriptDebug, menuItemBuildAreaSearch, menuItemHelpShortcuts, menuItemHelpDiagnostics, menuItemHelpAvatarHealth, menuItemHelpCache, menuItemHelpAbout, dockFly, dockFlyCd, dockSit, dockSitCd, dockSnap, dockSnapCd, dockMini, dockMiniCd, dockInv, dockInvCd, dockHome, dockHomeCd, dockAo, dockAoCd, dockSun, dockSunCd, dockBuild, dockBuildCd, dockMap, dockMapCd, dockRadar, dockRadarCd, dockVoice, dockVoiceCd, menuFile, menuEdit, menuView, menuWorld, menuBuild, menuHelp, shortcutGroupDesktopMenu, shortcutGroupBuildMode, shortcutGroupFloatersWindows, shortcutTakeSnapshot, shortcutPreferences, shortcutThemeStudio, shortcutUploadAsset, shortcutTeleportHome, shortcutWorldMap, shortcutMiniMap, shortcutPlacesLandmarks, shortcutSitStand, shortcutToggleBuildTools, shortcutBuildFocus, shortcutBuildMove, shortcutBuildRotate, shortcutBuildStretch, shortcutNearbyChat, shortcutInventory, shortcutSearch, shortcutOutfitsAppearance, shortcutFriends, shortcutGroups, shortcutRadar, shortcutObjects, shortcutTeleport, shortcutMyProfile, shortcutDiagnosticsStats, shortcutCycleSidePane]
+        public static let resizeFloaterA11y = L10nKey(rawValue: "shell.desktop.resize_floater_a11y")
+        public static let allKeys: [L10nKey] = [camHud, floaterOpen, nearbyChatPlaceholder, sayButton, themeStudio, menuItemFileUpload, menuItemFileSnapshot, menuItemFilePreferences, menuItemFileAppearance, menuItemFileLogout, menuItemEditUndo, menuItemEditRedo, menuItemEditProfile, menuItemEditOutfits, menuItemEditAo, menuItemEditGestures, menuItemWorldTeleportHome, menuItemWorldMap, menuItemWorldMinimap, menuItemWorldPlaces, menuItemWorldFly, menuItemWorldSit, menuItemWorldEnvironment, menuItemWorldParcel, menuItemBuildTools, menuItemBuildFocus, menuItemBuildMove, menuItemBuildRotate, menuItemBuildStretch, menuItemBuildScriptDebug, menuItemBuildAreaSearch, menuItemHelpShortcuts, menuItemHelpDiagnostics, menuItemHelpAvatarHealth, menuItemHelpCache, menuItemHelpAbout, dockFly, dockFlyCd, dockSit, dockSitCd, dockSnap, dockSnapCd, dockMini, dockMiniCd, dockInv, dockInvCd, dockHome, dockHomeCd, dockAo, dockAoCd, dockSun, dockSunCd, dockBuild, dockBuildCd, dockMap, dockMapCd, dockRadar, dockRadarCd, dockVoice, dockVoiceCd, menuFile, menuEdit, menuView, menuWorld, menuBuild, menuHelp, shortcutGroupDesktopMenu, shortcutGroupBuildMode, shortcutGroupFloatersWindows, shortcutTakeSnapshot, shortcutPreferences, shortcutThemeStudio, shortcutUploadAsset, shortcutTeleportHome, shortcutWorldMap, shortcutMiniMap, shortcutPlacesLandmarks, shortcutSitStand, shortcutToggleBuildTools, shortcutBuildFocus, shortcutBuildMove, shortcutBuildRotate, shortcutBuildStretch, shortcutNearbyChat, shortcutInventory, shortcutSearch, shortcutOutfitsAppearance, shortcutFriends, shortcutGroups, shortcutRadar, shortcutObjects, shortcutTeleport, shortcutMyProfile, shortcutDiagnosticsStats, shortcutCycleSidePane, resizeFloaterA11y]
     }
 
     public enum Pip {
@@ -6380,20 +6381,23 @@ struct GridConsoleSeverityLabels: Equatable {
                   androidKey: androidKey) ?? fallback
         }
         let e = english
-        let c = L10n.GridConsole.self
         return GridConsoleSeverityLabels(
             info: field(
-                c.severityInfo,
+                L10n.GridConsole.severityInfo,
                 "dest_grid_console_severity_info",
-                e.info),
+                e.info
+            ),
             warn: field(
-                c.severityWarn,
+                L10n.GridConsole.severityWarn,
                 "dest_grid_console_severity_warn",
-                e.warn),
+                e.warn
+            ),
             error: field(
-                c.severityError,
+                L10n.GridConsole.severityError,
                 "dest_grid_console_severity_error",
-                e.error))
+                e.error
+            )
+        )
     }
 
     private static func plain(
@@ -6401,7 +6405,8 @@ struct GridConsoleSeverityLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("%"),
@@ -6434,7 +6439,8 @@ struct ParcelFallbackLabels: Equatable {
     /// Buy Land / estate-tools title for a parcel name.
     func title(parcelName: String) -> String {
         let name = parcelName.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return name.isEmpty ? fallback : parcelName
     }
 
@@ -6443,10 +6449,12 @@ struct ParcelFallbackLabels: Equatable {
         parcelName: String, localId: Int64
     ) -> String {
         let name = parcelName.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard name.isEmpty else { return parcelName }
         return String(
-            format: fallbackWithId, localId)
+            format: fallbackWithId, localId
+        )
     }
 
     static func localized(
@@ -6462,19 +6470,20 @@ struct ParcelFallbackLabels: Equatable {
         let fallback = plain(
             localized(L10n.Parcel.parcelFallback),
             rawKey: L10n.Parcel.parcelFallback.rawValue,
-            androidKey:
-                "settings_estate_tools_parcel_fallback")
+            androidKey: "settings_estate_tools_parcel_fallback"
+        )
             ?? e.fallback
         let template = plain(
             localized(L10n.Parcel.parcelFallbackWithId),
-            rawKey:
-                L10n.Parcel.parcelFallbackWithId.rawValue,
+            rawKey: L10n.Parcel.parcelFallbackWithId.rawValue,
             androidKey: "settings_parcel_admin_parcel"
                 + "_fallback_with_id",
-            allowPlaceholder: true)
+            allowPlaceholder: true
+        )
         let withId = template.flatMap { value -> String? in
             let parts = value.components(
-                separatedBy: "%1$lld")
+                separatedBy: "%1$lld"
+            )
             guard parts.count == 2,
                   !parts[0].contains("%"),
                   !parts[1].contains("%"),
@@ -6483,7 +6492,8 @@ struct ParcelFallbackLabels: Equatable {
             return value
         } ?? e.fallbackWithId
         return ParcelFallbackLabels(
-            fallback: fallback, fallbackWithId: withId)
+            fallback: fallback, fallbackWithId: withId
+        )
     }
 
     private static func plain(
@@ -6492,11 +6502,12 @@ struct ParcelFallbackLabels: Equatable {
         allowPlaceholder: Bool = false
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               allowPlaceholder
-                  || !trimmed.contains("%"),
+              || !trimmed.contains("%"),
               !trimmed.contains("\u{FFFD}"),
               trimmed.unicodeScalars.allSatisfy({
                   !CharacterSet.controlCharacters
@@ -6506,7 +6517,6 @@ struct ParcelFallbackLabels: Equatable {
         return trimmed
     }
 }
-
 
 // MARK: - TextureRefreshLabels (session 1739)
 
@@ -6528,7 +6538,7 @@ struct TextureRefreshLabels: Equatable {
     var avatarTitle = "Refresh Textures"
     var avatarSubtitle =
         "Reload your avatar and "
-        + "worn attachment textures"
+            + "worn attachment textures"
 
     static let english = TextureRefreshLabels()
 
@@ -6541,14 +6551,16 @@ struct TextureRefreshLabels: Equatable {
         let rendered = AppLocalization.plural(
             L10n.World.actionStatusTexturesRefreshed
                 .rawValue,
-            count: count, locale: locale)
+            count: count, locale: locale
+        )
         let trimmed = rendered.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != L10n.World
-                .actionStatusTexturesRefreshed.rawValue,
+                  .actionStatusTexturesRefreshed.rawValue,
               trimmed
-                != "world_action_status_textures_refreshed",
+              != "world_action_status_textures_refreshed",
               !trimmed.contains("%"),
               !trimmed.contains("{"),
               !trimmed.contains("\u{FFFD}"),
@@ -6585,21 +6597,26 @@ struct TextureRefreshLabels: Equatable {
             action: field(
                 L10n.World.actionTextureRefresh,
                 "world_action_texture_refresh",
-                e.action),
+                e.action
+            ),
             noTextures: field(
                 L10n.World.actionStatusNoTexturesToRefresh,
                 "world_action_status_no_textures_to_refresh",
-                e.noTextures),
+                e.noTextures
+            ),
             avatarTitle: field(
                 L10n.Shell.AvatarHealth.refreshTextures,
                 "world_avatar_health_refresh_textures_title",
-                e.avatarTitle),
+                e.avatarTitle
+            ),
             avatarSubtitle: field(
                 L10n.Shell.AvatarHealth
                     .refreshTexturesSubtitle,
                 "world_avatar_health_refresh_textures"
                     + "_subtitle",
-                e.avatarSubtitle))
+                e.avatarSubtitle
+            )
+        )
     }
 
     private static func plain(
@@ -6607,7 +6624,8 @@ struct TextureRefreshLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("%"),
@@ -6660,17 +6678,14 @@ struct DirectDeliveryErrorLabels: Equatable {
     static let maxErrorSnippetChars = 200
 
     static let english = DirectDeliveryErrorLabels(
-        unsupportedGrid:
-            "Direct Delivery Marketplace is not supported on this grid.",
-        missingCapability:
-            "Direct Delivery is not available on this region.",
+        unsupportedGrid: "Direct Delivery Marketplace is not supported on this grid.",
+        missingCapability: "Direct Delivery is not available on this region.",
         http: "Marketplace request failed (HTTP %1$lld).",
-        httpDetail:
-            "Marketplace request failed (HTTP %1$lld): %2$@",
-        invalidResponse:
-            "Received an invalid response from Marketplace.",
+        httpDetail: "Marketplace request failed (HTTP %1$lld): %2$@",
+        invalidResponse: "Received an invalid response from Marketplace.",
         loadFailed: "Failed to load Marketplace listings.",
-        fallbackListingTitle: "Listing #%1$lld")
+        fallbackListingTitle: "Listing #%1$lld"
+    )
 
     func message(for failure: DirectDeliveryFailure) -> String {
         switch failure {
@@ -6683,15 +6698,19 @@ struct DirectDeliveryErrorLabels: Equatable {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             if let detail, !detail.isEmpty {
                 let snippet = String(
-                    detail.prefix(Self.maxErrorSnippetChars))
+                    detail.prefix(Self.maxErrorSnippetChars)
+                )
                 return httpDetail
                     .replacingOccurrences(
-                        of: "%1$lld", with: String(statusCode))
+                        of: "%1$lld", with: String(statusCode)
+                    )
                     .replacingOccurrences(
-                        of: "%2$@", with: snippet)
+                        of: "%2$@", with: snippet
+                    )
             }
             return http.replacingOccurrences(
-                of: "%1$lld", with: String(statusCode))
+                of: "%1$lld", with: String(statusCode)
+            )
         case .invalidResponse:
             return invalidResponse
         case .loadFailed:
@@ -6701,7 +6720,8 @@ struct DirectDeliveryErrorLabels: Equatable {
 
     func fallbackTitle(listingId: Int) -> String {
         fallbackListingTitle.replacingOccurrences(
-            of: "%1$lld", with: String(listingId))
+            of: "%1$lld", with: String(listingId)
+        )
     }
 
     static func localized(
@@ -6730,36 +6750,43 @@ struct DirectDeliveryErrorLabels: Equatable {
                   specifiers: specifiers) ?? fallback
         }
         let e = english
-        let m = L10n.Shell.MarketplaceListings.self
         return DirectDeliveryErrorLabels(
             unsupportedGrid: plain(
-                m.errorUnsupportedGrid,
+                L10n.Shell.MarketplaceListings.errorUnsupportedGrid,
                 "inventory_marketplace_error_unsupported_grid",
-                e.unsupportedGrid),
+                e.unsupportedGrid
+            ),
             missingCapability: plain(
-                m.errorMissingCapability,
+                L10n.Shell.MarketplaceListings.errorMissingCapability,
                 "inventory_marketplace_error_missing_capability",
-                e.missingCapability),
+                e.missingCapability
+            ),
             http: template(
-                m.errorHttp,
+                L10n.Shell.MarketplaceListings.errorHttp,
                 "inventory_marketplace_error_http",
-                ["%1$lld"], e.http),
+                ["%1$lld"], e.http
+            ),
             httpDetail: template(
-                m.errorHttpDetail,
+                L10n.Shell.MarketplaceListings.errorHttpDetail,
                 "inventory_marketplace_error_http_detail",
-                ["%1$lld", "%2$@"], e.httpDetail),
+                ["%1$lld", "%2$@"], e.httpDetail
+            ),
             invalidResponse: plain(
-                m.errorInvalidResponse,
+                L10n.Shell.MarketplaceListings.errorInvalidResponse,
                 "inventory_marketplace_error_invalid_response",
-                e.invalidResponse),
+                e.invalidResponse
+            ),
             loadFailed: plain(
-                m.errorLoadFailed,
+                L10n.Shell.MarketplaceListings.errorLoadFailed,
                 "inventory_marketplace_error_load_failed",
-                e.loadFailed),
+                e.loadFailed
+            ),
             fallbackListingTitle: template(
-                m.fallbackListingTitle,
+                L10n.Shell.MarketplaceListings.fallbackListingTitle,
                 "inventory_marketplace_fallback_listing_title",
-                ["%1$lld"], e.fallbackListingTitle))
+                ["%1$lld"], e.fallbackListingTitle
+            )
+        )
     }
 
     private static func clean(
@@ -6767,7 +6794,8 @@ struct DirectDeliveryErrorLabels: Equatable {
         androidKey: String, specifiers: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("{"),
@@ -6786,7 +6814,6 @@ struct DirectDeliveryErrorLabels: Equatable {
         return trimmed
     }
 }
-
 
 // Session 1762 (iOS): typed terrain RAW xfer failures.
 // Android ddbbe67c split core failures into typed
@@ -6831,43 +6858,31 @@ struct TerrainRawXferErrorLabels: Equatable {
     var uploadTimeout: String
 
     static let english = TerrainRawXferErrorLabels(
-        errorReadSelectedFile:
-            "Unable to read the selected file.",
-        errorWriteSelectedFile:
-            "Unable to write to the selected file.",
-        downloadInitTimeout:
-            "Timed out waiting for the simulator to start "
-                + "the RAW terrain download.",
-        downloadPacketTimeout:
-            "Timed out receiving RAW terrain transfer "
-                + "packets from the simulator.",
-        downloadSizeExceeded:
-            "RAW terrain download exceeded the maximum "
-                + "allowed size.",
-        downloadSizeExceededBytes:
-            "RAW terrain download exceeded the maximum "
-                + "allowed size (%1$lld bytes).",
-        invalidFileSize:
-            "RAW terrain file must be exactly %1$lld "
-                + "bytes (got %2$lld bytes).",
-        sessionDisconnected:
-            "Session disconnected during the RAW terrain "
-                + "transfer.",
-        simulatorAbortedDownload:
-            "Simulator aborted the RAW terrain download "
-                + "(code %1$lld).",
-        simulatorAbortedUpload:
-            "Simulator aborted the RAW terrain upload "
-                + "(code %1$lld).",
-        truncatedHeaderPacket:
-            "RAW terrain transfer header packet was "
-                + "truncated.",
-        uploadPacketStalled:
-            "RAW terrain upload stalled waiting for "
-                + "confirmation of packet %1$lld.",
-        uploadTimeout:
-            "Timed out uploading the RAW terrain file "
-                + "to the simulator.")
+        errorReadSelectedFile: "Unable to read the selected file.",
+        errorWriteSelectedFile: "Unable to write to the selected file.",
+        downloadInitTimeout: "Timed out waiting for the simulator to start "
+            + "the RAW terrain download.",
+        downloadPacketTimeout: "Timed out receiving RAW terrain transfer "
+            + "packets from the simulator.",
+        downloadSizeExceeded: "RAW terrain download exceeded the maximum "
+            + "allowed size.",
+        downloadSizeExceededBytes: "RAW terrain download exceeded the maximum "
+            + "allowed size (%1$lld bytes).",
+        invalidFileSize: "RAW terrain file must be exactly %1$lld "
+            + "bytes (got %2$lld bytes).",
+        sessionDisconnected: "Session disconnected during the RAW terrain "
+            + "transfer.",
+        simulatorAbortedDownload: "Simulator aborted the RAW terrain download "
+            + "(code %1$lld).",
+        simulatorAbortedUpload: "Simulator aborted the RAW terrain upload "
+            + "(code %1$lld).",
+        truncatedHeaderPacket: "RAW terrain transfer header packet was "
+            + "truncated.",
+        uploadPacketStalled: "RAW terrain upload stalled waiting for "
+            + "confirmation of packet %1$lld.",
+        uploadTimeout: "Timed out uploading the RAW terrain file "
+            + "to the simulator."
+    )
 
     func message(for failure: TerrainRawXferFailure) -> String {
         switch failure {
@@ -6882,9 +6897,11 @@ struct TerrainRawXferErrorLabels: Equatable {
             // %1 is the required size, %2 what arrived.
             return invalidFileSize
                 .replacingOccurrences(
-                    of: "%1$lld", with: String(expectedBytes))
+                    of: "%1$lld", with: String(expectedBytes)
+                )
                 .replacingOccurrences(
-                    of: "%2$lld", with: String(actualBytes))
+                    of: "%2$lld", with: String(actualBytes)
+                )
         case .truncatedHeaderPacket:
             return truncatedHeaderPacket
         case .downloadSizeExceeded(let declaredBytes, _):
@@ -6895,23 +6912,27 @@ struct TerrainRawXferErrorLabels: Equatable {
                 return downloadSizeExceededBytes
                     .replacingOccurrences(
                         of: "%1$lld",
-                        with: String(declaredBytes))
+                        with: String(declaredBytes)
+                    )
             }
             return downloadSizeExceeded
         case .simulatorAbortedDownload(let abortCode):
             return simulatorAbortedDownload
                 .replacingOccurrences(
-                    of: "%1$lld", with: String(abortCode))
+                    of: "%1$lld", with: String(abortCode)
+                )
         case .simulatorAbortedUpload(let abortCode):
             return simulatorAbortedUpload
                 .replacingOccurrences(
-                    of: "%1$lld", with: String(abortCode))
+                    of: "%1$lld", with: String(abortCode)
+                )
         case .sessionDisconnected:
             return sessionDisconnected
         case .uploadPacketStalled(let packetNumber):
             return uploadPacketStalled
                 .replacingOccurrences(
-                    of: "%1$lld", with: String(packetNumber))
+                    of: "%1$lld", with: String(packetNumber)
+                )
         }
     }
 
@@ -6938,47 +6959,60 @@ struct TerrainRawXferErrorLabels: Equatable {
                   specifiers: specifiers) ?? fallback
         }
         let e = english
-        let s = L10n.Settings.self
         return TerrainRawXferErrorLabels(
             errorReadSelectedFile: plain(
-                s.estateTerrainErrorReadSelectedFile,
-                e.errorReadSelectedFile),
+                L10n.Settings.estateTerrainErrorReadSelectedFile,
+                e.errorReadSelectedFile
+            ),
             errorWriteSelectedFile: plain(
-                s.estateTerrainErrorWriteSelectedFile,
-                e.errorWriteSelectedFile),
+                L10n.Settings.estateTerrainErrorWriteSelectedFile,
+                e.errorWriteSelectedFile
+            ),
             downloadInitTimeout: plain(
-                s.estateTerrainXferDownloadInitTimeout,
-                e.downloadInitTimeout),
+                L10n.Settings.estateTerrainXferDownloadInitTimeout,
+                e.downloadInitTimeout
+            ),
             downloadPacketTimeout: plain(
-                s.estateTerrainXferDownloadPacketTimeout,
-                e.downloadPacketTimeout),
+                L10n.Settings.estateTerrainXferDownloadPacketTimeout,
+                e.downloadPacketTimeout
+            ),
             downloadSizeExceeded: plain(
-                s.estateTerrainXferDownloadSizeExceeded,
-                e.downloadSizeExceeded),
+                L10n.Settings.estateTerrainXferDownloadSizeExceeded,
+                e.downloadSizeExceeded
+            ),
             downloadSizeExceededBytes: template(
-                s.estateTerrainXferDownloadSizeExceededBytes,
-                ["%1$lld"], e.downloadSizeExceededBytes),
+                L10n.Settings.estateTerrainXferDownloadSizeExceededBytes,
+                ["%1$lld"], e.downloadSizeExceededBytes
+            ),
             invalidFileSize: template(
-                s.estateTerrainXferInvalidFileSize,
-                ["%1$lld", "%2$lld"], e.invalidFileSize),
+                L10n.Settings.estateTerrainXferInvalidFileSize,
+                ["%1$lld", "%2$lld"], e.invalidFileSize
+            ),
             sessionDisconnected: plain(
-                s.estateTerrainXferSessionDisconnected,
-                e.sessionDisconnected),
+                L10n.Settings.estateTerrainXferSessionDisconnected,
+                e.sessionDisconnected
+            ),
             simulatorAbortedDownload: template(
-                s.estateTerrainXferSimulatorAbortedDownload,
-                ["%1$lld"], e.simulatorAbortedDownload),
+                L10n.Settings.estateTerrainXferSimulatorAbortedDownload,
+                ["%1$lld"], e.simulatorAbortedDownload
+            ),
             simulatorAbortedUpload: template(
-                s.estateTerrainXferSimulatorAbortedUpload,
-                ["%1$lld"], e.simulatorAbortedUpload),
+                L10n.Settings.estateTerrainXferSimulatorAbortedUpload,
+                ["%1$lld"], e.simulatorAbortedUpload
+            ),
             truncatedHeaderPacket: plain(
-                s.estateTerrainXferTruncatedHeaderPacket,
-                e.truncatedHeaderPacket),
+                L10n.Settings.estateTerrainXferTruncatedHeaderPacket,
+                e.truncatedHeaderPacket
+            ),
             uploadPacketStalled: template(
-                s.estateTerrainXferUploadPacketStalled,
-                ["%1$lld"], e.uploadPacketStalled),
+                L10n.Settings.estateTerrainXferUploadPacketStalled,
+                ["%1$lld"], e.uploadPacketStalled
+            ),
             uploadTimeout: plain(
-                s.estateTerrainXferUploadTimeout,
-                e.uploadTimeout))
+                L10n.Settings.estateTerrainXferUploadTimeout,
+                e.uploadTimeout
+            )
+        )
     }
 
     private static func clean(
@@ -6986,7 +7020,8 @@ struct TerrainRawXferErrorLabels: Equatable {
         specifiers: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               !trimmed.contains("{"),
               !trimmed.contains("\u{FFFD}"),
@@ -7004,7 +7039,6 @@ struct TerrainRawXferErrorLabels: Equatable {
         return trimmed
     }
 }
-
 
 // Mirror cycle 916 (iOS): studio-plan typed failures.
 // Studio-plan half of Android ddbbe67c (s1762 landed
@@ -7024,16 +7058,19 @@ enum StudioPlanParseFailure: Equatable, Error {
     case emptyFile
     case invalidJson
     case unsupportedSchemaVersion(
-        version: Int, expectedVersion: Int)
+        version: Int, expectedVersion: Int
+    )
     case rootIndexOutOfRange(rootIndex: Int, primCount: Int)
     case invalidLocalTextureId
 }
 
 enum StudioPlanRezInterruption: Equatable {
     case disconnectedBeforeTextureUpload(
-        textureIndex: Int, totalTextures: Int)
+        textureIndex: Int, totalTextures: Int
+    )
     case disconnectedAfterRezzingPrims(
-        rezzedCount: Int, totalPrims: Int)
+        rezzedCount: Int, totalPrims: Int
+    )
     case disconnectedAwaitingObjectUpdate(primName: String)
     case disconnectedAfterRezzingPrim(primName: String)
     case disconnectedBeforeLinking(rezzedCount: Int)
@@ -7068,47 +7105,34 @@ struct StudioPlanFailureLabels: Equatable {
     static let english = StudioPlanFailureLabels(
         parseEmptyFile: "Studio plan file is empty.",
         parseInvalidJson: "Invalid .pfs studio plan JSON.",
-        parseUnsupportedVersion:
-            "Unsupported .pfs schema version %1$lld "
-                + "(expected %2$lld).",
-        parseRootIndexOutOfRangeOne:
-            "Root prim index %1$lld is out of range "
-                + "for %2$lld prim.",
-        parseRootIndexOutOfRangeOther:
-            "Root prim index %1$lld is out of range "
-                + "for %2$lld prims.",
-        parseInvalidLocalTextureId:
-            "A local texture entry is missing a valid "
-                + "localTextureId UUID.",
-        interruptedBeforeTextureUpload:
-            "Disconnected before texture upload "
-                + "%1$lld of %2$lld.",
-        interruptedAfterPrimsOne:
-            "Disconnected after rezzing %1$lld "
-                + "of %2$lld prim.",
-        interruptedAfterPrimsOther:
-            "Disconnected after rezzing %1$lld "
-                + "of %2$lld prims.",
-        interruptedAwaitingObjectUpdate:
-            "Disconnected while waiting for simulator "
-                + "ObjectUpdate for \"%1$@\".",
-        interruptedAfterPrim:
-            "Disconnected after rezzing prim \"%1$@\".",
-        interruptedBeforeLinkingOne:
-            "Disconnected before linking %1$lld "
-                + "rezzed prim.",
-        interruptedBeforeLinkingOther:
-            "Disconnected before linking %1$lld "
-                + "rezzed prims.",
-        interruptedConnectionLost:
-            "Connection lost during rez.",
-        failedBlockedBySession:
-            "Rezzing prim \"%1$@\" was blocked by "
-                + "the viewer session.",
-        failedObjectUpdateTimeout:
-            "Timed out waiting for simulator "
-                + "ObjectUpdate for \"%1$@\".",
-        failedUnexpected: "Failed to rez the studio plan.")
+        parseUnsupportedVersion: "Unsupported .pfs schema version %1$lld "
+            + "(expected %2$lld).",
+        parseRootIndexOutOfRangeOne: "Root prim index %1$lld is out of range "
+            + "for %2$lld prim.",
+        parseRootIndexOutOfRangeOther: "Root prim index %1$lld is out of range "
+            + "for %2$lld prims.",
+        parseInvalidLocalTextureId: "A local texture entry is missing a valid "
+            + "localTextureId UUID.",
+        interruptedBeforeTextureUpload: "Disconnected before texture upload "
+            + "%1$lld of %2$lld.",
+        interruptedAfterPrimsOne: "Disconnected after rezzing %1$lld "
+            + "of %2$lld prim.",
+        interruptedAfterPrimsOther: "Disconnected after rezzing %1$lld "
+            + "of %2$lld prims.",
+        interruptedAwaitingObjectUpdate: "Disconnected while waiting for simulator "
+            + "ObjectUpdate for \"%1$@\".",
+        interruptedAfterPrim: "Disconnected after rezzing prim \"%1$@\".",
+        interruptedBeforeLinkingOne: "Disconnected before linking %1$lld "
+            + "rezzed prim.",
+        interruptedBeforeLinkingOther: "Disconnected before linking %1$lld "
+            + "rezzed prims.",
+        interruptedConnectionLost: "Connection lost during rez.",
+        failedBlockedBySession: "Rezzing prim \"%1$@\" was blocked by "
+            + "the viewer session.",
+        failedObjectUpdateTimeout: "Timed out waiting for simulator "
+            + "ObjectUpdate for \"%1$@\".",
+        failedUnexpected: "Failed to rez the studio plan."
+    )
 
     private func fill(
         _ template: String, _ values: [String]
@@ -7116,9 +7140,11 @@ struct StudioPlanFailureLabels: Equatable {
         var out = template
         for (index, value) in values.enumerated() {
             out = out.replacingOccurrences(
-                of: "%\(index + 1)$lld", with: value)
+                of: "%\(index + 1)$lld", with: value
+            )
             out = out.replacingOccurrences(
-                of: "%\(index + 1)$@", with: value)
+                of: "%\(index + 1)$@", with: value
+            )
         }
         return out
     }
@@ -7130,17 +7156,20 @@ struct StudioPlanFailureLabels: Equatable {
         case .invalidJson:
             return parseInvalidJson
         case .unsupportedSchemaVersion(
-            let version, let expectedVersion):
+            let version, let expectedVersion
+        ):
             return fill(parseUnsupportedVersion,
                         [String(version),
                          String(expectedVersion)])
         case .rootIndexOutOfRange(
-            let rootIndex, let primCount):
+            let rootIndex, let primCount
+        ):
             return fill(
                 primCount == 1
                     ? parseRootIndexOutOfRangeOne
                     : parseRootIndexOutOfRangeOther,
-                [String(rootIndex), String(primCount)])
+                [String(rootIndex), String(primCount)]
+            )
         case .invalidLocalTextureId:
             return parseInvalidLocalTextureId
         }
@@ -7151,17 +7180,20 @@ struct StudioPlanFailureLabels: Equatable {
     ) -> String {
         switch interruption {
         case .disconnectedBeforeTextureUpload(
-            let textureIndex, let totalTextures):
+            let textureIndex, let totalTextures
+        ):
             return fill(interruptedBeforeTextureUpload,
                         [String(textureIndex),
                          String(totalTextures)])
         case .disconnectedAfterRezzingPrims(
-            let rezzedCount, let totalPrims):
+            let rezzedCount, let totalPrims
+        ):
             return fill(
                 totalPrims == 1
                     ? interruptedAfterPrimsOne
                     : interruptedAfterPrimsOther,
-                [String(rezzedCount), String(totalPrims)])
+                [String(rezzedCount), String(totalPrims)]
+            )
         case .disconnectedAwaitingObjectUpdate(let primName):
             return fill(interruptedAwaitingObjectUpdate,
                         [primName])
@@ -7172,7 +7204,8 @@ struct StudioPlanFailureLabels: Equatable {
                 rezzedCount == 1
                     ? interruptedBeforeLinkingOne
                     : interruptedBeforeLinkingOther,
-                [String(rezzedCount)])
+                [String(rezzedCount)]
+            )
         case .connectionLost:
             return interruptedConnectionLost
         }
@@ -7203,14 +7236,16 @@ struct StudioPlanFailureLabels: Equatable {
     ) -> String {
         switch failure {
         case .rootIndexOutOfRange(
-            let rootIndex, let primCount):
+            let rootIndex, let primCount
+        ):
             return pluralMessage(
                 key: L10n.World
                     .buildRezStudioPlanParseRootIndexOutOfRange,
                 quantity: primCount,
                 leading: rootIndex,
                 locale: locale,
-                fallback: message(for: failure))
+                fallback: message(for: failure)
+            )
         default:
             return message(for: failure)
         }
@@ -7222,14 +7257,16 @@ struct StudioPlanFailureLabels: Equatable {
     ) -> String {
         switch interruption {
         case .disconnectedAfterRezzingPrims(
-            let rezzedCount, let totalPrims):
+            let rezzedCount, let totalPrims
+        ):
             return pluralMessage(
                 key: L10n.World
                     .buildRezStudioPlanInterruptedAfterPrims,
                 quantity: totalPrims,
                 leading: rezzedCount,
                 locale: locale,
-                fallback: message(for: interruption))
+                fallback: message(for: interruption)
+            )
         case .disconnectedBeforeLinking(let rezzedCount):
             return pluralMessage(
                 key: L10n.World
@@ -7237,7 +7274,8 @@ struct StudioPlanFailureLabels: Equatable {
                 quantity: rezzedCount,
                 leading: nil,
                 locale: locale,
-                fallback: message(for: interruption))
+                fallback: message(for: interruption)
+            )
         default:
             return message(for: interruption)
         }
@@ -7256,9 +7294,11 @@ struct StudioPlanFailureLabels: Equatable {
             additionalArguments: leading.map {
                 [Int64($0)]
             } ?? [],
-            countPosition: leading == nil ? 1 : 2)
+            countPosition: leading == nil ? 1 : 2
+        )
         let trimmed = rendered.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != key.rawValue,
               !trimmed.contains("%"),
@@ -7295,65 +7335,82 @@ struct StudioPlanFailureLabels: Equatable {
                   specifiers: specifiers) ?? fallback
         }
         let e = english
-        let w = L10n.World.self
         return StudioPlanFailureLabels(
             parseEmptyFile: plain(
-                w.buildRezStudioPlanParseEmptyFile,
-                e.parseEmptyFile),
+                L10n.World.buildRezStudioPlanParseEmptyFile,
+                e.parseEmptyFile
+            ),
             parseInvalidJson: plain(
-                w.buildRezStudioPlanParseInvalidJson,
-                e.parseInvalidJson),
+                L10n.World.buildRezStudioPlanParseInvalidJson,
+                e.parseInvalidJson
+            ),
             parseUnsupportedVersion: template(
-                w.buildRezStudioPlanParseUnsupportedVersion,
+                L10n.World.buildRezStudioPlanParseUnsupportedVersion,
                 ["%1$lld", "%2$lld"],
-                e.parseUnsupportedVersion),
+                e.parseUnsupportedVersion
+            ),
             parseRootIndexOutOfRangeOne: template(
-                w.buildRezStudioPlanParseRootIndexOutOfRange,
+                L10n.World.buildRezStudioPlanParseRootIndexOutOfRange,
                 ["%1$lld", "%2$lld"],
-                e.parseRootIndexOutOfRangeOne),
+                e.parseRootIndexOutOfRangeOne
+            ),
             parseRootIndexOutOfRangeOther: template(
-                w.buildRezStudioPlanParseRootIndexOutOfRange,
+                L10n.World.buildRezStudioPlanParseRootIndexOutOfRange,
                 ["%1$lld", "%2$lld"],
-                e.parseRootIndexOutOfRangeOther),
+                e.parseRootIndexOutOfRangeOther
+            ),
             parseInvalidLocalTextureId: plain(
-                w.buildRezStudioPlanParseInvalidLocalTextureId,
-                e.parseInvalidLocalTextureId),
+                L10n.World.buildRezStudioPlanParseInvalidLocalTextureId,
+                e.parseInvalidLocalTextureId
+            ),
             interruptedBeforeTextureUpload: template(
-                w.buildRezStudioPlanInterruptedBeforeTextureUpload,
+                L10n.World.buildRezStudioPlanInterruptedBeforeTextureUpload,
                 ["%1$lld", "%2$lld"],
-                e.interruptedBeforeTextureUpload),
+                e.interruptedBeforeTextureUpload
+            ),
             interruptedAfterPrimsOne: template(
-                w.buildRezStudioPlanInterruptedAfterPrims,
+                L10n.World.buildRezStudioPlanInterruptedAfterPrims,
                 ["%1$lld", "%2$lld"],
-                e.interruptedAfterPrimsOne),
+                e.interruptedAfterPrimsOne
+            ),
             interruptedAfterPrimsOther: template(
-                w.buildRezStudioPlanInterruptedAfterPrims,
+                L10n.World.buildRezStudioPlanInterruptedAfterPrims,
                 ["%1$lld", "%2$lld"],
-                e.interruptedAfterPrimsOther),
+                e.interruptedAfterPrimsOther
+            ),
             interruptedAwaitingObjectUpdate: template(
-                w.buildRezStudioPlanInterruptedAwaitingObjectUpdate,
-                ["%1$@"], e.interruptedAwaitingObjectUpdate),
+                L10n.World.buildRezStudioPlanInterruptedAwaitingObjectUpdate,
+                ["%1$@"], e.interruptedAwaitingObjectUpdate
+            ),
             interruptedAfterPrim: template(
-                w.buildRezStudioPlanInterruptedAfterPrim,
-                ["%1$@"], e.interruptedAfterPrim),
+                L10n.World.buildRezStudioPlanInterruptedAfterPrim,
+                ["%1$@"], e.interruptedAfterPrim
+            ),
             interruptedBeforeLinkingOne: template(
-                w.buildRezStudioPlanInterruptedBeforeLinking,
-                ["%1$lld"], e.interruptedBeforeLinkingOne),
+                L10n.World.buildRezStudioPlanInterruptedBeforeLinking,
+                ["%1$lld"], e.interruptedBeforeLinkingOne
+            ),
             interruptedBeforeLinkingOther: template(
-                w.buildRezStudioPlanInterruptedBeforeLinking,
-                ["%1$lld"], e.interruptedBeforeLinkingOther),
+                L10n.World.buildRezStudioPlanInterruptedBeforeLinking,
+                ["%1$lld"], e.interruptedBeforeLinkingOther
+            ),
             interruptedConnectionLost: plain(
-                w.buildRezStudioPlanInterruptedConnectionLost,
-                e.interruptedConnectionLost),
+                L10n.World.buildRezStudioPlanInterruptedConnectionLost,
+                e.interruptedConnectionLost
+            ),
             failedBlockedBySession: template(
-                w.buildRezStudioPlanFailedBlockedBySession,
-                ["%1$@"], e.failedBlockedBySession),
+                L10n.World.buildRezStudioPlanFailedBlockedBySession,
+                ["%1$@"], e.failedBlockedBySession
+            ),
             failedObjectUpdateTimeout: template(
-                w.buildRezStudioPlanFailedObjectUpdateTimeout,
-                ["%1$@"], e.failedObjectUpdateTimeout),
+                L10n.World.buildRezStudioPlanFailedObjectUpdateTimeout,
+                ["%1$@"], e.failedObjectUpdateTimeout
+            ),
             failedUnexpected: plain(
-                w.buildRezStudioPlanFailedUnexpected,
-                e.failedUnexpected))
+                L10n.World.buildRezStudioPlanFailedUnexpected,
+                e.failedUnexpected
+            )
+        )
     }
 
     private static func clean(
@@ -7361,7 +7418,8 @@ struct StudioPlanFailureLabels: Equatable {
         specifiers: [String]
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               !trimmed.contains("{"),
               !trimmed.contains("\u{FFFD}"),
@@ -7450,7 +7508,8 @@ enum StudioPlanPreflightPolicy {
     static let landAllowCreatePower: Int64 = 1 << 25
 
     private static let nullUuid = UUID(
-        uuidString: "00000000-0000-0000-0000-000000000000")!
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
 
     static func evaluate(
         isConnected: Bool,
@@ -7481,12 +7540,14 @@ enum StudioPlanPreflightPolicy {
                 canCreateObjects: false,
                 remainingPrims: nil,
                 requiredPrims: requiredPrims,
-                blockers: blockers)
+                blockers: blockers
+            )
         }
         let canCreate = canCreateObjects(
             parcel: parcel, selfId: selfId,
             activeGroupId: activeGroupId, groups: groups,
-            isGodlike: isGodlike)
+            isGodlike: isGodlike
+        )
         if !canCreate {
             blockers.append(.parcelCreateDenied)
         }
@@ -7500,10 +7561,12 @@ enum StudioPlanPreflightPolicy {
         if let remainingPrims, requiredPrims > remainingPrims {
             blockers.append(.insufficientPrimCapacity(
                 required: requiredPrims,
-                available: remainingPrims))
+                available: remainingPrims
+            ))
         }
         let trimmedName = parcel.name.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         return StudioPlanPreflightResult(
             // Android `takeIf { isNotBlank }`: a blank name
             // is nil, a padded name is kept verbatim.
@@ -7511,7 +7574,8 @@ enum StudioPlanPreflightPolicy {
             canCreateObjects: canCreate,
             remainingPrims: remainingPrims,
             requiredPrims: requiredPrims,
-            blockers: blockers)
+            blockers: blockers
+        )
     }
 
     static func canCreateObjects(
@@ -7535,13 +7599,14 @@ enum StudioPlanPreflightPolicy {
                 ?? (parcel.isGroupOwned ? parcel.ownerId : nil)
             if let parcelGroup, parcelGroup != nullUuid,
                parcelGroup == activeGroupId
-                || groups.contains(where: { $0.id == parcelGroup }) {
+               || groups.contains(where: { $0.id == parcelGroup }) {
                 return true
             }
         }
         if parcel.isGroupOwned, let ownerId = parcel.ownerId,
            let owningGroup = groups.first(
-               where: { $0.id == ownerId }),
+               where: { $0.id == ownerId }
+           ),
            owningGroup.powers & landAllowCreatePower != 0 {
             return true
         }
@@ -7597,11 +7662,13 @@ enum StudioPlanEnvelopeCodec {
         _ rawJson: String
     ) -> Result<StudioPlanEnvelope, StudioPlanParseFailure> {
         let trimmed = rawJson.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty else { return .failure(.emptyFile) }
         guard let data = trimmed.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(
-                  with: data)) as? [String: Any]
+                  with: data
+              )) as? [String: Any]
         else { return .failure(.invalidJson) }
         // Android intOrNull: a missing or non-integer
         // version (string, bool, fraction) defaults to
@@ -7613,7 +7680,8 @@ enum StudioPlanEnvelopeCodec {
         guard version == currentSchemaVersion else {
             return .failure(.unsupportedSchemaVersion(
                 version: version,
-                expectedVersion: currentSchemaVersion))
+                expectedVersion: currentSchemaVersion
+            ))
         }
         let rawName = (root["name"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -7634,9 +7702,10 @@ enum StudioPlanEnvelopeCodec {
         }
         let rootIndex = jsonInt(root["rootIndex"]) ?? 0
         if !prims.isEmpty,
-           !(0..<prims.count).contains(rootIndex) {
+           !(0 ..< prims.count).contains(rootIndex) {
             return .failure(.rootIndexOutOfRange(
-                rootIndex: rootIndex, primCount: prims.count))
+                rootIndex: rootIndex, primCount: prims.count
+            ))
         }
         var localTextures: [StudioPlanLocalTexture] = []
         if let rawTextures = root["localTextures"] {
@@ -7661,7 +7730,8 @@ enum StudioPlanEnvelopeCodec {
             // Android: an empty plan's root is 0
             // whatever the file claimed.
             rootIndex: prims.isEmpty ? 0 : rootIndex,
-            localTextures: localTextures))
+            localTextures: localTextures
+        ))
     }
 
     private static func parseLocalTexture(
@@ -7682,10 +7752,12 @@ enum StudioPlanEnvelopeCodec {
                 return .failure(.invalidJson)
             }
             if encoded.trimmingCharacters(
-                in: .whitespacesAndNewlines).isEmpty {
+                in: .whitespacesAndNewlines
+            ).isEmpty {
                 bytes = Data()
             } else if let decoded = Data(
-                base64Encoded: encoded) {
+                base64Encoded: encoded
+            ) {
                 bytes = decoded
             } else {
                 // Android's Base64 decoder throws
@@ -7696,7 +7768,8 @@ enum StudioPlanEnvelopeCodec {
             bytes = Data()
         }
         return .success(StudioPlanLocalTexture(
-            localTextureId: id, name: name, imageBytes: bytes))
+            localTextureId: id, name: name, imageBytes: bytes
+        ))
     }
 
     /// JSON integer or nil: booleans and fractions are
@@ -7805,7 +7878,6 @@ struct StudioPlanPrimFlags: Equatable {
     var castShadows: Bool = false
 }
 
-
 /// Android `LightParams` defaults as used by
 /// `parsePrim` (StudioPlanRezzer.kt:238-248):
 /// white, intensity 1, radius 10, falloff 0.75,
@@ -7853,7 +7925,8 @@ struct StudioPlanFlexible: Equatable {
 struct StudioPlanFaceAppearance: Equatable {
     static let blankTextureId = UUID(uuid: (
         0x57, 0x48, 0xDE, 0xCC, 0xF6, 0x29, 0x46, 0x1C,
-        0x9A, 0x36, 0xA3, 0x5A, 0x22, 0x1F, 0xE2, 0x1F))
+        0x9A, 0x36, 0xA3, 0x5A, 0x22, 0x1F, 0xE2, 0x1F
+    ))
     var textureId: UUID = blankTextureId
     var color: [Float] = [1, 1, 1, 1]
     var repeatU: Float = 1
@@ -7914,11 +7987,13 @@ enum StudioPlanPrimBodyCodec {
         _ rawJson: String
     ) -> Result<[StudioPlanPrimBody], StudioPlanParseFailure> {
         let trimmed = rawJson.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty else { return .failure(.emptyFile) }
         guard let data = trimmed.data(using: .utf8),
               let root = (try? JSONSerialization.jsonObject(
-                  with: data)) as? [String: Any]
+                  with: data
+              )) as? [String: Any]
         else { return .failure(.invalidJson) }
         let version = jsonInt(root["version"])
             ?? StudioPlanEnvelopeCodec.currentSchemaVersion
@@ -7928,7 +8003,8 @@ enum StudioPlanPrimBodyCodec {
             return .failure(.unsupportedSchemaVersion(
                 version: version,
                 expectedVersion: StudioPlanEnvelopeCodec
-                    .currentSchemaVersion))
+                    .currentSchemaVersion
+            ))
         }
         let prims: [Any]
         if let rawPrims = root["prims"] {
@@ -7966,7 +8042,8 @@ enum StudioPlanPrimBodyCodec {
         let name: String
         if let rawName,
            !rawName.trimmingCharacters(
-               in: .whitespacesAndNewlines).isEmpty {
+               in: .whitespacesAndNewlines
+           ).isEmpty {
             name = rawName
         } else {
             name = "Prim \(index + 1)"
@@ -7992,7 +8069,7 @@ enum StudioPlanPrimBodyCodec {
         } ?? StudioPlanPrimPreset.allCases.first {
             $0.pathCurve == params.pathCurve
                 && $0.profileCurve
-                    == (params.profileCurve & 0x0F)
+                == (params.profileCurve & 0x0F)
         } ?? .box
         let positionOffset: StudioPlanVec3
         switch parseVec3(obj["positionOffset"],
@@ -8008,7 +8085,8 @@ enum StudioPlanPrimBodyCodec {
         let scale: StudioPlanVec3
         switch parseVec3(
             obj["scale"],
-            default: StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5)) {
+            default: StudioPlanVec3(x: 0.5, y: 0.5, z: 0.5)
+        ) {
         case .success(let value): scale = value
         case .failure(let failure): return .failure(failure)
         }
@@ -8057,7 +8135,8 @@ enum StudioPlanPrimBodyCodec {
             light: light,
             lightImage: lightImage,
             flexible: flexible,
-            textures: textures))
+            textures: textures
+        ))
     }
 
     private static func parsePrimParams(
@@ -8118,7 +8197,8 @@ enum StudioPlanPrimBodyCodec {
                 ? (jsonFloat(array[index]) ?? 0) : 0
         }
         return .success(StudioPlanVec3(
-            x: component(0), y: component(1), z: component(2)))
+            x: component(0), y: component(1), z: component(2)
+        ))
     }
 
     /// Android `parseQuat` (kt:367-373): w defaults to
@@ -8138,13 +8218,15 @@ enum StudioPlanPrimBodyCodec {
         }
         let quat = StudioPlanQuat(
             x: component(0, 0), y: component(1, 0),
-            z: component(2, 0), w: component(3, 1))
+            z: component(2, 0), w: component(3, 1)
+        )
         let length = (quat.x * quat.x + quat.y * quat.y
             + quat.z * quat.z + quat.w * quat.w).squareRoot()
         guard length > 1e-6 else { return .success(.identity) }
         return .success(StudioPlanQuat(
             x: quat.x / length, y: quat.y / length,
-            z: quat.z / length, w: quat.w / length))
+            z: quat.z / length, w: quat.w / length
+        ))
     }
 
     /// Android light section (kt:238-248): absent
@@ -8178,7 +8260,8 @@ enum StudioPlanPrimBodyCodec {
             return .failure(.invalidJson)
         }
         var image = StudioPlanLightImage(
-            texture: parseUuid(obj["texture"]))
+            texture: parseUuid(obj["texture"])
+        )
         image.fov = jsonFloat(obj["fov"]) ?? image.fov
         image.focus = jsonFloat(obj["focus"]) ?? image.focus
         image.ambiance =
@@ -8268,7 +8351,7 @@ enum StudioPlanPrimBodyCodec {
                 return .failure(.invalidJson)
             }
             if colorArr.count >= 4 {
-                face.color = (0..<4).map {
+                face.color = (0 ..< 4).map {
                     jsonFloat(colorArr[$0]) ?? 1
                 }
             }
@@ -8291,7 +8374,7 @@ enum StudioPlanPrimBodyCodec {
         face.hasMedia = jsonBool(obj["hasMedia"]) ?? face.hasMedia
         face.mediaReservedFlags =
             jsonInt(obj["mediaReservedFlags"])
-            ?? face.mediaReservedFlags
+                ?? face.mediaReservedFlags
         return .success(face)
     }
 
@@ -8305,12 +8388,14 @@ enum StudioPlanPrimBodyCodec {
     private static func parseUuid(_ raw: Any?) -> UUID? {
         guard let text = raw as? String else { return nil }
         let trimmed = text.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               let uuid = UUID(uuidString: trimmed),
               uuid != UUID(uuid: (
                   0, 0, 0, 0, 0, 0, 0, 0,
-                  0, 0, 0, 0, 0, 0, 0, 0))
+                  0, 0, 0, 0, 0, 0, 0, 0
+              ))
         else { return nil }
         return uuid
     }
@@ -8347,7 +8432,6 @@ enum StudioPlanPrimBodyCodec {
         return number.boolValue
     }
 }
-
 
 // MARK: - Studio plan full decode (session 1773)
 
@@ -8420,7 +8504,8 @@ enum StudioPlanCodec {
                 name: envelope.name,
                 prims: prims,
                 rootIndex: envelope.rootIndex,
-                localTextures: envelope.localTextures))
+                localTextures: envelope.localTextures
+            ))
         case .failure(let failure):
             return .failure(failure)
         }
@@ -8459,15 +8544,18 @@ struct StudioPlanRezProgress: Equatable {
 enum StudioPlanRezOutcome: Equatable {
     case completed(
         rezzedCount: Int, linked: Bool,
-        uploadedTexturesCount: Int, localIds: [Int64])
+        uploadedTexturesCount: Int, localIds: [Int64]
+    )
     case cancelled(rezzedCount: Int, localIds: [Int64])
     case interrupted(
         rezzedCount: Int, localIds: [Int64],
-        interruption: StudioPlanRezInterruption)
+        interruption: StudioPlanRezInterruption
+    )
     case blocked(preflight: StudioPlanPreflightResult)
     case failed(
         rezzedCount: Int, localIds: [Int64],
-        failure: StudioPlanRezFailure)
+        failure: StudioPlanRezFailure
+    )
 
     /// Prims actually rezzed; nil when blocked, where
     /// Android shows the first blocker instead of a count
@@ -8493,7 +8581,7 @@ enum StudioPlanRezOutcome: Equatable {
 /// RezStudioPlanWizardDialog.kt:116-343 @78917dd9.
 struct StudioPlanWizardState: Equatable {
     var hasPlan: Bool = false
-    var preflight: StudioPlanPreflightResult? = nil
+    var preflight: StudioPlanPreflightResult?
     var isRunning: Bool = false
     var hasProgress: Bool = false
     var hasOutcome: Bool = false
@@ -8596,7 +8684,8 @@ enum StudioPlanWizardPolicy {
             phase: .preflight, currentStep: 0,
             totalSteps: max(primCount, 1),
             rezzedPrimsCount: 0, totalPrimsCount: primCount,
-            activeLabel: planName)
+            activeLabel: planName
+        )
     }
 
     /// Progress-bar fraction (kt:602-606): clamped to
@@ -8607,7 +8696,8 @@ enum StudioPlanWizardPolicy {
         guard progress.totalSteps > 0 else { return 0 }
         return min(max(
             Double(progress.currentStep)
-                / Double(progress.totalSteps), 0), 1)
+                / Double(progress.totalSteps), 0
+        ), 1)
     }
 
     /// "Step X of Y" display counts (kt:679-681): both
@@ -8675,12 +8765,14 @@ enum StudioPlanPickerPolicy {
             return StudioPlanPickerEffects()
         case .loadStarted:
             return StudioPlanPickerEffects(
-                clearsLoadError: true, clearsOutcome: true)
+                clearsLoadError: true, clearsOutcome: true
+            )
         case .loaded:
             return StudioPlanPickerEffects(resetsQuote: true)
         case .loadFailed:
             return StudioPlanPickerEffects(
-                clearsPlan: true, resetsQuote: true)
+                clearsPlan: true, resetsQuote: true
+            )
         }
     }
 }
@@ -8748,7 +8840,8 @@ enum StudioPlanQuotePolicy {
         return StudioPlanLocalTexture(
             localTextureId: localTextureId,
             name: blank ? "Studio Texture" : entry.displayName,
-            imageBytes: entry.pngBytes)
+            imageBytes: entry.pngBytes
+        )
     }
 
     /// Quote every referenced local texture in
@@ -8772,7 +8865,8 @@ enum StudioPlanQuotePolicy {
             return StudioPlanTextureQuoteSummary(
                 quotesByLocalId: [:],
                 totalUploadPrice: 0,
-                missingPayloadIds: [])
+                missingPayloadIds: []
+            )
         }
         // Kotlin associateBy: a later duplicate embedded
         // id replaces the earlier one.
@@ -8788,23 +8882,27 @@ enum StudioPlanQuotePolicy {
             guard let payload = resolvePayload(
                 localTextureId: localTextureId,
                 embeddedById: embeddedById,
-                sessionEntries: sessionEntries) else {
+                sessionEntries: sessionEntries
+            ) else {
                 missing.append(localTextureId)
                 continue
             }
             let quote = try await requestQuote(
-                payload.name, "Uploaded from \(plan.name)")
+                payload.name, "Uploaded from \(plan.name)"
+            )
             quotes[localTextureId] = quote
             totalPrice += quote.uploadPrice
         }
         return StudioPlanTextureQuoteSummary(
             quotesByLocalId: quotes,
             totalUploadPrice: totalPrice,
-            missingPayloadIds: missing)
+            missingPayloadIds: missing
+        )
     }
 }
 
 // MARK: - DesktopChromeLabels (s1776)
+
 //
 // Android shell_desktop_* (1cd1e08b: translated x11,
 // ellipsis placeholder, desktop mode gated). The
@@ -8827,7 +8925,8 @@ struct DesktopChromeLabels: Equatable {
         floaterOpen: "Open",
         nearbyChatPlaceholder: "Nearby Chat\u{2026}",
         sayButton: "SAY",
-        themeStudio: "Theme Studio")
+        themeStudio: "Theme Studio"
+    )
 
     static func localized(
         in locale: Locale
@@ -8844,7 +8943,8 @@ struct DesktopChromeLabels: Equatable {
         ) -> String {
             let trimmed = localized(key)
                 .trimmingCharacters(
-                    in: .whitespacesAndNewlines)
+                    in: .whitespacesAndNewlines
+                )
             guard !trimmed.isEmpty,
                   trimmed != key.rawValue,
                   trimmed != androidKey,
@@ -8858,27 +8958,31 @@ struct DesktopChromeLabels: Equatable {
             else { return fallback }
             return trimmed
         }
-        let m = L10n.Shell.Desktop.self
         let e = english
         return DesktopChromeLabels(
             camHud: plain(
-                m.camHud, "shell_desktop_cam_hud", e.camHud),
+                L10n.Shell.Desktop.camHud, "shell_desktop_cam_hud", e.camHud
+            ),
             floaterOpen: plain(
-                m.floaterOpen, "shell_desktop_floater_open",
-                e.floaterOpen),
+                L10n.Shell.Desktop.floaterOpen, "shell_desktop_floater_open",
+                e.floaterOpen
+            ),
             nearbyChatPlaceholder: plain(
-                m.nearbyChatPlaceholder,
+                L10n.Shell.Desktop.nearbyChatPlaceholder,
                 "shell_desktop_nearby_chat_placeholder",
-                e.nearbyChatPlaceholder),
+                e.nearbyChatPlaceholder
+            ),
             sayButton: plain(
-                m.sayButton, "shell_desktop_say_button",
-                e.sayButton),
+                L10n.Shell.Desktop.sayButton, "shell_desktop_say_button",
+                e.sayButton
+            ),
             themeStudio: plain(
-                m.themeStudio, "shell_desktop_theme_studio",
-                e.themeStudio))
+                L10n.Shell.Desktop.themeStudio, "shell_desktop_theme_studio",
+                e.themeStudio
+            )
+        )
     }
 }
-
 
 // MARK: - Studio plan wizard labels (mirror cycle 931)
 
@@ -8945,16 +9049,14 @@ struct StudioPlanWizardLabels: Equatable {
 
     static let english = StudioPlanWizardLabels(
         title: "Rez Studio Plan Here",
-        subtitle:
-            "Stream a local .pfs plan directly "
-                + "to this parcel",
+        subtitle: "Stream a local .pfs plan directly "
+            + "to this parcel",
         sectionPlan: "Selected Plan",
         sectionPreflight: "Parcel Preflight",
         sectionTextures: "Local Textures",
-        emptyHint:
-            "Select a saved PrimForge Studio (.pfs) "
-                + "file to inspect parcel eligibility "
-                + "and upload fees before rezzing.",
+        emptyHint: "Select a saved PrimForge Studio (.pfs) "
+            + "file to inspect parcel eligibility "
+            + "and upload fees before rezzing.",
         pickFile: "Choose .pfs Plan",
         changeFile: "Change Plan",
         primCountOne: "%1$lld prim",
@@ -8965,82 +9067,62 @@ struct StudioPlanWizardLabels: Equatable {
         unknownValue: "—",
         permissionAllowed: "Object creation: Allowed",
         permissionDenied: "Object creation: Denied",
-        capacityLabel:
-            "Prim capacity: %1$lld required / "
-                + "%2$lld remaining",
-        capacityUnknown:
-            "Prim capacity: %1$lld required / "
-                + "— remaining",
-        blockerDisconnected:
-            "Reconnect to a region before rezzing "
-                + "a studio plan.",
-        blockerRlva:
-            "Rezzing objects is currently "
-                + "restricted by RLVa.",
-        blockerEmpty:
-            "This studio plan contains no prims "
-                + "to rez.",
-        blockerNoParcel:
-            "Waiting for active parcel details "
-                + "from the simulator.",
-        blockerCreateDenied:
-            "This parcel does not allow you to "
-                + "create objects here.",
-        blockerCapacity:
-            "Not enough prim capacity: plan needs "
-                + "%1$lld, parcel has %2$lld remaining.",
-        localTextureCountOne:
-            "%1$lld local texture referenced",
-        localTextureCountOther:
-            "%1$lld local textures referenced",
+        capacityLabel: "Prim capacity: %1$lld required / "
+            + "%2$lld remaining",
+        capacityUnknown: "Prim capacity: %1$lld required / "
+            + "— remaining",
+        blockerDisconnected: "Reconnect to a region before rezzing "
+            + "a studio plan.",
+        blockerRlva: "Rezzing objects is currently "
+            + "restricted by RLVa.",
+        blockerEmpty: "This studio plan contains no prims "
+            + "to rez.",
+        blockerNoParcel: "Waiting for active parcel details "
+            + "from the simulator.",
+        blockerCreateDenied: "This parcel does not allow you to "
+            + "create objects here.",
+        blockerCapacity: "Not enough prim capacity: plan needs "
+            + "%1$lld, parcel has %2$lld remaining.",
+        localTextureCountOne: "%1$lld local texture referenced",
+        localTextureCountOther: "%1$lld local textures referenced",
         uploadToggle: "Upload referenced local textures",
-        uploadToggleSummary:
-            "Promote local textures to grid assets "
-                + "before rezzing; otherwise synthetic "
-                + "local UUIDs are stripped.",
+        uploadToggleSummary: "Promote local textures to grid assets "
+            + "before rezzing; otherwise synthetic "
+            + "local UUIDs are stripped.",
         quoteButton: "Quote Upload Fees",
         quoting: "Quoting texture upload fees…",
         quoteTotal: "Estimated upload fee: L$%1$lld",
         quoteError: "Could not quote upload fees: %1$@",
-        phaseUploading:
-            "Uploading texture %1$lld of %2$lld: %3$@",
-        phaseRezzing:
-            "Rezzing prim %1$lld of %2$lld: %3$@",
+        phaseUploading: "Uploading texture %1$lld of %2$lld: %3$@",
+        phaseRezzing: "Rezzing prim %1$lld of %2$lld: %3$@",
         phaseLinking: "Linking linkset: %1$@",
         progressStep: "Step %1$lld of %2$lld",
         completedLinkedOne: "Rezzed and linked %1$lld prim.",
-        completedLinkedOther:
-            "Rezzed and linked %1$lld prims.",
+        completedLinkedOther: "Rezzed and linked %1$lld prims.",
         completedUnlinkedOne: "Rezzed %1$lld prim.",
         completedUnlinkedOther: "Rezzed %1$lld prims.",
         completedTexturesOne: "Uploaded %1$lld local texture.",
-        completedTexturesOther:
-            "Uploaded %1$lld local textures.",
-        cancelledOne:
-            "Rezzing canceled. %1$lld prim was "
-                + "already rezzed in-world. Delete any "
-                + "partial prims in-world before retrying.",
-        cancelledOther:
-            "Rezzing canceled. %1$lld prims were "
-                + "already rezzed in-world. Delete any "
-                + "partial prims in-world before retrying.",
-        interruptedOne:
-            "Connection lost (%2$@). %1$lld prim was "
-                + "already rezzed in-world. Delete any "
-                + "partial prims in-world before retrying.",
-        interruptedOther:
-            "Connection lost (%2$@). %1$lld prims were "
-                + "already rezzed in-world. Delete any "
-                + "partial prims in-world before retrying.",
-        failedOne:
-            "Rez failed (%2$@). %1$lld prim was "
-                + "already rezzed in-world.",
-        failedOther:
-            "Rez failed (%2$@). %1$lld prims were "
-                + "already rezzed in-world.",
+        completedTexturesOther: "Uploaded %1$lld local textures.",
+        cancelledOne: "Rezzing canceled. %1$lld prim was "
+            + "already rezzed in-world. Delete any "
+            + "partial prims in-world before retrying.",
+        cancelledOther: "Rezzing canceled. %1$lld prims were "
+            + "already rezzed in-world. Delete any "
+            + "partial prims in-world before retrying.",
+        interruptedOne: "Connection lost (%2$@). %1$lld prim was "
+            + "already rezzed in-world. Delete any "
+            + "partial prims in-world before retrying.",
+        interruptedOther: "Connection lost (%2$@). %1$lld prims were "
+            + "already rezzed in-world. Delete any "
+            + "partial prims in-world before retrying.",
+        failedOne: "Rez failed (%2$@). %1$lld prim was "
+            + "already rezzed in-world.",
+        failedOther: "Rez failed (%2$@). %1$lld prims were "
+            + "already rezzed in-world.",
         rezButton: "Rez Plan",
         cancelButton: "Cancel",
-        closeButton: "Close")
+        closeButton: "Close"
+    )
 
     private func fill(
         _ template: String, _ values: [String]
@@ -9048,9 +9130,11 @@ struct StudioPlanWizardLabels: Equatable {
         var out = template
         for (index, value) in values.enumerated() {
             out = out.replacingOccurrences(
-                of: "%\(index + 1)$lld", with: value)
+                of: "%\(index + 1)$lld", with: value
+            )
             out = out.replacingOccurrences(
-                of: "%\(index + 1)$@", with: value)
+                of: "%\(index + 1)$@", with: value
+            )
         }
         return out
     }
@@ -9116,7 +9200,8 @@ struct StudioPlanWizardLabels: Equatable {
         case .parcelCreateDenied:
             return blockerCreateDenied
         case .insufficientPrimCapacity(
-            let required, let available):
+            let required, let available
+        ):
             return fill(blockerCapacity,
                         [String(required),
                          String(available)])
@@ -9186,24 +9271,30 @@ struct StudioPlanWizardLabels: Equatable {
     ) -> [String] {
         switch outcome {
         case .completed(
-            let count, let linked, let uploaded, _):
+            let count, let linked, let uploaded, _
+        ):
             var lines = [completedMessage(
-                rezzedCount: count, linked: linked)]
+                rezzedCount: count, linked: linked
+            )]
             if uploaded > 0 {
                 lines.append(plural(
                     completedTexturesOne,
-                    completedTexturesOther, uploaded))
+                    completedTexturesOther, uploaded
+                ))
             }
             return lines
         case .cancelled(let count, _):
             return [plural(cancelledOne,
                            cancelledOther, count)]
         case .interrupted(
-            let count, _, let interruption):
+            let count, _, let interruption
+        ):
             return [plural(
                 interruptedOne, interruptedOther, count,
                 extra: [failureLabels.message(
-                    for: interruption)])]
+                    for: interruption
+                )]
+            )]
         case .blocked(let preflight):
             if let first = preflight.blockers.first {
                 return [blockerMessage(first)]
@@ -9213,7 +9304,9 @@ struct StudioPlanWizardLabels: Equatable {
             return [plural(
                 failedOne, failedOther, count,
                 extra: [failureLabels.message(
-                    for: failure)])]
+                    for: failure
+                )]
+            )]
         }
     }
 }

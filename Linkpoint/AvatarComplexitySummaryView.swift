@@ -26,7 +26,7 @@ struct AvatarComplexityColors {
     private static let badgeTintAlpha: Double = 0.15
 
     static func resolve(
-        scheme: LinkpointColorScheme,
+        scheme: LinkpointScheme,
         isAboveLimit: Bool,
         containerSurface: LinkpointRGB? = nil
     ) -> AvatarComplexityColors {

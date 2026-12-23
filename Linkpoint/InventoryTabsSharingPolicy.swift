@@ -182,8 +182,7 @@ enum InventoryTabsPolicy {
                                query: String,
                                filter: InventoryFilterState,
                                selfId: UUID? = nil,
-                               nowEpochSec: Int64 = Int64(
-                                   Date().timeIntervalSince1970),
+                               nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970),
                                lastLogoffEpochSec: Int64? = nil,
                                loginEpochSec: Int64? = nil) -> Bool {
         switch filter.linkFilter {
@@ -235,7 +234,8 @@ enum InventoryTabsPolicy {
             creationDateSec: resolved.creationDate,
             nowEpochSec: nowEpochSec,
             lastLogoffEpochSec: lastLogoffEpochSec,
-            loginEpochSec: loginEpochSec) else { return false }
+            loginEpochSec: loginEpochSec
+        ) else { return false }
         return true
     }
 
@@ -271,7 +271,8 @@ enum InventoryTabsPolicy {
                                       wornItemIds: [UUID] = [],
                                       selfId: UUID? = nil,
                                       nowEpochSec: Int64 = Int64(
-                                          Date().timeIntervalSince1970),
+                                          Date().timeIntervalSince1970
+                                      ),
                                       lastLogoffEpochSec: Int64? = nil,
                                       loginEpochSec: Int64? = nil) -> InventoryVisibleEntries {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -931,7 +931,9 @@
                     guard let self, !self.isDestroyed else { return true }
                     return self.bridge.flushAndWait(
                         withTimeoutNs: UInt64(
-                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
+                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs
+                        )
+                    )
                 },
                 destroy: { [weak self] id, texture in
                     guard let self else { return }
@@ -5291,7 +5293,9 @@
                     guard let self, !self.isDestroyed else { return true }
                     return self.bridge.flushAndWait(
                         withTimeoutNs: UInt64(
-                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
+                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs
+                        )
+                    )
                 }
             )
         }

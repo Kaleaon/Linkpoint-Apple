@@ -492,7 +492,6 @@ enum ParcelObjectOwnersReplyReducer {
     }
 }
 
-
 // Session 1710 (iOS): parcel rights flag labels and
 // ban/allowed request feedback, mirroring Android
 // ced67ac7. The 14 flag labels and 3 request strings are
@@ -573,7 +572,8 @@ public enum ParcelAccessRequestLabels {
         isBan: Bool, name: String, locale: Locale
     ) -> String? {
         let trimmed = name.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         if trimmed.isEmpty {
             guard isBan else { return nil }
             let resolved = L10n.Parcel.adminBanRequested

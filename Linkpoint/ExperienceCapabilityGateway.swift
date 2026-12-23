@@ -601,30 +601,6 @@ public enum ExperienceLlsdCodec {
 
 // MARK: - Experience Capability Gateway
 
-/// Parcel-admin authority inputs passed to `updateParcelExperiences` so the
-/// gateway enforces `ParcelAdminGatingPolicy.canPerform` before mutating.
-public struct ParcelAdminAuthorityContext: Equatable, Sendable {
-    public let parcel: ParcelAdminParcel?
-    public let selfId: UUID?
-    public let groups: [ParcelAdminGroup]
-    public let estateOwnerId: UUID?
-    public let isGodlike: Bool
-
-    public init(
-        parcel: ParcelAdminParcel?,
-        selfId: UUID?,
-        groups: [ParcelAdminGroup],
-        estateOwnerId: UUID? = nil,
-        isGodlike: Bool = false
-    ) {
-        self.parcel = parcel
-        self.selfId = selfId
-        self.groups = groups
-        self.estateOwnerId = estateOwnerId
-        self.isGodlike = isGodlike
-    }
-}
-
 /// Protocol-typed gateway for Second Life Experiences HTTP/LLSD capabilities.
 protocol ExperienceCapabilityGateway {
     func availability(
@@ -713,11 +689,10 @@ final class LiveExperienceCapabilityGateway: ExperienceCapabilityGateway {
                 timeoutIntervalForResource: 60
             )
             self.dataLoader = { request in
-                holder.updatePolicy(await endpointPolicyProvider())
+                await holder.updatePolicy(endpointPolicyProvider())
                 let (data, response) = try await holder.boundedData(
                     for: request,
-                    maxResponseBytes:
-                        HttpResponseCapPolicy.maxCapabilityResponseBytes
+                    maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
                 )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)

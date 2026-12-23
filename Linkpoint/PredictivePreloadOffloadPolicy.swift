@@ -469,7 +469,6 @@ final class PredictivePreloaderStateGate {
     }
 }
 
-
 // MARK: - Reactive preloading policy (mirror cycle 899)
 
 // Android ReactivePreloadingPolicy (48767410, in
@@ -490,7 +489,7 @@ final class PredictivePreloaderStateGate {
 // still owed, disclosed; seam only, no caller claimed.
 enum ReactivePreloadingPolicy {
     /// Android CONSTRAINED_PREFETCH_MAX_AVATARS.
-    static let constrainedPrefetchMaxAvatars = 8
+    private static let constrainedPrefetchMaxAvatars = 8
 
     static func effectivePredictivePreloading(
         savedEnabled: Bool,

@@ -722,7 +722,8 @@ struct RoutineBuilderSheet: View {
         // Android 03b0573e: blank name saves under the
         // localized default; only steps gate Save.
         RoutineBuilderNamePolicy.canSave(
-            stepCount: steps.count)
+            stepCount: steps.count
+        )
     }
 
     var body: some View {
@@ -857,7 +858,8 @@ struct RoutineBuilderSheet: View {
                                 defaultName: L10n.Shell
                                     .Automation
                                     .customRoutineDefaultName
-                                    .localized(in: locale)),
+                                    .localized(in: locale)
+                            ),
                         summary: AutomationStepBuilders.summarizeSteps(steps),
                         icon: selectedIcon,
                         steps: steps,

@@ -79,7 +79,8 @@ struct WorldBillboardLabelSettings: Codable, Equatable, Hashable {
         // Android MIN/MAX_CHAT_BUBBLE_OPACITY and
         // sanitizeChatBubbleFadeSeconds (5/12/20 else 12).
         copy.chatBubbleOpacity = min(
-            max(copy.chatBubbleOpacity, 0.40), 1.00)
+            max(copy.chatBubbleOpacity, 0.40), 1.00
+        )
         if ![5, 12, 20].contains(copy.chatBubbleFadeSeconds) {
             copy.chatBubbleFadeSeconds = 12
         }
@@ -150,39 +151,50 @@ extension WorldBillboardLabelSettings {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(
-            keyedBy: CodingKeys.self)
+            keyedBy: CodingKeys.self
+        )
         let defaults = WorldBillboardLabelSettings()
         nameTagMode = try container.decodeIfPresent(
-            NameTagDisplayMode.self, forKey: .nameTagMode)
+            NameTagDisplayMode.self, forKey: .nameTagMode
+        )
             ?? defaults.nameTagMode
         showUsername = try container.decodeIfPresent(
-            Bool.self, forKey: .showUsername)
+            Bool.self, forKey: .showUsername
+        )
             ?? defaults.showUsername
         showDistance = try container.decodeIfPresent(
-            Bool.self, forKey: .showDistance)
+            Bool.self, forKey: .showDistance
+        )
             ?? defaults.showDistance
         friendColor = try container.decodeIfPresent(
-            FriendNameTagColor.self, forKey: .friendColor)
+            FriendNameTagColor.self, forKey: .friendColor
+        )
             ?? defaults.friendColor
         showHoverText = try container.decodeIfPresent(
-            Bool.self, forKey: .showHoverText)
+            Bool.self, forKey: .showHoverText
+        )
             ?? defaults.showHoverText
         maxDistanceMeters = try container.decodeIfPresent(
-            Float.self, forKey: .maxDistanceMeters)
+            Float.self, forKey: .maxDistanceMeters
+        )
             ?? defaults.maxDistanceMeters
         showChatBubbles = try container.decodeIfPresent(
-            Bool.self, forKey: .showChatBubbles)
+            Bool.self, forKey: .showChatBubbles
+        )
             ?? defaults.showChatBubbles
         showObjectChatBubbles = try container
             .decodeIfPresent(
-                Bool.self, forKey: .showObjectChatBubbles)
+                Bool.self, forKey: .showObjectChatBubbles
+            )
             ?? defaults.showObjectChatBubbles
         chatBubbleOpacity = try container.decodeIfPresent(
-            Float.self, forKey: .chatBubbleOpacity)
+            Float.self, forKey: .chatBubbleOpacity
+        )
             ?? defaults.chatBubbleOpacity
         chatBubbleFadeSeconds = try container
             .decodeIfPresent(
-                Int.self, forKey: .chatBubbleFadeSeconds)
+                Int.self, forKey: .chatBubbleFadeSeconds
+            )
             ?? defaults.chatBubbleFadeSeconds
     }
 }
@@ -280,12 +292,14 @@ enum WorldBillboardLabelProjector {
         if ageMs <= 0 { return 1 }
         let fadeWindowMs = min(
             maxChatFadeWindowMs,
-            max(durationMs / 3, 1))
+            max(durationMs / 3, 1)
+        )
         let remainingMs = durationMs - ageMs
         if remainingMs >= fadeWindowMs { return 1 }
         return min(max(
             Float(remainingMs) / Float(fadeWindowMs),
-            0), 1)
+            0
+        ), 1)
     }
 
     /// Android maxChatBubbleDistanceMeters:
@@ -328,11 +342,13 @@ enum WorldBillboardLabelProjector {
             utterance.isObject == expectObject
                 && chatBubbleAlpha(
                     ageMs: nowMs - utterance.timestampMs,
-                    durationMs: durationMs) > 0
+                    durationMs: durationMs
+                ) > 0
         }
         guard !active.isEmpty else { return nil }
         let capped = Array(active.suffix(
-            OverheadChatBuffer.maxUtterancesPerSpeaker))
+            OverheadChatBuffer.maxUtterancesPerSpeaker
+        ))
         let lines = capped.compactMap {
             OverheadChatBuffer.sanitizeLine($0.text)
         }
@@ -340,12 +356,14 @@ enum WorldBillboardLabelProjector {
               !lines.isEmpty else { return nil }
         let alpha = chatBubbleAlpha(
             ageMs: nowMs - newest.timestampMs,
-            durationMs: durationMs)
+            durationMs: durationMs
+        )
         guard alpha > 0 else { return nil }
         return ActiveChatBubble(
             text: lines.joined(separator: "\n"),
             alpha: alpha,
-            chatType: newest.chatType)
+            chatType: newest.chatType
+        )
     }
 
     /// Fast O(N) check used to keep `MetalHudOverlayRenderer` paused when zero worn HUDs
@@ -353,8 +371,7 @@ enum WorldBillboardLabelProjector {
     static func hasEligibleLabels(
         prims: [WorldRenderPrim],
         settings: WorldBillboardLabelSettings,
-        overheadChatUtterances:
-            [UUID: [OverheadChatUtterance]] = [:],
+        overheadChatUtterances: [UUID: [OverheadChatUtterance]] = [:],
         nowMs: Int64 = 0
     ) -> Bool {
         guard settings.isAnyLabelEnabled else { return false }
@@ -365,13 +382,15 @@ enum WorldBillboardLabelProjector {
         if settings.showChatBubbles,
            !overheadChatUtterances.isEmpty {
             let durationMs = Int64(
-                settings.clamped().chatBubbleFadeSeconds)
+                settings.clamped().chatBubbleFadeSeconds
+            )
                 * 1_000
             for prim in prims {
                 if prim.isWaterPrim { continue }
                 if !prim.isAvatar
                     && isHudAttachmentPoint(
-                        prim.attachmentPoint) {
+                        prim.attachmentPoint
+                    ) {
                     continue
                 }
                 if !prim.isAvatar
@@ -380,11 +399,11 @@ enum WorldBillboardLabelProjector {
                 }
                 guard let fullId = prim.fullId,
                       buildActiveChatBubble(
-                        utterances:
-                            overheadChatUtterances[fullId],
-                        expectObject: !prim.isAvatar,
-                        nowMs: nowMs,
-                        durationMs: durationMs) != nil
+                          utterances: overheadChatUtterances[fullId],
+                          expectObject: !prim.isAvatar,
+                          nowMs: nowMs,
+                          durationMs: durationMs
+                      ) != nil
                 else { continue }
                 return true
             }
@@ -414,8 +433,7 @@ enum WorldBillboardLabelProjector {
         pose: WorldEngineCameraPose,
         viewportSize: SIMD2<Float>,
         settings: WorldBillboardLabelSettings,
-        overheadChatUtterances:
-            [UUID: [OverheadChatUtterance]] = [:],
+        overheadChatUtterances: [UUID: [OverheadChatUtterance]] = [:],
         nowMs: Int64 = 0,
         contentScale: Float = 2.0,
         baseFontPointSize: Float = 13.0
@@ -567,28 +585,30 @@ enum WorldBillboardLabelProjector {
         if clampedSettings.showChatBubbles,
            !overheadChatUtterances.isEmpty {
             let durationMs = Int64(
-                clampedSettings.chatBubbleFadeSeconds)
+                clampedSettings.chatBubbleFadeSeconds
+            )
                 * 1_000
             for prim in prims {
                 if prim.isWaterPrim { continue }
                 if !prim.isAvatar
                     && isHudAttachmentPoint(
-                        prim.attachmentPoint) {
+                        prim.attachmentPoint
+                    ) {
                     continue
                 }
                 if !prim.isAvatar {
                     guard clampedSettings
                         .showObjectChatBubbles,
-                          !prim.isSelfAvatar
+                        !prim.isSelfAvatar
                     else { continue }
                 }
                 guard let fullId = prim.fullId,
                       let bubble = buildActiveChatBubble(
-                        utterances:
-                            overheadChatUtterances[fullId],
-                        expectObject: !prim.isAvatar,
-                        nowMs: nowMs,
-                        durationMs: durationMs)
+                          utterances: overheadChatUtterances[fullId],
+                          expectObject: !prim.isAvatar,
+                          nowMs: nowMs,
+                          durationMs: durationMs
+                      )
                 else { continue }
                 let anchorZ: Float
                 if prim.isAvatar {
@@ -598,22 +618,26 @@ enum WorldBillboardLabelProjector {
                 } else {
                     anchorZ = prim.position.z
                         + min(max(
-                            abs(prim.scale.z) * 0.5, 0.1), 4.0)
+                            abs(prim.scale.z) * 0.5, 0.1
+                        ), 4.0)
                         + chatBubbleObjectExtraZ
                 }
                 let anchor = SIMD3<Float>(
                     prim.position.x, prim.position.y,
-                    anchorZ)
+                    anchorZ
+                )
                 let dist = simd_length(anchor - pose.eye)
                 let maxChatDist =
                     maxChatBubbleDistanceMeters(
                         chatType: bubble.chatType,
-                        maxDistanceMeters: maxDist)
+                        maxDistanceMeters: maxDist
+                    )
                 guard dist >= minCameraDistanceMeters,
                       dist <= maxChatDist,
                       let projected = projectAnchor(
-                        anchor, viewMat: viewMat,
-                        viewProj: viewProj)
+                          anchor, viewMat: viewMat,
+                          viewProj: viewProj
+                      )
                 else { continue }
                 let alpha = bubble.alpha
                     * clampedSettings.chatBubbleOpacity
@@ -935,7 +959,6 @@ enum SelfAttachmentLabelVisibilityPolicy {
     }
 }
 
-
 // Mirror cycle 938 (iOS): overhead chat-bubble
 // utterance buffer, the consumer seam owed since
 // c937 settings + s1792 @recvchat feed. Android
@@ -988,7 +1011,8 @@ final class OverheadChatBuffer: @unchecked Sendable {
         precondition(maxSpeakers > 0, "maxSpeakers must be positive")
         precondition(
             maxUtterancesPerSpeaker > 0,
-            "maxUtterancesPerSpeaker must be positive")
+            "maxUtterancesPerSpeaker must be positive"
+        )
         self.maxSpeakers = maxSpeakers
         self.maxPerSpeaker = maxUtterancesPerSpeaker
     }
@@ -1009,7 +1033,8 @@ final class OverheadChatBuffer: @unchecked Sendable {
                 isObject: utterance.isObject,
                 text: clean,
                 chatType: utterance.chatType,
-                timestampMs: utterance.timestampMs)
+                timestampMs: utterance.timestampMs
+            )
         lock.lock()
         defer { lock.unlock() }
         var deque = speakers[normalized.speakerId] ?? []
@@ -1043,7 +1068,8 @@ final class OverheadChatBuffer: @unchecked Sendable {
                 Self.isExpired(
                     timestampMs: $0.timestampMs,
                     nowMs: nowMs,
-                    maxAgeMs: maxAgeMs)
+                    maxAgeMs: maxAgeMs
+                )
             }
             if deque.isEmpty {
                 speakers.removeValue(forKey: speakerId)
@@ -1076,7 +1102,8 @@ final class OverheadChatBuffer: @unchecked Sendable {
         return snapshotActive(
             nowMs: nowMs,
             maxAgeMs: Int64(settings.chatBubbleFadeSeconds) * 1_000,
-            includeObjects: settings.showObjectChatBubbles)
+            includeObjects: settings.showObjectChatBubbles
+        )
     }
 
     func purgeMuted(

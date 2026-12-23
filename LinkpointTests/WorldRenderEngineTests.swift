@@ -1972,14 +1972,16 @@ final class WorldRenderEngineTests: XCTestCase {
         var destroyed: [UUID] = []
         let deferred = driver.evictUnusedTextures(
             flushAndWait: { flushCalls += 1; return false },
-            destroy: { id, _ in destroyed.append(id) })
+            destroy: { id, _ in destroyed.append(id) }
+        )
         XCTAssertEqual(deferred, [])
         XCTAssertEqual(destroyed, [])
         XCTAssertEqual(driver.residency.textureCount, 2)
 
         let evicted = driver.evictUnusedTextures(
             flushAndWait: { flushCalls += 1; return true },
-            destroy: { id, _ in destroyed.append(id) })
+            destroy: { id, _ in destroyed.append(id) }
+        )
         XCTAssertEqual(evicted, [texUnused])
         XCTAssertEqual(driver.residency.textureCount, 1)
         XCTAssertEqual(driver.residency.textureBytesUsed, 16)
@@ -1987,7 +1989,8 @@ final class WorldRenderEngineTests: XCTestCase {
         // Only the used texture remains: no victims, no flush.
         let again = driver.evictUnusedTextures(
             flushAndWait: { flushCalls += 1; return true },
-            destroy: { id, _ in destroyed.append(id) })
+            destroy: { id, _ in destroyed.append(id) }
+        )
         XCTAssertEqual(again, [])
         XCTAssertEqual(flushCalls, 2)
     }
@@ -2012,7 +2015,8 @@ final class WorldRenderEngineTests: XCTestCase {
         var flushCalls = 0
         let deferred = driver.prepareResidencyAdmission(
             incomingBytes: 16,
-            flushAndWait: { flushCalls += 1; return false })
+            flushAndWait: { flushCalls += 1; return false }
+        )
         XCTAssertNil(deferred)
         XCTAssertEqual(flushCalls, 1)
         XCTAssertEqual(driver.residency.textureCount, 2)
@@ -2020,7 +2024,8 @@ final class WorldRenderEngineTests: XCTestCase {
 
         let admitted = driver.prepareResidencyAdmission(
             incomingBytes: 16,
-            flushAndWait: { flushCalls += 1; return true })
+            flushAndWait: { flushCalls += 1; return true }
+        )
         XCTAssertEqual(admitted, [texA])
         XCTAssertEqual(driver.residency.textureCount, 1)
         XCTAssertEqual(driver.residency.textureBytesUsed, 16)
@@ -2028,7 +2033,8 @@ final class WorldRenderEngineTests: XCTestCase {
         // Within budget and under the count cap: no flush.
         let clean = driver.prepareResidencyAdmission(
             incomingBytes: 16,
-            flushAndWait: { flushCalls += 1; return true })
+            flushAndWait: { flushCalls += 1; return true }
+        )
         XCTAssertEqual(clean, [])
         XCTAssertEqual(flushCalls, 2)
     }
@@ -3293,7 +3299,6 @@ final class WorldRenderEngineTests: XCTestCase {
     }
 }
 
-
 final class SelfPickFilterPolicyTests: XCTestCase {
     private func prim(
         _ id: Int64, parent: Int64 = 0,
@@ -3304,7 +3309,8 @@ final class SelfPickFilterPolicyTests: XCTestCase {
         WorldRenderPrim(
             localId: id, name: "p\(id)", position: position,
             scale: scale, parentId: parent,
-            isSelfAvatar: selfAvatar)
+            isSelfAvatar: selfAvatar
+        )
     }
 
     func testEffectiveIgnoreLocalIdByModeAndVisibility() {
@@ -3313,24 +3319,28 @@ final class SelfPickFilterPolicyTests: XCTestCase {
             XCTAssertNil(SelfPickFilterPolicy
                 .effectiveIgnoreLocalId(
                     isMouselook: false,
-                    visibility: visibility, ownLocalId: 100))
+                    visibility: visibility, ownLocalId: 100
+                ))
         }
         XCTAssertNil(SelfPickFilterPolicy
             .effectiveIgnoreLocalId(
                 isMouselook: true, visibility: .showAll,
-                ownLocalId: 100))
+                ownLocalId: 100
+            ))
         for visibility in [MouselookSelfVisibility.hideAll,
                            .hideHeadOnly] {
             XCTAssertEqual(SelfPickFilterPolicy
                 .effectiveIgnoreLocalId(
                     isMouselook: true,
-                    visibility: visibility, ownLocalId: 100),
+                    visibility: visibility, ownLocalId: 100
+                ),
                 100)
         }
         XCTAssertNil(SelfPickFilterPolicy
             .effectiveIgnoreLocalId(
                 isMouselook: true, visibility: .hideAll,
-                ownLocalId: nil))
+                ownLocalId: nil
+            ))
     }
 
     func testExcludedCoversWornLinksetOnly() {
@@ -3345,12 +3355,16 @@ final class SelfPickFilterPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(
             SelfPickFilterPolicy.excludedLocalIds(
-                prims: prims, ignoreLocalId: 100),
-            [100, 101, 102])
+                prims: prims, ignoreLocalId: 100
+            ),
+            [100, 101, 102]
+        )
         XCTAssertEqual(
             SelfPickFilterPolicy.excludedLocalIds(
-                prims: prims, ignoreLocalId: nil),
-            [])
+                prims: prims, ignoreLocalId: nil
+            ),
+            []
+        )
     }
 
     func testMouselookPickPassesThroughSelfToBackground() {
@@ -3369,7 +3383,8 @@ final class SelfPickFilterPolicyTests: XCTestCase {
         let pose = WorldEngineCameraPose(
             eye: SIMD3<Float>(70, 65, 27),
             center: SIMD3<Float>(70, 75, 27),
-            up: SIMD3<Float>(0, 0, 1), fovDegrees: 60)
+            up: SIMD3<Float>(0, 0, 1), fovDegrees: 60
+        )
         func pick(isMouselook: Bool) -> Int64? {
             let excluded = SelfPickFilterPolicy
                 .excludedLocalIds(
@@ -3378,14 +3393,17 @@ final class SelfPickFilterPolicyTests: XCTestCase {
                         .effectiveIgnoreLocalId(
                             isMouselook: isMouselook,
                             visibility: .hideAll,
-                            ownLocalId: 100))
+                            ownLocalId: 100
+                        )
+                )
             return WorldSceneRayPicker.pickPrim(
                 at: SIMD2<Float>(500, 500),
                 viewportSize: SIMD2<Float>(1000, 1000),
                 pose: pose,
                 prims: prims.filter {
                     !excluded.contains($0.localId)
-                })?.localId
+                }
+            )?.localId
         }
         XCTAssertEqual(pick(isMouselook: false), 101)
         XCTAssertEqual(pick(isMouselook: true), 200)
@@ -3397,32 +3415,41 @@ final class MouselookSelfVisibilityStoreTests: XCTestCase {
     func testStorageKeysVerbatim() {
         XCTAssertEqual(
             MouselookSelfVisibility.hideAll.storageKey,
-            "hide_all")
+            "hide_all"
+        )
         XCTAssertEqual(
             MouselookSelfVisibility.hideHeadOnly.storageKey,
-            "hide_head_only")
+            "hide_head_only"
+        )
         XCTAssertEqual(
             MouselookSelfVisibility.showAll.storageKey,
-            "show_all")
+            "show_all"
+        )
     }
 
     func testFromKeyMatchesAndroid() {
         XCTAssertEqual(
             MouselookSelfVisibility.fromKey("hide_all"),
-            .hideAll)
+            .hideAll
+        )
         XCTAssertEqual(
             MouselookSelfVisibility.fromKey("HIDE_HEAD_ONLY"),
-            .hideHeadOnly)
+            .hideHeadOnly
+        )
         XCTAssertEqual(
             MouselookSelfVisibility.fromKey("Show_All"),
-            .showAll)
+            .showAll
+        )
         XCTAssertEqual(
             MouselookSelfVisibility.fromKey("showAll"),
-            .hideAll)
+            .hideAll
+        )
         XCTAssertEqual(
-            MouselookSelfVisibility.fromKey(""), .hideAll)
+            MouselookSelfVisibility.fromKey(""), .hideAll
+        )
         XCTAssertEqual(
-            MouselookSelfVisibility.fromKey(nil), .hideAll)
+            MouselookSelfVisibility.fromKey(nil), .hideAll
+        )
     }
 
     func testResolveLoadOrderMatchesAndroid() {
@@ -3430,64 +3457,85 @@ final class MouselookSelfVisibilityStoreTests: XCTestCase {
         // when unknown (resolves to hideAll).
         XCTAssertEqual(
             MouselookSelfVisibilityStore.resolve(
-                stored: "show_all", legacyHide: true),
-            .showAll)
+                stored: "show_all", legacyHide: true
+            ),
+            .showAll
+        )
         XCTAssertEqual(
             MouselookSelfVisibilityStore.resolve(
-                stored: "bogus", legacyHide: false),
-            .hideAll)
+                stored: "bogus", legacyHide: false
+            ),
+            .hideAll
+        )
         // Legacy only.
         XCTAssertEqual(
             MouselookSelfVisibilityStore.resolve(
-                stored: nil, legacyHide: true),
-            .hideAll)
+                stored: nil, legacyHide: true
+            ),
+            .hideAll
+        )
         XCTAssertEqual(
             MouselookSelfVisibilityStore.resolve(
-                stored: nil, legacyHide: false),
-            .showAll)
+                stored: nil, legacyHide: false
+            ),
+            .showAll
+        )
         // Neither: Android default.
         XCTAssertEqual(
             MouselookSelfVisibilityStore.resolve(
-                stored: nil, legacyHide: nil),
-            .hideAll)
+                stored: nil, legacyHide: nil
+            ),
+            .hideAll
+        )
     }
 
     func testSaveWritesBothKeysAndRoundTrips() throws {
         let suite = "s1734-mouselook-visibility"
         let defaults = try XCTUnwrap(
-            UserDefaults(suiteName: suite))
+            UserDefaults(suiteName: suite)
+        )
         defaults.removePersistentDomain(forName: suite)
         defer {
             defaults.removePersistentDomain(forName: suite)
         }
         XCTAssertEqual(
             MouselookSelfVisibilityStore.load(from: defaults),
-            .hideAll)
+            .hideAll
+        )
         MouselookSelfVisibilityStore.save(
-            .hideHeadOnly, to: defaults)
+            .hideHeadOnly, to: defaults
+        )
         XCTAssertEqual(
             defaults.string(
-                forKey: "mouselook_self_visibility"),
-            "hide_head_only")
+                forKey: "mouselook_self_visibility"
+            ),
+            "hide_head_only"
+        )
         XCTAssertEqual(
             defaults.object(
-                forKey: "hide_self_in_mouselook") as? Bool,
-            true)
+                forKey: "hide_self_in_mouselook"
+            ) as? Bool,
+            true
+        )
         XCTAssertEqual(
             MouselookSelfVisibilityStore.load(from: defaults),
-            .hideHeadOnly)
+            .hideHeadOnly
+        )
         MouselookSelfVisibilityStore.save(
-            .showAll, to: defaults)
+            .showAll, to: defaults
+        )
         XCTAssertEqual(
             defaults.object(
-                forKey: "hide_self_in_mouselook") as? Bool,
-            false)
+                forKey: "hide_self_in_mouselook"
+            ) as? Bool,
+            false
+        )
         XCTAssertEqual(
             MouselookSelfVisibilityStore.load(from: defaults),
-            .showAll)
+            .showAll
+        )
     }
 }
-
 
 final class MouselookSelfVisibilityLabelsTests:
     XCTestCase {
@@ -3511,7 +3559,8 @@ final class MouselookSelfVisibilityLabelsTests:
         XCTAssertEqual(
             MouselookSelfVisibilityLabels.orderedModes
                 .map(\.storageKey),
-            ["hide_all", "hide_head_only", "show_all"])
+            ["hide_all", "hide_head_only", "show_all"]
+        )
     }
 
     func testResolveUsesLocalizedValues() {
@@ -3537,17 +3586,17 @@ final class MouselookSelfVisibilityLabelsTests:
                 .resolve { _ in bad }
             XCTAssertEqual(
                 labels,
-                MouselookSelfVisibilityLabels.english)
+                MouselookSelfVisibilityLabels.english
+            )
         }
     }
 }
-
 
 final class ShowHudsInMouselookTests: XCTestCase {
     func testCanShowHudsTruthTable() {
         // Android canShowHuds: RLVa wins; mouselook
         // hides unless the toggle is on.
-        for mask in 0..<8 {
+        for mask in 0 ..< 8 {
             let rlva = mask & 1 != 0
             let mouselook = mask & 2 != 0
             let show = mask & 4 != 0
@@ -3555,9 +3604,11 @@ final class ShowHudsInMouselookTests: XCTestCase {
                 ShowHudsInMouselookPolicy.canShowHuds(
                     rlvaCanShowHud: rlva,
                     isMouselook: mouselook,
-                    showHudsInMouselook: show),
+                    showHudsInMouselook: show
+                ),
                 rlva && (!mouselook || show),
-                "mask \(mask)")
+                "mask \(mask)"
+            )
         }
     }
 
@@ -3567,17 +3618,22 @@ final class ShowHudsInMouselookTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer {
             defaults.removePersistentDomain(
-                forName: suite)
+                forName: suite
+            )
         }
         XCTAssertFalse(
-            ShowHudsInMouselookStore.load(from: defaults))
+            ShowHudsInMouselookStore.load(from: defaults)
+        )
         ShowHudsInMouselookStore.save(
-            true, to: defaults)
+            true, to: defaults
+        )
         XCTAssertTrue(
-            ShowHudsInMouselookStore.load(from: defaults))
+            ShowHudsInMouselookStore.load(from: defaults)
+        )
         XCTAssertEqual(
             ShowHudsInMouselookStore.key,
-            "show_huds_in_mouselook")
+            "show_huds_in_mouselook"
+        )
     }
 
     func testLabelsDegradePerField() {
@@ -3589,14 +3645,15 @@ final class ShowHudsInMouselookTests: XCTestCase {
         XCTAssertEqual(labels.title, "HUDs anzeigen")
         XCTAssertEqual(
             labels.summary,
-            ShowHudsInMouselookLabels.english.summary)
+            ShowHudsInMouselookLabels.english.summary
+        )
         XCTAssertEqual(
             labels.hiddenNotice,
             ShowHudsInMouselookLabels.english
-                .hiddenNotice)
+                .hiddenNotice
+        )
     }
 }
-
 
 final class ShowHudsInMouselookGateTests: XCTestCase {
     func testMouselookSuppressionHidesAndRestores() {
@@ -3620,16 +3677,18 @@ final class ShowHudsInMouselookGateTests: XCTestCase {
     }
 
     func testSuppressedByMouselookTruthTable() {
-        for mask in 0..<4 {
+        for mask in 0 ..< 4 {
             let mouselook = mask & 1 != 0
             let show = mask & 2 != 0
             XCTAssertEqual(
                 ShowHudsInMouselookPolicy
                     .suppressedByMouselook(
                         isMouselook: mouselook,
-                        showHudsInMouselook: show),
+                        showHudsInMouselook: show
+                    ),
                 mouselook && !show,
-                "mask \(mask)")
+                "mask \(mask)"
+            )
         }
     }
 
@@ -3650,7 +3709,6 @@ final class ShowHudsInMouselookGateTests: XCTestCase {
     }
 }
 
-
 final class ShowHudsInMouselookNoticeTests: XCTestCase {
     private func state(
         mouselook: Bool, rlva: Bool, worn: Bool
@@ -3662,27 +3720,31 @@ final class ShowHudsInMouselookNoticeTests: XCTestCase {
             state.wornHuds = [
                 WorldHudRef(
                     localId: 10, label: "AO HUD",
-                    attachmentPoint: 34)
+                    attachmentPoint: 34
+                ),
             ]
         }
         return state
     }
 
     func testNoticeVisibleOnlyWhenMouselookHidesWornHuds() {
-        for mask in 0..<8 {
+        for mask in 0 ..< 8 {
             let mouselook = mask & 1 != 0
             let rlva = mask & 2 != 0
             let worn = mask & 4 != 0
             let state = state(
-                mouselook: mouselook, rlva: rlva, worn: worn)
+                mouselook: mouselook, rlva: rlva, worn: worn
+            )
             XCTAssertEqual(
                 state.mouselookHiddenNoticeVisible,
                 mouselook && !rlva && worn,
-                "mask \(mask)")
+                "mask \(mask)"
+            )
             XCTAssertEqual(
                 state.hudSelectionEnabled,
                 !(mouselook && !rlva && worn),
-                "mask \(mask)")
+                "mask \(mask)"
+            )
         }
     }
 
@@ -3701,9 +3763,11 @@ final class ShowHudsInMouselookNoticeTests: XCTestCase {
 
     func testNoticeCopyIsTheLocalizedHiddenNotice() {
         let labels = ShowHudsInMouselookLabels.localized(
-            in: Locale(identifier: "en"))
+            in: Locale(identifier: "en")
+        )
         XCTAssertFalse(labels.hiddenNotice.isEmpty)
         XCTAssertTrue(
-            labels.hiddenNotice.contains("Mouselook"))
+            labels.hiddenNotice.contains("Mouselook")
+        )
     }
 }

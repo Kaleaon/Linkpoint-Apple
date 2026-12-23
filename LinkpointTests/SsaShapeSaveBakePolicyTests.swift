@@ -174,17 +174,18 @@ final class SsaShapeSaveBakePolicyTests: XCTestCase {
     }
 }
 
-
 final class ShapeSyncFallbackLabelsTests: XCTestCase {
     func testEnglishFallbacks() {
         XCTAssertEqual(
             ShapeSyncFallbackLabels.english
                 .shapeSyncFailed,
-            "Shape sync failed.")
+            "Shape sync failed."
+        )
         XCTAssertEqual(
             ShapeSyncFallbackLabels.english
                 .rebakeUnavailable,
-            "Rebake unavailable")
+            "Rebake unavailable"
+        )
     }
 
     func testResolveUsesLocalizedValues() {
@@ -195,10 +196,12 @@ final class ShapeSyncFallbackLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.shapeSyncFailed,
-            "Form-Synchronisierung fehlgeschlagen.")
+            "Form-Synchronisierung fehlgeschlagen."
+        )
         XCTAssertEqual(
             labels.rebakeUnavailable,
-            "Neu backen nicht verfügbar")
+            "Neu backen nicht verfügbar"
+        )
     }
 
     func testResolveDegradesPerFieldToEnglish() {
@@ -213,7 +216,8 @@ final class ShapeSyncFallbackLabelsTests: XCTestCase {
             XCTAssertEqual(
                 labels.shapeSyncFailed,
                 ShapeSyncFallbackLabels.english
-                    .shapeSyncFailed)
+                    .shapeSyncFailed
+            )
         }
         let mixed = ShapeSyncFallbackLabels.resolve {
             $0 == L10n.Shell.Outfits.errorShapeSyncFailed
@@ -222,28 +226,36 @@ final class ShapeSyncFallbackLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             mixed.shapeSyncFailed,
-            "Échec de la synchronisation de la forme.")
+            "Échec de la synchronisation de la forme."
+        )
         XCTAssertEqual(
             mixed.rebakeUnavailable,
             ShapeSyncFallbackLabels.english
-                .rebakeUnavailable)
+                .rebakeUnavailable
+        )
     }
 
     func testTypedKeysAndAllKeys() {
         XCTAssertEqual(
             L10n.Shell.Outfits.errorShapeSyncFailed
                 .rawValue,
-            "shell.outfits.error_shape_sync_failed")
+            "shell.outfits.error_shape_sync_failed"
+        )
         XCTAssertEqual(
             L10n.Shell.Outfits.errorRebakeUnavailable
                 .rawValue,
-            "shell.outfits.error_rebake_unavailable")
+            "shell.outfits.error_rebake_unavailable"
+        )
         XCTAssertTrue(
             L10n.Shell.Outfits.allKeys.contains(
-                L10n.Shell.Outfits.errorShapeSyncFailed))
+                L10n.Shell.Outfits.errorShapeSyncFailed
+            )
+        )
         XCTAssertTrue(
             L10n.Shell.Outfits.allKeys.contains(
-                L10n.Shell.Outfits.errorRebakeUnavailable))
+                L10n.Shell.Outfits.errorRebakeUnavailable
+            )
+        )
     }
 }
 
@@ -253,13 +265,17 @@ final class AppearanceXmlLabelsTests: XCTestCase {
     func testErrorKindsStayDistinct() {
         let texts = [
             AppearanceXmlLabels.errorText(
-                .emptyInput, resolved: raw),
+                .emptyInput, resolved: raw
+            ),
             AppearanceXmlLabels.errorText(
-                .malformed, resolved: raw),
+                .malformed, resolved: raw
+            ),
             AppearanceXmlLabels.errorText(
-                .tooLarge, resolved: raw),
+                .tooLarge, resolved: raw
+            ),
             AppearanceXmlLabels.errorText(
-                .unsupportedVersion, resolved: raw),
+                .unsupportedVersion, resolved: raw
+            ),
         ]
         XCTAssertEqual(Set(texts).count, texts.count)
         XCTAssertTrue(texts[2].contains("512 KB"))
@@ -269,16 +285,19 @@ final class AppearanceXmlLabelsTests: XCTestCase {
     func testReadErrorReasonVerbatim() {
         let text = AppearanceXmlLabels.errorText(
             .readFailed(reason: "50% {count}"),
-            resolved: raw)
+            resolved: raw
+        )
         XCTAssertEqual(
-            text, "Could not read shape XML: 50% {count}")
+            text, "Could not read shape XML: 50% {count}"
+        )
     }
 
     func testCountsClampNegative() {
         let text = AppearanceXmlLabels.counts(
             changed: -3, unchanged: 5,
             locale: Locale(identifier: "en_US"),
-            resolved: raw)
+            resolved: raw
+        )
         XCTAssertEqual(text, "0 changed · 5 unchanged sliders")
     }
 
@@ -286,7 +305,8 @@ final class AppearanceXmlLabelsTests: XCTestCase {
         let text = AppearanceXmlLabels.applyButton(
             changed: 12,
             locale: Locale(identifier: "en_US"),
-            resolved: raw)
+            resolved: raw
+        )
         XCTAssertEqual(text, "Apply to Draft (12)")
     }
 
@@ -295,46 +315,56 @@ final class AppearanceXmlLabelsTests: XCTestCase {
             AppearanceXmlLabels.categoryHeader(
                 category: " Body ", changed: 2,
                 locale: Locale(identifier: "en_US"),
-                resolved: raw),
-            "Body (2 changed)")
+                resolved: raw
+            ),
+            "Body (2 changed)"
+        )
         XCTAssertNil(AppearanceXmlLabels.categoryHeader(
             category: "  ", changed: 2,
             locale: Locale(identifier: "en_US"),
-            resolved: raw))
+            resolved: raw
+        ))
     }
 
     func testDisclosureDirection() {
         XCTAssertEqual(
             AppearanceXmlLabels.disclosureLabel(
                 category: "Head", expanded: true,
-                resolved: raw),
-            "Collapse Head")
+                resolved: raw
+            ),
+            "Collapse Head"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.disclosureLabel(
                 category: "Head", expanded: false,
-                resolved: raw),
-            "Expand Head")
+                resolved: raw
+            ),
+            "Expand Head"
+        )
     }
 
     func testUnpackNotOwnerAndBlankRefusal() {
         XCTAssertEqual(
             AppearanceXmlLabels.unpackNotOwner(
-                name: "Box %1$s", resolved: raw),
+                name: "Box %1$s", resolved: raw
+            ),
             "You do not have permission to unpack "
-                + "\"Box %1$s\".")
+                + "\"Box %1$s\"."
+        )
         XCTAssertNil(AppearanceXmlLabels.unpackNotOwner(
-            name: "", resolved: raw))
+            name: "", resolved: raw
+        ))
     }
 
     func testBadTemplateDegradesToEnglish() {
         let text = AppearanceXmlLabels.counts(
             changed: 1, unchanged: 2,
             locale: Locale(identifier: "en_US"),
-            resolved: { _ in "{changed} %1$d" })
+            resolved: { _ in "{changed} %1$d" }
+        )
         XCTAssertEqual(text, "1 changed · 2 unchanged sliders")
     }
 }
-
 
 // Session 1806: XML import sheet title/banner labels.
 // English floors verbatim Android strings_settings.xml
@@ -345,57 +375,76 @@ final class AppearanceXmlSheetLabels1806Tests: XCTestCase {
     func testEnglishFloorsVerbatimAndroid() {
         XCTAssertEqual(
             AppearanceXmlLabels.previewTitle(resolved: raw),
-            "Import Shape Preview")
+            "Import Shape Preview"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.noModifyNotice(resolved: raw),
             "Worn shape is no-modify. Apply to preview, "
-                + "then use Save as New Shape.")
+                + "then use Save as New Shape."
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.sexChangeNotice(
-                toMale: true, resolved: raw),
+                toMale: true, resolved: raw
+            ),
             "This XML changes avatar sex from Female to Male "
-                + "and updates sex-specific sliders.")
+                + "and updates sex-specific sliders."
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.sexChangeNotice(
-                toMale: false, resolved: raw),
+                toMale: false, resolved: raw
+            ),
             "This XML changes avatar sex from Male to Female "
-                + "and updates sex-specific sliders.")
+                + "and updates sex-specific sliders."
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.noChanges(resolved: raw),
             "All shape sliders in this XML file already "
-                + "match your current draft.")
+                + "match your current draft."
+        )
     }
 
     func testExportFailedCatalogAndFloor() {
         XCTAssertEqual(
             AppearanceXmlLabels.exportFailed(
-                reason: "disk full", resolved: raw),
-            "Could not export shape XML: disk full")
+                reason: "disk full", resolved: raw
+            ),
+            "Could not export shape XML: disk full"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.exportFailed(
                 reason: "disk full",
-                resolved: { _ in "Export fehlgeschlagen: {reason}" }),
-            "Export fehlgeschlagen: disk full")
+                resolved: { _ in "Export fehlgeschlagen: {reason}" }
+            ),
+            "Export fehlgeschlagen: disk full"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.exportFailed(
-                reason: "  ", resolved: { _ in "{reason} {reason}" }),
-            "Could not export shape XML: unknown")
+                reason: "  ", resolved: { _ in "{reason} {reason}" }
+            ),
+            "Could not export shape XML: unknown"
+        )
     }
 
     func testCatalogValueWinsAndBadValuesDegrade() {
         XCTAssertEqual(
             AppearanceXmlLabels.previewTitle(
-                resolved: { _ in "Vorschau" }),
-            "Vorschau")
+                resolved: { _ in "Vorschau" }
+            ),
+            "Vorschau"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.previewTitle(
-                resolved: { _ in "  " }),
-            "Import Shape Preview")
+                resolved: { _ in "  " }
+            ),
+            "Import Shape Preview"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.noChanges(
-                resolved: { _ in "{count} %1$d" }),
+                resolved: { _ in "{count} %1$d" }
+            ),
             "All shape sliders in this XML file already "
-                + "match your current draft.")
+                + "match your current draft."
+        )
     }
 }
 
@@ -410,18 +459,24 @@ final class AppearanceXmlPreviewResolver953Tests: XCTestCase {
                 changed: 3, unchanged: 5, locale: locale,
                 resolved: { _ in
                     "{changed} geaendert, {unchanged} gleich"
-                }),
-            "3 geaendert, 5 gleich")
+                }
+            ),
+            "3 geaendert, 5 gleich"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.applyButton(
                 changed: 2, locale: locale,
-                resolved: { _ in "{count} uebernehmen" }),
-            "2 uebernehmen")
+                resolved: { _ in "{count} uebernehmen" }
+            ),
+            "2 uebernehmen"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.categoryHeader(
                 category: "Body", changed: 2, locale: locale,
-                resolved: { _ in "{category} ({changed})" }),
-            "Body (2)")
+                resolved: { _ in "{category} ({changed})" }
+            ),
+            "Body (2)"
+        )
         let expandKey = L10n.Shell.Outfits
             .appearanceXmlImportExpandCatCd.rawValue
         let collapseKey = L10n.Shell.Outfits
@@ -432,16 +487,20 @@ final class AppearanceXmlPreviewResolver953Tests: XCTestCase {
                 category: "Body", expanded: false,
                 resolved: {
                     $0 == expandKey ? "Oeffnen {category}" : $0
-                }),
-            "Oeffnen Body")
+                }
+            ),
+            "Oeffnen Body"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.disclosureLabel(
                 category: "Body", expanded: true,
                 resolved: {
                     $0 == collapseKey
                         ? "Schliessen {category}" : $0
-                }),
-            "Schliessen Body")
+                }
+            ),
+            "Schliessen Body"
+        )
     }
 
     func testRawKeyResolverKeepsEnglishFloors() {
@@ -449,12 +508,16 @@ final class AppearanceXmlPreviewResolver953Tests: XCTestCase {
         XCTAssertEqual(
             AppearanceXmlLabels.counts(
                 changed: -1, unchanged: 0, locale: locale,
-                resolved: { $0 }),
-            "0 changed \u{00B7} 0 unchanged sliders")
+                resolved: { $0 }
+            ),
+            "0 changed \u{00B7} 0 unchanged sliders"
+        )
         XCTAssertEqual(
             AppearanceXmlLabels.applyButton(
-                changed: 1, locale: locale, resolved: { $0 }),
-            "Apply to Draft (1)")
+                changed: 1, locale: locale, resolved: { $0 }
+            ),
+            "Apply to Draft (1)"
+        )
     }
 }
 
@@ -465,10 +528,12 @@ final class ShapeImportDiffHoverText1812Tests: XCTestCase {
         ShapeImportSliderDiff(
             spec: ShapeSliderSpec(
                 id: id, paramIndex: 248,
-                label: "Hover", category: "Body"),
+                label: "Hover", category: "Body"
+            ),
             importedFloat: after,
             beforeNormalized: before,
-            afterNormalized: after)
+            afterNormalized: after
+        )
     }
 
     func testHoverDiffRendersSignedMetres() {
@@ -488,7 +553,8 @@ final class ShapeImportDiffHoverText1812Tests: XCTestCase {
         // |m| < 0.016 -> 0 (neutral bytes 127/128).
         let d = diff(
             id: 11001,
-            before: 127.0 / 255.0, after: 128.0 / 255.0)
+            before: 127.0 / 255.0, after: 128.0 / 255.0
+        )
         XCTAssertEqual(d.beforeText, "+0.00 m")
         XCTAssertEqual(d.afterText, "+0.00 m")
     }

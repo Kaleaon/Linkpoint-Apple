@@ -618,7 +618,8 @@ final class PostureChipState1794Tests: XCTestCase {
         state.isConnected = true
         state.rlvaRunSitRestrictions =
             RlvaRunSitLockPolicy.Restrictions(
-                sitGroundLocked: true)
+                sitGroundLocked: true
+            )
         XCTAssertFalse(state.postureChipEnabled)
         XCTAssertTrue(state.postureChipRlvaLocked)
         state.isSeated = true

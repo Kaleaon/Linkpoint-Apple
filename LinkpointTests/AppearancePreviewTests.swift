@@ -176,28 +176,35 @@ final class AppearanceStatusLabelsTests: XCTestCase {
         XCTAssertEqual(labels.crtBadge(enabled: false), "CRT OFF")
         XCTAssertEqual(
             labels.crtBadge(enabled: true, paused: true),
-            "CRT PAUSED")
+            "CRT PAUSED"
+        )
         XCTAssertEqual(
             labels.glassBadge(enabled: false, paused: true),
-            "GLASS PAUSED")
+            "GLASS PAUSED"
+        )
         XCTAssertEqual(
             labels.paletteContentDescription(light: true),
-            "Light palette")
+            "Light palette"
+        )
         XCTAssertEqual(
             labels.paletteContentDescription(light: false),
-            "Dark palette")
+            "Dark palette"
+        )
     }
 
     func testTypedKeys() {
         XCTAssertEqual(
             L10n.Shell.Appearance.modeLight.rawValue,
-            "settings_appearance_mode_light")
+            "settings_appearance_mode_light"
+        )
         XCTAssertEqual(
             L10n.Shell.Appearance.badgeGlassPaused.rawValue,
-            "settings_appearance_badge_glass_paused")
+            "settings_appearance_badge_glass_paused"
+        )
         XCTAssertEqual(
             L10n.Shell.Appearance.effectsPausedNote.rawValue,
-            "settings_appearance_effects_paused_note")
+            "settings_appearance_effects_paused_note"
+        )
     }
 }
 
@@ -239,25 +246,34 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
             surfaceContainerLow: .white,
             surfaceContainer: .white,
             surfaceContainerHigh: .white,
-            surfaceContainerHighest: .white)
+            surfaceContainerHighest: .white
+        )
     }
 
     func testTileBorderWidthFollowsActiveLayout() {
         // Selected always 2, even under Metro top-pivot.
         XCTAssertEqual(
             LayoutPackTileChromePolicy.borderWidth(
-                selected: true, activeLayout: LayoutPacks.metro), 2)
+                selected: true, activeLayout: LayoutPacks.metro
+            ), 2
+        )
         // Unselected under active Metro: 0.5 hairline.
         XCTAssertEqual(
             LayoutPackTileChromePolicy.borderWidth(
-                selected: false, activeLayout: LayoutPacks.metro), 0.5)
+                selected: false, activeLayout: LayoutPacks.metro
+            ), 0.5
+        )
         // Active LCARS border 0 floors at 1; Pip-Boy 1.5 kept.
         XCTAssertEqual(
             LayoutPackTileChromePolicy.borderWidth(
-                selected: false, activeLayout: LayoutPacks.lcars), 1)
+                selected: false, activeLayout: LayoutPacks.lcars
+            ), 1
+        )
         XCTAssertEqual(
             LayoutPackTileChromePolicy.borderWidth(
-                selected: false, activeLayout: LayoutPacks.pipBoy), 1.5)
+                selected: false, activeLayout: LayoutPacks.pipBoy
+            ), 1.5
+        )
     }
 
     func testSubtleTintCapsAlphaAndHonoursZero() {
@@ -271,14 +287,18 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
         // still caps at Android's 0.22.
         XCTAssertEqual(
             scheme.subtleContainerTint(tone: .primary).alpha,
-            0.22, accuracy: 0.0001)
+            0.22, accuracy: 0.0001
+        )
         XCTAssertEqual(
             scheme.subtleContainerTint(tone: .primary, alpha: 1).alpha,
-            0.22, accuracy: 0.0001)
+            0.22, accuracy: 0.0001
+        )
         XCTAssertEqual(
-            scheme.subtleContainerTint(tone: .primary, alpha: 0).alpha, 0)
+            scheme.subtleContainerTint(tone: .primary, alpha: 0).alpha, 0
+        )
         XCTAssertEqual(
-            scheme.subtleContainerTint(tone: .primary, alpha: -1).alpha, 0)
+            scheme.subtleContainerTint(tone: .primary, alpha: -1).alpha, 0
+        )
     }
 
     func testSubtleTintSearchesDownWhenAAFails() {
@@ -300,10 +320,14 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
         scheme.primary = .black
         XCTAssertNil(
             LayoutPackTileChromePolicy.selectedContainerTint(
-                selected: false, scheme: scheme))
+                selected: false, scheme: scheme
+            )
+        )
         XCTAssertEqual(
             LayoutPackTileChromePolicy.selectedContainerTint(
-                selected: true, scheme: scheme)?.alpha ?? -1,
-            0.22, accuracy: 0.0001)
+                selected: true, scheme: scheme
+            )?.alpha ?? -1,
+            0.22, accuracy: 0.0001
+        )
     }
 }

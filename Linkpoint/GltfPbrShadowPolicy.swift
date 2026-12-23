@@ -225,7 +225,7 @@ struct SunMoonProjectorSummaryLabels: Equatable {
         "4-cascade PCF directional Sun/Moon shadow maps"
     var projectorsSummary =
         "Directional CSM + contact shadows "
-        + "+ spot projectors"
+            + "+ spot projectors"
 
     static let english = SunMoonProjectorSummaryLabels()
 
@@ -248,17 +248,20 @@ struct SunMoonProjectorSummaryLabels: Equatable {
         let e = english
         return SunMoonProjectorSummaryLabels(
             sunMoonSummary: field(
-                L10n.Graphics
+                L10n.Shell.Graphics
                     .backendSunMoonSummaryFilament,
                 "settings_graphics_backend_sun_moon_"
                     + "summary_filament",
-                e.sunMoonSummary),
+                e.sunMoonSummary
+            ),
             projectorsSummary: field(
-                L10n.Graphics
+                L10n.Shell.Graphics
                     .backendProjectorsSummaryFilament,
                 "settings_graphics_backend_projectors_"
                     + "summary_filament",
-                e.projectorsSummary))
+                e.projectorsSummary
+            )
+        )
     }
 
     private static func plain(
@@ -266,7 +269,8 @@ struct SunMoonProjectorSummaryLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty, trimmed != rawKey,
               trimmed != androidKey,
               !trimmed.contains("%"),

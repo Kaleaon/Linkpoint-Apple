@@ -404,24 +404,28 @@ final class AvatarRenderExceptionStoreTests: XCTestCase {
     }
 }
 
-
 final class AvatarRenderOverrideLabelsTests: XCTestCase {
     func testCatalogKeysRegistered() {
         XCTAssertEqual(
             L10n.World.actionRenderOverrideAlwaysRender.rawValue,
-            "world_action_render_override_always_render")
+            "world_action_render_override_always_render"
+        )
         XCTAssertEqual(
             L10n.World.actionRenderOverrideAuto.rawValue,
-            "world_action_render_override_auto")
+            "world_action_render_override_auto"
+        )
         XCTAssertEqual(
             L10n.World.actionRenderOverrideJellydoll.rawValue,
-            "world_action_render_override_jellydoll")
+            "world_action_render_override_jellydoll"
+        )
         XCTAssertEqual(
             L10n.World.actionArcLabel.rawValue,
-            "world_action_arc_label")
+            "world_action_arc_label"
+        )
         XCTAssertEqual(
             L10n.World.actionArcLabelJellydoll.rawValue,
-            "world_action_arc_label_jellydoll")
+            "world_action_arc_label_jellydoll"
+        )
         for key in [
             L10n.World.actionRenderOverrideAlwaysRender,
             L10n.World.actionRenderOverrideAuto,
@@ -437,19 +441,24 @@ final class AvatarRenderOverrideLabelsTests: XCTestCase {
         let locale = Locale(identifier: "en")
         XCTAssertEqual(
             AvatarRenderOverrideLabels.settingLabel(
-                .renderNormally, locale: locale),
-            "Render Normally")
+                .renderNormally, locale: locale
+            ),
+            "Render Normally"
+        )
         XCTAssertEqual(
             AvatarRenderOverrideLabels.settingLabel(
-                .doNotRender, locale: locale),
-            "Do Not Render")
+                .doNotRender, locale: locale
+            ),
+            "Do Not Render"
+        )
         XCTAssertEqual(
             AvatarRenderOverrideLabels.filterLabel(
-                .all, locale: locale),
-            "All")
+                .all, locale: locale
+            ),
+            "All"
+        )
     }
 }
-
 
 final class ArcLabelPluralTests: XCTestCase {
     private func label(
@@ -459,19 +468,23 @@ final class ArcLabelPluralTests: XCTestCase {
         AvatarRenderOverrideLabels.arcLabel(
             score: score, attachmentCount: count,
             isJellyDoll: jelly,
-            locale: Locale(identifier: locale))
+            locale: Locale(identifier: locale)
+        )
     }
 
     func testEnglishOneVsOtherKeepsScoreFirst() {
         XCTAssertEqual(
             label(score: 12345, count: 1, "en"),
-            "ARC 12345 \u{00B7} 1 attachment")
+            "ARC 12345 \u{00B7} 1 attachment"
+        )
         XCTAssertEqual(
             label(score: 12345, count: 2, "en"),
-            "ARC 12345 \u{00B7} 2 attachments")
+            "ARC 12345 \u{00B7} 2 attachments"
+        )
         XCTAssertEqual(
             label(score: 7, count: 1, jelly: true, "en"),
-            "ARC 7 \u{00B7} 1 attachment (JellyDoll)")
+            "ARC 7 \u{00B7} 1 attachment (JellyDoll)"
+        )
     }
 
     func testGermanAndRussianQuantities() {

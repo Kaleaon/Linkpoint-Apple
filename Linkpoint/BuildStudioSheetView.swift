@@ -346,7 +346,8 @@ enum BuildStudioWizardPlacementPolicy {
     ) -> Bool {
         RezStudioPlanWizardRootPolicy.canPresent(
             isConnected: isConnected,
-            isBuildSurfaceActive: selectedTab == .create)
+            isBuildSurfaceActive: selectedTab == .create
+        )
     }
 }
 
@@ -1853,23 +1854,22 @@ struct BuildStudioSheetView: View {
                 Divider()
 
                 RezStudioPlanWizardClosures(
-                    preflightForPlan:
-                        wizardClosures.preflightForPlan,
+                    preflightForPlan: wizardClosures.preflightForPlan,
                     onQuote: { plan in
                         try await commerceInventoryStore
                             .quoteStudioPlanLocalTextures(
-                                plan: plan)
+                                plan: plan
+                            )
                     },
                     onRez: wizardClosures.onRez,
                     onCancelRez: wizardClosures.onCancelRez
                 ).rootView(
-                    isConnected:
-                        commerceInventoryStore.isConnected,
-                    isBuildSurfaceActive:
-                        selectedTab == .create
+                    isConnected: commerceInventoryStore.isConnected,
+                    isBuildSurfaceActive: selectedTab == .create
                 ) { message, isError in
                     status = BuildStudioStatus(
-                        message: message, isError: isError)
+                        message: message, isError: isError
+                    )
                 }
             }
         }

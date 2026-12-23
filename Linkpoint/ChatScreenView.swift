@@ -90,8 +90,9 @@ struct ChatScreenView: View {
         .sheet(isPresented: $showingPresenceSettings) {
             PresenceSettingsView(
                 config: socialChatStore.presenceConfig,
-                chatTypingPreferences: socialChatStore.chatTypingPreferences)
-                .environment(socialChatStore)
+                chatTypingPreferences: socialChatStore.chatTypingPreferences
+            )
+            .environment(socialChatStore)
         }
         .sheet(isPresented: $showingChatLogs) {
             ChatLogHistoryView(
@@ -523,9 +524,11 @@ private struct LocalChatPaneView: View {
                         socialChatStore.setLocalChatTyping(
                             channel == 0
                                 && !effectiveText
-                                    .trimmingCharacters(
-                                        in: .whitespacesAndNewlines)
-                                    .isEmpty)
+                                .trimmingCharacters(
+                                    in: .whitespacesAndNewlines
+                                )
+                                .isEmpty
+                        )
                     }
                     .onChange(of: composerFocused) {
                         _, focused in

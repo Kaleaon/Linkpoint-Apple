@@ -155,62 +155,76 @@ final class GamepadVisualMappingTests: XCTestCase {
     }
 }
 
-
 final class GamepadButtonLabelKeysTests: XCTestCase {
     func testAllDiagramButtonsHaveKeys() {
         for spec in GamepadButtonCatalog.allButtons {
             XCTAssertNotNil(
                 GamepadButtonLabelKeys.keys(
-                    for: spec.button),
-                "\(spec.button)")
+                    for: spec.button
+                ),
+                "\(spec.button)"
+            )
         }
         XCTAssertEqual(
-            GamepadButtonCatalog.allButtons.count, 16)
+            GamepadButtonCatalog.allButtons.count, 16
+        )
     }
 
     func testDpadCenterHasNoKeys() {
         XCTAssertNil(
             GamepadButtonLabelKeys.keys(
-                for: .dpadCenter))
+                for: .dpadCenter
+            )
+        )
     }
 
     func testKeyShapes() {
         XCTAssertEqual(
             GamepadButtonLabelKeys.keys(for: .buttonA)?
                 .name.rawValue,
-            "settings_controller_button_a")
+            "settings_controller_button_a"
+        )
         XCTAssertEqual(
             GamepadButtonLabelKeys.keys(for: .l3)?
                 .hint.rawValue,
-            "settings_controller_button_thumbl_sl_hint")
+            "settings_controller_button_thumbl_sl_hint"
+        )
         XCTAssertEqual(
             GamepadButtonLabelKeys.keys(for: .r3)?
                 .name.rawValue,
-            "settings_controller_button_thumbr")
+            "settings_controller_button_thumbr"
+        )
     }
 
     func testResolveDegradesToFallback() {
         let key = "settings_controller_button_a"
         XCTAssertEqual(
             GamepadButtonLabelKeys.resolve(
-                nil, key: key, fallback: "A / Cross"),
-            "A / Cross")
+                nil, key: key, fallback: "A / Cross"
+            ),
+            "A / Cross"
+        )
         XCTAssertEqual(
             GamepadButtonLabelKeys.resolve(
-                "  ", key: key, fallback: "A / Cross"),
-            "A / Cross")
+                "  ", key: key, fallback: "A / Cross"
+            ),
+            "A / Cross"
+        )
         XCTAssertEqual(
             GamepadButtonLabelKeys.resolve(
-                key, key: key, fallback: "A / Cross"),
-            "A / Cross")
+                key, key: key, fallback: "A / Cross"
+            ),
+            "A / Cross"
+        )
         XCTAssertEqual(
             GamepadButtonLabelKeys.resolve(
                 "A / Croix", key: key,
-                fallback: "A / Cross"),
-            "A / Croix")
+                fallback: "A / Cross"
+            ),
+            "A / Croix"
+        )
     }
 }
-
 
 final class GamepadHotspotStateLabelsTests: XCTestCase {
     private func resolve(
@@ -222,25 +236,32 @@ final class GamepadHotspotStateLabelsTests: XCTestCase {
     func testQuantizePercent10() {
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizePercent10(0), 0)
+                .quantizePercent10(0), 0
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizePercent10(0.04), 0)
+                .quantizePercent10(0.04), 0
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizePercent10(0.44), 40)
+                .quantizePercent10(0.44), 40
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizePercent10(1.4), 100)
+                .quantizePercent10(1.4), 100
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizePercent10(.nan), 0)
+                .quantizePercent10(.nan), 0
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizeSignedPercent10(-0.44), -40)
+                .quantizeSignedPercent10(-0.44), -40
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels
-                .quantizeSignedPercent10(-2), -100)
+                .quantizeSignedPercent10(-2), -100
+        )
     }
 
     func testStateValueComposition() {
@@ -253,25 +274,33 @@ final class GamepadHotspotStateLabelsTests: XCTestCase {
         XCTAssertNil(
             GamepadHotspotStateLabels.stateValue(
                 pressed: false, analogPull: 0,
-                resolve: resolve(table)))
+                resolve: resolve(table)
+            )
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels.stateValue(
                 pressed: true, analogPull: 0,
-                resolve: resolve(table)),
-            "Appuye")
+                resolve: resolve(table)
+            ),
+            "Appuye"
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels.stateValue(
                 pressed: true, analogPull: 0.44,
-                resolve: resolve(table)),
-            "Appuye, Tire 40%")
+                resolve: resolve(table)
+            ),
+            "Appuye, Tire 40%"
+        )
     }
 
     func testStateValueDegradesToEnglish() {
         XCTAssertEqual(
             GamepadHotspotStateLabels.stateValue(
                 pressed: false, analogPull: 0.9,
-                resolve: resolve([:])),
-            "Pulled 90%")
+                resolve: resolve([:])
+            ),
+            "Pulled 90%"
+        )
         let bad = [
             "settings_controller_mapping_state_pulled":
                 "Tire sans jeton",
@@ -279,8 +308,10 @@ final class GamepadHotspotStateLabelsTests: XCTestCase {
         XCTAssertEqual(
             GamepadHotspotStateLabels.stateValue(
                 pressed: false, analogPull: 0.5,
-                resolve: resolve(bad)),
-            "Pulled 50%")
+                resolve: resolve(bad)
+            ),
+            "Pulled 50%"
+        )
     }
 
     func testDeflection() {
@@ -295,20 +326,25 @@ final class GamepadHotspotStateLabelsTests: XCTestCase {
         XCTAssertEqual(
             GamepadHotspotStateLabels.deflection(
                 x: 0.01, y: -0.02,
-                resolve: resolve(table)),
-            "centre")
+                resolve: resolve(table)
+            ),
+            "centre"
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels.deflection(
                 x: -0.44, y: -0.21,
-                resolve: resolve(table)),
-            "gauche 40%, haut 20%")
+                resolve: resolve(table)
+            ),
+            "gauche 40%, haut 20%"
+        )
         XCTAssertEqual(
             GamepadHotspotStateLabels.deflection(
-                x: 0.5, y: 0.5, resolve: resolve([:])),
-            "right 50%, down 50%")
+                x: 0.5, y: 0.5, resolve: resolve([:])
+            ),
+            "right 50%, down 50%"
+        )
     }
 }
-
 
 final class GamepadShortActionLabelsTests: XCTestCase {
     private func resolve(
@@ -325,37 +361,50 @@ final class GamepadShortActionLabelsTests: XCTestCase {
         ]
         XCTAssertEqual(
             GamepadShortActionLabels.shortLabel(
-                .moveForward, resolve: resolve(table)),
-            "Avancer")
+                .moveForward, resolve: resolve(table)
+            ),
+            "Avancer"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.shortLabel(
-                .moveBackward, resolve: resolve(table)),
-            "Move Back")
+                .moveBackward, resolve: resolve(table)
+            ),
+            "Move Back"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.shortLabel(
-                nil, resolve: resolve(table)),
-            "Non lie")
+                nil, resolve: resolve(table)
+            ),
+            "Non lie"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.shortLabel(
-                nil, resolve: resolve([:])),
-            "Unbound")
+                nil, resolve: resolve([:])
+            ),
+            "Unbound"
+        )
     }
 
     func testIosOnlyActionsKeepEnglish() {
         XCTAssertNil(GamepadShortActionLabels.key(
-            for: .toggleHighlightTransparent))
+            for: .toggleHighlightTransparent
+        ))
         XCTAssertNil(GamepadShortActionLabels.key(
-            for: .toggleBeacons))
+            for: .toggleBeacons
+        ))
         XCTAssertEqual(
             GamepadShortActionLabels.shortLabel(
-                .toggleBeacons, resolve: resolve([:])),
-            "Beacons")
+                .toggleBeacons, resolve: resolve([:])
+            ),
+            "Beacons"
+        )
         for action in WorldAction.allCases
-        where action != .toggleHighlightTransparent
+            where action != .toggleHighlightTransparent
             && action != .toggleBeacons {
             XCTAssertNotNil(
                 GamepadShortActionLabels.key(for: action),
-                "\(action)")
+                "\(action)"
+            )
         }
     }
 
@@ -370,26 +419,36 @@ final class GamepadShortActionLabelsTests: XCTestCase {
         ]
         XCTAssertEqual(
             GamepadShortActionLabels.leftStickSummary(
-                .slStrafe, resolve: resolve(table)),
-            "Deplacer et strafe")
+                .slStrafe, resolve: resolve(table)
+            ),
+            "Deplacer et strafe"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.leftStickSummary(
-                .slTurn, resolve: resolve(table)),
-            "Move & Turn")
+                .slTurn, resolve: resolve(table)
+            ),
+            "Move & Turn"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.rightStickSummary(
                 invertLookX: false, invertLookY: false,
-                resolve: resolve(table)),
-            "Rotation camera")
+                resolve: resolve(table)
+            ),
+            "Rotation camera"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.rightStickSummary(
                 invertLookX: true, invertLookY: true,
-                resolve: resolve(table)),
-            "Rotation camera (Inv X Y)")
+                resolve: resolve(table)
+            ),
+            "Rotation camera (Inv X Y)"
+        )
         XCTAssertEqual(
             GamepadShortActionLabels.rightStickSummary(
                 invertLookX: false, invertLookY: true,
-                resolve: resolve([:])),
-            "Camera Rotate (Inv Y)")
+                resolve: resolve([:])
+            ),
+            "Camera Rotate (Inv Y)"
+        )
     }
 }

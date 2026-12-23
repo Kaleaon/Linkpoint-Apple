@@ -515,7 +515,8 @@ final class WorldTextureUploadDriver<GpuTexture> {
                 // (requeued, drain stops) with accounting
                 // untouched; no victims means no flush.
                 let incomingBytes = TextureEviction.gpuBytes(
-                    levelSizes: entry.data.levels.map { $0.count })
+                    levelSizes: entry.data.levels.map { $0.count }
+                )
                 guard self.prepareResidencyAdmission(
                     incomingBytes: incomingBytes,
                     flushAndWait: flushAndWait,
@@ -625,14 +626,15 @@ final class WorldTextureUploadDriver<GpuTexture> {
         if let flushAndWait {
             if countCapHit,
                residency.textureBytesUsed + incomingBytes
-                   <= residency.budgetBytes {
+               <= residency.budgetBytes {
                 // Count-cap evict-all alone still destroys
                 // resident textures: same flush gate.
                 guard flushAndWait() else { return nil }
                 evicted = []
             } else if let gated = residency.evictForAdmission(
                 incomingBytes: incomingBytes,
-                flushAndWait: flushAndWait) {
+                flushAndWait: flushAndWait
+            ) {
                 evicted = gated
             } else {
                 return nil
@@ -670,7 +672,8 @@ final class WorldTextureUploadDriver<GpuTexture> {
         destroy: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
     ) -> [UUID] {
         let evicted = residency.evictAllUnusedThisFrame(
-            flushAndWait: flushAndWait)
+            flushAndWait: flushAndWait
+        )
         for id in evicted {
             if let removed = gpuTextures.removeValue(forKey: id) {
                 destroy?(id, removed)

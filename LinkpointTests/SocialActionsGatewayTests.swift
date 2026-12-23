@@ -529,7 +529,8 @@ final class SocialActionsGatewayTests: XCTestCase {
         store.bindSession(
             gridKey: "agni", name: "User One",
             agentId: UUID().uuidString,
-            displayName: "User One")
+            displayName: "User One"
+        )
         let speaker = UUID()
         let other = UUID()
         var fed: [Int64] = []
@@ -546,7 +547,8 @@ final class SocialActionsGatewayTests: XCTestCase {
                 fromName: "Speaker", text: "hi",
                 outgoing: false, timestampMs: id * 10,
                 history: history, isMention: false,
-                chatType: chatType)
+                chatType: chatType
+            )
         }
         // History, system, and speaker-less rows never
         // feed; live local/object rows feed once even
@@ -563,7 +565,8 @@ final class SocialActionsGatewayTests: XCTestCase {
         store.applyLocalChatEntries(first)
         XCTAssertEqual(fed, [4, 5])
         store.applyLocalChatEntries(
-            first + [row(6, from: speaker)])
+            first + [row(6, from: speaker)]
+        )
         XCTAssertEqual(fed, [4, 5, 6])
         // A restarted id stream (new session) resets
         // the watermark instead of swallowing rows.
@@ -575,7 +578,8 @@ final class SocialActionsGatewayTests: XCTestCase {
         let before = purgeCount
         _ = store.muteResident(
             agentId: speaker, name: "Speaker",
-            nowMs: 1_000)
+            nowMs: 1_000
+        )
         XCTAssertGreaterThan(purgeCount, before)
         store.applyLocalChatEntries([
             row(2, from: speaker), row(3, from: other),
@@ -598,7 +602,8 @@ final class OwnerIdProvenance941Tests: XCTestCase {
             fromName: "Object", text: "hi",
             outgoing: false, timestampMs: 10,
             history: false, isMention: false,
-            chatType: 1, ownerId: owner)
+            chatType: 1, ownerId: owner
+        )
     }
 
     func testObjectRowKeepsWireOwner() {
@@ -613,13 +618,14 @@ final class OwnerIdProvenance941Tests: XCTestCase {
         let speaker = UUID()
         XCTAssertNil(row(from: speaker).ownerId)
         XCTAssertNil(
-            row(kind: .local, from: speaker).ownerId)
+            row(kind: .local, from: speaker).ownerId
+        )
     }
 
     func testZeroUuidOwnerIsAbsent() {
         let zero = UUID(
-            uuidString:
-                "00000000-0000-0000-0000-000000000000")
+            uuidString: "00000000-0000-0000-0000-000000000000"
+        )
         XCTAssertNotNil(zero)
         XCTAssertNil(row(from: UUID(), owner: zero).ownerId)
     }
@@ -629,6 +635,7 @@ final class OwnerIdProvenance941Tests: XCTestCase {
         XCTAssertEqual(
             row(kind: .local, from: UUID(), owner: owner)
                 .ownerId,
-            owner)
+            owner
+        )
     }
 }

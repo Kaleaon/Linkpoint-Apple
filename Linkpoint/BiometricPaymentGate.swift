@@ -286,15 +286,19 @@ enum BiometricPaymentGate {
                             systemMessage: error.localizedDescription,
                             launchFailedFallback: L10n.Shell.Payment
                                 .biometricLaunchFailed
-                                .localized(in: locale)))
+                                .localized(in: locale)
+                        )
+                    )
                 }
             } catch {
                 return .failed(
-                        BiometricPaymentGatePolicy.failureMessage(
-                            systemMessage: error.localizedDescription,
-                            launchFailedFallback: L10n.Shell.Payment
-                                .biometricLaunchFailed
-                                .localized(in: locale)))
+                    BiometricPaymentGatePolicy.failureMessage(
+                        systemMessage: error.localizedDescription,
+                        launchFailedFallback: L10n.Shell.Payment
+                            .biometricLaunchFailed
+                            .localized(in: locale)
+                    )
+                )
             }
         #else
             return .notAvailable(.unavailable)

@@ -868,7 +868,8 @@ extension LinkpointScheme {
         func meetsAA(_ candidate: Double) -> Bool {
             backdrops.allSatisfy { backdrop in
                 let composited = ColorContrast.blend(
-                    backdrop, base, fraction: candidate)
+                    backdrop, base, fraction: candidate
+                )
                 return foregrounds.allSatisfy {
                     ColorContrast.contrastRatio($0, composited)
                         >= ColorContrast.wcagAAText
@@ -880,7 +881,7 @@ extension LinkpointScheme {
         }
         var lo = 0.0
         var hi = capped
-        for _ in 0..<10 {
+        for _ in 0 ..< 10 {
             let mid = (lo + hi) * 0.5
             if meetsAA(mid) { lo = mid } else { hi = mid }
         }

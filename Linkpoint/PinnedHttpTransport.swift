@@ -535,7 +535,8 @@ enum PinnedHttpWire {
                 ? makeTLSOptions(
                     plan: plan, queue: queue,
                     trustEvaluator: trustEvaluator,
-                    allowInsecureTls: allowInsecureTls)
+                    allowInsecureTls: allowInsecureTls
+                )
                 : nil
             let parameters = NWParameters(tls: tlsOptions, tcp: tcpOptions)
             let endpoint = NWEndpoint.hostPort(host: address.nwEndpointHost, port: nwPort)
@@ -728,8 +729,7 @@ public final class PinnedHttpTransport: @unchecked Sendable {
                         plan: plan,
                         timeoutMs: timeoutMs,
                         queue: queue,
-                        allowInsecureTls:
-                            endpointPolicy.allowInsecureTls
+                        allowInsecureTls: endpointPolicy.allowInsecureTls
                     )
                 }
             )

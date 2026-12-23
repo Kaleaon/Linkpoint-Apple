@@ -1167,7 +1167,8 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertFalse(s.canReceiveChat())
         XCTAssertFalse(
             RlvaUiGateDecision.decide(store: s)
-                .canReceiveChat)
+                .canReceiveChat
+        )
         // @recvchat has no name/location term.
         let d = RlvaUiGateDecision.decide(store: s)
         XCTAssertFalse(d.hideNames)
@@ -1178,7 +1179,8 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(s.canReceiveChat())
         XCTAssertTrue(
             RlvaUiGateDecision.decide(store: s)
-                .canReceiveChat)
+                .canReceiveChat
+        )
     }
 
     func testRecvChatDecisionWhenRlvaDisabled() {
@@ -1186,7 +1188,8 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         s.enabled = false
         XCTAssertTrue(
             RlvaUiGateDecision.decide(store: s)
-                .canReceiveChat)
+                .canReceiveChat
+        )
         // Default decision (no decide call) allows.
         let bare = RlvaUiGateDecision(
             inventoryLocked: false,
@@ -1194,7 +1197,8 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
             hideNames: false,
             hideLocation: false,
             environmentLocked: false,
-            lureAcceptBlocked: false)
+            lureAcceptBlocked: false
+        )
         XCTAssertTrue(bare.canReceiveChat)
         // Privacy Shield copy never rewrites the
         // RLVa chat gate; effective() composes both.

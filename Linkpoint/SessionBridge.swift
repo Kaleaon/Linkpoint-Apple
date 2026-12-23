@@ -4602,7 +4602,8 @@ final class SessionBridge {
                     .hasLiveSession && self.session != nil,
                 canSendChat: !self.commerceInventoryStore
                     .rlvaRestrictions
-                    .isRestricted("sendchat"))
+                    .isRestricted("sendchat")
+            )
         }
         socialChatStore.onSendLocalTyping = {
             [weak self] typing in
@@ -4622,7 +4623,8 @@ final class SessionBridge {
             [weak self] id, start in
             guard let session = self?.session,
                   let uuid = Uuid.companion.parse(
-                      text: id.uuidString.lowercased())
+                      text: id.uuidString.lowercased()
+                  )
             else { return }
             if start {
                 session.startAnimation(animId: uuid)

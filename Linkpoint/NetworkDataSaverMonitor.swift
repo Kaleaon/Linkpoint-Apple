@@ -244,7 +244,8 @@ final class NetworkDataSaverMonitor {
 
     func refreshThermalPowerGuidance(nativeRefreshHz: Float? = nil) {
         applyThermalPowerGuidance(
-            AppleThermalPowerGovernor.current(nativeRefreshHz: nativeRefreshHz))
+            AppleThermalPowerGovernor.current(nativeRefreshHz: nativeRefreshHz)
+        )
     }
 
     /// Applies freshly resolved thermal/Low Power guidance, notifying

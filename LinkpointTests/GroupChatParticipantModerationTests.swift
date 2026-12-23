@@ -343,14 +343,14 @@ final class GroupChatParticipantModerationTests: XCTestCase {
     }
 }
 
-
 final class AssetTypeLabelsTests: XCTestCase {
     func testEnglishLabelsByteIdentical() {
         let labels = AssetTypeLabels.english
         XCTAssertEqual(labels.label(for: 0), "Texture")
         XCTAssertEqual(labels.label(for: 1), "Sound")
         XCTAssertEqual(
-            labels.label(for: 2), "Calling Card")
+            labels.label(for: 2), "Calling Card"
+        )
         XCTAssertEqual(labels.label(for: 3), "Landmark")
         XCTAssertEqual(labels.label(for: 5), "Clothing")
         XCTAssertEqual(labels.label(for: 6), "Object")
@@ -391,7 +391,6 @@ final class AssetTypeLabelsTests: XCTestCase {
     }
 }
 
-
 final class InventoryAssetTypeLabelsTests: XCTestCase {
     func testInventoryEnglishLabels() {
         let labels = AssetTypeLabels.english
@@ -400,22 +399,28 @@ final class InventoryAssetTypeLabelsTests: XCTestCase {
         XCTAssertEqual(labels.inventoryLabel(for: 11), "Script")
         XCTAssertEqual(labels.inventoryLabel(for: 24), "Link")
         XCTAssertEqual(
-            labels.inventoryLabel(for: 25), "Folder link")
+            labels.inventoryLabel(for: 25), "Folder link"
+        )
         XCTAssertEqual(
-            labels.inventoryLabel(for: 57), "Material")
+            labels.inventoryLabel(for: 57), "Material"
+        )
         XCTAssertEqual(
-            labels.inventoryLabel(for: 99), "Item (99)")
+            labels.inventoryLabel(for: 99), "Item (99)"
+        )
         XCTAssertEqual(
-            labels.inventoryLabel(for: -1), "Item (-1)")
+            labels.inventoryLabel(for: -1), "Item (-1)"
+        )
     }
 
     func testLinkSuffixLabel() {
         let labels = AssetTypeLabels.english
         XCTAssertEqual(
             labels.linkLabel(effectiveAssetType: 6),
-            "Object link")
+            "Object link"
+        )
         XCTAssertEqual(
-            labels.linkLabel(effectiveAssetType: 24), "Link")
+            labels.linkLabel(effectiveAssetType: 24), "Link"
+        )
     }
 
     func testInventoryTemplatesDegradePerField() {
@@ -431,10 +436,12 @@ final class InventoryAssetTypeLabelsTests: XCTestCase {
         }
         XCTAssertEqual(labels.inventoryLabel(for: 24), "Lien")
         XCTAssertEqual(
-            labels.inventoryLabel(for: 99), "Item (99)")
+            labels.inventoryLabel(for: 99), "Item (99)"
+        )
         XCTAssertEqual(
             labels.linkLabel(effectiveAssetType: 6),
-            "Object link")
+            "Object link"
+        )
     }
 }
 
@@ -442,19 +449,29 @@ final class ContentsInventoryPickerLabelsTests: XCTestCase {
     func testEnglishMatchesInventoryLabel() {
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 10), "Script")
+                assetType: 10
+            ), "Script"
+        )
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 11), "Script")
+                assetType: 11
+            ), "Script"
+        )
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 7), "Notecard")
+                assetType: 7
+            ), "Notecard"
+        )
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 24), "Link")
+                assetType: 24
+            ), "Link"
+        )
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 99), "Item (99)")
+                assetType: 99
+            ), "Item (99)"
+        )
     }
 
     func testLocalizedLabelsFlowThrough() {
@@ -463,10 +480,14 @@ final class ContentsInventoryPickerLabelsTests: XCTestCase {
         labels.itemWithCode = "Artikel (%1$lld)"
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 11, labels: labels), "Skript")
+                assetType: 11, labels: labels
+            ), "Skript"
+        )
         XCTAssertEqual(
             ContentsInventoryPickerLabels.typeLabel(
-                assetType: 42, labels: labels),
-            "Artikel (42)")
+                assetType: 42, labels: labels
+            ),
+            "Artikel (42)"
+        )
     }
 }

@@ -1016,7 +1016,8 @@ final class CommerceInventoryStore {
         inventoryFavouritesAccount = (gridKey: gridKey, name: name)
         inventoryFavouriteIds = InventoryFavouritesStore.load(gridKey: gridKey, name: name)
         lastLogoffEpochSec = InventoryLastLogoffStore.load(
-            gridKey: gridKey, name: name, defaults: inventoryLogoffDefaults)
+            gridKey: gridKey, name: name, defaults: inventoryLogoffDefaults
+        )
         resolvedLandmarkDestinations = [:]
         spendLedgerAccount = (gridKey: gridKey, name: name)
         persistedSpendLedger = LindenSpendLedgerStore.load(
@@ -2499,7 +2500,8 @@ final class CommerceInventoryStore {
         // Non-2xx and unparsable payloads fail closed.
         guard let url = LandmarkViewerAssetURL.build(
             capUrl: capUrl, assetId: assetId,
-            policy: endpointSecurityPolicy) else {
+            policy: endpointSecurityPolicy
+        ) else {
             return nil
         }
         let request = NotecardFetchSession.makeRequest(url: url)
@@ -2514,7 +2516,8 @@ final class CommerceInventoryStore {
             return nil
         }
         return LandmarkOrganizationPolicy.parseLandmarkAsset(
-            String(decoding: data, as: UTF8.self))
+            String(decoding: data, as: UTF8.self)
+        )
     }
 
     /// Caches the resolved region and coordinates of a landmark during a live
@@ -4177,7 +4180,8 @@ final class CommerceInventoryStore {
         return try await NotecardFetchSession.fetchScriptSource(
             assetId: assetId,
             viewerAssetCapUrl: capUrl,
-            policy: endpointSecurityPolicy)
+            policy: endpointSecurityPolicy
+        )
     }
 
     /// Saves and compiles an LSL script on the simulator.
@@ -5994,7 +5998,8 @@ final class CommerceInventoryStore {
         Task {
             do {
                 let data = try await fetchNotecardAssetData(
-                    assetId: assetId, capUrl: capUrl)
+                    assetId: assetId, capUrl: capUrl
+                )
                 completion(NotecardParser.parse(Array(data)), nil)
             } catch {
                 completion(nil, error)
@@ -6012,7 +6017,8 @@ final class CommerceInventoryStore {
     ) async throws -> Data {
         guard let url = NotecardViewerAssetURL.build(
             capUrl: capUrl, assetId: assetId,
-            policy: endpointSecurityPolicy) else {
+            policy: endpointSecurityPolicy
+        ) else {
             throw InventoryBridgeError.badCapUrl
         }
         let request = NotecardFetchSession.makeRequest(url: url)
@@ -6023,7 +6029,8 @@ final class CommerceInventoryStore {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200 ..< 300).contains(status) else {
             throw InventoryBridgeError.notecardUploadFailed(
-                "Notecard fetch failed (HTTP \(status)).")
+                "Notecard fetch failed (HTTP \(status))."
+            )
         }
         return data
     }
@@ -6074,7 +6081,8 @@ final class CommerceInventoryStore {
         Task {
             do {
                 let data = try await fetchNotecardAssetData(
-                    assetId: assetId, capUrl: capUrl)
+                    assetId: assetId, capUrl: capUrl
+                )
                 completion(NotecardParser.parse(Array(data)).bodyText, nil)
             } catch {
                 completion(nil, error)
@@ -7430,7 +7438,8 @@ final class CommerceInventoryStore {
             InventoryLastLogoffStore.save(
                 Int64(Date().timeIntervalSince1970),
                 gridKey: account.gridKey, name: account.name,
-                defaults: inventoryLogoffDefaults)
+                defaults: inventoryLogoffDefaults
+            )
         }
         lastLogoffEpochSec = nil
         sessionLoginEpochSec = nil
@@ -8076,8 +8085,7 @@ extension CommerceInventoryStore: WearablesTransport {
             description: description,
             assetType: "texture",
             inventoryType: "texture",
-            expectedUploadCost:
-                UploadAssetKind.image.expectedUploadCostLinden,
+            expectedUploadCost: UploadAssetKind.image.expectedUploadCostLinden,
             targetFolderId: uploadFolderId(forTypeDefault: 0),
             nextOwnerMask: AssetUploadLogic.fullPermissionsMask,
             urlSession: urlSession
@@ -8104,7 +8112,8 @@ extension CommerceInventoryStore: WearablesTransport {
             ) { name, description in
                 try await self.requestTextureUploadQuote(
                     name: name, description: description,
-                    urlSession: urlSession)
+                    urlSession: urlSession
+                )
             }
     }
 

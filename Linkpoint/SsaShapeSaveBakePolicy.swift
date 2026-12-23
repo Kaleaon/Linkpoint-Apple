@@ -397,21 +397,22 @@ struct ShapeSyncFallbackLabels: Equatable {
             shapeSyncFailed: plain(
                 localized(
                     L10n.Shell.Outfits
-                        .errorShapeSyncFailed),
+                        .errorShapeSyncFailed
+                ),
                 rawKey: L10n.Shell.Outfits
                     .errorShapeSyncFailed.rawValue,
-                androidKey:
-                    "settings_outfits_error_shape_sync_failed"
+                androidKey: "settings_outfits_error_shape_sync_failed"
             ) ?? english.shapeSyncFailed,
             rebakeUnavailable: plain(
                 localized(
                     L10n.Shell.Outfits
-                        .errorRebakeUnavailable),
+                        .errorRebakeUnavailable
+                ),
                 rawKey: L10n.Shell.Outfits
                     .errorRebakeUnavailable.rawValue,
-                androidKey:
-                    "bom_layer_error_rebake_unavailable"
-            ) ?? english.rebakeUnavailable)
+                androidKey: "bom_layer_error_rebake_unavailable"
+            ) ?? english.rebakeUnavailable
+        )
     }
 
     private static func plain(
@@ -419,7 +420,8 @@ struct ShapeSyncFallbackLabels: Equatable {
         androidKey: String
     ) -> String? {
         let trimmed = value.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !trimmed.isEmpty,
               trimmed != rawKey,
               trimmed != androidKey,
@@ -450,36 +452,36 @@ enum AppearanceXmlImportError: Equatable {
 }
 
 enum AppearanceXmlLabels {
-    static let englishExportFailed =
+    private static let englishExportFailed =
         "Could not export shape XML: {reason}"
-    static let englishApplied =
+    private static let englishApplied =
         "Applied {count} imported shape sliders to draft"
-    static let englishApplyButton = "Apply to Draft ({count})"
-    static let englishCategoryHeader =
+    private static let englishApplyButton = "Apply to Draft ({count})"
+    private static let englishCategoryHeader =
         "{category} ({changed} changed)"
-    static let englishCounts =
+    private static let englishCounts =
         "{changed} changed · {unchanged} unchanged sliders"
-    static let englishCollapse = "Collapse {category}"
-    static let englishExpand = "Expand {category}"
-    static let englishReadError =
+    private static let englishCollapse = "Collapse {category}"
+    private static let englishExpand = "Expand {category}"
+    private static let englishReadError =
         "Could not read shape XML: {reason}"
-    static let englishUnpackNotOwner =
+    private static let englishUnpackNotOwner =
         "You do not have permission to unpack \"{name}\"."
     // s1806: c949 sheet title/banners, verbatim Android
     // settings_outfits_appearance_xml_import_* English;
     // catalog + typed keys already landed x11, the sheet
     // hardcoded paraphrases until now.
-    static let englishPreviewTitle = "Import Shape Preview"
-    static let englishNoModifyNotice =
+    private static let englishPreviewTitle = "Import Shape Preview"
+    private static let englishNoModifyNotice =
         "Worn shape is no-modify. Apply to preview, "
             + "then use Save as New Shape."
-    static let englishSexChangeToMale =
+    private static let englishSexChangeToMale =
         "This XML changes avatar sex from Female to Male "
             + "and updates sex-specific sliders."
-    static let englishSexChangeToFemale =
+    private static let englishSexChangeToFemale =
         "This XML changes avatar sex from Male to Female "
             + "and updates sex-specific sliders."
-    static let englishNoChanges =
+    private static let englishNoChanges =
         "All shape sliders in this XML file already "
             + "match your current draft."
 
@@ -491,7 +493,8 @@ enum AppearanceXmlLabels {
         resolved: (String) -> String
     ) -> String {
         let value = resolved(key).trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !value.isEmpty, value != key,
               !value.contains("{"), !value.contains("%"),
               value.unicodeScalars.allSatisfy({
@@ -510,42 +513,50 @@ enum AppearanceXmlLabels {
             return plain(
                 L10n.Shell.Outfits.appearanceXmlImportEmptyInput.rawValue,
                 english: "Selected XML file is empty.",
-                resolved: resolved)
+                resolved: resolved
+            )
         case .emptyParams:
             return plain(
                 L10n.Shell.Outfits.appearanceXmlImportEmptyParams.rawValue,
                 english: "Selected XML file contains no "
                     + "recognized shape parameters.",
-                resolved: resolved)
+                resolved: resolved
+            )
         case .invalidSchema:
             return plain(
                 L10n.Shell.Outfits.appearanceXmlImportInvalidSchema.rawValue,
                 english: "Selected XML file is not a valid "
                     + "Firestorm linden_genepool shape.",
-                resolved: resolved)
+                resolved: resolved
+            )
         case .malformed:
             return plain(
                 L10n.Shell.Outfits.appearanceXmlImportMalformed.rawValue,
                 english: "Selected file is not valid XML.",
-                resolved: resolved)
+                resolved: resolved
+            )
         case .tooLarge:
             return plain(
                 L10n.Shell.Outfits.appearanceXmlImportTooLarge.rawValue,
                 english: "Selected XML file exceeds the "
                     + "512 KB safety limit.",
-                resolved: resolved)
+                resolved: resolved
+            )
         case .unsupportedVersion:
             return plain(
                 L10n.Shell.Outfits.appearanceXmlImportUnsupportedVersion.rawValue,
                 english: "Unsupported linden_genepool XML "
                     + "version. Expected version 1.0.",
-                resolved: resolved)
+                resolved: resolved
+            )
         case let .readFailed(reason):
             return fill(
                 resolved(
-                    L10n.Shell.Outfits.appearanceXmlImportReadError.rawValue),
+                    L10n.Shell.Outfits.appearanceXmlImportReadError.rawValue
+                ),
                 english: englishReadError,
-                slots: ["reason": clean(reason) ?? "unknown"])
+                slots: ["reason": clean(reason) ?? "unknown"]
+            )
         }
     }
 
@@ -561,7 +572,8 @@ enum AppearanceXmlLabels {
             slots: [
                 "changed": grouped(max(0, changed), locale),
                 "unchanged": grouped(max(0, unchanged), locale),
-            ])
+            ]
+        )
     }
 
     static func applyButton(
@@ -571,9 +583,11 @@ enum AppearanceXmlLabels {
     ) -> String {
         fill(
             resolved(
-                L10n.Shell.Outfits.appearanceXmlImportApplyButton.rawValue),
+                L10n.Shell.Outfits.appearanceXmlImportApplyButton.rawValue
+            ),
             english: englishApplyButton,
-            slots: ["count": grouped(max(0, changed), locale)])
+            slots: ["count": grouped(max(0, changed), locale)]
+        )
     }
 
     /// nil for a blank/control category: the caller omits
@@ -587,12 +601,14 @@ enum AppearanceXmlLabels {
         guard let name = clean(category) else { return nil }
         return fill(
             resolved(
-                L10n.Shell.Outfits.appearanceXmlImportCategoryHeader.rawValue),
+                L10n.Shell.Outfits.appearanceXmlImportCategoryHeader.rawValue
+            ),
             english: englishCategoryHeader,
             slots: [
                 "category": name,
                 "changed": grouped(max(0, changed), locale),
-            ])
+            ]
+        )
     }
 
     static func disclosureLabel(
@@ -606,7 +622,8 @@ enum AppearanceXmlLabels {
                 ? L10n.Shell.Outfits.appearanceXmlImportCollapseCatCd.rawValue
                 : L10n.Shell.Outfits.appearanceXmlImportExpandCatCd.rawValue),
             english: expanded ? englishCollapse : englishExpand,
-            slots: ["category": name])
+            slots: ["category": name]
+        )
     }
 
     static func previewTitle(
@@ -616,7 +633,8 @@ enum AppearanceXmlLabels {
             L10n.Shell.Outfits
                 .appearanceXmlImportPreviewTitle.rawValue,
             english: englishPreviewTitle,
-            resolved: resolved)
+            resolved: resolved
+        )
     }
 
     static func noModifyNotice(
@@ -626,7 +644,8 @@ enum AppearanceXmlLabels {
             L10n.Shell.Outfits
                 .appearanceXmlImportNoModifyNotice.rawValue,
             english: englishNoModifyNotice,
-            resolved: resolved)
+            resolved: resolved
+        )
     }
 
     static func sexChangeNotice(
@@ -636,14 +655,15 @@ enum AppearanceXmlLabels {
         plain(
             (toMale
                 ? L10n.Shell.Outfits
-                    .appearanceXmlImportSexChangeToMale
+                .appearanceXmlImportSexChangeToMale
                 : L10n.Shell.Outfits
-                    .appearanceXmlImportSexChangeToFemale)
+                .appearanceXmlImportSexChangeToFemale)
                 .rawValue,
             english: toMale
                 ? englishSexChangeToMale
                 : englishSexChangeToFemale,
-            resolved: resolved)
+            resolved: resolved
+        )
     }
 
     static func noChanges(
@@ -653,7 +673,8 @@ enum AppearanceXmlLabels {
             L10n.Shell.Outfits
                 .appearanceXmlImportNoChanges.rawValue,
             english: englishNoChanges,
-            resolved: resolved)
+            resolved: resolved
+        )
     }
 
     /// nil for a blank/control item name: never announce
@@ -666,7 +687,8 @@ enum AppearanceXmlLabels {
         return fill(
             resolved(L10n.Shell.Inventory.unpackNotOwner.rawValue),
             english: englishUnpackNotOwner,
-            slots: ["name": item])
+            slots: ["name": item]
+        )
     }
 
     /// Export write failure (Android
@@ -680,14 +702,17 @@ enum AppearanceXmlLabels {
         fill(
             resolved(
                 L10n.Shell.Outfits
-                    .appearanceXmlExportFailed.rawValue),
+                    .appearanceXmlExportFailed.rawValue
+            ),
             english: englishExportFailed,
-            slots: ["reason": clean(reason) ?? "unknown"])
+            slots: ["reason": clean(reason) ?? "unknown"]
+        )
     }
 
     static func clean(_ raw: String) -> String? {
         let value = raw.trimmingCharacters(
-            in: .whitespacesAndNewlines)
+            in: .whitespacesAndNewlines
+        )
         guard !value.isEmpty, value.count <= 200,
               value.unicodeScalars.allSatisfy({
                   !CharacterSet.controlCharacters.contains($0)
@@ -721,7 +746,8 @@ enum AppearanceXmlLabels {
                 guard rest.components(separatedBy: token).count == 2
                 else { return false }
                 rest = rest.replacingOccurrences(
-                    of: token, with: "")
+                    of: token, with: ""
+                )
             }
             return !rest.contains("{") && !rest.contains("}")
         }

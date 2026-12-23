@@ -809,7 +809,8 @@ enum AppLocalization {
         numericArguments.insert(
             Int64(count),
             at: min(max(countPosition - 1, 0),
-                    numericArguments.count))
+                    numericArguments.count)
+        )
         var formatArguments: [CVarArg] =
             numericArguments.map { $0 as CVarArg }
         formatArguments += stringArguments.map { $0 as CVarArg }

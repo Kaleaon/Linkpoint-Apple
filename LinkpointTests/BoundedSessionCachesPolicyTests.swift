@@ -179,7 +179,6 @@ final class BoundedSessionCachesPolicyTests: XCTestCase {
     }
 }
 
-
 final class CapabilityAssetRetryPolicyTests: XCTestCase {
     func testDelayDoublesToCap() {
         let policy = CapabilityAssetRetryPolicy()
@@ -195,12 +194,15 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
     func testZeroAndOversizedBase() {
         XCTAssertEqual(
             CapabilityAssetRetryPolicy(retryAfterMs: 0)
-                .retryDelayMs(attempts: 3), 0)
+                .retryDelayMs(attempts: 3), 0
+        )
         XCTAssertEqual(
             CapabilityAssetRetryPolicy(retryAfterMs: -5)
-                .retryDelayMs(attempts: 3), 0)
+                .retryDelayMs(attempts: 3), 0
+        )
         let big = CapabilityAssetRetryPolicy(
-            retryAfterMs: 400_000)
+            retryAfterMs: 400_000
+        )
         XCTAssertEqual(big.retryDelayMs(attempts: 1), 400_000)
         XCTAssertEqual(big.retryDelayMs(attempts: 2), 400_000)
     }
@@ -212,56 +214,69 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
         for status in [404, 410] {
             XCTAssertTrue(
                 CapabilityAssetRetryPolicy
-                    .isMissingAssetStatus(status: status))
+                    .isMissingAssetStatus(status: status)
+            )
             // During cooldown a plain request is held.
             XCTAssertFalse(policy.canRetry(
                 status: status, forceRetry: false,
                 failedAtMs: 10_000, attempts: 1,
-                nowMs: 39_999))
+                nowMs: 39_999
+            ))
             // forceRetry bypasses even mid-cooldown.
             XCTAssertTrue(policy.canRetry(
                 status: status, forceRetry: true,
                 failedAtMs: 10_000, attempts: 1,
-                nowMs: 10_001))
+                nowMs: 10_001
+            ))
             // After the cooldown a plain request retries.
             XCTAssertTrue(policy.canRetry(
                 status: status, forceRetry: false,
                 failedAtMs: 10_000, attempts: 1,
-                nowMs: 40_000))
+                nowMs: 40_000
+            ))
         }
         XCTAssertFalse(
             CapabilityAssetRetryPolicy
-                .isMissingAssetStatus(status: 500))
+                .isMissingAssetStatus(status: 500)
+        )
         XCTAssertTrue(policy.canRetry(
             status: 500, forceRetry: true,
             failedAtMs: 999_999, attempts: 9,
-            nowMs: 1_000_000))
+            nowMs: 1_000_000
+        ))
     }
 
     func testCooldownBoundaryAndAttempts() {
         let policy = CapabilityAssetRetryPolicy()
         XCTAssertTrue(policy.canRetry(
             status: nil, forceRetry: false,
-            failedAtMs: nil, attempts: 0, nowMs: 0))
+            failedAtMs: nil, attempts: 0, nowMs: 0
+        ))
         XCTAssertFalse(policy.canRetry(
             status: 503, forceRetry: false,
             failedAtMs: 10_000, attempts: 2,
-            nowMs: 69_999))
+            nowMs: 69_999
+        ))
         XCTAssertTrue(policy.canRetry(
             status: 503, forceRetry: false,
             failedAtMs: 10_000, attempts: 2,
-            nowMs: 70_000))
+            nowMs: 70_000
+        ))
         XCTAssertEqual(
             CapabilityAssetRetryPolicy.nextAttempts(
-                previous: nil), 1)
+                previous: nil
+            ), 1
+        )
         XCTAssertEqual(
             CapabilityAssetRetryPolicy.nextAttempts(
-                previous: 2), 3)
+                previous: 2
+            ), 3
+        )
     }
 
     // s1829: Android 13c99ecc decode-eviction /
     // cache-poisoning slice.
-    func testDecodeFailureEvictsAndNeverPersists() throws {
+    func testDecodeFailureEvictsAndNeverPersists() {
         XCTAssertTrue(CapabilityAssetDecodePolicy
             .shouldPersistRawBytes(decodeSucceeded: true))
         XCTAssertFalse(CapabilityAssetDecodePolicy
@@ -270,22 +285,22 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
             .onDecodeFailure(source: .disk,
                              capabilityAvailable: true,
                              isCancellation: false),
-                       .evictAndRefetchOnce)
+            .evictAndRefetchOnce)
         XCTAssertEqual(CapabilityAssetDecodePolicy
             .onDecodeFailure(source: .disk,
                              capabilityAvailable: false,
                              isCancellation: false),
-                       .evictAndSurfaceError)
+            .evictAndSurfaceError)
         XCTAssertEqual(CapabilityAssetDecodePolicy
             .onDecodeFailure(source: .download,
                              capabilityAvailable: true,
                              isCancellation: false),
-                       .evictWithoutPersisting)
+            .evictWithoutPersisting)
         XCTAssertEqual(CapabilityAssetDecodePolicy
             .onDecodeFailure(source: .disk,
                              capabilityAvailable: true,
                              isCancellation: true),
-                       .surfaceWithoutEvicting)
+            .surfaceWithoutEvicting)
 
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -294,7 +309,8 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
         cache.putImmediate(key: "mesh_a", data: Data([1, 2, 3]))
         cache.putImmediate(key: "mesh_b", data: Data([4, 5]))
         XCTAssertEqual(cache.removeKeys(
-            ["mesh_a", "mesh_a", "mesh_missing"]), 1)
+            ["mesh_a", "mesh_a", "mesh_missing"]
+        ), 1)
         XCTAssertNil(cache.get(key: "mesh_a"))
         XCTAssertEqual(cache.get(key: "mesh_b"), Data([4, 5]))
         XCTAssertEqual(cache.bytesUsed(), 2)

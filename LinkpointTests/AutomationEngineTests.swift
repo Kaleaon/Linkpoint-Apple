@@ -833,19 +833,25 @@ final class RoutineBuilderNamePolicyTests: XCTestCase {
     func testBlankNameUsesLocalizedDefault() {
         XCTAssertEqual(
             RoutineBuilderNamePolicy.resolvedName(
-                "  ", defaultName: "Benutzerdefinierte Routine"),
-            "Benutzerdefinierte Routine")
+                "  ", defaultName: "Benutzerdefinierte Routine"
+            ),
+            "Benutzerdefinierte Routine"
+        )
         XCTAssertEqual(
             RoutineBuilderNamePolicy.resolvedName(
-                "", defaultName: "Custom Routine"),
-            "Custom Routine")
+                "", defaultName: "Custom Routine"
+            ),
+            "Custom Routine"
+        )
     }
 
     func testNamedRoutineKeepsTrimmedName() {
         XCTAssertEqual(
             RoutineBuilderNamePolicy.resolvedName(
-                "  Morning  ", defaultName: "Custom Routine"),
-            "Morning")
+                "  Morning  ", defaultName: "Custom Routine"
+            ),
+            "Morning"
+        )
     }
 
     func testBrokenDefaultDegradesToEnglish() {
@@ -854,33 +860,40 @@ final class RoutineBuilderNamePolicyTests: XCTestCase {
                        "Custom %1$@"] {
             XCTAssertEqual(
                 RoutineBuilderNamePolicy.resolvedName(
-                    "", defaultName: broken),
-                "Custom Routine")
+                    "", defaultName: broken
+                ),
+                "Custom Routine"
+            )
         }
     }
 
     func testSaveNeedsOnlySteps() {
         XCTAssertFalse(
-            RoutineBuilderNamePolicy.canSave(stepCount: 0))
+            RoutineBuilderNamePolicy.canSave(stepCount: 0)
+        )
         XCTAssertTrue(
-            RoutineBuilderNamePolicy.canSave(stepCount: 1))
+            RoutineBuilderNamePolicy.canSave(stepCount: 1)
+        )
     }
 }
-
 
 final class QuickRoutineStatusLabelsTests: XCTestCase {
     func testEnglishDefaultsAndCancelledMapping() {
         let labels = QuickRoutineStatusLabels.english
         XCTAssertEqual(
             labels.cancelledReason("Stopped by user"),
-            "Stopped by user")
+            "Stopped by user"
+        )
         XCTAssertEqual(
             labels.cancelledReason(
-                "Halted by Emergency Kill Switch"),
-            "Halted by Emergency Kill Switch")
+                "Halted by Emergency Kill Switch"
+            ),
+            "Halted by Emergency Kill Switch"
+        )
         XCTAssertEqual(
             labels.cancelledReason("Region changed"),
-            "Region changed")
+            "Region changed"
+        )
         XCTAssertEqual(labels.triggerSourceUri, "URI link")
         XCTAssertEqual(labels.triggerSourceNfc, "NFC tag")
     }
@@ -896,16 +909,20 @@ final class QuickRoutineStatusLabelsTests: XCTestCase {
             XCTAssertEqual(
                 labels.failedMessage(
                     errorMessage: english,
-                    failedToolName: "rez"),
+                    failedToolName: "rez"
+                ),
                 "Blocked: Quick Routines cannot execute "
                     + "world-building or restricted tool "
-                    + "'rez'.")
+                    + "'rez'."
+            )
         }
         XCTAssertEqual(
             labels.failedMessage(
                 errorMessage: "Network down",
-                failedToolName: "rez"),
-            "Network down")
+                failedToolName: "rez"
+            ),
+            "Network down"
+        )
     }
 
     func testResolveDegradesBrokenCatalog() {
@@ -913,36 +930,46 @@ final class QuickRoutineStatusLabelsTests: XCTestCase {
             _ in "%1$@"
         }
         XCTAssertEqual(
-            labels, QuickRoutineStatusLabels.english)
+            labels, QuickRoutineStatusLabels.english
+        )
         let blank = QuickRoutineStatusLabels.resolve {
             _ in "  "
         }
         XCTAssertEqual(
-            blank, QuickRoutineStatusLabels.english)
+            blank, QuickRoutineStatusLabels.english
+        )
     }
 
     func testCustomTriggerAndCompletedPlural() {
         let labels = QuickRoutineStatusLabels.english
         XCTAssertEqual(
             labels.customTriggerSourceLabel("  Door  "),
-            "Door")
+            "Door"
+        )
         XCTAssertEqual(
             labels.customTriggerSourceLabel(" "),
-            "URI link")
+            "URI link"
+        )
         XCTAssertEqual(
             labels.completedSummary(
                 routineName: "Morning", stepsExecuted: 1,
-                locale: Locale(identifier: "en")),
-            "Morning complete (1 step)")
+                locale: Locale(identifier: "en")
+            ),
+            "Morning complete (1 step)"
+        )
         XCTAssertEqual(
             labels.completedSummary(
                 routineName: "Morning", stepsExecuted: 3,
-                locale: Locale(identifier: "en")),
-            "Morning complete (3 steps)")
+                locale: Locale(identifier: "en")
+            ),
+            "Morning complete (3 steps)"
+        )
         XCTAssertEqual(
             labels.completedSummary(
                 routineName: "Morning", stepsExecuted: 3,
-                locale: Locale(identifier: "de")),
-            "Morning abgeschlossen (3 Schritte)")
+                locale: Locale(identifier: "de")
+            ),
+            "Morning abgeschlossen (3 Schritte)"
+        )
     }
 }

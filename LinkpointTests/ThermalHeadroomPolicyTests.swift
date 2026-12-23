@@ -332,16 +332,17 @@ final class ThermalHeadroomPolicyTests: XCTestCase {
     }
 }
 
-
 final class ThermalProtectionLabelsTests: XCTestCase {
     func testEnglishLabels() {
         let e = ThermalProtectionLabels.english
         XCTAssertEqual(e.badgeLimit, "Thermal limit")
         XCTAssertEqual(
             e.backendBadge(backend: "Filament Metal"),
-            "Filament Metal · Thermal Limit")
+            "Filament Metal · Thermal Limit"
+        )
         XCTAssertTrue(
-            e.phototoolsQualityNote.contains("SSAO"))
+            e.phototoolsQualityNote.contains("SSAO")
+        )
     }
 
     func testBackendBadgeRefusals() {
@@ -350,7 +351,8 @@ final class ThermalProtectionLabelsTests: XCTestCase {
         XCTAssertNil(e.backendBadge(backend: "a\nb"))
         XCTAssertEqual(
             e.backendBadge(backend: "%1$s"),
-            "%1$s · Thermal Limit")
+            "%1$s · Thermal Limit"
+        )
     }
 
     func testResolveDegradesPerField() {
@@ -363,10 +365,12 @@ final class ThermalProtectionLabelsTests: XCTestCase {
         XCTAssertEqual(labels.badgeLimit, "Limite thermique")
         XCTAssertEqual(
             labels.aaSummary,
-            ThermalProtectionLabels.english.aaSummary)
+            ThermalProtectionLabels.english.aaSummary
+        )
         XCTAssertEqual(
             labels.backendLimit,
-            ThermalProtectionLabels.english.backendLimit)
+            ThermalProtectionLabels.english.backendLimit
+        )
     }
 
     func testResolveRejectsBadTemplate() {
@@ -378,7 +382,8 @@ final class ThermalProtectionLabelsTests: XCTestCase {
         }
         XCTAssertEqual(
             labels.backendLimit,
-            ThermalProtectionLabels.english.backendLimit)
+            ThermalProtectionLabels.english.backendLimit
+        )
         XCTAssertEqual(labels.glowSummary, "Paused")
     }
 }

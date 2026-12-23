@@ -739,7 +739,43 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     esac
   done
 
-  AVAILABLE_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
+  # List registered Gradle task names without invoking `:tasks --all`, which
+  # eagerly realizes every task in the project (including `:spotlessKotlin`,
+  # whose JGit `ratchetFrom(...)` fails with MissingObjectException on shallow
+  # clones). Reading `project.tasks.names` inspects registered task names lazily
+  # without realizing unrelated task providers.
+  GRADLE_PROBE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/linkpoint-gradle-probe.XXXXXX")"
+  GRADLE_LIST_TASKS_INIT="$GRADLE_PROBE_DIR/list-tasks.gradle"
+  cat > "$GRADLE_LIST_TASKS_INIT" <<'GRADLE_EOF'
+gradle.projectsEvaluated {
+    allprojects { p ->
+        p.tasks.register("linkpointListTaskNames") {
+            def prefix = p.path == ":" ? "" : p.path
+            def names = p.tasks.names.collect { "${prefix}:${it}" }.sort()
+            doLast {
+                names.each { println it }
+            }
+        }
+    }
+}
+GRADLE_EOF
+
+  GRADLE_TASKS_ERR="$GRADLE_PROBE_DIR/tasks-stderr.log"
+  GRADLE_TASKS_STATUS=0
+  AVAILABLE_TASKS="$(./gradlew --no-daemon -I "$GRADLE_LIST_TASKS_INIT" -q :linkpointListTaskNames 2>"$GRADLE_TASKS_ERR")" || GRADLE_TASKS_STATUS=$?
+  if [ "$GRADLE_TASKS_STATUS" -ne 0 ]; then
+    echo "FAIL: Gradle task discovery (./gradlew --no-daemon -I ... :linkpointListTaskNames) failed in $BASE (exit $GRADLE_TASKS_STATUS)." >&2
+    if [ -s "$GRADLE_TASKS_ERR" ]; then
+      echo "--- Gradle stderr ---" >&2
+      cat "$GRADLE_TASKS_ERR" >&2
+    fi
+    if [ -n "$AVAILABLE_TASKS" ]; then
+      echo "--- Gradle stdout (last 40 lines) ---" >&2
+      printf '%s\n' "$AVAILABLE_TASKS" | tail -n 40 >&2
+    fi
+    rm -rf "$GRADLE_PROBE_DIR"
+    exit "$GRADLE_TASKS_STATUS"
+  fi
 
   # Only probe docs/linkpoint-base-visionos-targets.patch when an xros slice is
   # explicitly requested and native :linkReleaseFrameworkXros* tasks are not yet
@@ -756,16 +792,26 @@ if [ -n "${LINKPOINT_BASE_SLICES:-}" ]; then
     if git -C "$BASE" apply --check "$VISIONOS_TARGETS_PATCH" 2>/dev/null; then
       echo "Probing native Kotlin/Native visionOS targets via docs/linkpoint-base-visionos-targets.patch..."
       git -C "$BASE" apply "$VISIONOS_TARGETS_PATCH"
-      PROBED_TASKS="$(./gradlew --no-daemon tasks --all 2>/dev/null || true)"
-      if printf '%s\n' "$PROBED_TASKS" | grep -Eq "(^|[[:space:]]):?linkReleaseFrameworkXros(Simulator)?Arm64([[:space:]]|$)"; then
+      PROBE_ERR="$GRADLE_PROBE_DIR/probe-stderr.log"
+      PROBE_STATUS=0
+      PROBED_TASKS="$(./gradlew --no-daemon -I "$GRADLE_LIST_TASKS_INIT" -q :linkpointListTaskNames 2>"$PROBE_ERR")" || PROBE_STATUS=$?
+      if [ "$PROBE_STATUS" -eq 0 ] \
+        && printf '%s\n' "$PROBED_TASKS" | grep -Eq "(^|[[:space:]]):?linkReleaseFrameworkXros(Simulator)?Arm64([[:space:]]|$)"; then
         echo "Native Kotlin/Native visionOS targets resolved! Keeping docs/linkpoint-base-visionos-targets.patch applied."
         AVAILABLE_TASKS="$PROBED_TASKS"
       else
+        if [ "$PROBE_STATUS" -ne 0 ]; then
+          echo "visionOS targets probe exited $PROBE_STATUS:" >&2
+          if [ -s "$PROBE_ERR" ]; then
+            tail -n 20 "$PROBE_ERR" >&2
+          fi
+        fi
         echo "Kotlin/Native toolchain does not yet support xrosArm64()/xrosSimulatorArm64(); reverting visionOS targets patch and using vtool fallback."
         git -C "$BASE" apply -R "$VISIONOS_TARGETS_PATCH"
       fi
     fi
   fi
+  rm -rf "$GRADLE_PROBE_DIR"
 
   GRADLE_TASKS=""
   BUILT_TARGETS=""

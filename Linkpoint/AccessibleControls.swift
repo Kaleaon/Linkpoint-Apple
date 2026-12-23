@@ -4182,7 +4182,7 @@ public enum PrivacyShieldToggleLabels {
     public static let englishTitle = "Privacy Shield"
     public static let englishSummary =
         "Mask L$ balance, region title, nameplates, "
-        + "hover text, and alert previews"
+            + "hover text, and alert previews"
     public static let englishRecordingSummary =
         "Active automatically while screen recording"
 
@@ -4228,7 +4228,8 @@ public enum PrivacyShieldToggleLabels {
             return resolve(
                 recordingSummaryKey,
                 englishRecordingSummary,
-                localized)
+                localized
+            )
         }
         return resolve(summaryKey, englishSummary, localized)
     }
@@ -4243,7 +4244,8 @@ public enum PrivacyShieldToggleLabels {
         if value.isEmpty
             || value == key.rawValue
             || value.hasPrefix(
-                "world_quick_prefs_privacy_shield_") {
+                "world_quick_prefs_privacy_shield_"
+            ) {
             return english
         }
         return value
@@ -4267,10 +4269,10 @@ public enum AlwaysShowFriendsLabels {
         "Always show Friends normally"
     public static let englishSummary =
         "Render friends in full detail even above "
-        + "the %@ ARC limit"
+            + "the %@ ARC limit"
     public static let englishSummaryUnlimited =
         "Render friends in full detail even when "
-        + "the global ARC limit is active"
+            + "the global ARC limit is active"
 
     public static let titleKey =
         L10n.World.quickPrefsAlwaysShowFriendsTitle
@@ -4304,18 +4306,28 @@ public enum AlwaysShowFriendsLabels {
     ) -> String {
         if maxArc > 0 {
             let template = resolve(
-                summaryKey, englishSummary, localized)
+                summaryKey, englishSummary, localized
+            )
+            let label = arcLabel(maxArc: maxArc)
+            if template.contains("{limit}") {
+                return template.replacingOccurrences(
+                    of: "{limit}", with: label
+                )
+            }
             if template.contains("%@") {
                 return template.replacingOccurrences(
-                    of: "%@", with: arcLabel(maxArc: maxArc))
+                    of: "%@", with: label
+                )
             }
-            return englishSummary.replacingOccurrences(
-                of: "%@", with: arcLabel(maxArc: maxArc))
+            return englishSummary
+                .replacingOccurrences(of: "{limit}", with: label)
+                .replacingOccurrences(of: "%@", with: label)
         }
         return resolve(
             summaryUnlimitedKey,
             englishSummaryUnlimited,
-            localized)
+            localized
+        )
     }
 
     static func resolve(
@@ -4328,7 +4340,8 @@ public enum AlwaysShowFriendsLabels {
         if value.isEmpty
             || value == key.rawValue
             || value.hasPrefix(
-                "world_quick_prefs_always_show_friends_") {
+                "world_quick_prefs_always_show_friends_"
+            ) {
             return english
         }
         return value
@@ -4425,7 +4438,7 @@ public enum PrivacyShieldBannerLabels {
         "Screenshot detected"
     public static let englishScreenshotBody =
         "Privacy Shield is off. Enable it to mask "
-        + "balances, region names, and chat previews."
+            + "balances, region names, and chat previews."
     public static let englishScreenshotEnable = "Enable"
     public static let englishPillContentDescription =
         "Privacy Shield"
@@ -4434,7 +4447,7 @@ public enum PrivacyShieldBannerLabels {
         "Show screen recording protection status"
     public static let englishRecordingLocked =
         "Privacy Shield stays active automatically "
-        + "while screen recording is in progress."
+            + "while screen recording is in progress."
     public static let englishStateActive = "Active"
     public static let englishStateRecording =
         "Active while screen recording"
@@ -4447,7 +4460,8 @@ public enum PrivacyShieldBannerLabels {
     ) -> String {
         resolve(
             L10n.Shell.PrivacyShield.screenshotBannerTitle,
-            englishScreenshotTitle, locale)
+            englishScreenshotTitle, locale
+        )
     }
 
     public static func screenshotBody(
@@ -4455,7 +4469,8 @@ public enum PrivacyShieldBannerLabels {
     ) -> String {
         resolve(
             L10n.Shell.PrivacyShield.screenshotBannerBody,
-            englishScreenshotBody, locale)
+            englishScreenshotBody, locale
+        )
     }
 
     public static func screenshotEnable(
@@ -4464,7 +4479,8 @@ public enum PrivacyShieldBannerLabels {
         resolve(
             L10n.Shell.PrivacyShield
                 .screenshotBannerEnable,
-            englishScreenshotEnable, locale)
+            englishScreenshotEnable, locale
+        )
     }
 
     public static func pillContentDescription(
@@ -4472,7 +4488,8 @@ public enum PrivacyShieldBannerLabels {
     ) -> String {
         resolve(
             L10n.Shell.PrivacyShield.topbarPillCd,
-            englishPillContentDescription, locale)
+            englishPillContentDescription, locale
+        )
     }
 
     public static func pillLabel(
@@ -4480,7 +4497,8 @@ public enum PrivacyShieldBannerLabels {
     ) -> String {
         resolve(
             L10n.Shell.PrivacyShield.topbarPillLabel,
-            englishPillLabel, locale)
+            englishPillLabel, locale
+        )
     }
 
     public static func recordingLocked(
@@ -4489,14 +4507,16 @@ public enum PrivacyShieldBannerLabels {
         resolve(
             L10n.Shell.PrivacyShield
                 .topbarRecordingLockedSnackbar,
-            englishRecordingLocked, locale)
+            englishRecordingLocked, locale
+        )
     }
 
     public static func dismiss(
         in locale: Locale
     ) -> String {
         resolve(
-            L10n.Common.dismiss, englishDismiss, locale)
+            L10n.Common.dismiss, englishDismiss, locale
+        )
     }
 
     /// Android pill stateDescription selection.
@@ -4517,11 +4537,13 @@ public enum PrivacyShieldBannerLabels {
             return resolve(
                 L10n.Shell.PrivacyShield
                     .topbarStateRecording,
-                englishStateRecording, localized)
+                englishStateRecording, localized
+            )
         }
         return resolve(
             L10n.Shell.PrivacyShield.topbarStateActive,
-            englishStateActive, localized)
+            englishStateActive, localized
+        )
     }
 
     /// Android pill click-action label selection.
@@ -4542,12 +4564,14 @@ public enum PrivacyShieldBannerLabels {
             return resolve(
                 L10n.Shell.PrivacyShield
                     .topbarRecordingAction,
-                englishRecordingAction, localized)
+                englishRecordingAction, localized
+            )
         }
         return resolve(
             L10n.Shell.PrivacyShield
                 .topbarTurnOffAction,
-            englishTurnOffAction, localized)
+            englishTurnOffAction, localized
+        )
     }
 
     static func resolve(
@@ -5900,8 +5924,7 @@ struct TeleportMilestoneStateLabels: Equatable {
                 ),
                 key: L10n.Shell.Teleport
                     .milestoneStateCompleted,
-                androidKey:
-                    "teleport_milestone_state_completed"
+                androidKey: "teleport_milestone_state_completed"
             ) ?? english.completed,
             failed: plain(
                 localized(
@@ -5917,8 +5940,7 @@ struct TeleportMilestoneStateLabels: Equatable {
                 ),
                 key: L10n.Shell.Teleport
                     .milestoneStateInProgress,
-                androidKey:
-                    "teleport_milestone_state_in_progress"
+                androidKey: "teleport_milestone_state_in_progress"
             ) ?? english.inProgress,
             pending: plain(
                 localized(

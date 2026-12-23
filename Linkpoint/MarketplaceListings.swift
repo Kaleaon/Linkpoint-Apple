@@ -451,7 +451,8 @@ enum MarketplaceSlmError: LocalizedError, Equatable, Sendable {
             return .unsupportedGrid
         case .httpStatus(let code):
             return .httpFailure(
-                statusCode: code, serverDetail: nil)
+                statusCode: code, serverDetail: nil
+            )
         case .invalidResponse:
             return .invalidResponse
         case .networkError:
@@ -477,7 +478,8 @@ enum MarketplaceSlmError: LocalizedError, Equatable, Sendable {
 
     func bannerMessage() -> String {
         bannerMessage(
-            labels: .localized(in: .current))
+            labels: .localized(in: .current)
+        )
     }
 }
 
