@@ -111,6 +111,7 @@ struct LoginView: View {
     @State private var customGridError: String?
     @State private var customGridStatusMessage: String?
     @State private var customGridAllowInsecureHTTP = false
+    @State private var customGridAllowInsecureTls = false
     @State private var fetchingGridInfo = false
     @State private var refreshingCustomGrid = false
     @State private var stagedGridInfo: OpenSimGridInfo?
@@ -450,6 +451,7 @@ struct LoginView: View {
             customGridUri = ""
         }
         customGridAllowInsecureHTTP = false
+        customGridAllowInsecureTls = false
         customGridError = nil
         customGridStatusMessage = nil
         addingCustomGrid = true
@@ -463,6 +465,7 @@ struct LoginView: View {
         customGridError = nil
         customGridStatusMessage = nil
         customGridAllowInsecureHTTP = false
+        customGridAllowInsecureTls = false
         stagedGridInfo = nil
         fetchedGridInfoInForm = false
     }
@@ -473,6 +476,7 @@ struct LoginView: View {
         customGridName = record.label
         customGridUri = record.loginUrl
         customGridAllowInsecureHTTP = record.allowInsecureHTTP
+        customGridAllowInsecureTls = record.allowInsecureTls
         stagedGridInfo = OpenSimGridInfo(
             gridName: record.label,
             gridNick: record.gridNick,
@@ -598,6 +602,7 @@ struct LoginView: View {
             label: trimmedName,
             loginUrl: trimmedUri,
             allowInsecureHTTP: customGridAllowInsecureHTTP,
+            allowInsecureTls: customGridAllowInsecureTls,
             gridNick: stagedGridInfo?.gridNick,
             welcomeUrl: stagedGridInfo?.welcomeUrl,
             registerUrl: stagedGridInfo?.registerUrl,
@@ -744,6 +749,7 @@ struct LoginView: View {
         customGridUri = trimmedHost.contains("://") ? trimmedHost : "https://\(trimmedHost)/"
         customGridError = nil
         customGridAllowInsecureHTTP = false
+        customGridAllowInsecureTls = false
         addingCustomGrid = true
     }
 
@@ -1214,6 +1220,15 @@ struct LoginView: View {
                         isOn: $customGridAllowInsecureHTTP,
                         enabled: !working && !fetchingGridInfo,
                         accessibilityIdentifier: "login_custom_grid_allow_http"
+                    )
+                    // s1828: unverified-TLS opt-in for
+                    // self-signed OpenSim https (Android
+                    // 13c99ecc custom-grid toggle).
+                    AccessibleSwitchRow(
+                        title: L10n.Login.allowInsecureTls.localized(in: locale),
+                        isOn: $customGridAllowInsecureTls,
+                        enabled: !working && !fetchingGridInfo,
+                        accessibilityIdentifier: "login_custom_grid_allow_insecure_tls"
                     )
                     HStack(spacing: 8) {
                         Button(LocalizedStringKey("login.save_custom_grid")) {

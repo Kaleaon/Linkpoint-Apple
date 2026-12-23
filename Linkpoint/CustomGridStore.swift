@@ -19,6 +19,12 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
     public let label: String
     public let loginUrl: String
     public let allowInsecureHTTP: Bool
+    /// s1828: per-grid unverified-TLS opt-in (Android
+    /// 13c99ecc `Grid.allowInsecureTls`, official
+    /// NoVerifySSLCert equivalent) for self-signed
+    /// OpenSim https. Default strict; never implied
+    /// by `allowInsecureHTTP`.
+    public let allowInsecureTls: Bool
     public let buyCurrencyUrl: String?
     public let marketplaceUrl: String?
     public let gridNick: String?
@@ -31,15 +37,16 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
     public var id: String { key }
 
     private enum CodingKeys: String, CodingKey {
-        case key, label, loginUrl, allowInsecureHTTP, buyCurrencyUrl, marketplaceUrl
+        case key, label, loginUrl, allowInsecureHTTP, allowInsecureTls
+        case buyCurrencyUrl, marketplaceUrl
         case gridNick, welcomeUrl, registerUrl, passwordUrl, helpUrl, economyUrl
     }
 
     public init(
-        key: String,
         label: String,
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
+        allowInsecureTls: Bool = false,
         buyCurrencyUrl: String? = nil,
         marketplaceUrl: String? = nil,
         gridNick: String? = nil,
@@ -53,6 +60,7 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         self.label = label
         self.loginUrl = loginUrl
         self.allowInsecureHTTP = allowInsecureHTTP
+        self.allowInsecureTls = allowInsecureTls
         self.buyCurrencyUrl = Self.normalizeBuyCurrencyURL(buyCurrencyUrl)
         self.marketplaceUrl = Self.normalizeMarketplaceURL(marketplaceUrl)
         self.gridNick = Self.normalizeOptionalField(gridNick)
@@ -69,6 +77,8 @@ public struct CustomGridRecord: Codable, Equatable, Hashable, Identifiable {
         label = try container.decode(String.self, forKey: .label)
         loginUrl = try container.decode(String.self, forKey: .loginUrl)
         allowInsecureHTTP = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureHTTP) ?? false
+        // Records persisted before s1828 have no key: strict.
+        allowInsecureTls = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureTls) ?? false
         buyCurrencyUrl = Self.normalizeBuyCurrencyURL(
             try container.decodeIfPresent(String.self, forKey: .buyCurrencyUrl)
         )
@@ -230,6 +240,7 @@ public enum CustomGridStore {
                 label: label,
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: item.allowInsecureHTTP,
+                allowInsecureTls: item.allowInsecureTls,
                 buyCurrencyUrl: item.buyCurrencyUrl,
                 marketplaceUrl: item.marketplaceUrl,
                 gridNick: item.gridNick,
@@ -256,6 +267,7 @@ public enum CustomGridStore {
         loginUrl: String,
         key: String? = nil,
         allowInsecureHTTP: Bool = false,
+        allowInsecureTls: Bool? = nil,
         buyCurrencyUrl: String? = nil,
         marketplaceUrl: String? = nil,
         gridNick: String? = nil,
@@ -271,6 +283,7 @@ public enum CustomGridStore {
             label: label,
             loginUrl: loginUrl,
             allowInsecureHTTP: allowInsecureHTTP,
+            allowInsecureTls: allowInsecureTls,
             buyCurrencyUrl: buyCurrencyUrl,
             marketplaceUrl: marketplaceUrl,
             gridNick: gridNick,
@@ -300,6 +313,7 @@ public enum CustomGridStore {
         label: String,
         loginUrl: String,
         allowInsecureHTTP: Bool = false,
+        allowInsecureTls: Bool? = nil,
         buyCurrencyUrl: String? = nil,
         marketplaceUrl: String? = nil,
         gridNick: String? = nil,
@@ -338,6 +352,8 @@ public enum CustomGridStore {
                 label: trimmedLabel,
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: allowInsecureHTTP,
+                allowInsecureTls: allowInsecureTls
+                    ?? existing?.allowInsecureTls ?? false,
                 buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing?.buyCurrencyUrl,
                 marketplaceUrl: normalizedMarketplaceUrl ?? existing?.marketplaceUrl,
                 gridNick: merged(normalizedGridNick, existing: existing?.gridNick),
@@ -365,6 +381,8 @@ public enum CustomGridStore {
                 label: trimmedLabel,
                 loginUrl: normalizedUrl,
                 allowInsecureHTTP: allowInsecureHTTP,
+                allowInsecureTls: allowInsecureTls
+                    ?? existing.allowInsecureTls,
                 buyCurrencyUrl: normalizedBuyCurrencyUrl ?? existing.buyCurrencyUrl,
                 marketplaceUrl: normalizedMarketplaceUrl ?? existing.marketplaceUrl,
                 gridNick: merged(normalizedGridNick, existing: existing.gridNick),
@@ -384,6 +402,7 @@ public enum CustomGridStore {
             label: trimmedLabel,
             loginUrl: normalizedUrl,
             allowInsecureHTTP: allowInsecureHTTP,
+            allowInsecureTls: allowInsecureTls ?? false,
             buyCurrencyUrl: normalizedBuyCurrencyUrl,
             marketplaceUrl: normalizedMarketplaceUrl,
             gridNick: normalizedGridNick,
@@ -560,6 +579,7 @@ public enum CustomGridStore {
             label: existing.label,
             loginUrl: existing.loginUrl,
             allowInsecureHTTP: allow,
+            allowInsecureTls: existing.allowInsecureTls,
             buyCurrencyUrl: existing.buyCurrencyUrl,
             marketplaceUrl: existing.marketplaceUrl,
             gridNick: existing.gridNick,

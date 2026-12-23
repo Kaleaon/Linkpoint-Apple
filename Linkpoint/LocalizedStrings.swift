@@ -264,6 +264,7 @@ public enum LocalizedStrings {
     public enum Login {
         public static let addCustomGrid = L10nKey(rawValue: "login.add_custom_grid")
         public static let allowInsecureHttp = L10nKey(rawValue: "login.allow_insecure_http")
+        public static let allowInsecureTls = L10nKey(rawValue: "login.allow_insecure_tls")
         public static let authenticatorCode = L10nKey(rawValue: "login.authenticator_code")
         public static let avatarName = L10nKey(rawValue: "login.avatar_name")
         public static let avatarNameExample = L10nKey(rawValue: "login.avatar_name_example")
@@ -290,7 +291,7 @@ public enum LocalizedStrings {
         public static let savedProfile = L10nKey(rawValue: "login.saved_profile")
         public static let selectSavedProfile = L10nKey(rawValue: "login.select_saved_profile")
         public static let toggleLogoAnimation = L10nKey(rawValue: "login.toggle_logo_animation")
-        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, editCustomGrid, fetchGridInfo, fetchingGridInfo, gridInfoLoaded, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, refreshCustomGrid, refreshingGridInfo, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
+        public static let allKeys: [L10nKey] = [addCustomGrid, allowInsecureHttp, allowInsecureTls, authenticatorCode, avatarName, avatarNameExample, cancelAddingGrid, deleteCustomGrid, editCustomGrid, fetchGridInfo, fetchingGridInfo, gridInfoLoaded, gridName, gridNamePlaceholder, insecureHttpConfirm, insecureHttpMessage, insecureHttpTitle, loginUri, loginUriPlaceholder, openSettings, password, refreshCustomGrid, refreshingGridInfo, removeProfile, saveCustomGrid, saveProfile, savedProfile, selectSavedProfile, toggleLogoAnimation]
     }
 
     public enum Map {

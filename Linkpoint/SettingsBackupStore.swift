@@ -889,6 +889,7 @@ enum SettingsBackupStore {
                     label: label,
                     loginUrl: normalizedUrl,
                     allowInsecureHTTP: item.allowInsecureHTTP,
+                    allowInsecureTls: item.allowInsecureTls,
                     buyCurrencyUrl: item.buyCurrencyUrl,
                     marketplaceUrl: item.marketplaceUrl,
                     gridNick: item.gridNick,

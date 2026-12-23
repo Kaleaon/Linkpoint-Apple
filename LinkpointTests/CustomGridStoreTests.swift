@@ -645,4 +645,53 @@ final class CustomGridStoreTests: XCTestCase {
         XCTAssertNil(refreshed.welcomeUrl)
         XCTAssertTrue(TosAcceptance.isAccepted(gridKey: refreshed.key, defaults: defaults))
     }
+
+    // s1828: unverified-TLS opt-in persists per grid,
+    // defaults strict, survives refresh upserts that do
+    // not mention it, and legacy records decode strict.
+    func testAllowInsecureTlsPersistsAndDefaultsStrict() {
+        let defaults = makeTestDefaults()
+        let created = CustomGridStore.upsert(
+            label: "Self Signed Grid",
+            loginUrl: "https://selfsigned.opensim.example:9000/",
+            allowInsecureTls: true,
+            in: defaults
+        )!
+        XCTAssertTrue(created.allowInsecureTls)
+        XCTAssertFalse(created.allowInsecureHTTP)
+        XCTAssertTrue(
+            CustomGridStore.record(
+                forKey: created.key, in: defaults
+            )!.allowInsecureTls
+        )
+        // Refresh-style upsert (no TLS argument) preserves it.
+        let refreshed = CustomGridStore.upsert(
+            label: "Self Signed Grid",
+            loginUrl: "https://selfsigned.opensim.example:9000/",
+            preserveExistingMetadata: false,
+            key: created.key,
+            in: defaults
+        )!
+        XCTAssertTrue(refreshed.allowInsecureTls)
+        // Explicit opt-out wins.
+        let strict = CustomGridStore.upsert(
+            label: "Self Signed Grid",
+            loginUrl: "https://selfsigned.opensim.example:9000/",
+            allowInsecureTls: false,
+            key: created.key,
+            in: defaults
+        )!
+        XCTAssertFalse(strict.allowInsecureTls)
+        // Legacy JSON without the key decodes strict.
+        let legacy = Data(
+            ("\u{5B}{"key":"custom:legacy","
+                + ""label":"Legacy","
+                + ""loginUrl":"https://legacy.example/"}"
+                + "\u{5D}").utf8
+        )
+        let decoded = try! JSONDecoder().decode(
+            [CustomGridRecord].self, from: legacy
+        )
+        XCTAssertFalse(decoded[0].allowInsecureTls)
+    }
 }

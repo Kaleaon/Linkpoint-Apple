@@ -2108,6 +2108,15 @@ final class SessionLifecycleStore {
         endpointSecurityPolicy = EndpointSecurityPolicy(allowsLocal: allowsLocal)
     }
 
+    /// s1828: full-policy update -- the allowsLocal-only
+    /// form dropped the per-grid cleartext/TLS opt-ins
+    /// for every lifecycle-store consumer.
+    func updateEndpointSecurityPolicy(
+        _ policy: EndpointSecurityPolicy
+    ) {
+        endpointSecurityPolicy = policy
+    }
+
     func isEndpointAddressAllowed(_ addressBytes: [UInt8]) -> Bool {
         endpointSecurityPolicy.isAllowed(addressBytes: addressBytes)
     }

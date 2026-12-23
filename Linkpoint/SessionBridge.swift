@@ -599,11 +599,25 @@ final class SessionBridge {
     static func endpointSecurityPolicy(for grid: linkpoint_base.Grid) -> EndpointSecurityPolicy {
         let builtInPublicKeys: Set<String> = ["agni", "aditi", "osgrid", "kitely"]
         let isCustom = !builtInPublicKeys.contains(grid.key) && grid.key != LocalRegion.gridKey
+        // s1828 (Android 13c99ecc): the active grid's own
+        // transport opt-ins reach the session policy.
+        // Custom grids carry the user's cleartext consent
+        // (allowInsecureHTTP) and unverified-TLS toggle;
+        // OSgrid/Kitely presets ship cleartext-on like
+        // Android, Agni/Aditi stay strict, and no preset
+        // ever relaxes TLS verification.
+        let record = isCustom
+            ? CustomGridStore.record(forKey: grid.key) : nil
+        let presetCleartext = grid.key == "osgrid"
+            || grid.key == "kitely"
         return EndpointSecurityPolicy.policyForGrid(
             key: grid.key,
             localKey: LocalRegion.gridKey,
             isCustom: isCustom,
-            loginUrl: grid.loginUrl
+            loginUrl: grid.loginUrl,
+            allowCleartextCaps: presetCleartext
+                || (record?.allowInsecureHTTP ?? false),
+            allowInsecureTls: record?.allowInsecureTls ?? false
         )
     }
 
@@ -5830,7 +5844,7 @@ final class SessionBridge {
         // Compute and propagate the active grid's EndpointSecurityPolicy BEFORE
         // subscribing to StateFlows so early capability emissions are filtered.
         let gridPolicy = Self.endpointSecurityPolicy(for: grid)
-        lifecycleStore.updateEndpointSecurityPolicy(allowsLocal: gridPolicy.allowsLocal)
+        lifecycleStore.updateEndpointSecurityPolicy(gridPolicy)
         teleportStore.updateEndpointSecurityPolicy(gridPolicy)
         commerceInventoryStore.updateEndpointSecurityPolicy(gridPolicy)
         agentProfileSessionHolder.updatePolicy(gridPolicy)
