@@ -1867,6 +1867,172 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(driver.resourcePool.textureCount, 0)
     }
 
+    func testUploadDriverResidencyAccountingAndFlushGatedEviction() {
+        // Session 1834: installs feed noteUpload, resident
+        // resolves feed markUsed, and evictUnusedTextures
+        // destroys only textures unused this frame, only
+        // after a successful flush.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 8,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        driver.isSceneActive = true
+        let texA = UUID()
+        let texB = UUID()
+        driver.residency.noteUpload(id: texA, levelSizes: [16])
+        driver.residency.noteUpload(id: texB, levelSizes: [16])
+        XCTAssertEqual(driver.residency.textureCount, 2)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 32)
+
+        // Explicit evict keeps accounting in sync.
+        _ = driver.evictTextures([texA])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 16)
+
+        // texB was used in its upload frame; a new frame
+        // makes it evictable, but a flush timeout defers.
+        driver.beginResidencyFrame()
+        var flushCalls = 0
+        let deferred = driver.evictUnusedTextures(flushAndWait: {
+            flushCalls += 1
+            return false
+        })
+        XCTAssertEqual(deferred, [])
+        XCTAssertEqual(flushCalls, 1)
+        XCTAssertEqual(driver.residency.textureCount, 1)
+
+        // Successful flush evicts it; a second call has no
+        // victims and does not flush again.
+        let evicted = driver.evictUnusedTextures(flushAndWait: {
+            flushCalls += 1
+            return true
+        })
+        XCTAssertEqual(evicted, [texB])
+        XCTAssertEqual(driver.residency.textureCount, 0)
+        let again = driver.evictUnusedTextures(flushAndWait: {
+            flushCalls += 1
+            return true
+        })
+        XCTAssertEqual(again, [])
+        XCTAssertEqual(flushCalls, 2)
+    }
+
+    func testResidencyFrameResetMakesPriorUsedEvictable() {
+        // Session 1836: the Metal tick now drives
+        // beginResidencyFrame like Filament (session
+        // 1835). A texture resolved in one frame is
+        // protected that frame and becomes an
+        // unused-eviction victim in the next frame if
+        // nothing resolves it again; the Metal handler's
+        // trivially-satisfied flush (ARC retention)
+        // evicts immediately.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 8,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        let texA = UUID()
+        let texB = UUID()
+        driver.residency.noteUpload(id: texA, levelSizes: [16])
+        driver.residency.noteUpload(id: texB, levelSizes: [32])
+
+        driver.beginResidencyFrame()
+        driver.residency.markUsed(id: texA)
+        let first = driver.evictUnusedTextures(flushAndWait: { true })
+        XCTAssertEqual(first, [texB])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+
+        driver.beginResidencyFrame()
+        let second = driver.evictUnusedTextures(flushAndWait: { true })
+        XCTAssertEqual(second, [texA])
+        XCTAssertEqual(driver.residency.textureCount, 0)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 0)
+    }
+
+    func testMemoryWarningEvictionProtectsUsedTextures() {
+        // Mirror cycle 971: the iOS memory-warning handler
+        // drives evictUnusedTextures; textures resolved
+        // this frame survive, unused ones evict only after
+        // a successful flush, and a timeout destroys and
+        // accounts nothing.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 8,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        let texUsed = UUID()
+        let texUnused = UUID()
+        driver.residency.noteUpload(id: texUsed, levelSizes: [16])
+        driver.residency.noteUpload(id: texUnused, levelSizes: [16])
+        driver.beginResidencyFrame()
+        driver.residency.markUsed(id: texUsed)
+
+        var flushCalls = 0
+        var destroyed: [UUID] = []
+        let deferred = driver.evictUnusedTextures(
+            flushAndWait: { flushCalls += 1; return false },
+            destroy: { id, _ in destroyed.append(id) })
+        XCTAssertEqual(deferred, [])
+        XCTAssertEqual(destroyed, [])
+        XCTAssertEqual(driver.residency.textureCount, 2)
+
+        let evicted = driver.evictUnusedTextures(
+            flushAndWait: { flushCalls += 1; return true },
+            destroy: { id, _ in destroyed.append(id) })
+        XCTAssertEqual(evicted, [texUnused])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 16)
+
+        // Only the used texture remains: no victims, no flush.
+        let again = driver.evictUnusedTextures(
+            flushAndWait: { flushCalls += 1; return true },
+            destroy: { id, _ in destroyed.append(id) })
+        XCTAssertEqual(again, [])
+        XCTAssertEqual(flushCalls, 2)
+    }
+
+    func testResidencyAdmissionFlushGateDefersUpload() {
+        // Session 1835: budget/count-cap evictions destroy
+        // resident textures, so admission flushes first; a
+        // timeout defers (nil) with accounting preserved,
+        // and no victims means no flush.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 2,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        driver.residency.budgetBytes = 32
+        let texA = UUID()
+        let texB = UUID()
+        driver.residency.noteUpload(id: texA, levelSizes: [16])
+        driver.residency.noteUpload(id: texB, levelSizes: [16])
+        driver.beginResidencyFrame()
+
+        var flushCalls = 0
+        let deferred = driver.prepareResidencyAdmission(
+            incomingBytes: 16,
+            flushAndWait: { flushCalls += 1; return false })
+        XCTAssertNil(deferred)
+        XCTAssertEqual(flushCalls, 1)
+        XCTAssertEqual(driver.residency.textureCount, 2)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 32)
+
+        let admitted = driver.prepareResidencyAdmission(
+            incomingBytes: 16,
+            flushAndWait: { flushCalls += 1; return true })
+        XCTAssertEqual(admitted, [texA])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 16)
+
+        // Within budget and under the count cap: no flush.
+        let clean = driver.prepareResidencyAdmission(
+            incomingBytes: 16,
+            flushAndWait: { flushCalls += 1; return true })
+        XCTAssertEqual(clean, [])
+        XCTAssertEqual(flushCalls, 2)
+    }
+
     func testWorldCameraMathAvatarRigModelMatrix() {
         let avatar = WorldRenderPrim(
             localId: 42,

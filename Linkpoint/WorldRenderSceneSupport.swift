@@ -287,6 +287,30 @@ final class WorldTextureUploadDriver<GpuTexture> {
     var compressionProfile: TextureCompressionProfile = .uncompressed
     var blockCompressor: TextureBlockCompressor?
     private(set) var gpuTextures: [UUID: GpuTexture] = [:]
+    /// GPU residency accounting (session 1834, engine
+    /// adoption of the cycle-968/969 flush-gated eviction):
+    /// installs feed `noteUpload`, resident resolves feed
+    /// `markUsed`, and every other removal path keeps the
+    /// accounting in sync. Session 1835: the Filament
+    /// engine drives `beginResidencyFrame` per display-link
+    /// tick, so `usedThisFrame` means resolved/uploaded
+    /// this frame and the budget rule can actually evict
+    /// (before that it only grew and nothing was ever
+    /// evictable). `evictUnusedTextures` is still NOT
+    /// called per frame: resolves happen at material-apply
+    /// / rebuild time, not per-frame bind, so unused-this-
+    /// frame would white-out bound textures. Mirror cycle
+    /// 971 wired it as the iOS memory-pressure trigger:
+    /// the Filament engine observes
+    /// `UIApplication.didReceiveMemoryWarningNotification`
+    /// and evicts unused resident textures through the
+    /// flush gate, rebinding evicted ids to white.
+    /// Session 1836 gave the Metal renderer the same
+    /// frame + memory-warning wiring with Metal
+    /// parameters (ARC-retained `MTLTexture`, so the
+    /// flush gate is trivially satisfied and eviction
+    /// just drops the driver's reference).
+    let residency = GpuTextureStore()
 
     init(
         maxTexturePoolBytes: Int64 = WorldRenderSceneDefaults.maxTexturePoolBytes,
@@ -395,6 +419,7 @@ final class WorldTextureUploadDriver<GpuTexture> {
     ) -> GpuTexture? {
         guard let id else { return nil }
         if let existing = gpuTextures[id] {
+            residency.markUsed(id: id)
             return existing
         }
         if let fetcher {
@@ -420,7 +445,9 @@ final class WorldTextureUploadDriver<GpuTexture> {
         createTexture: @escaping (_ width: Int, _ height: Int, _ rgba: Data) -> GpuTexture?,
         onEvictAll: ((_ evicted: [UUID: GpuTexture]) -> Void)? = nil,
         onReplacePrevious: ((_ id: UUID, _ previous: GpuTexture) -> Void)? = nil,
-        onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+        onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil,
+        onResidencyEvict: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil,
+        flushAndWait: (() -> Bool)? = nil
     ) {
         pumpAndUploadWithEntry(
             fetcher: fetcher,
@@ -431,7 +458,9 @@ final class WorldTextureUploadDriver<GpuTexture> {
             },
             onEvictAll: onEvictAll,
             onReplacePrevious: onReplacePrevious,
-            onInstalled: onInstalled
+            onInstalled: onInstalled,
+            onResidencyEvict: onResidencyEvict,
+            flushAndWait: flushAndWait
         )
     }
 
@@ -449,7 +478,9 @@ final class WorldTextureUploadDriver<GpuTexture> {
         ) -> GpuTexture?,
         onEvictAll: ((_ evicted: [UUID: GpuTexture]) -> Void)? = nil,
         onReplacePrevious: ((_ id: UUID, _ previous: GpuTexture) -> Void)? = nil,
-        onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+        onInstalled: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil,
+        onResidencyEvict: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil,
+        flushAndWait: (() -> Bool)? = nil
     ) {
         guard canContinue(), let fetcher else { return }
         uploadCoordinator.beginFrameBudget()
@@ -475,6 +506,26 @@ final class WorldTextureUploadDriver<GpuTexture> {
                     return false
                 }
 
+                // Flush-gated residency admission (session
+                // 1835, Android PR #3702 at the destroy
+                // site): budget/count-cap evictions destroy
+                // resident textures, so they must not run
+                // until Filament has flushed past in-flight
+                // frames. A flush timeout defers this upload
+                // (requeued, drain stops) with accounting
+                // untouched; no victims means no flush.
+                let incomingBytes = TextureEviction.gpuBytes(
+                    levelSizes: entry.data.levels.map { $0.count })
+                guard self.prepareResidencyAdmission(
+                    incomingBytes: incomingBytes,
+                    flushAndWait: flushAndWait,
+                    destroy: onResidencyEvict
+                ) != nil else {
+                    self.resourcePool.textureStreamer
+                        .requeueReadyForGpu(req)
+                    return false
+                }
+
                 guard let tex = createTexture(req, entry, rgba) else {
                     return true
                 }
@@ -482,11 +533,27 @@ final class WorldTextureUploadDriver<GpuTexture> {
                 if self.gpuTextures.count >= self.maxResidentGpuTextures {
                     onEvictAll?(self.gpuTextures)
                     self.gpuTextures.removeAll(keepingCapacity: true)
+                    self.residency.clear()
                 }
                 if let previous = self.gpuTextures.removeValue(forKey: req.id) {
                     onReplacePrevious?(req.id, previous)
                 }
                 self.gpuTextures[req.id] = tex
+                // Budget-rule residency eviction: ids the store
+                // evicted to admit this upload leave the resident
+                // dictionary here and reach the caller's destroy
+                // (rebind first) via `onResidencyEvict`. Callers
+                // that pass no closure (Metal) simply drop the
+                // handle, which ARC releases.
+                let residencyEvicted = self.residency.noteUpload(
+                    id: req.id,
+                    levelSizes: entry.data.levels.map { $0.count }
+                )
+                for evictedId in residencyEvicted where evictedId != req.id {
+                    if let evictedTex = self.gpuTextures.removeValue(forKey: evictedId) {
+                        onResidencyEvict?(evictedId, evictedTex)
+                    }
+                }
                 onInstalled?(req.id, tex)
                 self.uploadCoordinator.budget.recordUpload(estimatedBytes: estimatedBytes)
                 if consumeImmediately,
@@ -511,6 +578,7 @@ final class WorldTextureUploadDriver<GpuTexture> {
         guard !ids.isEmpty else { return [] }
         var evicted = Set<UUID>()
         for id in ids {
+            residency.remove(id: id)
             if let removed = gpuTextures.removeValue(forKey: id) {
                 destroy?(id, removed)
                 evicted.insert(id)
@@ -531,6 +599,86 @@ final class WorldTextureUploadDriver<GpuTexture> {
         return evictedGpu.union(evictedPool)
     }
 
+    /// Flush-gated admission for an incoming upload
+    /// (session 1835): evicts budget-rule victims (oldest
+    /// first, never used this frame) and destroys them via
+    /// `destroy`, but only after `flushAndWait` succeeds
+    /// when the caller supplies one; the count-cap
+    /// evict-all the pump performs next is covered by the
+    /// same flush. Returns the evicted ids, or `nil` when
+    /// a flush timeout defers admission (nothing evicted,
+    /// accounting preserved — the caller requeues the
+    /// upload and retries next frame). Within budget and
+    /// under the count cap, no flush is performed. A nil
+    /// `flushAndWait` keeps the ungated behaviour for
+    /// callers with no in-flight-frame hazard (Metal/ARC).
+    @discardableResult
+    func prepareResidencyAdmission(
+        incomingBytes: Int64,
+        flushAndWait: (() -> Bool)?,
+        destroy: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+    ) -> [UUID]? {
+        let residentCount = max(gpuTextures.count,
+                                residency.textureCount)
+        let countCapHit = residentCount >= maxResidentGpuTextures
+        let evicted: [UUID]
+        if let flushAndWait {
+            if countCapHit,
+               residency.textureBytesUsed + incomingBytes
+                   <= residency.budgetBytes {
+                // Count-cap evict-all alone still destroys
+                // resident textures: same flush gate.
+                guard flushAndWait() else { return nil }
+                evicted = []
+            } else if let gated = residency.evictForAdmission(
+                incomingBytes: incomingBytes,
+                flushAndWait: flushAndWait) {
+                evicted = gated
+            } else {
+                return nil
+            }
+        } else {
+            evicted = residency.evictFor(incomingBytes: incomingBytes)
+        }
+        for id in evicted {
+            if let removed = gpuTextures.removeValue(forKey: id) {
+                destroy?(id, removed)
+            }
+        }
+        return evicted
+    }
+
+    /// Start a residency frame: clears the used-this-frame
+    /// set so `evictUnusedTextures` can tell bound textures
+    /// from idle ones. The engine frame loop is the caller
+    /// (wiring owed; see `residency`).
+    func beginResidencyFrame() {
+        residency.beginFrame()
+    }
+
+    /// Flush-gated unused-texture eviction (cycles 968/969
+    /// contract at the driver that owns the resident
+    /// dictionary): destroys every resident texture not
+    /// resolved this frame, oldest-used first, only after
+    /// `flushAndWait` succeeds; a flush timeout destroys
+    /// nothing and preserves accounting for a next-frame
+    /// retry; no victims means no flush. The CPU pool entry
+    /// stays, so a re-resolve re-uploads without a refetch.
+    @discardableResult
+    func evictUnusedTextures(
+        flushAndWait: () -> Bool,
+        destroy: ((_ id: UUID, _ texture: GpuTexture) -> Void)? = nil
+    ) -> [UUID] {
+        let evicted = residency.evictAllUnusedThisFrame(
+            flushAndWait: flushAndWait)
+        for id in evicted {
+            if let removed = gpuTextures.removeValue(forKey: id) {
+                destroy?(id, removed)
+            }
+        }
+        return evicted
+    }
+
     /// Destroys resident GPU textures and clears the texture resource pool.
     func tearDown(destroy: ((GpuTexture) -> Void)? = nil) {
         if let destroy {
@@ -539,6 +687,7 @@ final class WorldTextureUploadDriver<GpuTexture> {
             }
         }
         gpuTextures.removeAll()
+        residency.clear()
         resourcePool.clear()
     }
 }

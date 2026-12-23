@@ -225,6 +225,7 @@
 		C497497497497460 /* LiveRegionsPanelFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */; };
 		C498498498498460 /* ReflowOverflowPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C498498498498461 /* ReflowOverflowPolicy.swift */; };
 		C499499499499460 /* InventoryRecentGivePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C499499499499461 /* InventoryRecentGivePolicy.swift */; };
+		C972972972972460 /* InventoryDateFilterPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C972972972972461 /* InventoryDateFilterPolicy.swift */; };
 		C500500500500460 /* InventoryBatchFetchPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C500500500500461 /* InventoryBatchFetchPolicy.swift */; };
 		C82500000000000000000001 /* PickerFilterGenerationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82500000000000000000002 /* PickerFilterGenerationPolicy.swift */; };
 		C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502461 /* FireTriggerZoomPolicy.swift */; };
@@ -521,6 +522,7 @@
 		C497497497497462 /* LiveRegionsPanelFocusPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */; };
 		C498498498498462 /* ReflowOverflowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C498498498498463 /* ReflowOverflowPolicyTests.swift */; };
 		C499499499499462 /* InventoryRecentGivePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C499499499499463 /* InventoryRecentGivePolicyTests.swift */; };
+		C972972972972462 /* InventoryDateFilterPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C972972972972463 /* InventoryDateFilterPolicyTests.swift */; };
 		C500500500500462 /* InventoryBatchFetchPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C500500500500463 /* InventoryBatchFetchPolicyTests.swift */; };
 		C82500000000000000000003 /* PickerFilterGenerationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C82500000000000000000004 /* PickerFilterGenerationPolicyTests.swift */; };
 		C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C502502502502463 /* FireTriggerZoomPolicyTests.swift */; };
@@ -1374,6 +1376,7 @@
 		C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionsPanelFocusPolicy.swift; sourceTree = "<group>"; };
 		C498498498498461 /* ReflowOverflowPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowOverflowPolicy.swift; sourceTree = "<group>"; };
 		C499499499499461 /* InventoryRecentGivePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryRecentGivePolicy.swift; sourceTree = "<group>"; };
+		C972972972972461 /* InventoryDateFilterPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryDateFilterPolicy.swift; sourceTree = "<group>"; };
 		C500500500500461 /* InventoryBatchFetchPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryBatchFetchPolicy.swift; sourceTree = "<group>"; };
 		C82500000000000000000002 /* PickerFilterGenerationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerFilterGenerationPolicy.swift; sourceTree = "<group>"; };
 		C502502502502461 /* FireTriggerZoomPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicy.swift; sourceTree = "<group>"; };
@@ -1670,6 +1673,7 @@
 		C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveRegionsPanelFocusPolicyTests.swift; sourceTree = "<group>"; };
 		C498498498498463 /* ReflowOverflowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReflowOverflowPolicyTests.swift; sourceTree = "<group>"; };
 		C499499499499463 /* InventoryRecentGivePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryRecentGivePolicyTests.swift; sourceTree = "<group>"; };
+		C972972972972463 /* InventoryDateFilterPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryDateFilterPolicyTests.swift; sourceTree = "<group>"; };
 		C500500500500463 /* InventoryBatchFetchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryBatchFetchPolicyTests.swift; sourceTree = "<group>"; };
 		C82500000000000000000004 /* PickerFilterGenerationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PickerFilterGenerationPolicyTests.swift; sourceTree = "<group>"; };
 		C502502502502463 /* FireTriggerZoomPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FireTriggerZoomPolicyTests.swift; sourceTree = "<group>"; };
@@ -2526,6 +2530,7 @@
 				C497497497497461 /* LiveRegionsPanelFocusPolicy.swift */,
 				C498498498498461 /* ReflowOverflowPolicy.swift */,
 				C499499499499461 /* InventoryRecentGivePolicy.swift */,
+				C972972972972461 /* InventoryDateFilterPolicy.swift */,
 				C500500500500461 /* InventoryBatchFetchPolicy.swift */,
 				C82500000000000000000002 /* PickerFilterGenerationPolicy.swift */,
 				C502502502502461 /* FireTriggerZoomPolicy.swift */,
@@ -3175,6 +3180,7 @@
 				C497497497497463 /* LiveRegionsPanelFocusPolicyTests.swift */,
 				C498498498498463 /* ReflowOverflowPolicyTests.swift */,
 				C499499499499463 /* InventoryRecentGivePolicyTests.swift */,
+				C972972972972463 /* InventoryDateFilterPolicyTests.swift */,
 				C500500500500463 /* InventoryBatchFetchPolicyTests.swift */,
 				C82500000000000000000004 /* PickerFilterGenerationPolicyTests.swift */,
 				C502502502502463 /* FireTriggerZoomPolicyTests.swift */,
@@ -3775,6 +3781,7 @@
 				C497497497497460 /* LiveRegionsPanelFocusPolicy.swift in Sources */,
 				C498498498498460 /* ReflowOverflowPolicy.swift in Sources */,
 				C499499499499460 /* InventoryRecentGivePolicy.swift in Sources */,
+				C972972972972460 /* InventoryDateFilterPolicy.swift in Sources */,
 				C500500500500460 /* InventoryBatchFetchPolicy.swift in Sources */,
 				C82500000000000000000001 /* PickerFilterGenerationPolicy.swift in Sources */,
 				C502502502502460 /* FireTriggerZoomPolicy.swift in Sources */,
@@ -4398,6 +4405,7 @@
 				C497497497497462 /* LiveRegionsPanelFocusPolicyTests.swift in Sources */,
 				C498498498498462 /* ReflowOverflowPolicyTests.swift in Sources */,
 				C499499499499462 /* InventoryRecentGivePolicyTests.swift in Sources */,
+				C972972972972462 /* InventoryDateFilterPolicyTests.swift in Sources */,
 				C500500500500462 /* InventoryBatchFetchPolicyTests.swift in Sources */,
 				C82500000000000000000003 /* PickerFilterGenerationPolicyTests.swift in Sources */,
 				C502502502502462 /* FireTriggerZoomPolicyTests.swift in Sources */,
