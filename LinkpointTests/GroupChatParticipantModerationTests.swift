@@ -491,3 +491,30 @@ final class ContentsInventoryPickerLabelsTests: XCTestCase {
         )
     }
 }
+
+/// Mirror cycle 979: live-roster eject gating
+/// (Android 1381afec) -- group only, never self,
+/// `GP_MEMBER_EJECT` required, hidden while pending.
+final class GroupRosterEjectPolicyTests: XCTestCase {
+    func testEjectGatingGrid() {
+        for isConference in [false, true] {
+            for isSelf in [false, true] {
+                for canEject in [false, true] {
+                    for isPending in [false, true] {
+                        XCTAssertEqual(
+                            GroupRosterEjectPolicy
+                                .canShowEject(
+                                    isConference: isConference,
+                                    isSelf: isSelf,
+                                    canEjectMembers: canEject,
+                                    isPending: isPending
+                                ),
+                            !isConference && !isSelf
+                                && canEject && !isPending
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

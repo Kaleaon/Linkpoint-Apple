@@ -1275,6 +1275,25 @@ enum GroupChatModerationRules {
     }
 }
 
+/// Mirror cycle 979: live-roster eject gating (Android
+/// 1381afec). Eject is a group-membership action, so it
+/// never shows in an ad-hoc conference, never targets
+/// self, requires the `GP_MEMBER_EJECT` power (the store
+/// re-checks and refuses owners), and hides while an
+/// eject for that resident is already in flight so a
+/// double tap cannot queue a second request.
+enum GroupRosterEjectPolicy {
+    static func canShowEject(
+        isConference: Bool,
+        isSelf: Bool,
+        canEjectMembers: Bool,
+        isPending: Bool
+    ) -> Bool {
+        !isConference && !isSelf && canEjectMembers
+            && !isPending
+    }
+}
+
 /// One role in a group (`GroupRoleDataReply`).
 struct GroupRoleRow: Identifiable, Equatable, Sendable {
     let id: UUID

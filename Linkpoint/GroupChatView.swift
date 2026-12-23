@@ -1207,6 +1207,12 @@ private struct GroupSessionParticipantListView: View {
     let hideResidentNames: Bool
     let selfAgentId: UUID?
 
+    @State private var pendingEjectIds: Set<UUID> = []
+    @State private var confirmEjectTarget:
+        GroupSessionParticipantRow?
+    @State private var ejectStatus:
+        GroupNoticeStatusFeedback?
+
     private var moderationStatus: GroupNoticeStatusFeedback? {
         socialChatStore.moderationStatusBySession[sessionId]
     }
@@ -1273,6 +1279,15 @@ private struct GroupSessionParticipantListView: View {
                 .accessibilityIdentifier("group_session_moderation_status_banner")
             }
 
+            if let ejectStatus {
+                AccessibleStatusBanner(
+                    ejectStatus.message,
+                    role: ejectStatus.isError ? .error : .status
+                )
+                .padding(.horizontal, 10)
+                .accessibilityIdentifier("group_roster_eject_status_banner")
+            }
+
             if participants.isEmpty {
                 Text(L10n.Shell.Voice.noOneIsInVoice.key)
                     .linkpointFont(.subheadline)
@@ -1291,7 +1306,16 @@ private struct GroupSessionParticipantListView: View {
                                 canModerate: canModerate,
                                 hideResidentNames: hideResidentNames,
                                 isSelf: selfAgentId == row.id,
-                                isModerationPending: isModerationPending
+                                isModerationPending: isModerationPending,
+                                canEjectMembers: socialChatStore
+                                    .canEjectFromGroup(
+                                        groupId: sessionId
+                                    ),
+                                isEjectPending: pendingEjectIds
+                                    .contains(row.id),
+                                onRequestEject: {
+                                    confirmEjectTarget = row
+                                }
                             )
                         }
                     }
@@ -1301,12 +1325,66 @@ private struct GroupSessionParticipantListView: View {
             }
         }
         .background(theme.scheme.surfaceContainerLow.color)
+        .confirmationDialog(
+            L10n.Shell.Groups.ejectMember
+                .localized(in: locale),
+            isPresented: Binding(
+                get: { confirmEjectTarget != nil },
+                set: { if !$0 { confirmEjectTarget = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let target = confirmEjectTarget {
+                Button(
+                    L10n.Shell.Groups.ejectMember
+                        .localized(in: locale),
+                    role: .destructive
+                ) {
+                    confirmEjectTarget = nil
+                    ejectStatus = nil
+                    pendingEjectIds.insert(target.id)
+                    socialChatStore.ejectGroupMembers(
+                        groupId: sessionId,
+                        memberIds: [target.id]
+                    ) { outcome in
+                        pendingEjectIds.remove(target.id)
+                        ejectStatus =
+                            GroupNoticeStatusFeedback(
+                                message: outcome.message,
+                                isError: !outcome.isSuccess
+                            )
+                    }
+                }
+                .accessibilityIdentifier(
+                    "group_roster_eject_confirm"
+                )
+            }
+            Button(
+                L10n.Common.cancel.localized(in: locale),
+                role: .cancel
+            ) {
+                confirmEjectTarget = nil
+            }
+            .accessibilityIdentifier(
+                "group_roster_eject_cancel"
+            )
+        } message: {
+            if let target = confirmEjectTarget {
+                Text(
+                    target.resolvedDisplayName(
+                        hideResidentNames: hideResidentNames,
+                        isSelf: false
+                    )
+                )
+            }
+        }
     }
 }
 
 /// One row inside `GroupSessionParticipantListView` with separate personal
 /// mute controls (D-VMM-5) and moderator-only actions (D-VMM-3).
 private struct GroupSessionParticipantRowView: View {
+    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -1317,6 +1395,18 @@ private struct GroupSessionParticipantRowView: View {
     let hideResidentNames: Bool
     let isSelf: Bool
     let isModerationPending: Bool
+    let canEjectMembers: Bool
+    let isEjectPending: Bool
+    let onRequestEject: () -> Void
+
+    private var canShowEject: Bool {
+        GroupRosterEjectPolicy.canShowEject(
+            isConference: isConference,
+            isSelf: isSelf,
+            canEjectMembers: canEjectMembers,
+            isPending: isEjectPending
+        )
+    }
 
     private var displayedName: String {
         row.resolvedDisplayName(hideResidentNames: hideResidentNames, isSelf: isSelf)
@@ -1372,7 +1462,7 @@ private struct GroupSessionParticipantRowView: View {
                 .accessibilityIdentifier("group_session_participant_personal_mute_\(row.id.uuidString)")
             }
 
-            if !perParticipantActions.isEmpty {
+            if !perParticipantActions.isEmpty || canShowEject {
                 Menu {
                     ForEach(perParticipantActions, id: \.self) { action in
                         Button {
@@ -1388,6 +1478,19 @@ private struct GroupSessionParticipantRowView: View {
                         } label: {
                             Label(action.menuTitle, systemImage: action.systemImage)
                         }
+                    }
+                    if canShowEject {
+                        Button(role: .destructive) {
+                            onRequestEject()
+                        } label: {
+                            Label(
+                                L10n.Shell.Groups.ejectMember.key,
+                                systemImage: "person.badge.minus"
+                            )
+                        }
+                        .accessibilityIdentifier(
+                            "group_roster_eject_\(row.id.uuidString)"
+                        )
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -1420,6 +1523,16 @@ private struct GroupSessionParticipantRowView: View {
                             Label(action.menuTitle, systemImage: action.systemImage)
                         }
                     }
+                }
+            }
+            if canShowEject {
+                Button(role: .destructive) {
+                    onRequestEject()
+                } label: {
+                    Label(
+                        L10n.Shell.Groups.ejectMember.key,
+                        systemImage: "person.badge.minus"
+                    )
                 }
             }
         }
