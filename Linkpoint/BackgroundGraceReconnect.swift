@@ -317,6 +317,18 @@ enum BackgroundGraceReconnectPolicy {
     /// Android `BACKGROUND_IDLE_AGENT_UPDATE_INTERVAL_MS`.
     static let backgroundIdleAgentUpdateIntervalMs: Int64 = 25_000
 
+    /// Android `BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS`.
+    static let backgroundKeepaliveWorkTimeoutMs: Int64 = 3_500
+
+    /// Android heartbeat budget clamp: at least 1 ms and
+    /// strictly under the 5,000 ms wake-lock ceiling
+    /// (`workTimeoutMs.coerceIn(1, 5_000 - 1)`).
+    static func heartbeatWorkBudgetMs(
+        _ workTimeoutMs: Int64
+    ) -> Int64 {
+        min(max(workTimeoutMs, 1), 4_999)
+    }
+
     /// Android `resolveScheduleTarget`: stopped, offline,
     /// foregrounded, or logging out cancels everything; a
     /// scheduled reconnect backoff wins over keepalive (even

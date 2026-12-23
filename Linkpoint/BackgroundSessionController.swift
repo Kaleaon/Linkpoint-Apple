@@ -157,10 +157,16 @@ final class BackgroundSessionLifecycleController {
     /// `autoReloginDelayMs` before an attempt, `.attempting`
     /// while a relogin is in flight, `.exhausted` when the
     /// attempt gate gives up, `.idle` otherwise. This is the
-    /// phase source c955 lacked; heartbeat still has no iOS
-    /// source and stays false rather than being invented.
+    /// phase source c955 lacked; s1817 adds the heartbeat
+    /// source below, so neither input is invented.
     private(set) var autoReconnectPhase:
         BackgroundGraceReconnectPolicy.AutoReconnectPhase = .idle
+    /// s1817: true while `executeBackgroundHeartbeat` runs --
+    /// the heartbeat source c955/s1815 lacked. While true,
+    /// keepalive sync neither arms nor reschedules (Android
+    /// `activeHeartbeatJob` guard); eligibility loss still
+    /// cancels.
+    private(set) var heartbeatActive = false
     private var lastKeepaliveAgentPaused = false
     private var lastKeepaliveOnline = true
     private var hasKeepaliveInputs = false
@@ -428,7 +434,7 @@ final class BackgroundSessionLifecycleController {
         agentPaused: Bool,
         online: Bool = true,
         autoReconnectPhase: BackgroundGraceReconnectPolicy.AutoReconnectPhase? = nil,
-        heartbeatActive: Bool = false
+        heartbeatActive: Bool? = nil
     ) -> BackgroundGraceReconnectPolicy.KeepaliveSyncAction {
         lastKeepaliveAgentPaused = agentPaused
         lastKeepaliveOnline = online
@@ -444,7 +450,7 @@ final class BackgroundSessionLifecycleController {
         let action = BackgroundGraceReconnectPolicy.keepaliveSyncAction(
             current: keepaliveScheduleTarget,
             next: next,
-            heartbeatActive: heartbeatActive
+            heartbeatActive: heartbeatActive ?? self.heartbeatActive
         )
         switch action {
         case .arm(let target), .reschedule(let target):
@@ -455,6 +461,56 @@ final class BackgroundSessionLifecycleController {
             break
         }
         return action
+    }
+
+    /// Executes one background heartbeat flush in Android
+    /// `BackgroundKeepaliveScheduler.onAlarmTriggered`
+    /// parameters: overlapping triggers coalesce (a second
+    /// call while one runs is a no-op returning false),
+    /// disconnected/logging-out sessions skip the flush
+    /// (Android still wakes auto-reconnect there; iOS phase
+    /// loop is separate, so nothing is faked), the work is
+    /// bounded by the clamped budget (default 3,500 ms,
+    /// Android `BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS`, capped
+    /// under its 5,000 ms wake lock), errors are swallowed,
+    /// and scheduling re-syncs with the last bridge inputs
+    /// once the heartbeat clears. The flush itself -- waking
+    /// UDP/EventQueue loops -- is caller-supplied; no iOS
+    /// alarm wakeup exists, so callers invoke this from the
+    /// finite grace window. Returns whether work ran.
+    @discardableResult
+    func executeBackgroundHeartbeat(
+        workTimeoutMs: Int64 =
+            BackgroundGraceReconnectPolicy
+                .backgroundKeepaliveWorkTimeoutMs,
+        work: @escaping @MainActor () async throws -> Void
+    ) async -> Bool {
+        guard !heartbeatActive else { return false }
+        let state = currentConnectionState()
+        guard state != .disconnected, state != .loggingOut
+        else { return false }
+        heartbeatActive = true
+        let budgetMs = BackgroundGraceReconnectPolicy
+            .heartbeatWorkBudgetMs(workTimeoutMs)
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { @MainActor in
+                try? await work()
+            }
+            group.addTask {
+                try? await Task.sleep(
+                    for: .milliseconds(budgetMs))
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
+        heartbeatActive = false
+        if hasKeepaliveInputs {
+            _ = syncKeepaliveSchedule(
+                agentPaused: lastKeepaliveAgentPaused,
+                online: lastKeepaliveOnline
+            )
+        }
+        return true
     }
 
     private func cancelKeepaliveSchedule() {

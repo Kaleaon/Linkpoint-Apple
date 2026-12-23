@@ -1143,4 +1143,41 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertNil(controller.keepaliveScheduleTarget)
         XCTAssertEqual(controller.autoReconnectPhase, .exhausted)
     }
+
+    // s1817: heartbeat execution source -- budget clamp,
+    // tracked flag blocks arm/reschedule mid-flush, nested
+    // trigger coalesces, flag clears and re-sync arms after.
+    @MainActor
+    func testBackgroundHeartbeatExecutionSource() async {
+        typealias G = BackgroundGraceReconnectPolicy
+        XCTAssertEqual(G.heartbeatWorkBudgetMs(0), 1)
+        XCTAssertEqual(G.heartbeatWorkBudgetMs(3_500), 3_500)
+        XCTAssertEqual(G.heartbeatWorkBudgetMs(99_999), 4_999)
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { _ in }
+        )
+        controller.handleSceneActivityChanged(.background)
+        var nestedRan = true
+        var syncDuring: G.KeepaliveSyncAction?
+        let ran = await controller.executeBackgroundHeartbeat {
+            XCTAssertTrue(controller.heartbeatActive)
+            syncDuring = controller.syncKeepaliveSchedule(
+                agentPaused: true, online: true)
+            nestedRan = await controller
+                .executeBackgroundHeartbeat {}
+        }
+        XCTAssertTrue(ran)
+        XCTAssertFalse(nestedRan)
+        XCTAssertEqual(syncDuring, .keep)
+        XCTAssertFalse(controller.heartbeatActive)
+        // Re-sync after the flush arms the owed keepalive.
+        XCTAssertEqual(
+            controller.keepaliveScheduleTarget,
+            G.KeepaliveScheduleTarget(
+                mode: .keepalive, delayMs: 25_000))
+    }
 }
