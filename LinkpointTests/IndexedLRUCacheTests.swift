@@ -413,4 +413,47 @@ final class IndexedLRUCacheTests: XCTestCase {
             "GpuTextureStore per-op latency scaled super-constantly from N=100 (\(store100)ns) to N=4000 (\(store4000)ns)"
         )
     }
+
+    func testFlushGatedEvictionDefersOnTimeoutAndRetries() {
+        let store = GpuTextureStore()
+        let keep = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let drop1 = UUID(uuidString: "22222222-3333-4444-5555-666666666666")!
+        let drop2 = UUID(uuidString: "33333333-4444-5555-6666-777777777777")!
+        for id in [drop1, drop2, keep] {
+            store.noteUpload(id: id, levelSizes: [100])
+        }
+        store.beginFrame()
+        store.markUsed(id: keep)
+        var flushes = 0
+        let deferred = store.evictAllUnusedThisFrame(flushAndWait: {
+            flushes += 1
+            return false
+        })
+        XCTAssertEqual(deferred, [])
+        XCTAssertEqual(flushes, 1)
+        XCTAssertEqual(store.textureCount, 3)
+        XCTAssertEqual(store.textureBytesUsed, 300)
+        let evicted = store.evictAllUnusedThisFrame(flushAndWait: { true })
+        XCTAssertEqual(evicted, [drop1, drop2])
+        XCTAssertEqual(store.textureCount, 1)
+        XCTAssertEqual(store.textureBytesUsed, 100)
+        // No victims left: the flush is not even attempted.
+        let none = store.evictAllUnusedThisFrame(flushAndWait: {
+            flushes += 1
+            return false
+        })
+        XCTAssertEqual(none, [])
+        XCTAssertEqual(flushes, 1)
+        // Budget trigger: same deferral, accounting preserved.
+        store.budgetBytes = 50
+        let budgetDeferred = store.evictFor(incomingBytes: 0,
+                                            flushAndWait: { false })
+        XCTAssertEqual(budgetDeferred, [])
+        XCTAssertEqual(store.textureCount, 1)
+        store.beginFrame()
+        let budgetEvicted = store.evictFor(incomingBytes: 0,
+                                           flushAndWait: { true })
+        XCTAssertEqual(budgetEvicted, [keep])
+        XCTAssertEqual(store.textureCount, 0)
+    }
 }

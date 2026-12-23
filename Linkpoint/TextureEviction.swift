@@ -253,6 +253,42 @@ final class GpuTextureStore {
         return victims
     }
 
+    /// Flush-gated unreferenced eviction (mirror cycle 968,
+    /// Android PR #3702): the caller destroys the returned
+    /// ids, so destruction must not proceed until Filament
+    /// has flushed -- a texture still referenced by an
+    /// in-flight frame must not be destroyed under it. No
+    /// victims means no flush (Android returns before
+    /// flushing when its eviction set is empty); a flush
+    /// timeout (`false`) defers the whole eviction and
+    /// preserves resident accounting untouched, so the
+    /// next frame can retry. The ungated form above stays
+    /// for the memory-warning path, where the OS demand
+    /// outranks deferral.
+    @discardableResult
+    func evictAllUnusedThisFrame(flushAndWait: () -> Bool) -> [UUID] {
+        guard bytes.keys.contains(where: { !usedThisFrame.contains($0) })
+        else { return [] }
+        guard flushAndWait() else { return [] }
+        return evictAllUnusedThisFrame()
+    }
+
+    /// Flush-gated budget eviction, same contract as above
+    /// for the tier-cap/budget trigger (Android
+    /// `enforceTierCap`): over-budget with an evictable
+    /// victim flushes first; timeout defers with accounting
+    /// preserved; within budget or nothing evictable never
+    /// flushes.
+    @discardableResult
+    func evictFor(incomingBytes: Int64,
+                  flushAndWait: () -> Bool) -> [UUID] {
+        guard bytesUsed + incomingBytes > budgetBytes,
+              bytes.keys.contains(where: { !usedThisFrame.contains($0) })
+        else { return [] }
+        guard flushAndWait() else { return [] }
+        return evictFor(incomingBytes: incomingBytes)
+    }
+
     /// Drop all accounting. Called on logout — a texture never
     /// survives logout into the next region. (The Filament destroy
     /// for each held id is the renderer remainder's, as in
