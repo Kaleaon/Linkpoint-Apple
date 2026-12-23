@@ -1,0 +1,7 @@
+# Mirror cycle 963 (iOS): per-grid cleartext/TLS caps opt-in (Android 13c99ecc slice)
+
+Apple e077070c..420a211e s1825 host flip verified-already, not duplicated. Android 07d6224c..8937ace0 ahead16 (DesktopAdaptation token wiring + CI config-cache + unused-import removal) -- no smaller iOS contract taken; queued 13c99ecc https/caps contract advanced one bounded slice.
+
+Landed in EndpointSecurityPolicy: allowCleartextCaps + allowInsecureTls carried per active grid (defaults strict, Agni/Aditi false; .allowLocal carries cleartext like Android LOCAL preset), policyForGrid opt-in parameters, requireHttpsOrLoopback allowCleartext + requireHttpsOrLoopbackOrGridOptIn (URLs verbatim, never scheme-rewritten), and capability filtering now enforces HTTPS: cleartext caps kept only for loopback, grid opt-in, or official ViewerAsset on a trusted Linden host (asset-cdn.glb.agni.lindenlab.com); dropped cleartext cap names reported sorted for the user notice (never URLs/tokens). Previously iOS filtering checked literal hosts only, so public cleartext caps passed.
+
+Defects/gaps disclosed, not faked: iOS ATS still blocks cleartext loads in release (no exception domains) and no URLSession challenge delegate honours allowInsecureTls yet -- flags/policy only, transport wiring owed. Grid preset/toggle UI, redirect downgrade + POST body preservation, tombstone/cache-poisoning slices of 13c99ecc remain queued. UNVERIFIED-ON-APPLE (no Xcode here). Mirror out: mac equivalent at gate.

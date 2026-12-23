@@ -65,10 +65,44 @@ public struct EndpointBlockedError: Error, Equatable, Sendable {
 /// Local/OpenSim grids opt in explicitly via `.allowLocal`.
 public struct EndpointSecurityPolicy: Equatable, Sendable {
     public let allowsLocal: Bool
-    public init(allowsLocal: Bool) { self.allowsLocal = allowsLocal }
+    /// Per-grid cleartext opt-in (Android 13c99ecc
+    /// `Grid.allowCleartextCaps`): true only when the
+    /// user opted this specific grid into http://
+    /// login/seed/capability URLs (custom/OpenSim;
+    /// OSgrid/Kitely/Local presets on, Agni/Aditi
+    /// strict). Never a global loosening: the policy
+    /// is swapped per active grid, capability URLs
+    /// are used verbatim, schemes never rewritten.
+    /// iOS parameter: ATS still governs the actual
+    /// load (no exception domains declared), so this
+    /// flag alone does not make cleartext loadable
+    /// in release -- transport/ATS wiring is owed.
+    public let allowCleartextCaps: Bool
+    /// Per-grid unverified-TLS opt-in (Android
+    /// `Grid.allowInsecureTls`, official viewer
+    /// `NoVerifySSLCert` equivalent) for self-signed
+    /// OpenSim https; default strict. Carried here
+    /// only: the URLSession challenge delegate that
+    /// would honour it is owed, nothing relaxes
+    /// verification yet.
+    public let allowInsecureTls: Bool
+    public init(
+        allowsLocal: Bool,
+        allowCleartextCaps: Bool = false,
+        allowInsecureTls: Bool = false
+    ) {
+        self.allowsLocal = allowsLocal
+        self.allowCleartextCaps = allowCleartextCaps
+        self.allowInsecureTls = allowInsecureTls
+    }
 
     public static let publicOnly = EndpointSecurityPolicy(allowsLocal: false)
-    public static let allowLocal = EndpointSecurityPolicy(allowsLocal: true)
+    /// Local grid: Android LOCAL preset also carries
+    /// the cleartext opt-in, so local OpenSim caps
+    /// on private literals survive filtering.
+    public static let allowLocal = EndpointSecurityPolicy(
+        allowsLocal: true, allowCleartextCaps: true
+    )
 
     /// Bounded redirect chain (Android `MAX_REDIRECTS`).
     public static let maxRedirects = 5
@@ -342,12 +376,19 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// an explicit local literal, gets `.allowLocal`;
     /// everything else stays `.publicOnly`.
     public static func policyForGrid(
-        key: String, localKey: String, isCustom: Bool, loginUrl: String
+        key: String, localKey: String, isCustom: Bool, loginUrl: String,
+        allowCleartextCaps: Bool = false,
+        allowInsecureTls: Bool = false
     ) -> EndpointSecurityPolicy {
-        if key == localKey || (isCustom && isExplicitLocalUrl(loginUrl)) {
-            return .allowLocal
-        }
-        return .publicOnly
+        let local = key == localKey
+            || (isCustom && isExplicitLocalUrl(loginUrl))
+        return EndpointSecurityPolicy(
+            allowsLocal: local,
+            // Local preset opt-in OR the grid's own
+            // user toggle; Agni/Aditi pass false.
+            allowCleartextCaps: local || allowCleartextCaps,
+            allowInsecureTls: allowInsecureTls
+        )
     }
 
     // MARK: - URL parsing / HTTPS
@@ -381,14 +422,31 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
     /// for exact loopback literals when allowed (Android
     /// `requireHttpsOrLoopback` — login, grid-info, status).
     public static func requireHttpsOrLoopback(
-        _ rawUrl: String, allowLoopback: Bool = true
+        _ rawUrl: String, allowLoopback: Bool = true,
+        allowCleartext: Bool = false
     ) throws -> URL {
         let url = try parseHttpUrl(rawUrl)
         if url.scheme?.lowercased() == "https" { return url }
         if allowLoopback && isLoopbackHost(url.host) { return url }
+        // Per-grid opt-in only; URL used verbatim,
+        // never scheme-rewritten (Android 13c99ecc).
+        if allowCleartext { return url }
         throw EndpointBlockedError(
             "HTTPS is required for remote host '\(url.host ?? "")' "
                 + "(cleartext http:// is only allowed for loopback)"
+        )
+    }
+
+    /// `requireHttpsOrLoopback` honouring this
+    /// grid's cleartext opt-in, for capability /
+    /// login use sites (Android
+    /// `requireHttpsOrLoopbackOrGridOptIn`).
+    @discardableResult
+    public func requireHttpsOrLoopbackOrGridOptIn(
+        _ rawUrl: String
+    ) throws -> URL {
+        try Self.requireHttpsOrLoopback(
+            rawUrl, allowCleartext: allowCleartextCaps
         )
     }
 
@@ -462,13 +520,51 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
         TrustedGridDomains.isTrustedHost(rawHost)
     }
 
-    /// Capability-map filtering (Android `Caps`): entries
-    /// whose URL fails the policy are dropped, never
-    /// contacted; the seed itself is validated by caller.
+    /// Capability-map filtering (Android `Caps`
+    /// 13c99ecc): entries whose URL fails the
+    /// policy are dropped, never contacted; the
+    /// seed itself is validated by caller.
+    /// Cleartext caps are kept only for loopback,
+    /// this grid's cleartext opt-in, or the one
+    /// official cleartext path -- ViewerAsset on
+    /// Linden Lab's own asset CDN
+    /// (asset-cdn.glb.agni.lindenlab.com), without
+    /// which sound/material/EEP fetch dies on SL.
+    /// Dropped cleartext cap NAMES (never URLs or
+    /// tokens) are reported for the user notice,
+    /// sorted because Swift dictionaries are
+    /// unordered (Android keeps seed order).
+    public func filterCapabilityUrlsReportingDropped(
+        _ caps: [String: String]
+    ) -> (caps: [String: String], droppedCleartextCaps: [String]) {
+        var kept: [String: String] = [:]
+        var dropped: [String] = []
+        for (name, rawUrl) in caps {
+            guard let url = try? Self.parseHttpUrl(rawUrl) else {
+                continue
+            }
+            let officialViewerAsset = name == "ViewerAsset"
+                && Self.isTrustedGridHost(url.host ?? "")
+            let httpsOk = (try? Self.requireHttpsOrLoopback(
+                rawUrl,
+                allowCleartext: allowCleartextCaps
+                    || officialViewerAsset
+            )) != nil
+            if httpsOk && isUrlAllowed(rawUrl) {
+                kept[name] = rawUrl
+            } else if !httpsOk
+                && url.scheme?.lowercased() == "http"
+                && !Self.isLoopbackHost(url.host) {
+                dropped.append(name)
+            }
+        }
+        return (kept, dropped.sorted())
+    }
+
     public func filterCapabilityUrls(
         _ caps: [String: String]
     ) -> [String: String] {
-        caps.filter { isUrlAllowed($0.value) }
+        filterCapabilityUrlsReportingDropped(caps).caps
     }
 
     // MARK: - Redirects

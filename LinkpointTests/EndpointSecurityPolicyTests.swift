@@ -2761,4 +2761,49 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
             openSimExtras: ["say-range": "25.5"])
         XCTAssertNil(profile.serverLimits.sayRange)
     }
+
+    // c963: Android 13c99ecc per-grid cleartext/TLS
+    // opt-in + ViewerAsset CDN + dropped names.
+    func testCleartextCapsOptInAndViewerAssetCdn() throws {
+        XCTAssertFalse(P.publicOnly.allowCleartextCaps)
+        XCTAssertFalse(P.publicOnly.allowInsecureTls)
+        XCTAssertTrue(P.allowLocal.allowCleartextCaps)
+        let opted = P.policyForGrid(
+            key: "osgrid", localKey: "local", isCustom: false,
+            loginUrl: "http://login.osgrid.org/",
+            allowCleartextCaps: true, allowInsecureTls: true)
+        XCTAssertFalse(opted.allowsLocal)
+        XCTAssertTrue(opted.allowCleartextCaps)
+        XCTAssertTrue(opted.allowInsecureTls)
+        XCTAssertNoThrow(try opted
+            .requireHttpsOrLoopbackOrGridOptIn(
+                "http://login.osgrid.org/cap"))
+        XCTAssertThrowsError(try P.publicOnly
+            .requireHttpsOrLoopbackOrGridOptIn(
+                "http://login.osgrid.org/cap"))
+        let strict = P.publicOnly
+            .filterCapabilityUrlsReportingDropped([
+                "ViewerAsset":
+                    "http://asset-cdn.glb.agni.lindenlab.com/cap",
+                "EventQueueGet": "http://sim.example.com/cap",
+                "InventoryAPIv3": "https://sim.example.com/cap",
+                "SpoofAsset": "http://asset-cdn.example.com/cap",
+            ])
+        XCTAssertEqual(strict.caps, [
+            "ViewerAsset":
+                "http://asset-cdn.glb.agni.lindenlab.com/cap",
+            "InventoryAPIv3": "https://sim.example.com/cap",
+        ])
+        XCTAssertEqual(strict.droppedCleartextCaps,
+                       ["EventQueueGet", "SpoofAsset"])
+        let open = opted.filterCapabilityUrlsReportingDropped([
+            "EventQueueGet": "http://sim.example.com/cap",
+        ])
+        XCTAssertEqual(open.caps.count, 1)
+        XCTAssertTrue(open.droppedCleartextCaps.isEmpty)
+        // Local private-literal caps still survive.
+        XCTAssertEqual(P.allowLocal.filterCapabilityUrls([
+            "InventoryAPIv3": "http://192.168.1.50:9000/cap",
+        ]).count, 1)
+    }
 }
