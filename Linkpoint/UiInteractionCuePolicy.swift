@@ -253,6 +253,18 @@ enum ModalCloseAudioSource: Equatable {
 /// cannot distinguish it from programmatic removal, and
 /// guessing would sound closes nobody made — that
 /// distinction (and menu/popover hosts) is owed.
+/// Which presentation host a modal surface lives in,
+/// for open-cue purposes (c981). iOS parameters: a
+/// single-window modal sheet is a presentation entry;
+/// a docked panel or embedded stack is not, and a
+/// menu/popover already sounded at its anchor.
+enum ModalOpenAudioHost: Equatable {
+    case modalSheet
+    case dockedPanel
+    case embeddedNavigationStack
+    case menuPopover
+}
+
 struct ModalTransitionCloseAudioPolicy: Equatable {
     var enabled: Bool
     var canDismiss: Bool
@@ -273,6 +285,17 @@ struct ModalTransitionCloseAudioPolicy: Equatable {
     /// While true, nested close buttons suppress their
     /// default button-tap cue: the close cue replaces it.
     var suppressesNestedTapCue: Bool { enabled }
+
+    /// Open cue for a presentation host (c981): only a
+    /// true modal sheet sounds on entry. Docked panels,
+    /// embedded navigation stacks and menu/popover hosts
+    /// (whose open already sounded at the anchor tap)
+    /// stay silent and do not consume the open slot.
+    mutating func openCues(
+        host: ModalOpenAudioHost
+    ) -> [UiInteractionCue] {
+        openCues(autoEmitOpen: host == .modalSheet)
+    }
 
     /// Open cue for presentation entry. Menu/popover hosts
     /// pass `autoEmitOpen: false`; sheets pass true.

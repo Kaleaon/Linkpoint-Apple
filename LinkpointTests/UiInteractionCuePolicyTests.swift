@@ -280,4 +280,43 @@ final class UiInteractionCuePolicyTests: XCTestCase {
             [.drawerClose]
         )
     }
+
+    // Mirror c981: open cue by presentation host.
+    func testModalOpenCueOnlyForModalSheetHost() {
+        var policy = ModalTransitionCloseAudioPolicy()
+        XCTAssertEqual(
+            policy.openCues(host: .dockedPanel), []
+        )
+        XCTAssertEqual(
+            policy.openCues(
+                host: .embeddedNavigationStack
+            ), []
+        )
+        XCTAssertEqual(
+            policy.openCues(host: .menuPopover), []
+        )
+        XCTAssertFalse(policy.openCueEmitted)
+        XCTAssertEqual(
+            policy.openCues(host: .modalSheet),
+            [.drawerOpen]
+        )
+        XCTAssertEqual(
+            policy.openCues(host: .modalSheet), []
+        )
+    }
+
+    func testModalOpenCueDisabledModalSheetSilent() {
+        var policy = ModalTransitionCloseAudioPolicy(
+            enabled: false
+        )
+        XCTAssertEqual(
+            policy.openCues(host: .modalSheet), []
+        )
+        XCTAssertFalse(policy.openCueEmitted)
+        policy.enabled = true
+        XCTAssertEqual(
+            policy.openCues(host: .modalSheet),
+            [.drawerOpen]
+        )
+    }
 }

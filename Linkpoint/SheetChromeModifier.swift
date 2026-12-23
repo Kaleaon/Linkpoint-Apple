@@ -390,7 +390,33 @@ struct SheetChromeModifier: ViewModifier {
                         }
                     }
             }
-            .onAppear { closeAudio.reset() }
+            .onAppear {
+                // Mirror c981: a true modal sheet sounds
+                // its open cue exactly once per
+                // presentation; docked/embedded hosts
+                // stay silent (policy host gate).
+                closeAudio.reset()
+                if let settings = voiceStore?
+                    .soundAudioSettings {
+                    closeAudio.enabled =
+                        UiInteractionCuePolicy
+                        .isEnabled(settings: settings)
+                    let host: ModalOpenAudioHost =
+                        Self.isChromeActive(
+                            override: presentationContext,
+                            environment:
+                                environmentPresentationContext,
+                            embeddedInNavigationStack:
+                                embeddedInNavigationStack
+                        ) ? .modalSheet : .dockedPanel
+                    for cue in closeAudio.openCues(
+                        host: host
+                    ) {
+                        UiInteractionCuePlayer.shared
+                            .play(cue, settings: settings)
+                    }
+                }
+            }
             .tint(theme.scheme.primary.color)
             .preferredColorScheme(barColorScheme)
         }
