@@ -57,6 +57,9 @@ struct ShapeSliderSpec: Equatable {
     var paramIndex: Int
     var label: String
     var category: String
+    /// avatar_lad.xml sex applicability: "male" / "female" /
+    /// nil = both (Android ShapeSliderSpec.sex).
+    var sex: String?
     var defaultNormalized: Double = 0.5
     /// ID persisted in LLWearable v22 assets; defaults to id.
     var wearableParamId: Int?
@@ -367,5 +370,142 @@ enum BodyShapeEditorPolicy {
         let elapsed = elapsedSeconds.isNaN ? 0 : elapsedSeconds
         return elapsed >= boundedSyncIndicatorSeconds
             ? .settled : .spinning
+    }
+}
+
+// Mirror cycle 945 (iOS): landed c944 staged shape-import
+// effective-sex filtering. Android truth 8d4010f5
+// BodyShapeEditorLogic + VisualParams.matchesSex
+// (IDX_MALE=31/id=80). Base slider table does not populate
+// ShapeSliderSpec.sex yet: nil = both sexes, filtering is a
+// no-op until populated (disclosed, never guessed).
+// XML import sheet consumption owed. UNVERIFIED-ON-APPLE.
+
+/// One changed slider in a shape-XML import preview
+/// (Android ShapeSliderDiff, fields the filter needs).
+struct ShapeImportSliderDiff: Equatable {
+    var spec: ShapeSliderSpec
+    var importedFloat: Double
+}
+
+/// Import preview sex state (Android ShapeImportDiffPreview
+/// fields used by 8d4010f5; full preview type is owed with
+/// the iOS XML import sheet, which does not exist yet).
+struct ShapeImportSexPreview: Equatable {
+    var beforeIsMale: Bool
+    var afterIsMale: Bool
+    var changedByCategory: [String: [ShapeImportSliderDiff]]
+    var sexChanges: Bool { beforeIsMale != afterIsMale }
+}
+
+extension BodyShapeEditorPolicy {
+    /// Android IDX_MALE wire index / param id.
+    static let idxMale = 31
+    static let maleParamId = 80
+
+    /// Android VisualParams.matchesSex verbatim:
+    /// "male" -> isMale, "female" -> !isMale, else true.
+    static func matchesAvatarSex(
+        spec: ShapeSliderSpec, isMale: Bool
+    ) -> Bool {
+        switch spec.sex {
+        case "male": return isMale
+        case "female": return !isMale
+        default: return true
+        }
+    }
+
+    /// Category containing the gender slider (id 80),
+    /// Android genderCategory(); fallback "Body".
+    static func genderCategory(
+        in sliders: [ShapeSliderSpec]
+    ) -> String {
+        sliders.first { $0.paramIndex == idxMale }?.category
+            ?? "Body"
+    }
+
+    /// Effective post-import sex for the selected
+    /// categories: unchecking the gender category keeps
+    /// the current sex even if the file changes it
+    /// (Android effectiveIsMale, 8d4010f5).
+    static func effectiveIsMale(
+        preview: ShapeImportSexPreview,
+        selectedCategories: Set<String>,
+        sliders: [ShapeSliderSpec]
+    ) -> Bool {
+        if preview.sexChanges
+            && !selectedCategories.contains(
+                genderCategory(in: sliders)) {
+            return preview.beforeIsMale
+        }
+        return preview.afterIsMale
+    }
+
+    /// True when applying the selection changes sex;
+    /// drives the warning banner (Android
+    /// effectiveSexChanges; banner was preview.sexChanges
+    /// pre-8d4010f5, which warned even when Body was
+    /// unchecked and sex could not change).
+    static func effectiveSexChanges(
+        preview: ShapeImportSexPreview,
+        selectedCategories: Set<String>,
+        sliders: [ShapeSliderSpec]
+    ) -> Bool {
+        effectiveIsMale(
+            preview: preview,
+            selectedCategories: selectedCategories,
+            sliders: sliders) != preview.beforeIsMale
+    }
+
+    /// Changed diffs filtered to the effective sex,
+    /// empty categories omitted, category order kept
+    /// as given (Android effectiveChangedByCategory).
+    /// iOS sheet must pass categories in shapeCategories
+    /// order; Dictionary iteration here is sorted by
+    /// that order for determinism.
+    static func effectiveChangedByCategory(
+        preview: ShapeImportSexPreview,
+        selectedCategories: Set<String>,
+        sliders: [ShapeSliderSpec]
+    ) -> [(category: String, diffs: [ShapeImportSliderDiff])] {
+        let target = effectiveIsMale(
+            preview: preview,
+            selectedCategories: selectedCategories,
+            sliders: sliders)
+        var result: [(String, [ShapeImportSliderDiff])] = []
+        for category in shapeCategories {
+            guard let diffs = preview.changedByCategory[category]
+            else { continue }
+            let matching = diffs.filter {
+                matchesAvatarSex(spec: $0.spec, isMale: target)
+            }
+            if !matching.isEmpty {
+                result.append((category, matching))
+            }
+        }
+        return result
+    }
+
+    /// Imported params to apply: selected categories
+    /// only, opposite-sex sliders omitted so they stay
+    /// unchanged (Android filterImportedParamsByCategories
+    /// post-8d4010f5). Empty selection -> empty.
+    static func filterImportedParamsByCategories(
+        preview: ShapeImportSexPreview,
+        selectedCategories: Set<String>,
+        sliders: [ShapeSliderSpec]
+    ) -> [Int: Double] {
+        if selectedCategories.isEmpty { return [:] }
+        var filtered: [Int: Double] = [:]
+        for entry in effectiveChangedByCategory(
+            preview: preview,
+            selectedCategories: selectedCategories,
+            sliders: sliders)
+        where selectedCategories.contains(entry.category) {
+            for diff in entry.diffs {
+                filtered[diff.spec.id] = diff.importedFloat
+            }
+        }
+        return filtered
     }
 }

@@ -393,3 +393,81 @@ final class BodyShapeEditorPolicyTests: XCTestCase {
         ))
     }
 }
+
+final class ShapeImportSex945Tests: XCTestCase {
+    typealias P = BodyShapeEditorPolicy
+
+    private func spec(
+        id: Int, index: Int, category: String, sex: String?
+    ) -> ShapeSliderSpec {
+        ShapeSliderSpec(
+            id: id, paramIndex: index, label: "S\(id)",
+            category: category, sex: sex)
+    }
+
+    private var sliders: [ShapeSliderSpec] {
+        [
+            spec(id: 80, index: 31, category: "Body", sex: nil),
+            spec(id: 1, index: 1, category: "Body", sex: "male"),
+            spec(id: 2, index: 2, category: "Body", sex: "female"),
+            spec(id: 3, index: 3, category: "Head", sex: nil),
+        ]
+    }
+
+    private var preview: ShapeImportSexPreview {
+        ShapeImportSexPreview(
+            beforeIsMale: true, afterIsMale: false,
+            changedByCategory: [
+                "Body": [
+                    ShapeImportSliderDiff(
+                        spec: sliders[1], importedFloat: 0.1),
+                    ShapeImportSliderDiff(
+                        spec: sliders[2], importedFloat: 0.2),
+                ],
+                "Head": [
+                    ShapeImportSliderDiff(
+                        spec: sliders[3], importedFloat: 0.3),
+                ],
+            ])
+    }
+
+    func testMatchesAvatarSex() {
+        XCTAssertTrue(P.matchesAvatarSex(spec: sliders[1], isMale: true))
+        XCTAssertFalse(P.matchesAvatarSex(spec: sliders[1], isMale: false))
+        XCTAssertFalse(P.matchesAvatarSex(spec: sliders[2], isMale: true))
+        XCTAssertTrue(P.matchesAvatarSex(spec: sliders[2], isMale: false))
+        XCTAssertTrue(P.matchesAvatarSex(spec: sliders[3], isMale: true))
+        XCTAssertTrue(P.matchesAvatarSex(spec: sliders[3], isMale: false))
+    }
+
+    func testGenderCategoryAndFallback() {
+        XCTAssertEqual(P.genderCategory(in: sliders), "Body")
+        XCTAssertEqual(P.genderCategory(in: []), "Body")
+    }
+
+    func testBodyUncheckedKeepsSexNoBanner() {
+        let selected: Set<String> = ["Head"]
+        XCTAssertTrue(P.effectiveIsMale(
+            preview: preview, selectedCategories: selected,
+            sliders: sliders))
+        XCTAssertFalse(P.effectiveSexChanges(
+            preview: preview, selectedCategories: selected,
+            sliders: sliders))
+        // Effective male: female Body diff omitted, nil-sex kept.
+        let filtered = P.filterImportedParamsByCategories(
+            preview: preview, selectedCategories: ["Body", "Head"],
+            sliders: sliders)
+        XCTAssertEqual(filtered, [2: 0.2, 3: 0.3])
+    }
+
+    func testEmptySelectionEmptyAndOrderKept() {
+        XCTAssertEqual(P.filterImportedParamsByCategories(
+            preview: preview, selectedCategories: [],
+            sliders: sliders), [:])
+        let groups = P.effectiveChangedByCategory(
+            preview: preview, selectedCategories: ["Head"],
+            sliders: sliders)
+        XCTAssertEqual(groups.map { $0.category }, ["Body", "Head"])
+        XCTAssertEqual(groups[0].diffs.map { $0.spec.id }, [1])
+    }
+}
