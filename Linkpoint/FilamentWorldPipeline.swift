@@ -24,6 +24,10 @@ struct FilamentWorldPipelineStepOutput {
     let lodCounts: FilamentLodCounts
     let diagnostics: SceneDiagnosticsSnapshot
     let texturesUploadedThisFrame: Int
+    /// Texture ids evicted by the flush-gated destroy loop
+    /// this frame (mirror cycle 969); empty when no flush
+    /// closure was supplied or the flush timed out.
+    let evictedTextureIds: [UUID]
 }
 
 /// Pure-Swift render pipeline coordinator for the native Metal world view.
@@ -88,6 +92,31 @@ final class FilamentWorldPipeline {
         gpuTextures.clear()
     }
 
+    /// Flush-gated eviction destroy loop (mirror cycle 969,
+    /// wiring the cycle-968 `GpuTextureStore` gate into the
+    /// renderer coordinator): evict textures not used this
+    /// frame only after `flushAndWait` succeeds, then destroy
+    /// each evicted id in oldest-used order. A flush timeout
+    /// destroys nothing and preserves accounting for a retry
+    /// next frame; no victims means no flush. The caller
+    /// must `markUsed` every texture bound for a draw this
+    /// frame before calling, and owns the Filament destroy
+    /// for each id (rebind references first, as the engine's
+    /// `evictTextures` does). The ungated memory-warning
+    /// path stays on the store directly.
+    @discardableResult
+    func evictUnusedTextures(
+        flushAndWait: () -> Bool,
+        destroy: (UUID) -> Void
+    ) -> [UUID] {
+        let evicted = gpuTextures.evictAllUnusedThisFrame(
+            flushAndWait: flushAndWait)
+        for id in evicted {
+            destroy(id)
+        }
+        return evicted
+    }
+
     /// Execute one frame's culling, texture upload drain, LOD histogram, and
     /// live diagnostics snapshot computation.
     func stepFrame(
@@ -104,6 +133,8 @@ final class FilamentWorldPipeline {
         assetBlacklistStore: AssetBlacklistStore? = nil,
         selfAvatarId: UUID? = nil,
         maxGpuTextureUploadsPerFrame: Int = 4,
+        flushAndWaitForEviction: (() -> Bool)? = nil,
+        destroyEvictedTexture: ((UUID) -> Void)? = nil,
         uploadTextureToGpu: (PriorityTextureLoadQueue.Request, SharedTextureEntry) -> Bool
     ) -> FilamentWorldPipelineStepOutput {
         // Update smoothed FPS from real frame deltas.
@@ -228,6 +259,19 @@ final class FilamentWorldPipeline {
             }
         )
 
+        // Flush-gated eviction after the upload drain, only
+        // when the renderer supplies its flush + destroy
+        // closures (default nil keeps prior behaviour: no
+        // eviction, no flush). See `evictUnusedTextures`.
+        let evictedTextureIds: [UUID]
+        if let flushAndWaitForEviction {
+            evictedTextureIds = evictUnusedTextures(
+                flushAndWait: flushAndWaitForEviction,
+                destroy: destroyEvictedTexture ?? { _ in })
+        } else {
+            evictedTextureIds = []
+        }
+
         // Compute per-frame LOD histogram.
         var lowest = 0
         var low = 0
@@ -273,7 +317,8 @@ final class FilamentWorldPipeline {
                 highLod: highLod
             ),
             diagnostics: diagnostics,
-            texturesUploadedThisFrame: uploadedCount
+            texturesUploadedThisFrame: uploadedCount,
+            evictedTextureIds: evictedTextureIds
         )
     }
 }

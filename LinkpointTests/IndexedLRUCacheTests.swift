@@ -456,4 +456,47 @@ final class IndexedLRUCacheTests: XCTestCase {
         XCTAssertEqual(budgetEvicted, [keep])
         XCTAssertEqual(store.textureCount, 0)
     }
+
+    func testPipelineFlushGatedEvictionDestroyLoop() {
+        let store = GpuTextureStore()
+        let keep = UUID(
+            uuidString: "11111111-2222-3333-4444-555555555555")!
+        let drop = UUID(
+            uuidString: "22222222-3333-4444-5555-666666666666")!
+        store.noteUpload(id: drop, levelSizes: [100])
+        store.noteUpload(id: keep, levelSizes: [100])
+        let pipeline = FilamentWorldPipeline(
+            sceneStore: SceneStore(), gpuTextures: store)
+        store.beginFrame()
+        store.markUsed(id: keep)
+        var destroyed: [UUID] = []
+        var flushes = 0
+        // Flush timeout: nothing destroyed, accounting kept.
+        let deferred = pipeline.evictUnusedTextures(
+            flushAndWait: {
+                flushes += 1
+                return false
+            },
+            destroy: { destroyed.append($0) })
+        XCTAssertEqual(deferred, [])
+        XCTAssertEqual(destroyed, [])
+        XCTAssertEqual(store.textureCount, 2)
+        // Flush succeeds: unused texture destroyed in order,
+        // the texture used this frame stays resident.
+        let evicted = pipeline.evictUnusedTextures(
+            flushAndWait: { true },
+            destroy: { destroyed.append($0) })
+        XCTAssertEqual(evicted, [drop])
+        XCTAssertEqual(destroyed, [drop])
+        XCTAssertEqual(store.textureCount, 1)
+        // No victims left: the flush is not even attempted.
+        let none = pipeline.evictUnusedTextures(
+            flushAndWait: {
+                flushes += 1
+                return false
+            },
+            destroy: { destroyed.append($0) })
+        XCTAssertEqual(none, [])
+        XCTAssertEqual(flushes, 1)
+    }
 }
