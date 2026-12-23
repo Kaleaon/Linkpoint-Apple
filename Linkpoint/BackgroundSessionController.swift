@@ -534,27 +534,33 @@ final class BackgroundSessionLifecycleController {
         cancelKeepaliveTick()
     }
 
-    /// c957 tick driver: iOS has no AlarmManager, so the armed
-    /// keepalive deadline is driven by a task inside the
-    /// finite background grace window. Only `.keepalive`
-    /// targets tick (reconnect-backoff wake stays with the
-    /// auto-relogin loop's own sleep), and only when the
-    /// bridge supplied a flush. Firing consumes the target
-    /// before executing, so the heartbeat's completion
-    /// re-sync arms the next interval instead of seeing the
-    /// same target and holding. Grace expiry, foreground
-    /// return, and logout cancel the tick via
-    /// `cancelKeepaliveSchedule`; suspension simply means the
-    /// tick never fires, which is disclosed, not faked.
+    /// c957 tick driver, c958 backoff wake: iOS has no
+    /// AlarmManager, so armed deadlines are driven by a task
+    /// inside the finite background grace window. A
+    /// `.keepalive` target fires the bridge-supplied flush
+    /// (no flush, no tick). A `.backoff` target never logs in
+    /// from the background -- the attempt gates defer until
+    /// `.active`, and a running auto-relogin loop owns its
+    /// own sleep, so the tick leaves its target untouched
+    /// rather than double-firing. Only a stale backoff with
+    /// no loop running (cancelled/disabled mid-schedule)
+    /// wakes here: it consumes the target and clears the
+    /// scheduled phase so keepalive can arm again instead
+    /// of being blocked by a deadline nothing will meet.
+    /// Firing consumes the target before executing, so the
+    /// heartbeat's completion re-sync arms the next interval
+    /// instead of seeing the same target and holding. Grace
+    /// expiry, foreground return, and logout cancel the tick
+    /// via `cancelKeepaliveSchedule`; suspension simply
+    /// means the tick never fires, disclosed, not faked.
     private func scheduleKeepaliveTick(
         for target: BackgroundGraceReconnectPolicy
             .KeepaliveScheduleTarget
     ) {
         cancelKeepaliveTick()
-        guard target.mode == .keepalive,
-              let flush = heartbeatFlush,
-              sceneActivity == .background
-        else { return }
+        guard sceneActivity == .background else { return }
+        let flush = heartbeatFlush
+        if target.mode == .keepalive, flush == nil { return }
         let sleepMs = self.sleepMs
         keepaliveTickTask = Task { @MainActor [weak self] in
             await sleepMs(target.delayMs)
@@ -562,9 +568,21 @@ final class BackgroundSessionLifecycleController {
                   self.sceneActivity == .background,
                   self.keepaliveScheduleTarget == target
             else { return }
-            self.keepaliveScheduleTarget = nil
-            self.keepaliveTickTask = nil
-            _ = await self.executeBackgroundHeartbeat(work: flush)
+            switch target.mode {
+            case .keepalive:
+                guard let flush else { return }
+                self.keepaliveScheduleTarget = nil
+                self.keepaliveTickTask = nil
+                _ = await self.executeBackgroundHeartbeat(
+                    work: flush)
+            case .backoff:
+                guard self.autoReloginTask == nil else { return }
+                self.keepaliveScheduleTarget = nil
+                self.keepaliveTickTask = nil
+                if case .scheduled = self.autoReconnectPhase {
+                    self.updateAutoReconnectPhase(.idle)
+                }
+            }
         }
     }
 
@@ -840,6 +858,17 @@ final class BackgroundSessionLifecycleController {
     func cancelAutoRelogin() {
         autoReloginTask?.cancel()
         autoReloginTask = nil
+        // c958: a cancelled loop will never meet its scheduled
+        // backoff deadline; clear the phase now (re-syncing the
+        // schedule) instead of leaving a stale `.scheduled`
+        // target blocking keepalive. `.exhausted` is kept: it
+        // arms no backoff and records the give-up.
+        switch autoReconnectPhase {
+        case .scheduled, .attempting:
+            updateAutoReconnectPhase(.idle)
+        case .idle, .exhausted:
+            break
+        }
         updateAutoReconnectPhase(.idle)
         if isAutoReconnecting || reconnectingAttempt != 0 {
             setReloginState(active: false, status: BackgroundSessionPolicy.statusConnected, attempt: 0)

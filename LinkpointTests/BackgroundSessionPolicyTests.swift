@@ -1236,4 +1236,53 @@ final class BackgroundSessionPolicyTests: XCTestCase {
         XCTAssertFalse(controller.heartbeatActive)
         XCTAssertNil(controller.keepaliveScheduleTarget)
     }
+
+    // c958: backoff wake -- a stale scheduled backoff with no
+    // relogin loop running expires at its deadline, clears the
+    // phase, and releases the target; cancelAutoRelogin clears
+    // a scheduled phase immediately. No background login.
+    @MainActor
+    func testStaleBackoffWakeAndCancelClearPhase() async {
+        final class Counter { var sleeps: [Int64] = [] }
+        let counter = Counter()
+        let (defaults, suite) = makeIsolatedDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let controller = BackgroundSessionLifecycleController(
+            defaults: defaults,
+            currentConnectionState: { .connected },
+            sleepMs: { ms in
+                counter.sleeps.append(ms)
+                if counter.sleeps.count > 1 {
+                    try? await Task.sleep(for: .seconds(3_600))
+                }
+            }
+        )
+        typealias G = BackgroundGraceReconnectPolicy
+        controller.handleSceneActivityChanged(.background)
+        _ = controller.syncKeepaliveSchedule(
+            agentPaused: false, online: true)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        controller.updateAutoReconnectPhase(
+            .scheduled(delayMs: 3_000))
+        XCTAssertEqual(
+            controller.keepaliveScheduleTarget,
+            G.KeepaliveScheduleTarget(
+                mode: .backoff, delayMs: 3_000))
+        for _ in 0..<500
+        where controller.autoReconnectPhase != .idle {
+            await Task.yield()
+        }
+        XCTAssertEqual(controller.autoReconnectPhase, .idle)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        XCTAssertEqual(counter.sleeps, [3_000])
+        // Cancel clears a fresh scheduled phase at once; the
+        // parked tick must not resurrect the target.
+        controller.updateAutoReconnectPhase(
+            .scheduled(delayMs: 3_000))
+        XCTAssertNotNil(controller.keepaliveScheduleTarget)
+        controller.cancelAutoRelogin()
+        XCTAssertEqual(controller.autoReconnectPhase, .idle)
+        XCTAssertNil(controller.keepaliveScheduleTarget)
+        controller.handleSceneActivityChanged(.active)
+    }
 }
