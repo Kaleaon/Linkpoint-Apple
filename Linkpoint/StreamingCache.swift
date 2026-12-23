@@ -706,6 +706,39 @@ final class DiskByteCache: @unchecked Sendable {
         return result
     }
 
+    /// Evict specific keys (Android `DiskByteCache.removeKeys`,
+    /// 13c99ecc): the decode-failure path drops poisoned raw
+    /// bytes so the next request refetches instead of
+    /// re-decoding the same entry forever. Entries detach
+    /// under the lock, files delete outside it; duplicate and
+    /// unknown keys are tolerated (an orphan file with no
+    /// index entry is still deleted). Eviction runs even
+    /// while disabled -- poison must not resurface when the
+    /// bucket is re-enabled. Returns index entries removed.
+    /// A write already queued in the cycle-120 background
+    /// writer can still land after eviction; callers evict
+    /// after the failed decode, when no write is pending.
+    @discardableResult
+    func removeKeys(_ keys: [String]) -> Int {
+        let (removed, urls): (Int, [URL]) = lock.withLock {
+            var seen: Set<String> = []
+            var urls: [URL] = []
+            var removed = 0
+            for key in keys {
+                let fileName = DiskByteCache.hashedFileName(key: key)
+                guard seen.insert(fileName).inserted else { continue }
+                if let node = entries[fileName] {
+                    removeNodeLocked(node)
+                    removed += 1
+                }
+                urls.append(dir.appendingPathComponent(fileName))
+            }
+            return (removed, urls)
+        }
+        DiskByteCache.removeFiles(urls)
+        return removed
+    }
+
     /// Drop every entry and reset hits/misses to zero (trunk
     /// `clear`). Detaches entries and advances `generation`
     /// under the lock, then deletes detached files outside the lock.
@@ -1933,5 +1966,54 @@ struct CapabilityAssetRetryPolicy: Equatable {
         previous: Int?
     ) -> Int {
         (previous ?? 0) + 1
+    }
+}
+
+// Session 1829 (Android 13c99ecc): decode-failure /
+// cache-poisoning policy for capability assets. Raw
+// bytes reach the disk cache ONLY after a successful
+// decode; a disk-sourced decode failure evicts the
+// entry (DiskByteCache.removeKeys) and refetches from
+// the network once when a capability is available
+// (otherwise the decode error surfaces, entry still
+// evicted); a download-sourced decode failure evicts
+// any RAM/disk raw copy and never persists. Cancellation
+// is not a decode failure and never evicts (Android
+// rethrows CancellationException untouched). iOS still
+// has no CapabilityAssetCache production caller, so
+// this is the policy seam that caller consumes.
+enum CapabilityAssetDecodePolicy {
+    enum Source: Equatable {
+        case disk
+        case download
+    }
+
+    enum Action: Equatable {
+        case evictAndRefetchOnce
+        case evictAndSurfaceError
+        case evictWithoutPersisting
+        case surfaceWithoutEvicting
+    }
+
+    static func shouldPersistRawBytes(
+        decodeSucceeded: Bool
+    ) -> Bool {
+        decodeSucceeded
+    }
+
+    static func onDecodeFailure(
+        source: Source,
+        capabilityAvailable: Bool,
+        isCancellation: Bool
+    ) -> Action {
+        if isCancellation { return .surfaceWithoutEvicting }
+        switch source {
+        case .disk:
+            return capabilityAvailable
+                ? .evictAndRefetchOnce
+                : .evictAndSurfaceError
+        case .download:
+            return .evictWithoutPersisting
+        }
     }
 }

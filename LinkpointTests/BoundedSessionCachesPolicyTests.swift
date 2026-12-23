@@ -258,4 +258,46 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
             CapabilityAssetRetryPolicy.nextAttempts(
                 previous: 2), 3)
     }
+
+    // s1829: Android 13c99ecc decode-eviction /
+    // cache-poisoning slice.
+    func testDecodeFailureEvictsAndNeverPersists() throws {
+        XCTAssertTrue(CapabilityAssetDecodePolicy
+            .shouldPersistRawBytes(decodeSucceeded: true))
+        XCTAssertFalse(CapabilityAssetDecodePolicy
+            .shouldPersistRawBytes(decodeSucceeded: false))
+        XCTAssertEqual(CapabilityAssetDecodePolicy
+            .onDecodeFailure(source: .disk,
+                             capabilityAvailable: true,
+                             isCancellation: false),
+                       .evictAndRefetchOnce)
+        XCTAssertEqual(CapabilityAssetDecodePolicy
+            .onDecodeFailure(source: .disk,
+                             capabilityAvailable: false,
+                             isCancellation: false),
+                       .evictAndSurfaceError)
+        XCTAssertEqual(CapabilityAssetDecodePolicy
+            .onDecodeFailure(source: .download,
+                             capabilityAvailable: true,
+                             isCancellation: false),
+                       .evictWithoutPersisting)
+        XCTAssertEqual(CapabilityAssetDecodePolicy
+            .onDecodeFailure(source: .disk,
+                             capabilityAvailable: true,
+                             isCancellation: true),
+                       .surfaceWithoutEvicting)
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cache = DiskByteCache(directory: dir, maxBytes: 1024)
+        cache.putImmediate(key: "mesh_a", data: Data([1, 2, 3]))
+        cache.putImmediate(key: "mesh_b", data: Data([4, 5]))
+        XCTAssertEqual(cache.removeKeys(
+            ["mesh_a", "mesh_a", "mesh_missing"]), 1)
+        XCTAssertNil(cache.get(key: "mesh_a"))
+        XCTAssertEqual(cache.get(key: "mesh_b"), Data([4, 5]))
+        XCTAssertEqual(cache.bytesUsed(), 2)
+        XCTAssertEqual(cache.entryCount(), 1)
+    }
 }
