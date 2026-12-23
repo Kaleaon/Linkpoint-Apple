@@ -3730,6 +3730,17 @@ final class SessionBridge {
             let payload = KotlinByteArrayBridge.kotlinByteArray(from: encoded)
             return session.sendObjectImage(localId: localId, textureEntry: payload)
         }
+        // Session 1843: supply the scene's current wire
+        // TextureEntry (base SimObject.textures) so Build
+        // Studio seeds from the prim's real entry and
+        // other-prim promotion dispatch (s1842) can run
+        // live instead of skipping every other prim.
+        commerceInventoryStore.onTextureEntryForObject = { [weak self] localId in
+            guard let self, let session = self.session, localId > 0,
+                  let textures = session.scene.get(localId: localId)?.textures
+            else { return nil }
+            return self.swiftTextureEntry(from: textures)
+        }
         commerceInventoryStore.onCommitPbrMaterialBatch = { [weak self] objectId, localId, sides, nextState in
             guard let self, let session = self.session else { return false }
             let resolvedObjectId: UUID?
@@ -14059,6 +14070,49 @@ final class SessionBridge {
             groundZ = WorldProceduralGeometry.terrainHeight(x: worldPos.x, y: worldPos.y)
         }
         return feetZ - groundZ > 1.25
+    }
+
+    /// Session 1843: base `TextureEntry` -> Swift
+    /// `TextureEntry`, field for field (default face +
+    /// every explicit face, media/texgen/bump/shiny/glow
+    /// included) so re-encoding for `ObjectImage`
+    /// preserves the prim's untouched faces. A texture
+    /// id that does not parse becomes the null id; a
+    /// short colour array pads white, matching the wire
+    /// reader's defaults.
+    private func swiftTextureEntry(
+        from base: linkpoint_base.TextureEntry
+    ) -> TextureEntry {
+        func face(
+            _ raw: linkpoint_base.FaceAppearance
+        ) -> FaceAppearance {
+            let color: [Float] = (0 ..< 4).map { index in
+                index < raw.color.size
+                    ? raw.color.get(index: Int32(index)) : 1
+            }
+            return FaceAppearance(
+                textureId: UUID(
+                    uuidString: "\(raw.textureId)"
+                ) ?? FaceAppearance.nullId,
+                color: color,
+                repeatU: raw.repeatU, repeatV: raw.repeatV,
+                glow: raw.glow,
+                offsetU: raw.offsetU, offsetV: raw.offsetV,
+                rotation: raw.rotation,
+                fullbright: raw.fullbright,
+                bump: Int(raw.bump), shiny: Int(raw.shiny),
+                hasMedia: raw.hasMedia,
+                texGen: Int(raw.texGen)
+            )
+        }
+        var faces: [Int: FaceAppearance] = [:]
+        for rawIndex in base.explicitFaces {
+            let index = Int(truncating: rawIndex)
+            faces[index] = face(base.face(i: Int32(index)))
+        }
+        return TextureEntry(
+            defaultFace: face(base.default_), faces: faces
+        )
     }
 
     private func resolveFaceAppearances(

@@ -5575,6 +5575,8 @@ struct WorldViewportHostView: View {
                 objectId: objectId ?? selfAttachment.fullId,
                 label: label,
                 initialFaceIndex: initialFaceIndex,
+                initialTextureEntry: commerceInventoryStore
+                    .textureEntryForObject(localId: localId),
                 initialTab: initialTab,
                 initialTransform: selfAttachment.attachmentTransform,
                 initialFeatures: initialFeatures,
@@ -5592,6 +5594,8 @@ struct WorldViewportHostView: View {
             objectId: objectId,
             label: label,
             initialFaceIndex: initialFaceIndex,
+            initialTextureEntry: commerceInventoryStore
+                .textureEntryForObject(localId: localId),
             initialTab: initialTab,
             initialTransform: transform,
             initialFeatures: initialFeatures,

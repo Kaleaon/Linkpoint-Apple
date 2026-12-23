@@ -943,10 +943,11 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSendAgentIsNowWearing: (([WearableResolutionPolicy.Worn]) -> Bool)?
     @ObservationIgnored var onSendAgentSetAppearance: (() -> Bool)?
     @ObservationIgnored var onApplyLegacyObjectTexture: ((Int64, Int, TextureEntry) -> Bool)?
-    /// Session 1842: current wire `TextureEntry` for a
-    /// scene object, supplied by the scene adapter when
-    /// it can read one back. Nil (the live state today:
-    /// `SceneCullObject` carries no texture entry) means
+    /// Session 1842 seam, supplied live since s1843:
+    /// current wire `TextureEntry` for a scene object,
+    /// read back by `SessionBridge` from the base
+    /// scene (`SimObject.textures`). Nil (no session,
+    /// unknown prim, or no entry on the wire) means
     /// other-prim promotion dispatch skips that prim
     /// rather than fabricating an entry.
     @ObservationIgnored var onTextureEntryForObject: ((Int64) -> TextureEntry?)?

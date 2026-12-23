@@ -1334,3 +1334,42 @@ final class OtherPrimPromotionEntriesTests: XCTestCase {
         )
     }
 }
+
+final class SceneTextureEntrySupplyTests: XCTestCase {
+    func testSuppliedEntrySurvivesWireRoundTrip() {
+        // The s1843 supply converts the base scene entry
+        // field for field; this pins that such an entry
+        // (explicit face with media/texgen/bump/shiny/
+        // glow/fullbright set) survives the ObjectImage
+        // encode -> parse round trip the promotion
+        // dispatch relies on, untouched faces included.
+        let defaultId = UUID()
+        let faceId = UUID()
+        func face(
+            _ id: UUID, glow: Float, media: Bool
+        ) -> FaceAppearance {
+            FaceAppearance(
+                textureId: id, color: [0.5, 0.25, 1, 1],
+                repeatU: 2, repeatV: 3, glow: glow,
+                offsetU: 0.1, offsetV: -0.2, rotation: 0.5,
+                fullbright: media, bump: 7, shiny: 2,
+                hasMedia: media, texGen: 1
+            )
+        }
+        let entry = TextureEntry(
+            defaultFace: face(defaultId, glow: 0, media: false),
+            faces: [2: face(faceId, glow: 0.5, media: true)]
+        )
+        let parsed = TextureEntry.parse(entry.encode())
+        XCTAssertEqual(parsed?.defaultFace.textureId, defaultId)
+        XCTAssertEqual(parsed?.explicitFaces, [2])
+        XCTAssertEqual(parsed?.face(2).textureId, faceId)
+        XCTAssertEqual(parsed?.face(2).glow ?? -1, 0.5, accuracy: 0.01)
+        XCTAssertEqual(parsed?.face(2).hasMedia, true)
+        XCTAssertEqual(parsed?.face(2).texGen, 1)
+        XCTAssertEqual(parsed?.face(2).bump, 7)
+        XCTAssertEqual(parsed?.face(2).shiny, 2)
+        XCTAssertEqual(parsed?.face(2).fullbright, true)
+        XCTAssertEqual(parsed?.face(0).textureId, defaultId)
+    }
+}
