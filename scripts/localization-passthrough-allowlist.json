@@ -182,6 +182,7 @@
       "shell.inventory_ext.chip_animation",
       "shell.inventory_ext.chip_script",
       "shell.inventory_ext.chip_texture",
+      "shell.inventory_ext.filter_section_date",
       "shell.inventory_ext.mode_header",
       "shell.notifications.section_count",
       "shell.notifications.title",
