@@ -1858,4 +1858,92 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertEqual(seenFlags?.castsShadows, true)
         XCTAssertEqual(seenFlags?.locked, false)
     }
+
+    // s1822: light / spotlight lightImage / flexible
+    // sections dispatch per-section extra-params after
+    // flags in Android order; absent sections and a
+    // non-spotlight lightImage dispatch nothing.
+    @MainActor
+    func testStudioPlanPrimApplierExtraParams() {
+        var order: [String] = []
+        var seen: [(Int, Bool, Int)] = []
+        let applier = StudioPlanPrimApplier(
+            updateShape: { _, _ in
+                order.append("shape")
+                return true
+            },
+            updateTransform: { _, _ in
+                order.append("transform")
+                return true
+            },
+            setName: { _, _ in
+                order.append("name")
+                return true
+            },
+            setDescription: { _, _ in
+                order.append("description")
+                return true
+            },
+            updateFlags: { _, _ in
+                order.append("flags")
+                return true
+            },
+            updateExtraParams: {
+                _, paramType, inUse, data in
+                order.append("extra")
+                seen.append(
+                    (paramType, inUse, data.count))
+                return true
+            })
+        let prim = StudioPlanPrimBody(
+            name: "Lamp", description: "",
+            preset: .box, params: StudioPlanPrimParams(),
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+            flags: StudioPlanPrimFlags(),
+            light: StudioPlanLight(),
+            lightImage: StudioPlanLightImage(
+                texture: UUID()),
+            flexible: StudioPlanFlexible(),
+            textures: nil)
+        XCTAssertTrue(
+            applier.apply(
+                localId: 7, prim: prim,
+                target: SIMD3<Float>(1, 2, 3)))
+        XCTAssertEqual(
+            order,
+            ["shape", "transform", "name",
+             "description", "flags", "extra", "extra",
+             "extra"])
+        XCTAssertEqual(
+            seen.map { $0.0 },
+            [BuildStudioExtraParamType.light,
+             BuildStudioExtraParamType.lightImage,
+             BuildStudioExtraParamType.flexible])
+        XCTAssertEqual(seen.map { $0.1 }, [true, true, true])
+        XCTAssertEqual(seen.map { $0.2 }, [16, 28, 16])
+        // Non-spotlight lightImage alone: no dispatch,
+        // still applied (Android sends nothing either).
+        order = []
+        seen = []
+        let plain = StudioPlanPrimBody(
+            name: "Plain", description: "",
+            preset: .box, params: StudioPlanPrimParams(),
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+            flags: StudioPlanPrimFlags(),
+            light: nil,
+            lightImage: StudioPlanLightImage(
+                texture: nil),
+            flexible: nil, textures: nil)
+        XCTAssertTrue(
+            applier.apply(
+                localId: 8, prim: plain,
+                target: SIMD3<Float>(1, 2, 3)))
+        XCTAssertEqual(
+            order,
+            ["shape", "transform", "name",
+             "description", "flags"])
+        XCTAssertTrue(seen.isEmpty)
+    }
 }

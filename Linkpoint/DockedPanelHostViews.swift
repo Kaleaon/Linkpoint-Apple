@@ -6560,9 +6560,19 @@ final class StudioPlanRezSessionSupplier {
 /// existing `BuildStudioPrimShapeDraft.init(from:)`
 /// PrimParams mapping (twist turns -> degrees,
 /// pathScale -> hole size) applied to the plan params,
-/// whose fields mirror PrimParams. Still owed, wizard
-/// entry stays unwired: light / lightImage / flexible
-/// extra-params, texture entry, deselect, and the
+/// whose fields mirror PrimParams. Session 1822 adds
+/// the light / lightImage / flexible extra-params in
+/// Android order (kt:1095-1107 @13c99ecc): a section
+/// dispatches only when present, lightImage only when
+/// spotlight (texture non-nil; local-texture promotion
+/// still owed with the upload seam, so a synthetic
+/// local UUID would go as-is -- the supplier already
+/// fails closed on upload-requested local textures).
+/// Per-section `ObjectExtraParams` via the store verb,
+/// NOT `applyObjectFeatures`, which would also stomp
+/// animesh/probe/material/physics with draft defaults
+/// Android never sends here. Still owed, wizard entry
+/// stays unwired: texture entry, deselect, and the
 /// scene-adapter caller that builds supplier + applier
 /// from live store/scene. UNVERIFIED-ON-APPLE.
 @MainActor
@@ -6575,6 +6585,11 @@ struct StudioPlanPrimApplier {
     var setDescription: (Int64, String) -> Bool
     var updateFlags:
         (Int64, BuildStudioObjectFlags) -> Bool
+    /// Per-section extra-params verb; defaults to
+    /// fail-closed false so a present light/flexible
+    /// section never reports applied unwired.
+    var updateExtraParams:
+        (Int64, Int, Bool, [UInt8]) -> Bool
 
     init(
         updateShape: @escaping
@@ -6585,13 +6600,18 @@ struct StudioPlanPrimApplier {
         setDescription: @escaping
             (Int64, String) -> Bool,
         updateFlags: @escaping
-            (Int64, BuildStudioObjectFlags) -> Bool
+            (Int64, BuildStudioObjectFlags) -> Bool,
+        updateExtraParams: @escaping
+            (Int64, Int, Bool, [UInt8]) -> Bool = {
+                _, _, _, _ in false
+            }
     ) {
         self.updateShape = updateShape
         self.updateTransform = updateTransform
         self.setName = setName
         self.setDescription = setDescription
         self.updateFlags = updateFlags
+        self.updateExtraParams = updateExtraParams
     }
 
     init(store: CommerceInventoryStore) {
@@ -6622,6 +6642,14 @@ struct StudioPlanPrimApplier {
                 store?.updateObjectFlags(
                     localId: localId, flags: flags)
                     ?? false
+            },
+            updateExtraParams: {
+                [weak store] localId, paramType,
+                inUse, data in
+                store?.updateObjectExtraParams(
+                    localId: localId,
+                    paramType: paramType,
+                    inUse: inUse, data: data) ?? false
             })
     }
 
@@ -6690,6 +6718,44 @@ struct StudioPlanPrimApplier {
                 prim.scale.z))
     }
 
+    static func lightParams(
+        for light: StudioPlanLight
+    ) -> LightParams {
+        LightParams(
+            colorR: Double(light.colorR),
+            colorG: Double(light.colorG),
+            colorB: Double(light.colorB),
+            intensity: Double(light.intensity),
+            radius: Double(light.radius),
+            falloff: Double(light.falloff),
+            cutoff: Double(light.cutoff))
+    }
+
+    static func lightImageParams(
+        for image: StudioPlanLightImage
+    ) -> LightImageParams {
+        LightImageParams(
+            texture: image.texture,
+            fov: Double(image.fov),
+            focus: Double(image.focus),
+            ambiance: Double(image.ambiance))
+    }
+
+    static func flexibleParams(
+        for flexible: StudioPlanFlexible
+    ) -> FlexibleParams {
+        FlexibleParams(
+            softness: flexible.softness,
+            gravity: flexible.gravity,
+            drag: flexible.drag,
+            wind: flexible.wind,
+            tension: flexible.tension,
+            force: CameraVec3(
+                x: flexible.force.x,
+                y: flexible.force.y,
+                z: flexible.force.z))
+    }
+
     @discardableResult
     func apply(
         localId: Int64,
@@ -6706,8 +6772,47 @@ struct StudioPlanPrimApplier {
             localId, prim.description)
         let flagsOk = updateFlags(
             localId, Self.objectFlags(for: prim))
+        // Android kt:1095-1107: light, spotlight-only
+        // lightImage, flexible -- each only when the
+        // plan section is present, all dispatched.
+        var featuresOk = true
+        if let light = prim.light {
+            let ok = updateExtraParams(
+                localId,
+                BuildStudioExtraParamType.light, true,
+                BuildStudioFeaturesDraft(
+                    lightEnabled: true,
+                    light: Self.lightParams(for: light))
+                    .encodedLightBytes())
+            featuresOk = ok && featuresOk
+        }
+        if let image = prim.lightImage,
+            image.isSpotlight
+        {
+            let ok = updateExtraParams(
+                localId,
+                BuildStudioExtraParamType.lightImage,
+                true,
+                BuildStudioFeaturesDraft(
+                    lightImage: Self.lightImageParams(
+                        for: image))
+                    .encodedLightImageBytes())
+            featuresOk = ok && featuresOk
+        }
+        if let flexible = prim.flexible {
+            let ok = updateExtraParams(
+                localId,
+                BuildStudioExtraParamType.flexible,
+                true,
+                BuildStudioFeaturesDraft(
+                    flexibleEnabled: true,
+                    flexible: Self.flexibleParams(
+                        for: flexible))
+                    .encodedFlexibleBytes())
+            featuresOk = ok && featuresOk
+        }
         return shapeOk && transformOk && nameOk
-            && descriptionOk && flagsOk
+            && descriptionOk && flagsOk && featuresOk
     }
 
     /// Closure in the s1820 supplier's `applyPrim` shape.

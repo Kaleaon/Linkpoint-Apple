@@ -1,0 +1,7 @@
+# Session 1822 (iOS): studio-plan applier extra-params
+
+CI 74c67abb Lint completed/failure standing, Swift Lint in_progress, Appetize queued; 6887a2c3 all failure. Android b3d1901a..13c99ecc ahead2: lifecycle migration + fix(net) per-grid cleartext/TLS opt-in for caps, ViewerAsset CDN path, redirect/tombstone/cache-poisoning (13c99ecc) -- a real iOS contract, queued, not taken this session (bounded chunk was the applier).
+
+Landed light / lightImage / flexible in StudioPlanPrimApplier, Android StudioPlanRezzer order kt:1095-1107 @13c99ecc: after flags, each section only when present, lightImage only when spotlight (texture non-nil; local-texture promotion still owed with the upload seam). Per-section ObjectExtraParams through CommerceInventoryStore.updateObjectExtraParams with BuildStudioFeaturesDraft-encoded bytes (16/28/16), deliberately not applyObjectFeatures, which would stomp animesh/probe/material/physics with draft defaults Android never sends in rez. Injected verb defaults fail-closed false; init(store:) wires the real verb. One XCTest (order, param types, inUse, byte counts, non-spotlight/absent dispatch nothing). UNVERIFIED-ON-APPLE (no Xcode here).
+
+Next: Android 13c99ecc net contract (caps cleartext/TLS opt-in, CDN allowlist, tombstone expiry, decode-eviction) in iOS parameters; applier texture entry + deselect; texture-upload seam; scene adapter caller wiring wizard closures; on-device. Mirror out: mac applier extra-params at gate.
