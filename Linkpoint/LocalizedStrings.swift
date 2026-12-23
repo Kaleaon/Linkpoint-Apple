@@ -936,9 +936,10 @@ public enum LocalizedStrings {
         public static let buildRezStudioPlanInterruptedBeforeLinking = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_before_linking")
         public static let buildRezStudioPlanInterruptedConnectionLost = L10nKey(rawValue: "world_build_rez_studio_plan_interrupted_connection_lost")
         public static let buildRezStudioPlanFailedBlockedBySession = L10nKey(rawValue: "world_build_rez_studio_plan_failed_blocked_by_session")
+        public static let buildRezStudioPlanFailedMissingAssetPayload = L10nKey(rawValue: "world_build_rez_studio_plan_failed_missing_asset_payload")
         public static let buildRezStudioPlanFailedObjectUpdateTimeout = L10nKey(rawValue: "world_build_rez_studio_plan_failed_object_update_timeout")
         public static let buildRezStudioPlanFailedUnexpected = L10nKey(rawValue: "world_build_rez_studio_plan_failed_unexpected")
-        public static let allKeys: [L10nKey] = [griefGuardDetailAttachmentBurst, griefGuardDetailCrasherArc, griefGuardDetailParticleFlood, griefGuardDetailParticleFloodBudget, griefGuardDetailSoundSpam, griefGuardDetailWindowSeconds, mapSimFlagAllowLandmark, mapSimFlagAllowSetHome, mapSimFlagDamage, mapSimFlagDirectTp, mapSimFlagFixedSun, mapSimFlagNoCollisions, mapSimFlagNoFly, mapSimFlagNoPhysics, mapSimFlagNoPush, mapSimFlagNoScripts, mapSimFlagSandbox, mapSimFlagVoice, mapSimRatingAdult, mapSimRatingGeneral, mapSimRatingModerate, mapSimRatingUnknown, mapSimStatusOffline, mapSimStatusWater, quickPrefsAlwaysShowFriendsSummary, quickPrefsAlwaysShowFriendsSummaryUnlimited, quickPrefsAlwaysShowFriendsTitle, quickPrefsPrivacyShieldRecordingSummary, quickPrefsPrivacyShieldSummary, quickPrefsPrivacyShieldTitle, quickPrefsSkyPresetGoldenHour, quickPrefsSkyPresetMidday, quickPrefsSkyPresetMidnight, quickPrefsSkyPresetPortrait, quickPrefsSkyPresetRegion, quickPrefsSkyPresetSunrise, quickPrefsSkyPresetSunset, objectBuyDeliveryContentsDefault, objectBuyDeliveryContentsNamed, objectBuyDeliveryOriginal, objectBuyDeliveryReceivedItems, actionArcLabel, actionArcLabelJellydoll, actionRenderOverrideAlwaysRender, actionRenderOverrideAuto, actionRenderOverrideJellydoll, actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorCalcDivisionByZero, chatErrorCalcExpectedNumber, chatErrorCalcExpressionTooDeeplyNested, chatErrorCalcInvalidNumber, chatErrorCalcMissingClosingParenthesis, chatErrorCalcResultNotFinite, chatErrorCalcUnexpectedCharacter, chatErrorCalcUnexpectedEnd, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable, parcelFlagAllowFly, parcelFlagAllowTerraform, parcelFlagCreateObjects, parcelFlagCreateGroupObjects, parcelFlagAllowAllObjectEntry, parcelFlagAllowGroupObjectEntry, parcelFlagAllowOtherScripts, parcelFlagAllowGroupScripts, parcelFlagAllowLandmark, parcelFlagAllowVoiceChat, parcelFlagRestrictPushobject, parcelFlagAllowDamage, parcelFlagUseAccessList, parcelFlagUseBanList, parcelMediaNoMediaOn, parcelMediaNoneAvailable, parcelMediaOpening, parcelMediaPlaying, parcelMediaStopped, parcelMediaUnableOpen, mapItemTypeTelehub, mapItemTypeGeneralEvent, mapItemTypeModerateEvent, mapItemTypeAdultEvent, mapItemTypePopularPlace, mapItemTypeInfohub, mapItemTypeLandForSale, mapItemTypeAdultLandForSale, mapItemTypeResidents, mapItemTypeClassified, mapItemTypeUnknown, mapCenterBadgeYou, aoSubtitleNoOverride, mapGridDescription, mapTileCurrentRegion, mapTileNamed, mapTileOfflineWater, mapTileUnnamed, actionTextureRefresh, actionStatusNoTexturesToRefresh, actionStatusTexturesRefreshed, poseStandTitle, poseStandOn, poseStandOff, poseStandAoPaused, poseStandAutoStand, poseStandHudAoHint, poseStandStanceTPose, poseStandStanceArmsDownward, poseStandStanceArmsForward, poseStandStanceArmsStraight, poseStandStanceArmsUpward, poseStandStanceNeutralStand, poseStandStanceNeutralSit, buildRezStudioPlanParseEmptyFile, buildRezStudioPlanParseInvalidJson, buildRezStudioPlanParseUnsupportedVersion, buildRezStudioPlanParseRootIndexOutOfRange, buildRezStudioPlanParseInvalidLocalTextureId, buildRezStudioPlanInterruptedBeforeTextureUpload, buildRezStudioPlanInterruptedAfterPrims, buildRezStudioPlanInterruptedAwaitingObjectUpdate, buildRezStudioPlanInterruptedAfterPrim, buildRezStudioPlanInterruptedBeforeLinking, buildRezStudioPlanInterruptedConnectionLost, buildRezStudioPlanFailedBlockedBySession, buildRezStudioPlanFailedObjectUpdateTimeout, buildRezStudioPlanFailedUnexpected]
+        public static let allKeys: [L10nKey] = [griefGuardDetailAttachmentBurst, griefGuardDetailCrasherArc, griefGuardDetailParticleFlood, griefGuardDetailParticleFloodBudget, griefGuardDetailSoundSpam, griefGuardDetailWindowSeconds, mapSimFlagAllowLandmark, mapSimFlagAllowSetHome, mapSimFlagDamage, mapSimFlagDirectTp, mapSimFlagFixedSun, mapSimFlagNoCollisions, mapSimFlagNoFly, mapSimFlagNoPhysics, mapSimFlagNoPush, mapSimFlagNoScripts, mapSimFlagSandbox, mapSimFlagVoice, mapSimRatingAdult, mapSimRatingGeneral, mapSimRatingModerate, mapSimRatingUnknown, mapSimStatusOffline, mapSimStatusWater, quickPrefsAlwaysShowFriendsSummary, quickPrefsAlwaysShowFriendsSummaryUnlimited, quickPrefsAlwaysShowFriendsTitle, quickPrefsPrivacyShieldRecordingSummary, quickPrefsPrivacyShieldSummary, quickPrefsPrivacyShieldTitle, quickPrefsSkyPresetGoldenHour, quickPrefsSkyPresetMidday, quickPrefsSkyPresetMidnight, quickPrefsSkyPresetPortrait, quickPrefsSkyPresetRegion, quickPrefsSkyPresetSunrise, quickPrefsSkyPresetSunset, objectBuyDeliveryContentsDefault, objectBuyDeliveryContentsNamed, objectBuyDeliveryOriginal, objectBuyDeliveryReceivedItems, actionArcLabel, actionArcLabelJellydoll, actionRenderOverrideAlwaysRender, actionRenderOverrideAuto, actionRenderOverrideJellydoll, actionSitBlockedRlva, actionSitBlockedRlvaMax, actionStandBlockedRlva, screenBannerSittingOn, screenBannerTouchBlockedRlva, screenBannerTouchBlockedRlvaSimple, screenBannerTouchedFace, screenBannerUnableToSitOn, screenBannerUnableToTouch, chatChannelLabel, chatInputDescriptionCd, chatErrorInvalidExpression, chatErrorCalcDivisionByZero, chatErrorCalcExpectedNumber, chatErrorCalcExpressionTooDeeplyNested, chatErrorCalcInvalidNumber, chatErrorCalcMissingClosingParenthesis, chatErrorCalcResultNotFinite, chatErrorCalcUnexpectedCharacter, chatErrorCalcUnexpectedEnd, chatErrorInvalidSlashCommand, chatErrorUsageCalc, chatErrorUsageCao, chatErrorUsageClrchat, chatErrorUsageDd, chatErrorUsageFlr, chatErrorUsageFollow, chatErrorUsageGth, chatErrorUsageGtp, chatErrorUsageLookat, chatErrorUsageMapto, chatErrorUsageMessageAfterChannel, chatErrorUsageMessageCommand, chatErrorUsageTp, chatErrorUsageTp2, chatErrorUsageTp2cam, chatErrorUsageTph, gesturesActivateCd, gesturesActiveSection, gesturesBulkActivate, gesturesBulkDeactivate, gesturesBulkDeselectAll, gesturesBulkSelectAll, gesturesClearSearchCd, gesturesDeactivateCd, gesturesDisabledBanner, gesturesDoneSelecting, gesturesEnabledLabel, gesturesFallbackName, gesturesFilterActiveOnly, gesturesFilterAll, gesturesHotkeyBadgeCd, gesturesInactiveGesture, gesturesInventorySection, gesturesLoadingAsset, gesturesNoActiveGesturesYetActivate, gesturesNoSearchMatches, gesturesOpenManager, gesturesOpenYourGesturesFolderIn, gesturesPlayCd, gesturesSearchPlaceholder, gesturesSelectAction, gesturesSelectItemCd, gesturesSortActiveFirst, gesturesSortAz, gesturesSortChip, gesturesTitle, gesturesTriggerPrefix, clearTarget, closeHud, closeNavMenu, closePanel, closeTargetPicker, donePickingHuds, flyDown, flyUp, hideTouchControls, hudBringToFront, hudBringToFrontNamed, hudFrontBadge, moveBackward, moveForward, moveLeft, moveRight, openHudPicker, openNavMenu, openTargetPicker, orbitDown, orbitLeft, orbitRight, orbitUp, payAmount, pieMenuHint, resetView, showTouchControls, takeSnapshot, toggleCameraHud, toggleMode, toggleRun, viewportIosOnly, viewportUnavailable, parcelFlagAllowFly, parcelFlagAllowTerraform, parcelFlagCreateObjects, parcelFlagCreateGroupObjects, parcelFlagAllowAllObjectEntry, parcelFlagAllowGroupObjectEntry, parcelFlagAllowOtherScripts, parcelFlagAllowGroupScripts, parcelFlagAllowLandmark, parcelFlagAllowVoiceChat, parcelFlagRestrictPushobject, parcelFlagAllowDamage, parcelFlagUseAccessList, parcelFlagUseBanList, parcelMediaNoMediaOn, parcelMediaNoneAvailable, parcelMediaOpening, parcelMediaPlaying, parcelMediaStopped, parcelMediaUnableOpen, mapItemTypeTelehub, mapItemTypeGeneralEvent, mapItemTypeModerateEvent, mapItemTypeAdultEvent, mapItemTypePopularPlace, mapItemTypeInfohub, mapItemTypeLandForSale, mapItemTypeAdultLandForSale, mapItemTypeResidents, mapItemTypeClassified, mapItemTypeUnknown, mapCenterBadgeYou, aoSubtitleNoOverride, mapGridDescription, mapTileCurrentRegion, mapTileNamed, mapTileOfflineWater, mapTileUnnamed, actionTextureRefresh, actionStatusNoTexturesToRefresh, actionStatusTexturesRefreshed, poseStandTitle, poseStandOn, poseStandOff, poseStandAoPaused, poseStandAutoStand, poseStandHudAoHint, poseStandStanceTPose, poseStandStanceArmsDownward, poseStandStanceArmsForward, poseStandStanceArmsStraight, poseStandStanceArmsUpward, poseStandStanceNeutralStand, poseStandStanceNeutralSit, buildRezStudioPlanParseEmptyFile, buildRezStudioPlanParseInvalidJson, buildRezStudioPlanParseUnsupportedVersion, buildRezStudioPlanParseRootIndexOutOfRange, buildRezStudioPlanParseInvalidLocalTextureId, buildRezStudioPlanInterruptedBeforeTextureUpload, buildRezStudioPlanInterruptedAfterPrims, buildRezStudioPlanInterruptedAwaitingObjectUpdate, buildRezStudioPlanInterruptedAfterPrim, buildRezStudioPlanInterruptedBeforeLinking, buildRezStudioPlanInterruptedConnectionLost, buildRezStudioPlanFailedBlockedBySession, buildRezStudioPlanFailedMissingAssetPayload, buildRezStudioPlanFailedObjectUpdateTimeout, buildRezStudioPlanFailedUnexpected]
     }
 
     public enum Shell {}
@@ -7086,6 +7087,16 @@ enum StudioPlanRezInterruption: Equatable {
 }
 
 enum StudioPlanRezFailure: Equatable {
+    /// Session 1844 (Android 47573f03): bundled-asset
+    /// upload requested but referenced payloads cannot
+    /// resolve; rez fails before any upload fee or prim
+    /// instead of rezzing sanitized faces. iOS plans
+    /// carry local textures only (no material ids), so
+    /// only texture ids are listed. Upload opt-out
+    /// still rezzes sanitized.
+    case missingBundledAssetPayload(
+        missingTextureIds: [UUID]
+    )
     case rezBlockedBySession(primName: String)
     case objectUpdateTimedOut(primName: String)
     case unexpectedError
@@ -7106,6 +7117,7 @@ struct StudioPlanFailureLabels: Equatable {
     var interruptedBeforeLinkingOne: String
     var interruptedBeforeLinkingOther: String
     var interruptedConnectionLost: String
+    var failedMissingAssetPayload: String
     var failedBlockedBySession: String
     var failedObjectUpdateTimeout: String
     var failedUnexpected: String
@@ -7135,6 +7147,10 @@ struct StudioPlanFailureLabels: Equatable {
         interruptedBeforeLinkingOther: "Disconnected before linking %1$lld "
             + "rezzed prims.",
         interruptedConnectionLost: "Connection lost during rez.",
+        failedMissingAssetPayload: "Rez stopped before any upload or prim: "
+            + "%1$lld referenced bundled asset payloads are missing. "
+            + "Re-export the plan with its assets, or turn off "
+            + "bundled-asset upload.",
         failedBlockedBySession: "Rezzing prim \"%1$@\" was blocked by "
             + "the viewer session.",
         failedObjectUpdateTimeout: "Timed out waiting for simulator "
@@ -7221,6 +7237,11 @@ struct StudioPlanFailureLabels: Equatable {
 
     func message(for failure: StudioPlanRezFailure) -> String {
         switch failure {
+        case .missingBundledAssetPayload(let missingIds):
+            return fill(
+                failedMissingAssetPayload,
+                [String(missingIds.count)]
+            )
         case .rezBlockedBySession(let primName):
             return fill(failedBlockedBySession, [primName])
         case .objectUpdateTimedOut(let primName):
@@ -7405,6 +7426,11 @@ struct StudioPlanFailureLabels: Equatable {
             interruptedConnectionLost: plain(
                 L10n.World.buildRezStudioPlanInterruptedConnectionLost,
                 e.interruptedConnectionLost
+            ),
+            failedMissingAssetPayload: template(
+                L10n.World
+                    .buildRezStudioPlanFailedMissingAssetPayload,
+                ["%1$lld"], e.failedMissingAssetPayload
             ),
             failedBlockedBySession: template(
                 L10n.World.buildRezStudioPlanFailedBlockedBySession,
@@ -8850,6 +8876,27 @@ enum StudioPlanQuotePolicy {
             name: blank ? "Studio Texture" : entry.displayName,
             imageBytes: entry.pngBytes
         )
+    }
+
+    /// Session 1844: referenced ids whose payload
+    /// resolves on neither side, in referenced order --
+    /// the pre-upload fail-closed check (Android
+    /// 47573f03 resolves every payload before Phase 1).
+    static func missingPayloadIds(
+        plan: StudioPlan,
+        sessionEntries: [UUID: StudioPlanSessionTextureEntry] = [:]
+    ) -> [UUID] {
+        var embeddedById: [UUID: StudioPlanLocalTexture] = [:]
+        for texture in plan.localTextures {
+            embeddedById[texture.localTextureId] = texture
+        }
+        return plan.referencedLocalTextureIds().filter {
+            resolvePayload(
+                localTextureId: $0,
+                embeddedById: embeddedById,
+                sessionEntries: sessionEntries
+            ) == nil
+        }
     }
 
     /// Quote every referenced local texture in

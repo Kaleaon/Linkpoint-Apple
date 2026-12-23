@@ -2570,3 +2570,104 @@ final class StudioPlanRezLocalTextureUploadTests: XCTestCase {
         XCTAssertEqual(created, 0)
     }
 }
+
+/// Session 1844: missing bundled payload fails typed
+/// before any upload or prim (Android 47573f03); the
+/// upload opt-out still rezzes sanitized.
+/// UNVERIFIED-ON-APPLE.
+final class StudioPlanRezMissingPayloadTests: XCTestCase {
+    @MainActor
+    func testMissingPayloadFailsBeforeUploadOrRez() async {
+        let a = UUID(uuidString:
+            "4c504c54-4c54-4000-8000-00000000000a")!
+        let b = UUID(uuidString:
+            "4c504c54-4c54-4000-8000-00000000000b")!
+        var entry = StudioPlanTextureEntry()
+        entry.defaultFace.textureId = a
+        var face = StudioPlanFaceAppearance()
+        face.textureId = b
+        entry.faces[2] = face
+        let prim = StudioPlanPrimBody(
+            name: "Root", description: "",
+            preset: .box, params: StudioPlanPrimParams(),
+            positionOffset: .zero, rotation: .identity,
+            scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+            flags: StudioPlanPrimFlags(), light: nil,
+            lightImage: nil, flexible: nil, textures: entry
+        )
+        let plan = StudioPlan(
+            name: "Forge", prims: [prim], rootIndex: 0,
+            localTextures: [
+                StudioPlanLocalTexture(
+                    localTextureId: a, name: "A",
+                    imageBytes: Data([1])
+                )
+            ]
+        )
+        // Policy: b resolves on neither side.
+        XCTAssertEqual(
+            StudioPlanQuotePolicy.missingPayloadIds(
+                plan: plan
+            ), [b]
+        )
+        var uploads = 0
+        var created = 0
+        var roots: [Int64] = [10]
+        let supplier = StudioPlanRezSessionSupplier(
+            anchor: SIMD3<Float>(128, 128, 30),
+            isConnected: { true },
+            createPrim: { _, _, _ in
+                created += 1
+                roots.append(21)
+                return true
+            },
+            rootLocalIds: { roots },
+            uploadLocalTexture: { _, _ in
+                uploads += 1
+                return UUID()
+            },
+            missingLocalTexturePayloads: { plan, _ in
+                StudioPlanQuotePolicy.missingPayloadIds(
+                    plan: plan
+                )
+            },
+            linkObjects: { _ in true },
+            sleepMs: { _ in }
+        )
+        let outcome = await supplier.rez(
+            plan: plan, uploadLocalTextures: true,
+            prequoted: nil
+        )
+        XCTAssertEqual(
+            outcome,
+            .failed(
+                rezzedCount: 0, localIds: [],
+                failure: .missingBundledAssetPayload(
+                    missingTextureIds: [b]
+                )
+            )
+        )
+        // No upload fee spent on resolvable a, no prim.
+        XCTAssertEqual(uploads, 0)
+        XCTAssertEqual(created, 0)
+        XCTAssertTrue(
+            StudioPlanFailureLabels.english.message(
+                for: .missingBundledAssetPayload(
+                    missingTextureIds: [b]
+                )
+            ).contains("1 referenced")
+        )
+        // Explicit opt-out still rezzes sanitized.
+        let optedOut = await supplier.rez(
+            plan: plan, uploadLocalTextures: false,
+            prequoted: nil
+        )
+        XCTAssertEqual(
+            optedOut,
+            .completed(
+                rezzedCount: 1, linked: false,
+                uploadedTexturesCount: 0, localIds: [21]
+            )
+        )
+    }
+}

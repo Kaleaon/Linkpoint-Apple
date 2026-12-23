@@ -6584,6 +6584,13 @@ final class StudioPlanRezSessionSupplier {
     /// keeps the pre-s1841 fail-closed behaviour.
     var uploadLocalTexture:
         (@MainActor (StudioPlan, UUID) async -> UUID?)?
+    /// Session 1844: referenced ids whose bundled
+    /// payload cannot resolve (embedded or registry).
+    /// Checked before any upload so a missing payload
+    /// spends no upload fee on earlier ids (Android
+    /// 47573f03); nil keeps the prequoted-only check.
+    var missingLocalTexturePayloads:
+        ((StudioPlan, [UUID]) -> [UUID])?
     /// Promotion verb, called once per successful upload
     /// before the next (store `promoteLocalTexture`).
     var promoteLocalTexture:
@@ -6614,6 +6621,8 @@ final class StudioPlanRezSessionSupplier {
         },
         uploadLocalTexture: (@MainActor
             (StudioPlan, UUID) async -> UUID?)? = nil,
+        missingLocalTexturePayloads:
+            ((StudioPlan, [UUID]) -> [UUID])? = nil,
         promoteLocalTexture: @escaping @MainActor
             (UUID, UUID) -> Void = { _, _ in },
         linkObjects: @escaping ([Int64]) -> Bool,
@@ -6634,6 +6643,8 @@ final class StudioPlanRezSessionSupplier {
         self.needsDeselect = needsDeselect
         self.deselectObject = deselectObject
         self.uploadLocalTexture = uploadLocalTexture
+        self.missingLocalTexturePayloads =
+            missingLocalTexturePayloads
         self.promoteLocalTexture = promoteLocalTexture
         self.linkObjects = linkObjects
         self.pollIntervalMs = pollIntervalMs
@@ -6688,7 +6699,6 @@ final class StudioPlanRezSessionSupplier {
         onProgress: @escaping
         (StudioPlanRezProgress) -> Void = { _ in }
     ) async -> StudioPlanRezOutcome {
-        _ = prequoted
         if let preflight,
            let result = preflight(plan), !result.canRez {
             return .blocked(preflight: result)
@@ -6702,6 +6712,32 @@ final class StudioPlanRezSessionSupplier {
             // missing verb or a failed upload fails
             // closed (zero prims), never rezzes a plan
             // still pointing at synthetic local ids.
+            // Session 1844: resolve every payload first
+            // (prequoted missing ids plus the adapter
+            // check) -- a missing payload fails typed
+            // before any upload fee or prim, never
+            // after earlier ids already uploaded.
+            var missingSet = Set(
+                prequoted?.missingPayloadIds ?? []
+            )
+            if let missingLocalTexturePayloads {
+                missingSet.formUnion(
+                    missingLocalTexturePayloads(
+                        plan, referenced
+                    )
+                )
+            }
+            let missingIds = referenced.filter {
+                missingSet.contains($0)
+            }
+            if !missingIds.isEmpty {
+                return .failed(
+                    rezzedCount: 0, localIds: [],
+                    failure: .missingBundledAssetPayload(
+                        missingTextureIds: missingIds
+                    )
+                )
+            }
             guard let uploadLocalTexture else {
                 return .failed(
                     rezzedCount: 0, localIds: [],
@@ -7428,6 +7464,33 @@ enum RezStudioPlanWizardSceneAdapter {
             },
             needsDeselect: needsDeselect,
             deselectObject: deselectObject,
+            missingLocalTexturePayloads: {
+                [weak store] plan, referenced in
+                // s1844: same embedded > registry
+                // resolution as the upload closure,
+                // for every referenced id up front.
+                var sessionEntries:
+                    [UUID: StudioPlanSessionTextureEntry] = [:]
+                if let store {
+                    for localId in referenced {
+                        if let entry = store
+                            .localTextureRegistry
+                            .entry(for: localId) {
+                            sessionEntries[localId] =
+                                StudioPlanSessionTextureEntry(
+                                    displayName: entry
+                                        .displayName,
+                                    pngBytes: entry.pngBytes
+                                )
+                        }
+                    }
+                }
+                return StudioPlanQuotePolicy
+                    .missingPayloadIds(
+                        plan: plan,
+                        sessionEntries: sessionEntries
+                    )
+            },
             uploadLocalTexture: { [weak store] plan, localId in
                 // s1841: payload resolution mirrors the
                 // quoter (embedded wins, session registry
