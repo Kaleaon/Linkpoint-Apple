@@ -83,12 +83,14 @@ struct InventoryFilterState: Equatable {
     var linkFilter: InventoryLinkFilter = .include
     var searchScope: InventorySearchScope = .all
     var includeTrash: Bool = false
+    var dateFilter = InventoryDateFilter()
 
     var hasActiveItemFilter: Bool {
         assetFilter != .all
             || !permissionFilters.isEmpty
             || creatorFilter != .all
             || linkFilter != .include
+            || dateFilter.isActive
     }
 
     var activeFilterCount: Int {
@@ -96,6 +98,7 @@ struct InventoryFilterState: Equatable {
             + (creatorFilter != .all ? 1 : 0)
             + (linkFilter != .include ? 1 : 0)
             + (searchScope != .all ? 1 : 0)
+            + (dateFilter.isActive ? 1 : 0)
     }
 
     func resettingItemFilters() -> InventoryFilterState {
@@ -105,6 +108,7 @@ struct InventoryFilterState: Equatable {
         next.creatorFilter = .all
         next.linkFilter = .include
         next.searchScope = .all
+        next.dateFilter = InventoryDateFilter()
         return next
     }
 }

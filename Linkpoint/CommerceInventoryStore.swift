@@ -6929,6 +6929,34 @@ final class CommerceInventoryStore {
         )
     }
 
+    func filterInventoryItemsByDate(
+        _ items: [InventoryItemInfo],
+        dateFilter: InventoryDateFilter,
+        nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970),
+        lastLogoffEpochSec: Int64? = nil
+    ) -> [InventoryItemInfo] {
+        guard dateFilter.isActive else { return items }
+        return items.filter { item in
+            dateFilter.matches(
+                creationDateSec: item.creationDate,
+                nowEpochSec: nowEpochSec,
+                lastLogoffEpochSec: lastLogoffEpochSec,
+                loginEpochSec: sessionLoginEpochSec
+            )
+        }
+    }
+
+    static func parseInventoryDateFilterAgeInput(_ raw: String) -> Int {
+        InventoryDateFilter.parseAgeInput(raw)
+    }
+
+    func inventorySinceLogoffAnchor(lastLogoffEpochSec: Int64? = nil) -> Int64? {
+        InventoryDateFilter.sinceLogoffAnchor(
+            lastLogoffEpochSec: lastLogoffEpochSec,
+            loginEpochSec: sessionLoginEpochSec
+        )
+    }
+
     func unloadedInventoryFolderCount() -> Int {
         InventoryRecentGivePolicy.unloadedFolderCount(state: inventorySnapshot)
     }
