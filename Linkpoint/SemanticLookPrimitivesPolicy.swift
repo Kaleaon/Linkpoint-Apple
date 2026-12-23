@@ -1247,6 +1247,17 @@ enum SheetActionButtonStyle: Equatable {
     case outlined
 }
 
+/// Session 1810 (Android 02a7f0c9): panel/action
+/// shape grammar. Android CutCornerShape for
+/// CHAMFER cards; rectangle at zero radius/bevel/
+/// titlebar; pill on sweep-desk action buttons.
+enum SheetChromeShapeKind: Equatable {
+    case rectangle
+    case rounded
+    case cutCorner
+    case pill
+}
+
 struct SheetChromePlan: Equatable {
     var isSweepDesk: Bool
     var isTitlebarChrome: Bool
@@ -1274,6 +1285,19 @@ struct SheetChromePlan: Equatable {
     /// the 0.85-preferred AA search (Android L1695).
     var actionButtonAlphaIsOpaque: Bool
     var titleLetterSpacingEm: Double
+    /// Android isStargateTacticalFrame (02a7f0c9):
+    /// navChrome == STARGATE_COMMAND.
+    var isStargateTacticalFrame: Bool = false
+    var panelShapeKind: SheetChromeShapeKind = .rounded
+    var actionButtonShapeKind: SheetChromeShapeKind =
+        .rounded
+    /// Tactical frame chamfer: shaded 4, else 6
+    /// (Android FloaterWindowFrame).
+    var tacticalChamferSize: Double = 6
+    /// Chevrons only unshaded at width >= 240.
+    var tacticalShowChevronNotches: Bool = false
+    /// Accent: focused primary, else outlineVariant.
+    var tacticalAccentIsPrimary: Bool = false
 }
 
 enum SheetChromeAdaptationPolicy {
@@ -1287,12 +1311,32 @@ enum SheetChromeAdaptationPolicy {
         look: LayoutLook,
         isActive: Bool,
         adaptation: DesktopAdaptation = .default,
-        shadowPolicy: ShadowPolicy = .elevated
+        shadowPolicy: ShadowPolicy = .elevated,
+        navChrome: NavChrome? = nil,
+        isShaded: Bool = false,
+        panelWidthPt: Double? = nil
     ) -> SheetChromePlan {
         let sweepDesk = isSweepDesk(look: look)
         let titlebar = look.head == .titlebar
         let bevel = shadowPolicy == .bevel
         let chrome = adaptation.windowChrome
+        // Android 02a7f0c9: tactical frame keys on
+        // navChrome; chamfer shape keys on the card.
+        // iOS stargate has no canonical look yet
+        // (soft fallback), so tactical also implies
+        // chamfer here -- disclosed deviation.
+        let tactical = navChrome == .stargateCommand
+        let chamfer = look.card == .chamfer || tactical
+        let panelShape: SheetChromeShapeKind =
+            bevel ? .rectangle
+            : sweepDesk ? .rounded
+            : chrome.panelRadius == 0 ? .rectangle
+            : chamfer ? .cutCorner : .rounded
+        let actionShape: SheetChromeShapeKind =
+            titlebar ? .rectangle
+            : sweepDesk ? .pill
+            : chrome.controlRadius == 0 ? .rectangle
+            : chamfer ? .cutCorner : .rounded
         return SheetChromePlan(
             isSweepDesk: sweepDesk,
             isTitlebarChrome: titlebar,
@@ -1330,7 +1374,15 @@ enum SheetChromeAdaptationPolicy {
             actionButtonAlphaIsOpaque: titlebar,
             // Android titleLetterSpacingEm: titlebar
             // chrome 0.04, else 0.14 (L1636).
-            titleLetterSpacingEm: titlebar ? 0.04 : 0.14)
+            titleLetterSpacingEm: titlebar ? 0.04 : 0.14,
+            isStargateTacticalFrame: tactical,
+            panelShapeKind: panelShape,
+            actionButtonShapeKind: actionShape,
+            tacticalChamferSize: isShaded ? 4 : 6,
+            tacticalShowChevronNotches: tactical
+                && !isShaded
+                && (panelWidthPt ?? 0) >= 240,
+            tacticalAccentIsPrimary: isActive)
     }
 
     /// Minimum alpha in [preferredAlpha, 1] for a

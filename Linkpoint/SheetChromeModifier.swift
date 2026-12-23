@@ -154,7 +154,8 @@ struct SheetChromeModifier: ViewModifier {
             adaptation: .resolved(
                 paletteKey: theme.palette.key,
                 layoutKey: theme.layout.key),
-            shadowPolicy: theme.layout.shadowPolicy)
+            shadowPolicy: theme.layout.shadowPolicy,
+            navChrome: theme.layout.navChrome)
     }
 
     /// Sweep-desk elbow badge bar (c917 plan); empty
@@ -232,6 +233,11 @@ struct SheetChromeModifier: ViewModifier {
                 } else if isBevel {
                     Rectangle().fill(
                         theme.scheme.surface.color)
+                } else if plan.actionButtonShapeKind
+                    == .cutCorner {
+                    ChamferedRectangleShape(
+                        cut: plan.actionButtonCornerRadius
+                    ).fill(Color.clear)
                 } else {
                     RoundedRectangle(
                         cornerRadius:
@@ -273,6 +279,14 @@ struct SheetChromeModifier: ViewModifier {
                                 .frame(width: 2)
                         }
                     }
+                } else if plan.actionButtonShapeKind
+                    == .cutCorner {
+                    ChamferedRectangleShape(
+                        cut: plan.actionButtonCornerRadius
+                    ).strokeBorder(
+                        theme.scheme.outlineVariant.color,
+                        lineWidth:
+                            plan.actionButtonBorderWidth)
                 } else {
                     RoundedRectangle(
                         cornerRadius:
@@ -418,5 +432,37 @@ extension View {
                 onDismiss: onDismiss
             )
         )
+    }
+}
+
+/// Session 1810: Android CutCornerShape analog --
+/// rectangle with all four corners cut at `cut`
+/// points (clamped to half the shorter side).
+struct ChamferedRectangleShape: Shape {
+    var cut: Double
+
+    func path(in rect: CGRect) -> Path {
+        let c = min(
+            max(cut, 0),
+            Double(min(rect.width, rect.height)) / 2)
+        var path = Path()
+        path.move(to: CGPoint(
+            x: rect.minX + c, y: rect.minY))
+        path.addLine(to: CGPoint(
+            x: rect.maxX - c, y: rect.minY))
+        path.addLine(to: CGPoint(
+            x: rect.maxX, y: rect.minY + c))
+        path.addLine(to: CGPoint(
+            x: rect.maxX, y: rect.maxY - c))
+        path.addLine(to: CGPoint(
+            x: rect.maxX - c, y: rect.maxY))
+        path.addLine(to: CGPoint(
+            x: rect.minX + c, y: rect.maxY))
+        path.addLine(to: CGPoint(
+            x: rect.minX, y: rect.maxY - c))
+        path.addLine(to: CGPoint(
+            x: rect.minX, y: rect.minY + c))
+        path.closeSubpath()
+        return path
     }
 }

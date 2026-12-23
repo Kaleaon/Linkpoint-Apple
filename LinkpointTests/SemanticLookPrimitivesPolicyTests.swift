@@ -2143,3 +2143,76 @@ final class DesktopShortcutSheetPresentation1805Tests: XCTestCase {
         XCTAssertNil(DesktopMenuActionRoutingPolicy.command(for: .showKeyboardShortcuts))
     }
 }
+
+// Session 1810: chamfered floater shape kinds +
+// Stargate tactical frame (Android 02a7f0c9).
+final class SheetChromeChamfer1810Tests: XCTestCase {
+    private func look(
+        _ head: HeadStyle, _ card: CardStyle
+    ) -> LayoutLook {
+        LayoutLook(head: head, card: card, seg: .fill,
+                   chips: true, gap: 4)
+    }
+
+    func testStargateTacticalFrame() {
+        let plan = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .soft), isActive: true,
+            navChrome: .stargateCommand,
+            panelWidthPt: 360)
+        XCTAssertTrue(plan.isStargateTacticalFrame)
+        XCTAssertEqual(plan.panelShapeKind, .cutCorner)
+        XCTAssertEqual(
+            plan.actionButtonShapeKind, .cutCorner)
+        XCTAssertEqual(plan.tacticalChamferSize, 6)
+        XCTAssertTrue(plan.tacticalShowChevronNotches)
+        XCTAssertTrue(plan.tacticalAccentIsPrimary)
+        let shaded = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .soft), isActive: false,
+            navChrome: .stargateCommand,
+            isShaded: true, panelWidthPt: 360)
+        XCTAssertEqual(shaded.tacticalChamferSize, 4)
+        XCTAssertFalse(shaded.tacticalShowChevronNotches)
+        XCTAssertFalse(shaded.tacticalAccentIsPrimary)
+        let narrow = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .soft), isActive: true,
+            navChrome: .stargateCommand,
+            panelWidthPt: 239)
+        XCTAssertFalse(narrow.tacticalShowChevronNotches)
+    }
+
+    func testChamferCardWithoutTactical() {
+        let cyber = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .chamfer), isActive: true)
+        XCTAssertFalse(cyber.isStargateTacticalFrame)
+        XCTAssertEqual(cyber.panelShapeKind, .cutCorner)
+        XCTAssertEqual(
+            cyber.actionButtonShapeKind, .cutCorner)
+    }
+
+    func testRoundedBevelSweepAndZeroRadius() {
+        let plain = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .soft), isActive: true)
+        XCTAssertEqual(plain.panelShapeKind, .rounded)
+        XCTAssertEqual(
+            plain.actionButtonShapeKind, .rounded)
+        let bevel = SheetChromeAdaptationPolicy.plan(
+            look: look(.titlebar, .bevel), isActive: true,
+            shadowPolicy: .bevel)
+        XCTAssertEqual(bevel.panelShapeKind, .rectangle)
+        XCTAssertEqual(
+            bevel.actionButtonShapeKind, .rectangle)
+        let sweep = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true)
+        XCTAssertEqual(sweep.panelShapeKind, .rounded)
+        XCTAssertEqual(sweep.actionButtonShapeKind, .pill)
+        var square = DesktopAdaptation.default
+        square.windowChrome.panelRadius = 0
+        square.windowChrome.controlRadius = 0
+        let zero = SheetChromeAdaptationPolicy.plan(
+            look: look(.stack, .chamfer), isActive: true,
+            adaptation: square)
+        XCTAssertEqual(zero.panelShapeKind, .rectangle)
+        XCTAssertEqual(
+            zero.actionButtonShapeKind, .rectangle)
+    }
+}
