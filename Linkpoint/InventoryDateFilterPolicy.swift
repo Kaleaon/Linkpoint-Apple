@@ -1,0 +1,93 @@
+// Linkpoint for iOS — inventory creation-date / Since Logoff filter
+// policy (mirror cycle 972).
+//
+// Translation of Android e5500925 ("feat(inventory): add
+// creation-date and Since Logoff filters", in the
+// 705a4c2c..4b2a1bdc delta) into iOS parameters: SwiftUI
+// single-window phone/tablet, touch input, sheet-based filter UI
+// (44pt HIG targets), strict lifecycle (last-logoff / login anchors
+// are session state supplied by the caller, never a background
+// crawl). Foundation-only so LinkpointCore compiles it and
+// LinkpointTests unit-tests it; the filter sheet, the persisted
+// last-logoff stamp, and the inventory list wiring consume these
+// decisions (live wiring owed). No protocol behaviour is invented:
+// creationDate is the existing InventoryItemInfo field.
+//
+// Android contract kept: sinceLogoff wins over the age window;
+// age = hours*3600 + days*86400 with negatives sanitised to 0;
+// newer-than is creation >= now-age, older-than is
+// creation <= now-age, cutoff clamped at 0; age input parses
+// trimmed, clamps to 0...99_999, unparseable becomes 0; an active
+// date filter counts as one active filter rule.
+//
+// Defect in the Android original that is NOT copied: sinceLogoff
+// with neither a last-logoff nor a login anchor fell back to
+// anchor 0, so "Since Logoff" silently matched everything (same
+// class as the cycle-499 since-login defect). Here the anchor is
+// unavailable (nil) and nothing matches until an anchor exists.
+// UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed.
+
+import Foundation
+
+/// Direction of the creation-date age window (Android
+/// InventoryDateDirection).
+enum InventoryDateDirection: Equatable {
+    case newerThan
+    case olderThan
+}
+
+/// Pure creation-date filter (Android InventoryDateFilter).
+struct InventoryDateFilter: Equatable {
+    var sinceLogoff: Bool = false
+    var direction: InventoryDateDirection = .newerThan
+    var hoursAgo: Int = 0
+    var daysAgo: Int = 0
+
+    var sanitizedHoursAgo: Int { max(hoursAgo, 0) }
+    var sanitizedDaysAgo: Int { max(daysAgo, 0) }
+
+    var totalAgeSeconds: Int64 {
+        Int64(sanitizedHoursAgo) * 3_600 + Int64(sanitizedDaysAgo) * 86_400
+    }
+
+    var isActive: Bool {
+        sinceLogoff || sanitizedHoursAgo > 0 || sanitizedDaysAgo > 0
+    }
+
+    /// Anchor for Since Logoff: last logoff, else this login, else
+    /// unavailable (nil — never the Android 0 fallback).
+    static func sinceLogoffAnchor(lastLogoffEpochSec: Int64?,
+                                  loginEpochSec: Int64?) -> Int64? {
+        guard let anchor = lastLogoffEpochSec ?? loginEpochSec else {
+            return nil
+        }
+        return max(anchor, 0)
+    }
+
+    func matches(creationDateSec: Int32, nowEpochSec: Int64,
+                 lastLogoffEpochSec: Int64?,
+                 loginEpochSec: Int64?) -> Bool {
+        if !isActive { return true }
+        if sinceLogoff {
+            guard let anchor = Self.sinceLogoffAnchor(
+                lastLogoffEpochSec: lastLogoffEpochSec,
+                loginEpochSec: loginEpochSec) else { return false }
+            return Int64(creationDateSec) >= anchor
+        }
+        let cutoff = max(nowEpochSec - totalAgeSeconds, 0)
+        switch direction {
+        case .newerThan: return Int64(creationDateSec) >= cutoff
+        case .olderThan: return Int64(creationDateSec) <= cutoff
+        }
+    }
+
+    static let maxAgeUnits = 99_999
+
+    /// Age-field input: trimmed, clamped 0...99_999, else 0
+    /// (Android parseAgeInput).
+    static func parseAgeInput(_ raw: String) -> Int {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Int64(trimmed) else { return 0 }
+        return Int(min(max(value, 0), Int64(maxAgeUnits)))
+    }
+}
