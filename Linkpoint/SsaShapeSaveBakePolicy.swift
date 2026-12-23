@@ -465,6 +465,23 @@ enum AppearanceXmlLabels {
         "Could not read shape XML: {reason}"
     static let englishUnpackNotOwner =
         "You do not have permission to unpack \"{name}\"."
+    // s1806: c949 sheet title/banners, verbatim Android
+    // settings_outfits_appearance_xml_import_* English;
+    // catalog + typed keys already landed x11, the sheet
+    // hardcoded paraphrases until now.
+    static let englishPreviewTitle = "Import Shape Preview"
+    static let englishNoModifyNotice =
+        "Worn shape is no-modify. Apply to preview, "
+            + "then use Save as New Shape."
+    static let englishSexChangeToMale =
+        "This XML changes avatar sex from Female to Male "
+            + "and updates sex-specific sliders."
+    static let englishSexChangeToFemale =
+        "This XML changes avatar sex from Male to Female "
+            + "and updates sex-specific sliders."
+    static let englishNoChanges =
+        "All shape sliders in this XML file already "
+            + "match your current draft."
 
     /// Plain (slot-free) label; blank/raw-key/placeholder
     /// catalog values degrade to the English floor.
@@ -590,6 +607,53 @@ enum AppearanceXmlLabels {
                 : L10n.Shell.Outfits.appearanceXmlImportExpandCatCd.rawValue),
             english: expanded ? englishCollapse : englishExpand,
             slots: ["category": name])
+    }
+
+    static func previewTitle(
+        resolved: (String) -> String
+    ) -> String {
+        plain(
+            L10n.Shell.Outfits
+                .appearanceXmlImportPreviewTitle.rawValue,
+            english: englishPreviewTitle,
+            resolved: resolved)
+    }
+
+    static func noModifyNotice(
+        resolved: (String) -> String
+    ) -> String {
+        plain(
+            L10n.Shell.Outfits
+                .appearanceXmlImportNoModifyNotice.rawValue,
+            english: englishNoModifyNotice,
+            resolved: resolved)
+    }
+
+    static func sexChangeNotice(
+        toMale: Bool,
+        resolved: (String) -> String
+    ) -> String {
+        plain(
+            (toMale
+                ? L10n.Shell.Outfits
+                    .appearanceXmlImportSexChangeToMale
+                : L10n.Shell.Outfits
+                    .appearanceXmlImportSexChangeToFemale)
+                .rawValue,
+            english: toMale
+                ? englishSexChangeToMale
+                : englishSexChangeToFemale,
+            resolved: resolved)
+    }
+
+    static func noChanges(
+        resolved: (String) -> String
+    ) -> String {
+        plain(
+            L10n.Shell.Outfits
+                .appearanceXmlImportNoChanges.rawValue,
+            english: englishNoChanges,
+            resolved: resolved)
     }
 
     /// nil for a blank/control item name: never announce

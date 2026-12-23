@@ -1626,8 +1626,8 @@ struct ShapeXmlImportPreviewSheet: View {
                 if ShapeXmlImportSheetPolicy
                     .showsNoModifyBanner(preview) {
                     banner(
-                        "This shape cannot be modified; "
-                            + "applying creates a draft copy.",
+                        AppearanceXmlLabels.noModifyNotice(
+                            resolved: { $0 }),
                         icon: "info.circle",
                         identifier:
                             "shape_import_preview_no_modify_banner")
@@ -1640,19 +1640,22 @@ struct ShapeXmlImportPreviewSheet: View {
                     EmptyView()
                 case .toMale:
                     banner(
-                        "Applying changes this shape to male.",
+                        AppearanceXmlLabels.sexChangeNotice(
+                            toMale: true, resolved: { $0 }),
                         icon: "exclamationmark.triangle",
                         identifier:
                             "shape_import_preview_sex_change_banner")
                 case .toFemale:
                     banner(
-                        "Applying changes this shape to female.",
+                        AppearanceXmlLabels.sexChangeNotice(
+                            toMale: false, resolved: { $0 }),
                         icon: "exclamationmark.triangle",
                         identifier:
                             "shape_import_preview_sex_change_banner")
                 }
                 if effective.isEmpty {
-                    Text("No slider changes to apply.")
+                    Text(AppearanceXmlLabels.noChanges(
+                        resolved: { $0 }))
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier(
                             "shape_import_preview_no_changes")
@@ -1662,7 +1665,9 @@ struct ShapeXmlImportPreviewSheet: View {
                 }
             }
             .accessibilityIdentifier("shape_import_preview_sheet")
-            .navigationTitle("Import Shape XML")
+            .navigationTitle(
+                AppearanceXmlLabels.previewTitle(
+                    resolved: { $0 }))
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) { footer }
         }

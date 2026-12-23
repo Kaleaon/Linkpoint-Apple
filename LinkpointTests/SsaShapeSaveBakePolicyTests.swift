@@ -334,3 +334,51 @@ final class AppearanceXmlLabelsTests: XCTestCase {
         XCTAssertEqual(text, "1 changed · 2 unchanged sliders")
     }
 }
+
+
+// Session 1806: XML import sheet title/banner labels.
+// English floors verbatim Android strings_settings.xml
+// @2da8dc4e; catalog keys pre-existing x11.
+final class AppearanceXmlSheetLabels1806Tests: XCTestCase {
+    private func raw(_ key: String) -> String { key }
+
+    func testEnglishFloorsVerbatimAndroid() {
+        XCTAssertEqual(
+            AppearanceXmlLabels.previewTitle(resolved: raw),
+            "Import Shape Preview")
+        XCTAssertEqual(
+            AppearanceXmlLabels.noModifyNotice(resolved: raw),
+            "Worn shape is no-modify. Apply to preview, "
+                + "then use Save as New Shape.")
+        XCTAssertEqual(
+            AppearanceXmlLabels.sexChangeNotice(
+                toMale: true, resolved: raw),
+            "This XML changes avatar sex from Female to Male "
+                + "and updates sex-specific sliders.")
+        XCTAssertEqual(
+            AppearanceXmlLabels.sexChangeNotice(
+                toMale: false, resolved: raw),
+            "This XML changes avatar sex from Male to Female "
+                + "and updates sex-specific sliders.")
+        XCTAssertEqual(
+            AppearanceXmlLabels.noChanges(resolved: raw),
+            "All shape sliders in this XML file already "
+                + "match your current draft.")
+    }
+
+    func testCatalogValueWinsAndBadValuesDegrade() {
+        XCTAssertEqual(
+            AppearanceXmlLabels.previewTitle(
+                resolved: { _ in "Vorschau" }),
+            "Vorschau")
+        XCTAssertEqual(
+            AppearanceXmlLabels.previewTitle(
+                resolved: { _ in "  " }),
+            "Import Shape Preview")
+        XCTAssertEqual(
+            AppearanceXmlLabels.noChanges(
+                resolved: { _ in "{count} %1$d" }),
+            "All shape sliders in this XML file already "
+                + "match your current draft.")
+    }
+}
