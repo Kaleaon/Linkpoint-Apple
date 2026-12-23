@@ -277,6 +277,58 @@ final class LocalTextureAndCaptureTests: XCTestCase {
         XCTAssertNil(registry.entry(for: secondLocal))
     }
 
+    @MainActor
+    func testPromoteLocalTextureRefusalKeepsEntryRevisionAndGpu() throws {
+        // Session 1839: refused / unknown promotions are
+        // no-ops (no GPU eviction, no revision bump); a
+        // real promotion still consumes entry + bindings.
+        let store = CommerceInventoryStore()
+        var evicted: [Set<UUID>] = []
+        store.onLocalTexturesEvicted = { evicted.append($0) }
+        let entryId = try XCTUnwrap(
+            store.registerLocalTexture(
+                displayName: "Preview",
+                width: 64,
+                height: 64,
+                rgbaBytes: makeRgba(width: 64, height: 64),
+                hasAlpha: false
+            )?.entry.id
+        )
+        XCTAssertTrue(
+            store.applyLocalTextureToFace(
+                localId: 77,
+                faceIndex: 3,
+                localTextureId: entryId,
+                originalServerTextureId: UUID()
+            )
+        )
+        let otherLocalId = try XCTUnwrap(
+            store.registerLocalTexture(
+                displayName: "Other",
+                width: 64,
+                height: 64,
+                rgbaBytes: makeRgba(width: 64, height: 64),
+                hasAlpha: false
+            )?.entry.id
+        )
+        let revisionBefore = store.localTextureRevision
+        // Server id in the synthetic local namespace: refused.
+        XCTAssertTrue(
+            store.promoteLocalTexture(entryId, toServerAssetId: otherLocalId).isEmpty
+        )
+        // Unknown local id: no-op.
+        XCTAssertTrue(
+            store.promoteLocalTexture(UUID(), toServerAssetId: UUID()).isEmpty
+        )
+        XCTAssertNotNil(store.localTextureRegistry.entry(for: entryId))
+        XCTAssertEqual(store.localTextureRevision, revisionBefore)
+        XCTAssertTrue(evicted.isEmpty)
+        let promotions = store.promoteLocalTexture(entryId, toServerAssetId: UUID())
+        XCTAssertEqual(promotions.count, 1)
+        XCTAssertNil(store.localTextureRegistry.entry(for: entryId))
+        XCTAssertEqual(evicted, [[entryId]])
+    }
+
     // MARK: - LocalOverrideTextureFetchSource
 
     func testLocalOverrideTextureFetchSourceNeverForwardsSyntheticUuidsToNetwork() throws {

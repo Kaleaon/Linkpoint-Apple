@@ -531,6 +531,17 @@ final class CommerceInventoryStore {
         _ localTextureId: UUID,
         toServerAssetId serverAssetId: UUID
     ) -> [LocalTextureFacePromotion] {
+        // Session 1839: a refused promotion (server id in
+        // the synthetic local namespace) or an unknown /
+        // already-trimmed local id must be a no-op. The
+        // registry keeps the entry and bindings on refusal,
+        // so evicting the GPU texture here would break a
+        // still-live preview, and the revision bump would
+        // claim a change that never happened.
+        guard !LocalTextureRegistry.isLocalTextureId(serverAssetId),
+              localTextureRegistry.entry(for: localTextureId) != nil
+                || !localTextureRegistry.bindingsForTexture(localTextureId).isEmpty
+        else { return [] }
         let promotions = localTextureRegistry.promoteTexture(localTextureId, toServerAssetId: serverAssetId)
         localTextureRevision &+= 1
         for promotion in promotions {

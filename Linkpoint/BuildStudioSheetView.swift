@@ -1071,17 +1071,23 @@ struct BuildStudioSheetView: View {
         localEntry: LocalTextureEntry,
         serverAssetId: UUID
     ) {
-        _ = commerceInventoryStore.promoteLocalTexture(
+        let promotions = commerceInventoryStore.promoteLocalTexture(
             localEntry.id,
             toServerAssetId: serverAssetId
         )
         legacyTextureUuidText = serverAssetId.uuidString.lowercased()
         pickedLegacyTextureName = localEntry.displayName
         applyLegacyTexture()
-        status = BuildStudioStatus(
-            message: L10n.Shell.LocalCapture.localTexturePromotedStatus.localized(in: locale),
-            isError: false
-        )
+        // Session 1839: only claim promotion when a bound
+        // face actually promoted; an entry trimmed while
+        // the upload sheet was open leaves the apply
+        // status above as the honest result.
+        if !promotions.isEmpty {
+            status = BuildStudioStatus(
+                message: L10n.Shell.LocalCapture.localTexturePromotedStatus.localized(in: locale),
+                isError: false
+            )
+        }
     }
 
     private var texGenPickerBinding: Binding<BuildStudioTexGenMode> {
