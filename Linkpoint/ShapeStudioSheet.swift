@@ -1358,8 +1358,8 @@ struct ShapeStudioSheet: View {
     /// c952: catalog resolver for shape-XML labels, bound
     /// to the sheet locale (keys x11 since s1729; blank or
     /// raw-key values still degrade to English floors in
-    /// AppearanceXmlLabels). Preview-sheet labels keep
-    /// identity resolution until their own wiring lands.
+    /// AppearanceXmlLabels). The c949 preview sheet
+    /// resolves the same way (c953).
     private func xmlLabelResolved(_ key: String) -> String {
         LocalizedStrings.resolve(
             L10nKey(rawValue: key), locale: locale)
@@ -1867,6 +1867,18 @@ struct ShapeXmlImportPreviewSheet: View {
     let onApply: (Set<String>) -> Void
 
     @Environment(\.locale) private var locale
+
+    /// c953: catalog resolver for preview-sheet labels,
+    /// bound to the sheet locale like the parent sheet
+    /// (c952); blank/raw-key catalog values still degrade
+    /// to English floors in AppearanceXmlLabels. Was
+    /// identity resolution, so x11 translations never
+    /// reached the preview title/banners/counts/footer.
+    private func labelResolved(_ key: String) -> String {
+        LocalizedStrings.resolve(
+            L10nKey(rawValue: key), locale: locale)
+    }
+
     @State private var selectedCategories: Set<String>
     @State private var expandedCategories: Set<String>
 
@@ -1912,7 +1924,7 @@ struct ShapeXmlImportPreviewSheet: View {
                             changed: preview.totalChangedCount,
                             unchanged: preview.unchangedCount,
                             locale: locale,
-                            resolved: { $0 }))
+                            resolved: labelResolved))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -1923,7 +1935,7 @@ struct ShapeXmlImportPreviewSheet: View {
                     .showsNoModifyBanner(preview) {
                     banner(
                         AppearanceXmlLabels.noModifyNotice(
-                            resolved: { $0 }),
+                            resolved: labelResolved),
                         icon: "info.circle",
                         identifier:
                             "shape_import_preview_no_modify_banner")
@@ -1937,21 +1949,21 @@ struct ShapeXmlImportPreviewSheet: View {
                 case .toMale:
                     banner(
                         AppearanceXmlLabels.sexChangeNotice(
-                            toMale: true, resolved: { $0 }),
+                            toMale: true, resolved: labelResolved),
                         icon: "exclamationmark.triangle",
                         identifier:
                             "shape_import_preview_sex_change_banner")
                 case .toFemale:
                     banner(
                         AppearanceXmlLabels.sexChangeNotice(
-                            toMale: false, resolved: { $0 }),
+                            toMale: false, resolved: labelResolved),
                         icon: "exclamationmark.triangle",
                         identifier:
                             "shape_import_preview_sex_change_banner")
                 }
                 if effective.isEmpty {
                     Text(AppearanceXmlLabels.noChanges(
-                        resolved: { $0 }))
+                        resolved: labelResolved))
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier(
                             "shape_import_preview_no_changes")
@@ -1963,7 +1975,7 @@ struct ShapeXmlImportPreviewSheet: View {
             .accessibilityIdentifier("shape_import_preview_sheet")
             .navigationTitle(
                 AppearanceXmlLabels.previewTitle(
-                    resolved: { $0 }))
+                    resolved: labelResolved))
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) { footer }
         }
@@ -1994,7 +2006,7 @@ struct ShapeXmlImportPreviewSheet: View {
                         category: category,
                         changed: entry.diffs.count,
                         locale: locale,
-                        resolved: { $0 }) ?? category)
+                        resolved: labelResolved) ?? category)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -2016,7 +2028,7 @@ struct ShapeXmlImportPreviewSheet: View {
                     AppearanceXmlLabels.disclosureLabel(
                         category: category,
                         expanded: expanded,
-                        resolved: { $0 }) ?? category)
+                        resolved: labelResolved) ?? category)
                 .accessibilityIdentifier(
                     "shape_import_cat_toggle_\(category)")
             }
@@ -2065,7 +2077,7 @@ struct ShapeXmlImportPreviewSheet: View {
             Button(AppearanceXmlLabels.applyButton(
                 changed: selectedCount,
                 locale: locale,
-                resolved: { $0 })) {
+                resolved: labelResolved)) {
                 onApply(selectedCategories)
             }
             .buttonStyle(.borderedProminent)

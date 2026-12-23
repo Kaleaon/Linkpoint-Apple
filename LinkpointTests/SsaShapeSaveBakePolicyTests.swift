@@ -398,3 +398,62 @@ final class AppearanceXmlSheetLabels1806Tests: XCTestCase {
                 + "match your current draft.")
     }
 }
+
+// c953: preview-sheet labels resolve through the x11
+// catalog (was identity in ShapeXmlImportPreviewSheet);
+// slot templates from the catalog win, floors hold.
+final class AppearanceXmlPreviewResolver953Tests: XCTestCase {
+    func testCountsApplyCategoryDisclosureCatalogTemplates() {
+        let locale = Locale(identifier: "en_US")
+        XCTAssertEqual(
+            AppearanceXmlLabels.counts(
+                changed: 3, unchanged: 5, locale: locale,
+                resolved: { _ in
+                    "{changed} geaendert, {unchanged} gleich"
+                }),
+            "3 geaendert, 5 gleich")
+        XCTAssertEqual(
+            AppearanceXmlLabels.applyButton(
+                changed: 2, locale: locale,
+                resolved: { _ in "{count} uebernehmen" }),
+            "2 uebernehmen")
+        XCTAssertEqual(
+            AppearanceXmlLabels.categoryHeader(
+                category: "Body", changed: 2, locale: locale,
+                resolved: { _ in "{category} ({changed})" }),
+            "Body (2)")
+        let expandKey = L10n.Shell.Outfits
+            .appearanceXmlImportExpandCatCd.rawValue
+        let collapseKey = L10n.Shell.Outfits
+            .appearanceXmlImportCollapseCatCd.rawValue
+        XCTAssertNotEqual(expandKey, collapseKey)
+        XCTAssertEqual(
+            AppearanceXmlLabels.disclosureLabel(
+                category: "Body", expanded: false,
+                resolved: {
+                    $0 == expandKey ? "Oeffnen {category}" : $0
+                }),
+            "Oeffnen Body")
+        XCTAssertEqual(
+            AppearanceXmlLabels.disclosureLabel(
+                category: "Body", expanded: true,
+                resolved: {
+                    $0 == collapseKey
+                        ? "Schliessen {category}" : $0
+                }),
+            "Schliessen Body")
+    }
+
+    func testRawKeyResolverKeepsEnglishFloors() {
+        let locale = Locale(identifier: "en_US")
+        XCTAssertEqual(
+            AppearanceXmlLabels.counts(
+                changed: -1, unchanged: 0, locale: locale,
+                resolved: { $0 }),
+            "0 changed \u{00B7} 0 unchanged sliders")
+        XCTAssertEqual(
+            AppearanceXmlLabels.applyButton(
+                changed: 1, locale: locale, resolved: { $0 }),
+            "Apply to Draft (1)")
+    }
+}
