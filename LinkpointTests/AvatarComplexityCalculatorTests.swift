@@ -353,3 +353,78 @@ final class AvatarComplexityCalculatorTests: XCTestCase {
         XCTAssertEqual(publishCount, 2)
     }
 }
+
+// Session 1800: always-show-friends ARC exemption
+// (Android e6374d72 precedence).
+final class AlwaysShowFriends1800Tests: XCTestCase {
+    private func report(
+        isFriend: Bool,
+        alwaysShowFriends: Bool,
+        forceJellyDoll: Bool = false,
+        triangles: Int = 45_000
+    ) -> AvatarComplexityReport {
+        let avatar = WorldRenderPrim(
+            localId: 200,
+            name: "Remote Avatar",
+            position: SIMD3<Float>(128, 128, 25),
+            isAvatar: true,
+            fullId: UUID(),
+            isSelfAvatar: false
+        )
+        let mesh = WorldRenderPrim(
+            localId: 201,
+            name: "Mesh",
+            position: SIMD3<Float>(0, 0, 0),
+            isAvatar: false,
+            parentId: 200,
+            sculptKind: .mesh,
+            attachmentPoint: 2
+        )
+        return AvatarComplexityCalculator.evaluate(
+            avatar: avatar,
+            bodyAttachments: [mesh],
+            triangleLookup: { _ in triangles },
+            maxComplexity: 100_000,
+            isSelf: false,
+            forceJellyDoll: forceJellyDoll,
+            isFriend: isFriend,
+            alwaysShowFriends: alwaysShowFriends
+        )
+    }
+
+    func testFriendAboveCeilingExemptOnlyWhenPrefOn() {
+        XCTAssertTrue(report(isFriend: true, alwaysShowFriends: false).isJellyDoll)
+        XCTAssertFalse(report(isFriend: true, alwaysShowFriends: true).isJellyDoll)
+        XCTAssertTrue(report(isFriend: false, alwaysShowFriends: true).isJellyDoll)
+    }
+
+    func testSafetyOverridesFriendExemption() {
+        XCTAssertTrue(report(
+            isFriend: true, alwaysShowFriends: true, forceJellyDoll: true
+        ).isJellyDoll)
+        let crasher = report(
+            isFriend: true, alwaysShowFriends: true, triangles: 150_000
+        )
+        XCTAssertTrue(crasher.isCrasherSpike)
+        XCTAssertTrue(crasher.isJellyDoll)
+    }
+
+    func testExplicitDoNotRenderOverridesFriendExemption() {
+        let id = UUID()
+        let base: (AvatarRenderSetting?) -> Bool = { setting in
+            AvatarRenderExceptionPolicy.resolveJellyDolled(
+                isAvatar: true,
+                isSelf: false,
+                avatarId: id,
+                estimatedArc: 200_000,
+                maxAvatarComplexity: 100_000,
+                overrides: setting.map { [id: $0] } ?? [:],
+                isFriend: true,
+                alwaysShowFriends: true
+            )
+        }
+        XCTAssertFalse(base(nil))
+        XCTAssertFalse(base(.alwaysRender))
+        XCTAssertTrue(base(.doNotRender))
+    }
+}

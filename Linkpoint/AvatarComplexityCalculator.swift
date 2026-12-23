@@ -104,7 +104,9 @@ enum AvatarComplexityCalculator {
         isSelf: Bool = false,
         nameLookup: ((WorldRenderPrim) -> String?)? = nil,
         crasherComplexityThreshold: Int = defaultCrasherComplexityThreshold,
-        forceJellyDoll: Bool = false
+        forceJellyDoll: Bool = false,
+        isFriend: Bool = false,
+        alwaysShowFriends: Bool = false
     ) -> AvatarComplexityReport {
         var score = baseSystemAvatarCost
         var totalTris = baseSystemAvatarTriangles
@@ -218,6 +220,13 @@ enum AvatarComplexityCalculator {
             isJellyDoll = false
         } else if forceJellyDoll || crasherSpike {
             isJellyDoll = true
+        } else if alwaysShowFriends && isFriend {
+            // Android e6374d72: friends render in full
+            // detail above the ceiling when the pref is
+            // on; safety (force/crasher) above and the
+            // explicit per-avatar override in
+            // AvatarRenderExceptionPolicy still win.
+            isJellyDoll = false
         } else if maxComplexity <= 0 {
             isJellyDoll = false
         } else {

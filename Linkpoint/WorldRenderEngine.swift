@@ -1465,6 +1465,9 @@ protocol WorldRenderEngine: AnyObject {
     func updateSelfPoserOverrides(_ overrides: [String: PoserQuat])
     /// Update per-avatar JellyDoll render overrides (`Always Render` / `Do Not Render`).
     func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting])
+    /// Update the always-show-friends ARC exemption (Android
+    /// `always_show_friends`, default off).
+    func updateAlwaysShowFriends(_ enabled: Bool)
     /// Update draft 249-byte `visualParams` for live self-avatar shape preview (`nil` restores worn shape).
     func updateSelfShapePreview(visualParams: [UInt8]?)
     /// Update live Depth of Field / cinematic look state (gated by `ThermalHeadroomPolicy.depthOfFieldAllowed`).
@@ -1555,6 +1558,10 @@ extension WorldRenderEngine {
 
     func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
         _ = overrides
+    }
+
+    func updateAlwaysShowFriends(_ enabled: Bool) {
+        _ = enabled
     }
 
     func captureOffscreenSnapshot(
@@ -4698,7 +4705,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                     bodyAttachments: bodyAttachmentsByOwner[prim.localId] ?? [],
                     triangleLookup: triangleLookup,
                     maxComplexity: avatarPoseCoordinator.maxAvatarComplexity,
-                    isSelf: isSelf
+                    isSelf: isSelf,
+                    isFriend: prim.isFriend,
+                    alwaysShowFriends: avatarPoseCoordinator.alwaysShowFriends
                 )
                 if isSelf {
                     evaluatedSelfReport = report
@@ -4712,7 +4721,9 @@ class BaseWorldRenderEngine: WorldRenderEngine {
                     avatarId: prim.fullId,
                     estimatedArc: report.score,
                     maxAvatarComplexity: effectiveMaxArc,
-                    overrides: avatarPoseCoordinator.avatarRenderOverrides
+                    overrides: avatarPoseCoordinator.avatarRenderOverrides,
+                    isFriend: prim.isFriend,
+                    alwaysShowFriends: avatarPoseCoordinator.alwaysShowFriends
                 )
                 let hasAlwaysRenderOverride = prim.fullId.flatMap {
                     avatarPoseCoordinator.avatarRenderOverrides[$0]
@@ -4859,6 +4870,11 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     func updateAvatarRenderOverrides(_ overrides: [UUID: AvatarRenderSetting]) {
         guard avatarPoseCoordinator.avatarRenderOverrides != overrides else { return }
         avatarPoseCoordinator.avatarRenderOverrides = overrides
+    }
+
+    func updateAlwaysShowFriends(_ enabled: Bool) {
+        guard avatarPoseCoordinator.alwaysShowFriends != enabled else { return }
+        avatarPoseCoordinator.alwaysShowFriends = enabled
     }
 
     func forceSelfSkeletonReskin() {

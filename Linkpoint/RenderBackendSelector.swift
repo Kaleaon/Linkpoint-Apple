@@ -515,6 +515,12 @@ final class AvatarPoseCoordinator {
     /// Filament renderers.
     var avatarRenderOverrides: [UUID: AvatarRenderSetting] = [:]
 
+    /// Always render friends in full detail above the ARC
+    /// ceiling (Android `always_show_friends`, default off).
+    /// Synced from the shell pref; safety and explicit
+    /// per-avatar overrides still win.
+    var alwaysShowFriends: Bool = false
+
     /// Toggles a local-only animation preview overlay on the self avatar without
     /// transmitting any `AgentAnimation` packet. Returns `true` when `animationId`
     /// is now actively previewing, or `false` when the preview was cleared.

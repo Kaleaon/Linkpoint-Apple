@@ -154,14 +154,19 @@ public enum AvatarRenderExceptionPolicy {
     /// 1. Non-avatars (including Animesh) and the self avatar are never JellyDolled.
     /// 2. `.alwaysRender` forces `false` regardless of `estimatedArc`.
     /// 3. `.doNotRender` forces `true` regardless of `estimatedArc`.
-    /// 4. `.renderNormally` evaluates `estimatedArc > maxAvatarComplexity`.
+    /// 4. `.renderNormally` evaluates `estimatedArc > maxAvatarComplexity`,
+    ///    unless `alwaysShowFriends && isFriend` (Android e6374d72:
+    ///    the friend exemption sits below the explicit override,
+    ///    so `.doNotRender` still JellyDolls a friend).
     public static func resolveJellyDolled(
         isAvatar: Bool,
         isSelf: Bool,
         avatarId: UUID?,
         estimatedArc: Int,
         maxAvatarComplexity: Int,
-        overrides: [UUID: AvatarRenderSetting]
+        overrides: [UUID: AvatarRenderSetting],
+        isFriend: Bool = false,
+        alwaysShowFriends: Bool = false
     ) -> Bool {
         guard isAvatar, !isSelf else { return false }
         let setting = avatarId.flatMap { overrides[$0] } ?? .renderNormally
@@ -171,6 +176,7 @@ public enum AvatarRenderExceptionPolicy {
         case .doNotRender:
             return true
         case .renderNormally:
+            if alwaysShowFriends && isFriend { return false }
             return estimatedArc > maxAvatarComplexity
         }
     }
