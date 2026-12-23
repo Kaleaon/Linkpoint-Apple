@@ -217,6 +217,11 @@ struct CommerceConfirmationModifier: ViewModifier {
             : 0
         return content
             .interactiveDismissDisabled(!dismissal.allowsSwipeDismiss)
+            // Session 1851: hosts apply this modifier
+            // outside linkpointSheetChrome, so feeding
+            // here reaches that chrome (c983 contract)
+            // for every commerce sheet at once.
+            .linkpointSheetCanDismiss(dismissal.allowsSwipeDismiss)
             .overlay(alignment: .top) {
                 Rectangle()
                     .fill(theme.extra.warn.color)

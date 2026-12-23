@@ -43,6 +43,10 @@ extension EnvironmentValues {
 /// s1850 behaviour. Set it OUTSIDE (after)
 /// `linkpointSheetChrome` in the modifier chain, or
 /// the environment value never reaches the chrome.
+/// The chrome resets it to true for its content
+/// (s1851), so a guarded sheet's feed never leaks
+/// into nested sheets -- each nested host feeds
+/// its own guard, or keeps the default.
 struct LinkpointSheetCanDismissKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -386,6 +390,9 @@ struct SheetChromeModifier: ViewModifier {
         if embeddedInNavigationStack {
             adapted(titled(content)
                 .linkpointScreenSurface())
+                // Session 1851: nested sheets start
+                // unguarded; see key doc above.
+                .environment(\.linkpointSheetCanDismiss, true)
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(barColorScheme, for: .navigationBar)
@@ -394,6 +401,11 @@ struct SheetChromeModifier: ViewModifier {
             NavigationStack {
                 adapted(titled(content)
                     .linkpointScreenSurface())
+                    // Session 1851: nested sheets start
+                    // unguarded; see key doc above.
+                    .environment(
+                        \.linkpointSheetCanDismiss, true
+                    )
                 #if os(iOS)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbarColorScheme(barColorScheme, for: .navigationBar)

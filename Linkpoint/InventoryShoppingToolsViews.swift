@@ -418,6 +418,18 @@ struct NotecardEditorView: View {
             )
     }
 
+    /// Session 1851: single source for the swipe
+    /// guard and its canDismiss feed (c983 owed).
+    private var interactiveDismissPrevented: Bool {
+        attachmentsModified
+            || NotecardEditorRules.shouldPreventInteractiveDismiss(
+                isCreate: mode.isCreate,
+                body: bodyText,
+                initialBody: mode.initialBody,
+                saving: saving
+            )
+    }
+
     private var canSave: Bool {
         NotecardEditorRules.canSave(
             isCreate: mode.isCreate,
@@ -980,13 +992,7 @@ struct NotecardEditorView: View {
         }
         .accessibilityIdentifier("notecard_editor_dialog")
         .interactiveDismissDisabled(
-            attachmentsModified
-                || NotecardEditorRules.shouldPreventInteractiveDismiss(
-                    isCreate: mode.isCreate,
-                    body: bodyText,
-                    initialBody: mode.initialBody,
-                    saving: saving
-                )
+            interactiveDismissPrevented
         )
         .sheet(isPresented: $showAttachmentPicker) {
             if let attachmentPickerSheet {
@@ -1050,6 +1056,11 @@ struct NotecardEditorView: View {
         .linkpointSheetChrome(
             verbatimTitle: editorTitle,
             showsDismissButton: false
+        )
+        // Session 1851 (c983 owed): guarded-host feed,
+        // outside the chrome so it reaches it.
+        .linkpointSheetCanDismiss(
+            !interactiveDismissPrevented
         )
     }
 }

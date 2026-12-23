@@ -346,6 +346,14 @@ struct ParcelInfoView: View {
                 ),
                 showsDismissButton: false
             )
+            // Session 1851 (c983 owed): the draft guard
+            // lives inside stage 1, the chrome outside
+            // it in stage 2 -- feed its negation here,
+            // outside the chrome. Nested parcel sheets
+            // reset to unguarded inside the chrome.
+            .linkpointSheetCanDismiss(
+                !(editDraft?.interactiveDismissDisabled ?? false)
+            )
             .accessibilityIdentifier("parcel_info_view")
             .sheet(item: $inspectedExperience) { target in
                 ExperienceProfileSheetView(experienceId: target.id)

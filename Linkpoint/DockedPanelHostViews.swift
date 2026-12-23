@@ -5534,6 +5534,10 @@ struct RezStudioPlanWizardSheetView: View {
             showsDismissButton: false
         )
         .interactiveDismissDisabled(isRunning)
+        // Session 1851: a rez in flight guards swipe;
+        // feed it so a forced disappearance mid-rez
+        // is not attributed to the user (c983).
+        .linkpointSheetCanDismiss(!isRunning)
         .fileImporter(
             isPresented: $showPicker,
             allowedContentTypes: [.data, .json]
