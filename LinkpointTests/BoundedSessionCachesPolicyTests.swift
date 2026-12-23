@@ -205,14 +205,33 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
         XCTAssertEqual(big.retryDelayMs(attempts: 2), 400_000)
     }
 
-    func testPermanentNeverRetries() {
+    // s1827: Android 13c99ecc -- 404/410 cool down
+    // like other failures; forceRetry always wins.
+    func testMissingCoolsDownAndForceRetryBypasses() {
         let policy = CapabilityAssetRetryPolicy()
         for status in [404, 410] {
+            XCTAssertTrue(
+                CapabilityAssetRetryPolicy
+                    .isMissingAssetStatus(status: status))
+            // During cooldown a plain request is held.
             XCTAssertFalse(policy.canRetry(
+                status: status, forceRetry: false,
+                failedAtMs: 10_000, attempts: 1,
+                nowMs: 39_999))
+            // forceRetry bypasses even mid-cooldown.
+            XCTAssertTrue(policy.canRetry(
                 status: status, forceRetry: true,
-                failedAtMs: nil, attempts: 0,
-                nowMs: 1_000_000))
+                failedAtMs: 10_000, attempts: 1,
+                nowMs: 10_001))
+            // After the cooldown a plain request retries.
+            XCTAssertTrue(policy.canRetry(
+                status: status, forceRetry: false,
+                failedAtMs: 10_000, attempts: 1,
+                nowMs: 40_000))
         }
+        XCTAssertFalse(
+            CapabilityAssetRetryPolicy
+                .isMissingAssetStatus(status: 500))
         XCTAssertTrue(policy.canRetry(
             status: 500, forceRetry: true,
             failedAtMs: 999_999, attempts: 9,
@@ -234,12 +253,9 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
             nowMs: 70_000))
         XCTAssertEqual(
             CapabilityAssetRetryPolicy.nextAttempts(
-                previous: nil, permanent: false), 1)
+                previous: nil), 1)
         XCTAssertEqual(
             CapabilityAssetRetryPolicy.nextAttempts(
-                previous: 2, permanent: false), 3)
-        XCTAssertNil(
-            CapabilityAssetRetryPolicy.nextAttempts(
-                previous: 2, permanent: true))
+                previous: 2), 3)
     }
 }

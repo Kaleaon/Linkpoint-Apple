@@ -1876,13 +1876,17 @@ final class CacheOperationsCoordinator {
 // live fetch path is claimed. Semantics match Android
 // exactly: 30 s base, doubling per recorded transient
 // attempt, 300 s cap (cap rises to a larger configured
-// base), zero base disables the cooldown, HTTP 404/410
-// are permanent and never retry (force included),
-// forceRetry bypasses only the cooldown, and a missing
-// failure record always allows the retry. The caller
-// owns the bounded failure table: record nextAttempts
-// on a cacheable transient failure, clear the record
-// on success, permanent failure, cache clear/reset.
+// base), zero base disables the cooldown, and a
+// missing failure record always allows the retry.
+// Session 1827 (Android 13c99ecc): HTTP 404/410 are
+// NOT permanent -- they cool down like other failures
+// and forceRetry always bypasses, so an asset the grid
+// later creates (or a region re-entry with a fresh
+// cap) is not missing for the whole session. The
+// caller owns the bounded failure table: record
+// nextAttempts on any cacheable failure (404/410
+// included), clear the record on success or cache
+// clear/reset.
 struct CapabilityAssetRetryPolicy: Equatable {
     static let defaultRetryAfterMs: Int64 = 30_000
     static let maxRetryAfterMs: Int64 = 300_000
@@ -1900,7 +1904,9 @@ struct CapabilityAssetRetryPolicy: Equatable {
             : min(base * factor, cap)
     }
 
-    static func isPermanentMissingAsset(
+    /// 404/410 classification only -- since s1827 it
+    /// carries no permanence; see canRetry.
+    static func isMissingAssetStatus(
         status: Int?
     ) -> Bool {
         status == 404 || status == 410
@@ -1913,9 +1919,10 @@ struct CapabilityAssetRetryPolicy: Equatable {
         attempts: Int,
         nowMs: Int64
     ) -> Bool {
-        if Self.isPermanentMissingAsset(status: status) {
-            return false
-        }
+        // s1827: forceRetry always wins, 404/410
+        // included; otherwise every status (missing
+        // included) waits out the same cooldown.
+        _ = status
         if forceRetry { return true }
         guard let failedAtMs else { return true }
         return nowMs - failedAtMs
@@ -1923,9 +1930,8 @@ struct CapabilityAssetRetryPolicy: Equatable {
     }
 
     static func nextAttempts(
-        previous: Int?,
-        permanent: Bool
-    ) -> Int? {
-        permanent ? nil : (previous ?? 0) + 1
+        previous: Int?
+    ) -> Int {
+        (previous ?? 0) + 1
     }
 }
