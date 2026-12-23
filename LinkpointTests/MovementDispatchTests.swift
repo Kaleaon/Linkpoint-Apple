@@ -847,3 +847,67 @@ final class AirborneInference1798Tests: XCTestCase {
             OwnAvatarAirborneInference.suppressingIds.count, 10)
     }
 }
+
+// Session 1799: flight-exit vertical clear
+// (Android 23557ab5 setFlying(false) semantics at
+// the iOS per-sample fly flag).
+final class FlightExit1799Tests: XCTestCase {
+    private func state(
+        up: Int, fly: Bool
+    ) -> MovementControlState {
+        var state = MovementControlState()
+        state.forward = 1
+        state.strafe = 1
+        state.up = up
+        state.turn = -1
+        state.fly = fly
+        state.fast = true
+        return state
+    }
+
+    func testExitClearsUpPreservesHorizontal() {
+        for up in [1, -1] {
+            let adjusted = MovementSessionApply
+                .clearingVerticalOnFlightExit(
+                    state(up: up, fly: false),
+                    wasFlying: true)
+            XCTAssertEqual(adjusted.up, 0)
+            XCTAssertEqual(adjusted.forward, 1)
+            XCTAssertEqual(adjusted.strafe, 1)
+            XCTAssertEqual(adjusted.turn, -1)
+            XCTAssertTrue(adjusted.fast)
+            XCTAssertFalse(adjusted.fly)
+        }
+    }
+
+    func testGroundedUpIsJumpAndPassesThrough() {
+        let adjusted = MovementSessionApply
+            .clearingVerticalOnFlightExit(
+                state(up: 1, fly: false),
+                wasFlying: false)
+        XCTAssertEqual(adjusted.up, 1)
+    }
+
+    func testStillFlyingKeepsUp() {
+        let adjusted = MovementSessionApply
+            .clearingVerticalOnFlightExit(
+                state(up: -1, fly: true),
+                wasFlying: true)
+        XCTAssertEqual(adjusted.up, -1)
+    }
+
+    func testApplyAfterExitHasZeroLocomotionUp() {
+        let adjusted = MovementSessionApply
+            .clearingVerticalOnFlightExit(
+                state(up: 1, fly: false),
+                wasFlying: true)
+        let applied = MovementSessionApply.apply(
+            adjusted,
+            alwaysRun: false,
+            currentAutoPilot: .idle,
+            isSeated: false)
+        XCTAssertEqual(applied.locomotion.up, 0)
+        XCTAssertEqual(applied.locomotion.forward, 1)
+        XCTAssertFalse(applied.locomotion.isFlying)
+    }
+}

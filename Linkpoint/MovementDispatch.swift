@@ -383,6 +383,27 @@ enum MovementDispatcher {
 /// `sendAgentUpdate` call stay in base (B346-1) — this function
 /// computes NO AgentControl flags and sends NOTHING.
 enum MovementSessionApply {
+    /// Flight-exit vertical clear (Android 23557ab5
+    /// `setFlying(false)` / reconciled flight exit:
+    /// FLY/FAST_UP/UP_POS/UP_NEG cleared and
+    /// `locomotion.up` reset, horizontal movement
+    /// preserved). iOS has no `setFlying` verb — fly
+    /// is a per-sample flag — so the exit sample
+    /// (was flying, now not) has its vertical channel
+    /// zeroed before apply/dispatch. Only that sample:
+    /// a later grounded `up` is jump/crouch input and
+    /// passes through, matching Android `setMovement`
+    /// (up ungated, FAST_UP fly-only).
+    static func clearingVerticalOnFlightExit(
+        _ state: MovementControlState,
+        wasFlying: Bool
+    ) -> MovementControlState {
+        guard wasFlying, !state.fly else { return state }
+        var adjusted = state
+        adjusted.up = 0
+        return adjusted
+    }
+
     /// Returns the locomotion snapshot, the resulting AutoPilot
     /// state, whether the run flag is active, and the body yaw.
     /// `isSeated` is carried in from the bridge's last known

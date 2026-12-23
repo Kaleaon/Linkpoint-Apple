@@ -3033,7 +3033,14 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
             transientFast: state.fast,
             restrictions: rlvaRunSitRestrictions
         )
-        var maskedState = state
+        // Flight exit clears the vertical channel for
+        // this dispatch (Android setFlying(false),
+        // 23557ab5); horizontal input is preserved.
+        var maskedState = MovementSessionApply
+            .clearingVerticalOnFlightExit(
+                state,
+                wasFlying: movementLocomotion.isFlying
+            )
         maskedState.fast = effectiveFast
         let applied = MovementSessionApply.apply(
             maskedState,
