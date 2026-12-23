@@ -299,8 +299,12 @@ final class WorldTextureUploadDriver<GpuTexture> {
     /// evictable). `evictUnusedTextures` is still NOT
     /// called per frame: resolves happen at material-apply
     /// / rebuild time, not per-frame bind, so unused-this-
-    /// frame would white-out bound textures; it stays the
-    /// memory-pressure trigger.
+    /// frame would white-out bound textures. Mirror cycle
+    /// 971 wired it as the iOS memory-pressure trigger:
+    /// the Filament engine observes
+    /// `UIApplication.didReceiveMemoryWarningNotification`
+    /// and evicts unused resident textures through the
+    /// flush gate, rebinding evicted ids to white.
     let residency = GpuTextureStore()
 
     init(

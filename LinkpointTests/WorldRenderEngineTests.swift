@@ -1918,6 +1918,48 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(flushCalls, 2)
     }
 
+    func testMemoryWarningEvictionProtectsUsedTextures() {
+        // Mirror cycle 971: the iOS memory-warning handler
+        // drives evictUnusedTextures; textures resolved
+        // this frame survive, unused ones evict only after
+        // a successful flush, and a timeout destroys and
+        // accounts nothing.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 8,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        let texUsed = UUID()
+        let texUnused = UUID()
+        driver.residency.noteUpload(id: texUsed, levelSizes: [16])
+        driver.residency.noteUpload(id: texUnused, levelSizes: [16])
+        driver.beginResidencyFrame()
+        driver.residency.markUsed(id: texUsed)
+
+        var flushCalls = 0
+        var destroyed: [UUID] = []
+        let deferred = driver.evictUnusedTextures(
+            flushAndWait: { flushCalls += 1; return false },
+            destroy: { id, _ in destroyed.append(id) })
+        XCTAssertEqual(deferred, [])
+        XCTAssertEqual(destroyed, [])
+        XCTAssertEqual(driver.residency.textureCount, 2)
+
+        let evicted = driver.evictUnusedTextures(
+            flushAndWait: { flushCalls += 1; return true },
+            destroy: { id, _ in destroyed.append(id) })
+        XCTAssertEqual(evicted, [texUnused])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 16)
+
+        // Only the used texture remains: no victims, no flush.
+        let again = driver.evictUnusedTextures(
+            flushAndWait: { flushCalls += 1; return true },
+            destroy: { id, _ in destroyed.append(id) })
+        XCTAssertEqual(again, [])
+        XCTAssertEqual(flushCalls, 2)
+    }
+
     func testResidencyAdmissionFlushGateDefersUpload() {
         // Session 1835: budget/count-cap evictions destroy
         // resident textures, so admission flushes first; a
