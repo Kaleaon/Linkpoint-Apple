@@ -471,3 +471,96 @@ final class ShapeImportSex945Tests: XCTestCase {
         XCTAssertEqual(groups[0].diffs.map { $0.spec.id }, [1])
     }
 }
+
+final class ShapeImportDiffPreview946Tests: XCTestCase {
+    typealias P = BodyShapeEditorPolicy
+
+    private func spec(
+        id: Int, index: Int, category: String, sex: String?,
+        valueMin: Double = 0, valueMax: Double = 1
+    ) -> ShapeSliderSpec {
+        ShapeSliderSpec(
+            id: id, paramIndex: index, label: "S\(id)",
+            category: category, sex: sex,
+            valueMin: valueMin, valueMax: valueMax)
+    }
+
+    private var sliders: [ShapeSliderSpec] {
+        [
+            spec(id: 80, index: 31, category: "Body", sex: nil),
+            spec(id: 1, index: 1, category: "Body", sex: "male"),
+            spec(id: 2, index: 2, category: "Body", sex: "female"),
+            spec(id: 3, index: 3, category: "Head", sex: nil),
+        ]
+    }
+
+    private var current: [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: 249)
+        bytes[31] = 255
+        bytes[1] = 128
+        bytes[3] = 64
+        return bytes
+    }
+
+    func testSexFlipSkipsOppositeSexUncounted() {
+        let preview = P.buildImportDiffPreview(
+            fileName: "  ", archetypeName: "A",
+            currentParams: current,
+            importedParams: [80: 0, 1: 0, 2: 1, 3: 0.25],
+            sliders: sliders, skippedNonShapeCount: 2,
+            wornShapeModifiable: false)
+        XCTAssertEqual(preview.fileName, "shape.xml")
+        XCTAssertTrue(preview.beforeIsMale)
+        XCTAssertFalse(preview.afterIsMale)
+        XCTAssertTrue(preview.sexChanges)
+        // Changed: gender + female Body. Head byte-equal ->
+        // unchanged. Male Body skipped, counted nowhere.
+        XCTAssertEqual(preview.totalChangedCount, 2)
+        XCTAssertEqual(preview.unchangedCount, 1)
+        XCTAssertEqual(preview.skippedNonShapeCount, 2)
+        XCTAssertFalse(preview.wornShapeModifiable)
+        XCTAssertEqual(
+            preview.changedByCategory["Body"]?.map { $0.spec.id },
+            [80, 2])
+    }
+
+    func testMissingOrNonFiniteMaleKeepsSex() {
+        for imported: [Int: Double] in [[:], [80: .nan]] {
+            let preview = P.buildImportDiffPreview(
+                fileName: "x.xml", archetypeName: nil,
+                currentParams: current,
+                importedParams: imported, sliders: sliders)
+            XCTAssertTrue(preview.afterIsMale)
+            XCTAssertFalse(preview.sexChanges)
+            XCTAssertEqual(preview.totalChangedCount, 0)
+            // Gender, male Body, Head missing -> unchanged;
+            // female Body skipped for male after-sex.
+            XCTAssertEqual(preview.unchangedCount, 3)
+        }
+    }
+
+    func testClampAndByteEquality() {
+        let preview = P.buildImportDiffPreview(
+            fileName: "x.xml", archetypeName: nil,
+            currentParams: current,
+            importedParams: [80: 2, 1: 128.0 / 255.0, 3: -1],
+            sliders: sliders)
+        // Gender clamps 2 -> 1 (byte already 255, unchanged);
+        // Body byte-equal unchanged; Head clamps -1 -> 0,
+        // byte 64 -> 0 changed with clamped importedFloat.
+        XCTAssertEqual(preview.totalChangedCount, 1)
+        XCTAssertEqual(preview.unchangedCount, 2)
+        let head = preview.changedByCategory["Head"]?.first
+        XCTAssertEqual(head?.importedFloat, 0)
+        XCTAssertEqual(head?.afterPercent, 0)
+    }
+
+    func testIsMaleAvatarBounds() {
+        XCTAssertFalse(P.isMaleAvatar(visualParams: []))
+        var bytes = [UInt8](repeating: 0, count: 249)
+        bytes[31] = 127
+        XCTAssertFalse(P.isMaleAvatar(visualParams: bytes))
+        bytes[31] = 128
+        XCTAssertTrue(P.isMaleAvatar(visualParams: bytes))
+    }
+}

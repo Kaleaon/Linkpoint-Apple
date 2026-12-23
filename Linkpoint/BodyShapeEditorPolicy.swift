@@ -386,6 +386,8 @@ enum BodyShapeEditorPolicy {
 struct ShapeImportSliderDiff: Equatable {
     var spec: ShapeSliderSpec
     var importedFloat: Double
+    var beforeNormalized: Double = 0
+    var afterNormalized: Double = 0
 }
 
 /// Import preview sex state (Android ShapeImportDiffPreview
@@ -507,5 +509,151 @@ extension BodyShapeEditorPolicy {
             }
         }
         return filtered
+    }
+}
+
+// Mirror cycle 946 (iOS): XML shape-import diff
+// preview builder, queued since c944/c945.
+// Android truth @bacca81e BodyShapeEditorLogic
+// .buildImportDiffPreview + ShapeImportDiffPreview /
+// ShapeSliderDiff; VisualParams.isMaleAvatar (IDX_MALE
+// weight >= 0.5, missing male param -> 0 -> female).
+// Queued XML import sheet consumer still owed: file picker,
+// codec parse, category checkboxes, apply via c945
+// filterImportedParamsByCategories. Base slider sex table
+// population still owed (spec.sex nil until then, so the
+// sex filter is inert on the real table — disclosed).
+
+/// Full XML shape-import diff preview (Android
+/// ShapeImportDiffPreview). Sex state reuses the c945
+/// ShapeImportSexPreview so effective/filter helpers apply.
+struct ShapeImportDiffPreview: Equatable {
+    var fileName: String
+    var archetypeName: String?
+    var importedParams: [Int: Double]
+    var changedByCategory: [String: [ShapeImportSliderDiff]]
+    var totalChangedCount: Int
+    var unchangedCount: Int
+    var skippedNonShapeCount: Int
+    var wornShapeModifiable: Bool
+    var sexPreview: ShapeImportSexPreview
+
+    var sexChanges: Bool { sexPreview.sexChanges }
+    var beforeIsMale: Bool { sexPreview.beforeIsMale }
+    var afterIsMale: Bool { sexPreview.afterIsMale }
+}
+
+extension ShapeImportSliderDiff {
+    /// Android ShapeSliderDiff percents, clamped 0...100.
+    var beforePercent: Int {
+        min(max(Int((beforeNormalized * 100).rounded()), 0), 100)
+    }
+    var afterPercent: Int {
+        min(max(Int((afterNormalized * 100).rounded()), 0), 100)
+    }
+}
+
+extension BodyShapeEditorPolicy {
+    /// Android VisualParams.isMaleAvatar: IDX_MALE byte
+    /// weight >= 0.5; out-of-bounds -> 0 -> female (never
+    /// readSlider's 0.5 default, which would read male).
+    static func isMaleAvatar(visualParams: [UInt8]) -> Bool {
+        guard visualParams.indices.contains(idxMale) else {
+            return false
+        }
+        return Double(visualParams[idxMale]) / 255.0 >= 0.5
+    }
+
+    /// Android buildImportDiffPreview verbatim semantics:
+    /// after-sex from imported male param (finite, >= 0.5)
+    /// else current; sliders not matching after-sex are
+    /// skipped entirely (not counted unchanged); missing /
+    /// non-finite imported values count unchanged; imported
+    /// floats clamp to spec range; change decided by
+    /// rounded byte equality, not float equality; groups
+    /// in shapeCategories order, unknown categories after
+    /// in first-seen order; blank file name -> "shape.xml".
+    static func buildImportDiffPreview(
+        fileName: String,
+        archetypeName: String?,
+        currentParams: [UInt8],
+        importedParams: [Int: Double],
+        sliders: [ShapeSliderSpec],
+        skippedNonShapeCount: Int = 0,
+        wornShapeModifiable: Bool = true
+    ) -> ShapeImportDiffPreview {
+        let beforeIsMale = isMaleAvatar(visualParams: currentParams)
+        let resolvedMaleParamId = sliders.first {
+            $0.paramIndex == idxMale
+        }?.id ?? maleParamId
+        let afterIsMale: Bool
+        if let importedMale = importedParams[resolvedMaleParamId],
+           importedMale.isFinite {
+            afterIsMale = importedMale >= 0.5
+        } else {
+            afterIsMale = beforeIsMale
+        }
+
+        var orderedCategories = shapeCategories.filter { category in
+            sliders.contains { $0.category == category }
+        }
+        for spec in sliders
+        where !orderedCategories.contains(spec.category) {
+            orderedCategories.append(spec.category)
+        }
+
+        var grouped: [String: [ShapeImportSliderDiff]] = [:]
+        var totalChanged = 0
+        var unchanged = 0
+        for category in orderedCategories {
+            for spec in sliders where spec.category == category {
+                guard matchesAvatarSex(
+                    spec: spec, isMale: afterIsMale)
+                else { continue }
+                let beforeNormalized = readSlider(
+                    visualParams: currentParams, spec: spec)
+                let beforeByte = min(max(
+                    Int((beforeNormalized * 255).rounded()), 0), 255)
+                guard let importedFloat = importedParams[spec.id],
+                      importedFloat.isFinite
+                else {
+                    unchanged += 1
+                    continue
+                }
+                let clamped = min(
+                    max(importedFloat, spec.valueMin), spec.valueMax)
+                let afterNormalized = wearableFloatToNormalized(
+                    spec: spec, value: clamped)
+                let afterByte = min(max(
+                    Int((afterNormalized * 255).rounded()), 0), 255)
+                if beforeByte != afterByte {
+                    grouped[category, default: []].append(
+                        ShapeImportSliderDiff(
+                            spec: spec,
+                            importedFloat: clamped,
+                            beforeNormalized: beforeNormalized,
+                            afterNormalized: afterNormalized))
+                    totalChanged += 1
+                } else {
+                    unchanged += 1
+                }
+            }
+        }
+
+        let trimmedName = fileName.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return ShapeImportDiffPreview(
+            fileName: trimmedName.isEmpty ? "shape.xml" : fileName,
+            archetypeName: archetypeName,
+            importedParams: importedParams,
+            changedByCategory: grouped,
+            totalChangedCount: totalChanged,
+            unchangedCount: unchanged,
+            skippedNonShapeCount: skippedNonShapeCount,
+            wornShapeModifiable: wornShapeModifiable,
+            sexPreview: ShapeImportSexPreview(
+                beforeIsMale: beforeIsMale,
+                afterIsMale: afterIsMale,
+                changedByCategory: grouped))
     }
 }
