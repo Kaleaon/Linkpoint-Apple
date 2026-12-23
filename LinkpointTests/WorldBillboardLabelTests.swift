@@ -553,4 +553,164 @@ final class BillboardChatBubble937Tests: XCTestCase {
             Set(buffer.snapshotActive(nowMs: 1_300).keys),
             [a, c])
     }
+
+    func testChatBubbleAlphaCurve() {
+        typealias Projector = WorldBillboardLabelProjector
+        XCTAssertEqual(
+            Projector.chatBubbleAlpha(
+                ageMs: 0, durationMs: 12_000), 1)
+        XCTAssertEqual(
+            Projector.chatBubbleAlpha(
+                ageMs: 9_000, durationMs: 12_000), 1)
+        XCTAssertEqual(
+            Projector.chatBubbleAlpha(
+                ageMs: 11_000, durationMs: 12_000),
+            0.5, accuracy: 0.001)
+        XCTAssertEqual(
+            Projector.chatBubbleAlpha(
+                ageMs: 12_000, durationMs: 12_000), 0)
+        XCTAssertEqual(
+            Projector.chatBubbleAlpha(
+                ageMs: 100, durationMs: 0), 0)
+        XCTAssertEqual(
+            Projector.chatBubbleAlpha(
+                ageMs: 4_500, durationMs: 5_000),
+            0.3, accuracy: 0.001)
+    }
+
+    func testChatBubbleDistanceRanges() {
+        typealias Projector = WorldBillboardLabelProjector
+        XCTAssertEqual(
+            Projector.maxChatBubbleDistanceMeters(
+                chatType: 0, maxDistanceMeters: 64), 10)
+        XCTAssertEqual(
+            Projector.maxChatBubbleDistanceMeters(
+                chatType: 1, maxDistanceMeters: 64), 20)
+        XCTAssertEqual(
+            Projector.maxChatBubbleDistanceMeters(
+                chatType: 2, maxDistanceMeters: 64), 64)
+        XCTAssertEqual(
+            Projector.maxChatBubbleDistanceMeters(
+                chatType: 2, maxDistanceMeters: 256), 100)
+    }
+
+    func testChatBubbleProjectionAvatarAndGates() {
+        let speakerId = UUID()
+        let avatar = WorldRenderPrim(
+            localId: 201,
+            name: "Nova",
+            position: SIMD3<Float>(12, 0, 1.5),
+            scale: SIMD3<Float>(0.5, 0.5, 1.8),
+            isAvatar: true,
+            fullId: speakerId
+        )
+        let nowMs: Int64 = 100_000
+        let utterances: [UUID: [OverheadChatUtterance]] = [
+            speakerId: [
+                OverheadChatUtterance(
+                    id: 1, speakerId: speakerId,
+                    speakerName: "Nova", ownerId: nil,
+                    isObject: false, text: "hello there",
+                    chatType: 1, timestampMs: nowMs - 1_000)
+            ]
+        ]
+        var settings = WorldBillboardLabelSettings
+            .defaultSettings
+        settings.nameTagMode = .off
+        settings.showHoverText = false
+        let labels = WorldBillboardLabelProjector
+            .collectAndProject(
+                prims: [avatar],
+                pose: makeForwardPose(),
+                viewportSize: SIMD2<Float>(800, 600),
+                settings: settings,
+                overheadChatUtterances: utterances,
+                nowMs: nowMs)
+        XCTAssertEqual(labels.count, 1)
+        XCTAssertEqual(labels.first?.descriptor.kind,
+                       .chatBubble)
+        XCTAssertEqual(labels.first?.descriptor.primaryText,
+                       "hello there")
+        XCTAssertEqual(
+            labels.first?.descriptor.alpha ?? 0,
+            0.80, accuracy: 0.001)
+        XCTAssertTrue(WorldBillboardLabelProjector
+            .hasEligibleLabels(
+                prims: [avatar], settings: settings,
+                overheadChatUtterances: utterances,
+                nowMs: nowMs))
+        settings.showChatBubbles = false
+        XCTAssertTrue(WorldBillboardLabelProjector
+            .collectAndProject(
+                prims: [avatar],
+                pose: makeForwardPose(),
+                viewportSize: SIMD2<Float>(800, 600),
+                settings: settings,
+                overheadChatUtterances: utterances,
+                nowMs: nowMs).isEmpty)
+        settings.showChatBubbles = true
+        let whisper: [UUID: [OverheadChatUtterance]] = [
+            speakerId: [
+                OverheadChatUtterance(
+                    id: 2, speakerId: speakerId,
+                    speakerName: "Nova", ownerId: nil,
+                    isObject: false, text: "psst",
+                    chatType: 0, timestampMs: nowMs - 1_000)
+            ]
+        ]
+        XCTAssertTrue(WorldBillboardLabelProjector
+            .collectAndProject(
+                prims: [avatar],
+                pose: makeForwardPose(),
+                viewportSize: SIMD2<Float>(800, 600),
+                settings: settings,
+                overheadChatUtterances: whisper,
+                nowMs: nowMs).isEmpty)
+    }
+
+    func testChatBubbleObjectGate() {
+        let objectId = UUID()
+        let prim = WorldRenderPrim(
+            localId: 202,
+            name: "Greeter",
+            position: SIMD3<Float>(8, 0, 1.0),
+            scale: SIMD3<Float>(1, 1, 1),
+            isAvatar: false,
+            fullId: objectId
+        )
+        let nowMs: Int64 = 100_000
+        let utterances: [UUID: [OverheadChatUtterance]] = [
+            objectId: [
+                OverheadChatUtterance(
+                    id: 3, speakerId: objectId,
+                    speakerName: "Greeter", ownerId: nil,
+                    isObject: true, text: "welcome",
+                    chatType: 1, timestampMs: nowMs - 500)
+            ]
+        ]
+        var settings = WorldBillboardLabelSettings
+            .defaultSettings
+        settings.nameTagMode = .off
+        settings.showHoverText = false
+        XCTAssertTrue(WorldBillboardLabelProjector
+            .collectAndProject(
+                prims: [prim],
+                pose: makeForwardPose(),
+                viewportSize: SIMD2<Float>(800, 600),
+                settings: settings,
+                overheadChatUtterances: utterances,
+                nowMs: nowMs).isEmpty)
+        settings.showObjectChatBubbles = true
+        let labels = WorldBillboardLabelProjector
+            .collectAndProject(
+                prims: [prim],
+                pose: makeForwardPose(),
+                viewportSize: SIMD2<Float>(800, 600),
+                settings: settings,
+                overheadChatUtterances: utterances,
+                nowMs: nowMs)
+        XCTAssertEqual(labels.count, 1)
+        XCTAssertEqual(labels.first?.descriptor.kind,
+                       .chatBubble)
+    }
 }

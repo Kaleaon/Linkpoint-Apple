@@ -1317,6 +1317,17 @@ protocol WorldRenderEngine: AnyObject {
     var rlvaCanReceiveChat: Bool { get set }
     var effectiveNameTagSettings: WorldBillboardLabelSettings { get }
     var hasVisibleInWorldLabels: Bool { get }
+    /// Session 1793: overhead chat-bubble feed.
+    /// The host records local-chat utterances;
+    /// the overlay renderer snapshots them under
+    /// effectiveNameTagSettings each frame.
+    /// Default conformers record nothing and
+    /// snapshot empty (bubble surface absent).
+    func recordOverheadChat(
+        _ utterance: OverheadChatUtterance)
+    func overheadChatSnapshot(
+        nowMs: Int64
+    ) -> [UUID: [OverheadChatUtterance]]
     var resourcePool: SharedRenderResourcePool { get }
     var skyConfig: WorldSkyConfig { get set }
     var scenePrims: [WorldRenderPrim] { get }
@@ -1501,6 +1512,19 @@ protocol WorldRenderEngine: AnyObject {
 }
 
 extension WorldRenderEngine {
+    func recordOverheadChat(
+        _ utterance: OverheadChatUtterance
+    ) {
+        _ = utterance
+    }
+
+    func overheadChatSnapshot(
+        nowMs: Int64
+    ) -> [UUID: [OverheadChatUtterance]] {
+        _ = nowMs
+        return [:]
+    }
+
     func evictTextures(_ ids: Set<UUID>) {
         _ = resourcePool.evictTextures(ids)
     }
@@ -3820,8 +3844,36 @@ class BaseWorldRenderEngine: WorldRenderEngine {
     var hasVisibleInWorldLabels: Bool {
         WorldBillboardLabelProjector.hasEligibleLabels(
             prims: scenePrims,
-            settings: effectiveNameTagSettings
+            settings: effectiveNameTagSettings,
+            overheadChatUtterances:
+                overheadChatSnapshot(
+                    nowMs: Self.epochNowMs()),
+            nowMs: Self.epochNowMs()
         )
+    }
+
+    // Session 1793: c938 buffer owned by the
+    // base engine; gate-off retains utterances
+    // (snapshot seam), matching Android.
+    let overheadChatBuffer = OverheadChatBuffer()
+
+    static func epochNowMs() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1_000)
+    }
+
+    func recordOverheadChat(
+        _ utterance: OverheadChatUtterance
+    ) {
+        overheadChatBuffer.record(utterance)
+        noteHudOverlayChanged()
+    }
+
+    func overheadChatSnapshot(
+        nowMs: Int64
+    ) -> [UUID: [OverheadChatUtterance]] {
+        overheadChatBuffer.snapshotActive(
+            settings: effectiveNameTagSettings,
+            nowMs: nowMs)
     }
 
     /// Shared decoded CPU texture & geometry pool reused by Filament, Reduced Metal, and the HUD overlay.

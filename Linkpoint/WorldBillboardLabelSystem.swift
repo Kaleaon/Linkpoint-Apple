@@ -256,14 +256,139 @@ enum WorldBillboardLabelProjector {
     static let fadeStartFraction: Float = 0.78
     static let frustumMarginNdc: Float = 1.35
     static let defaultAvatarLabelColor = SIMD3<Float>(0.96, 0.97, 1.0)
+    // Session 1793: Android ProjectedWorldLabels
+    // chat-bubble constants (whisper/normal/shout
+    // culling ranges, head/object extra Z, fade
+    // window cap).
+    static let chatWhisperMaxDistanceMeters: Float = 10
+    static let chatNormalMaxDistanceMeters: Float = 20
+    static let chatShoutMaxDistanceMeters: Float = 100
+    static let chatBubbleHeadExtraZ: Float = 0.22
+    static let chatBubbleObjectExtraZ: Float = 0.45
+    static let maxChatFadeWindowMs: Int64 = 2_000
+
+    /// Android computeChatBubbleAlpha: opaque
+    /// through the hold, linear fade over the
+    /// final min(2s, duration/3) window.
+    static func chatBubbleAlpha(
+        ageMs: Int64,
+        durationMs: Int64
+    ) -> Float {
+        if durationMs <= 0 || ageMs >= durationMs {
+            return 0
+        }
+        if ageMs <= 0 { return 1 }
+        let fadeWindowMs = min(
+            maxChatFadeWindowMs,
+            max(durationMs / 3, 1))
+        let remainingMs = durationMs - ageMs
+        if remainingMs >= fadeWindowMs { return 1 }
+        return min(max(
+            Float(remainingMs) / Float(fadeWindowMs),
+            0), 1)
+    }
+
+    /// Android maxChatBubbleDistanceMeters:
+    /// ChatType whisper 0 / shout 2, else normal,
+    /// capped by the label max distance.
+    static func maxChatBubbleDistanceMeters(
+        chatType: Int,
+        maxDistanceMeters: Float
+    ) -> Float {
+        let chatRange: Float
+        switch chatType {
+        case 0:
+            chatRange = chatWhisperMaxDistanceMeters
+        case 2:
+            chatRange = chatShoutMaxDistanceMeters
+        default:
+            chatRange = chatNormalMaxDistanceMeters
+        }
+        return min(maxDistanceMeters, chatRange)
+    }
+
+    struct ActiveChatBubble: Equatable {
+        var text: String
+        var alpha: Float
+        var chatType: Int
+    }
+
+    /// Android buildActiveChatBubble: newest two
+    /// unexpired lines of the expected speaker
+    /// kind, joined, alpha from the newest line.
+    static func buildActiveChatBubble(
+        utterances: [OverheadChatUtterance]?,
+        expectObject: Bool,
+        nowMs: Int64,
+        durationMs: Int64
+    ) -> ActiveChatBubble? {
+        guard let utterances, !utterances.isEmpty,
+              durationMs > 0 else { return nil }
+        let active = utterances.filter { utterance in
+            utterance.isObject == expectObject
+                && chatBubbleAlpha(
+                    ageMs: nowMs - utterance.timestampMs,
+                    durationMs: durationMs) > 0
+        }
+        guard !active.isEmpty else { return nil }
+        let capped = Array(active.suffix(
+            OverheadChatBuffer.maxUtterancesPerSpeaker))
+        let lines = capped.compactMap {
+            OverheadChatBuffer.sanitizeLine($0.text)
+        }
+        guard let newest = capped.last,
+              !lines.isEmpty else { return nil }
+        let alpha = chatBubbleAlpha(
+            ageMs: nowMs - newest.timestampMs,
+            durationMs: durationMs)
+        guard alpha > 0 else { return nil }
+        return ActiveChatBubble(
+            text: lines.joined(separator: "\n"),
+            alpha: alpha,
+            chatType: newest.chatType)
+    }
 
     /// Fast O(N) check used to keep `MetalHudOverlayRenderer` paused when zero worn HUDs
     /// and zero eligible in-world labels exist in the current scene.
     static func hasEligibleLabels(
         prims: [WorldRenderPrim],
-        settings: WorldBillboardLabelSettings
+        settings: WorldBillboardLabelSettings,
+        overheadChatUtterances:
+            [UUID: [OverheadChatUtterance]] = [:],
+        nowMs: Int64 = 0
     ) -> Bool {
         guard settings.isAnyLabelEnabled else { return false }
+        // Session 1793: an active bubble keeps the
+        // overlay awake even with name tags and
+        // hover text off (Android includeChatBubbles
+        // is an independent label term).
+        if settings.showChatBubbles,
+           !overheadChatUtterances.isEmpty {
+            let durationMs = Int64(
+                settings.clamped().chatBubbleFadeSeconds)
+                * 1_000
+            for prim in prims {
+                if prim.isWaterPrim { continue }
+                if !prim.isAvatar
+                    && isHudAttachmentPoint(
+                        prim.attachmentPoint) {
+                    continue
+                }
+                if !prim.isAvatar
+                    && !settings.showObjectChatBubbles {
+                    continue
+                }
+                guard let fullId = prim.fullId,
+                      buildActiveChatBubble(
+                        utterances:
+                            overheadChatUtterances[fullId],
+                        expectObject: !prim.isAvatar,
+                        nowMs: nowMs,
+                        durationMs: durationMs) != nil
+                else { continue }
+                return true
+            }
+        }
         for prim in prims {
             if prim.isWaterPrim { continue }
             if !prim.isAvatar && isHudAttachmentPoint(prim.attachmentPoint) { continue }
@@ -289,6 +414,9 @@ enum WorldBillboardLabelProjector {
         pose: WorldEngineCameraPose,
         viewportSize: SIMD2<Float>,
         settings: WorldBillboardLabelSettings,
+        overheadChatUtterances:
+            [UUID: [OverheadChatUtterance]] = [:],
+        nowMs: Int64 = 0,
         contentScale: Float = 2.0,
         baseFontPointSize: Float = 13.0
     ) -> [ProjectedBillboardLabel] {
@@ -416,6 +544,99 @@ enum WorldBillboardLabelProjector {
                     hasBackdrop: false,
                     cacheKey: key
                 )
+                results.append(ProjectedBillboardLabel(
+                    descriptor: descriptor,
+                    ndcCenter: projected.ndcCenter,
+                    ndcDepth: projected.ndcDepth,
+                    distanceMeters: dist,
+                    viewDepth: projected.viewDepth
+                ))
+            }
+        }
+
+        // Session 1793: overhead chat bubbles
+        // (Android ProjectedWorldLabels avatar +
+        // object bubble passes). Effective settings
+        // already fold the saved pref, Privacy
+        // Shield, and RLVa @recvchat into
+        // showChatBubbles; object bubbles also need
+        // showObjectChatBubbles and never ride the
+        // self prim. Alpha is the Android fade
+        // curve times the saved bubble opacity; no
+        // distance fade (range culling only).
+        if clampedSettings.showChatBubbles,
+           !overheadChatUtterances.isEmpty {
+            let durationMs = Int64(
+                clampedSettings.chatBubbleFadeSeconds)
+                * 1_000
+            for prim in prims {
+                if prim.isWaterPrim { continue }
+                if !prim.isAvatar
+                    && isHudAttachmentPoint(
+                        prim.attachmentPoint) {
+                    continue
+                }
+                if !prim.isAvatar {
+                    guard clampedSettings
+                        .showObjectChatBubbles,
+                          !prim.isSelfAvatar
+                    else { continue }
+                }
+                guard let fullId = prim.fullId,
+                      let bubble = buildActiveChatBubble(
+                        utterances:
+                            overheadChatUtterances[fullId],
+                        expectObject: !prim.isAvatar,
+                        nowMs: nowMs,
+                        durationMs: durationMs)
+                else { continue }
+                let anchorZ: Float
+                if prim.isAvatar {
+                    anchorZ = prim.position.z
+                        + max(abs(prim.scale.z) * 0.5, 0.85)
+                        + 0.32 + chatBubbleHeadExtraZ
+                } else {
+                    anchorZ = prim.position.z
+                        + min(max(
+                            abs(prim.scale.z) * 0.5, 0.1), 4.0)
+                        + chatBubbleObjectExtraZ
+                }
+                let anchor = SIMD3<Float>(
+                    prim.position.x, prim.position.y,
+                    anchorZ)
+                let dist = simd_length(anchor - pose.eye)
+                let maxChatDist =
+                    maxChatBubbleDistanceMeters(
+                        chatType: bubble.chatType,
+                        maxDistanceMeters: maxDist)
+                guard dist >= minCameraDistanceMeters,
+                      dist <= maxChatDist,
+                      let projected = projectAnchor(
+                        anchor, viewMat: viewMat,
+                        viewProj: viewProj)
+                else { continue }
+                let alpha = bubble.alpha
+                    * clampedSettings.chatBubbleOpacity
+                guard alpha > 0.01 else { continue }
+                let key = WorldBillboardTextureKey(
+                    kind: .chatBubble,
+                    primaryText: bubble.text,
+                    secondaryText: nil,
+                    color: defaultAvatarLabelColor,
+                    contentScale: contentScale,
+                    baseFontPointSize: baseFontPointSize
+                )
+                let descriptor =
+                    WorldBillboardLabelDescriptor(
+                        entityId: prim.localId,
+                        kind: .chatBubble,
+                        primaryText: bubble.text,
+                        secondaryText: nil,
+                        textColor: defaultAvatarLabelColor,
+                        alpha: alpha,
+                        hasBackdrop: true,
+                        cacheKey: key
+                    )
                 results.append(ProjectedBillboardLabel(
                     descriptor: descriptor,
                     ndcCenter: projected.ndcCenter,

@@ -754,6 +754,15 @@
                     pose: engine.cameraPose,
                     viewportSize: SIMD2<Float>(vpW, vpH),
                     settings: engine.effectiveNameTagSettings,
+                    overheadChatUtterances:
+                        engine.overheadChatSnapshot(
+                            nowMs: Int64(
+                                Date()
+                                    .timeIntervalSince1970
+                                    * 1_000)),
+                    nowMs: Int64(
+                        Date().timeIntervalSince1970
+                            * 1_000),
                     contentScale: Float(contentScale),
                     baseFontPointSize: Float(baseFontPointSize)
                 )
