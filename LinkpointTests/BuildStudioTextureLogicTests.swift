@@ -1441,3 +1441,93 @@ final class PromotionDispatchSummaryTests: XCTestCase {
         )
     }
 }
+
+final class PromotionDispatchStatusTests: XCTestCase {
+    private func promotion(
+        _ localId: Int64
+    ) -> LocalTextureFacePromotion {
+        LocalTextureFacePromotion(
+            localId: localId, faceIndex: 0,
+            serverAssetId: UUID()
+        )
+    }
+
+    func testPartialDispatchSurfacesShortfall() {
+        XCTAssertEqual(
+            BuildStudioWorkingState.promotionDispatchStatus(
+                promotions: [], targetLocalId: 10,
+                targetDispatched: true,
+                otherDispatchedCount: 0
+            ),
+            .nothingBound
+        )
+        let full = BuildStudioWorkingState
+            .promotionDispatchStatus(
+                promotions: [promotion(10), promotion(11)],
+                targetLocalId: 10,
+                targetDispatched: true,
+                otherDispatchedCount: 1
+            )
+        XCTAssertEqual(full, .fullyDispatched(bound: 2))
+        XCTAssertTrue(full.shouldClaimPromoted)
+        XCTAssertFalse(full.shouldSurfaceShortfall)
+        XCTAssertNil(full.shortfallMessage)
+        XCTAssertEqual(
+            BuildStudioWorkingState.promotionDispatchStatus(
+                promotions: [promotion(11), promotion(12)],
+                targetLocalId: 10,
+                targetDispatched: false,
+                otherDispatchedCount: 2
+            ),
+            .fullyDispatched(bound: 2)
+        )
+        let partial = BuildStudioWorkingState
+            .promotionDispatchStatus(
+                promotions: [promotion(10), promotion(11)],
+                targetLocalId: 10,
+                targetDispatched: false,
+                otherDispatchedCount: 1
+            )
+        XCTAssertEqual(
+            partial,
+            .partiallyDispatched(dispatched: 1, bound: 2)
+        )
+        XCTAssertFalse(partial.shouldClaimPromoted)
+        XCTAssertTrue(partial.shouldSurfaceShortfall)
+        XCTAssertEqual(
+            partial.shortfallMessage,
+            "Texture promoted on 1 of 2 prims; the rest "
+                + "could not be updated."
+        )
+        let none = BuildStudioWorkingState
+            .promotionDispatchStatus(
+                promotions: [
+                    promotion(10), promotion(11),
+                    promotion(12)
+                ],
+                targetLocalId: 10,
+                targetDispatched: false,
+                otherDispatchedCount: 0
+            )
+        XCTAssertEqual(none, .noneDispatched(bound: 3))
+        XCTAssertTrue(none.shouldSurfaceShortfall)
+        XCTAssertEqual(
+            BuildStudioWorkingState.promotionDispatchStatus(
+                promotions: [promotion(11)],
+                targetLocalId: 10,
+                targetDispatched: false,
+                otherDispatchedCount: 9
+            ),
+            .fullyDispatched(bound: 1)
+        )
+        XCTAssertEqual(
+            BuildStudioWorkingState.promotionDispatchStatus(
+                promotions: [promotion(11), promotion(12)],
+                targetLocalId: 10,
+                targetDispatched: false,
+                otherDispatchedCount: -3
+            ),
+            .noneDispatched(bound: 2)
+        )
+    }
+}

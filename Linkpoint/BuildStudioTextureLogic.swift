@@ -2186,6 +2186,47 @@ struct BuildStudioWorkingState: Equatable {
         return otherDispatchedCount >= otherBound
     }
 
+    /// Session 1845 (lands mirror cycle 978 staged):
+    /// the same bound/dispatched counts behind
+    /// promotionFullyDispatched, as a surfacing decision.
+    /// c977 stopped a partial dispatch claiming full
+    /// promotion, but left it silent -- the honest apply
+    /// status stayed and bound prims that never went out
+    /// (missing scene entry, failed dispatch) were never
+    /// named. Counts are clamped, never trusted: a
+    /// negative or over-bound other-dispatched count
+    /// cannot manufacture a full dispatch or a negative
+    /// shortfall. shouldClaimPromoted stays true only
+    /// for fullyDispatched, matching c977 exactly.
+    static func promotionDispatchStatus(
+        promotions: [LocalTextureFacePromotion],
+        targetLocalId: Int64,
+        targetDispatched: Bool,
+        otherDispatchedCount: Int
+    ) -> PromotionDispatchStatus {
+        let targetBound = promotions.contains {
+            $0.localId == targetLocalId
+        }
+        let otherBound = boundOtherPrimCount(
+            promotions: promotions,
+            excludingLocalId: targetLocalId
+        )
+        let bound = otherBound + (targetBound ? 1 : 0)
+        guard bound > 0 else { return .nothingBound }
+        let dispatched = min(
+            max(0, otherDispatchedCount), otherBound
+        ) + (targetBound && targetDispatched ? 1 : 0)
+        if dispatched == bound {
+            return .fullyDispatched(bound: bound)
+        }
+        if dispatched == 0 {
+            return .noneDispatched(bound: bound)
+        }
+        return .partiallyDispatched(
+            dispatched: dispatched, bound: bound
+        )
+    }
+
     private static func face(
         _ face: FaceAppearance,
         withTextureId textureId: UUID
@@ -2793,6 +2834,48 @@ enum InventoryAssetPickerLogic {
         case assetAnimation: return "Animation"
         case assetMaterial: return "PBR Material"
         default: return "Asset"
+        }
+    }
+}
+
+/// Session 1845: outcome of dispatching a promoted
+/// local texture to every prim it is bound to, for the
+/// Build Studio sheet banner (touch, single window;
+/// VoiceOver via the polite-status announcement).
+/// Nothing bound never claims and never warns; a
+/// partial or empty dispatch surfaces its shortfall
+/// instead of staying silent.
+enum PromotionDispatchStatus: Equatable {
+    case nothingBound
+    case fullyDispatched(bound: Int)
+    case partiallyDispatched(dispatched: Int, bound: Int)
+    case noneDispatched(bound: Int)
+
+    var shouldClaimPromoted: Bool {
+        if case .fullyDispatched = self { return true }
+        return false
+    }
+
+    var shouldSurfaceShortfall: Bool {
+        switch self {
+        case .partiallyDispatched, .noneDispatched:
+            return true
+        case .nothingBound, .fullyDispatched:
+            return false
+        }
+    }
+
+    var shortfallMessage: String? {
+        switch self {
+        case .partiallyDispatched(let dispatched, let bound):
+            return "Texture promoted on \(dispatched) of "
+                + "\(bound) prims; the rest could not be "
+                + "updated."
+        case .noneDispatched:
+            return "Texture promotion could not be sent "
+                + "to any bound prim."
+        case .nothingBound, .fullyDispatched:
+            return nil
         }
     }
 }
