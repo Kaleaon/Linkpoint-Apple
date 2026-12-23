@@ -3076,11 +3076,11 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
     /// Own-avatar airborne posture from the bridge
     /// AvatarAnimation inference (Android
     /// `inferPostureState` FALLDOWN/JUMP UUIDs).
-    /// No bridge caller yet (s1795): until one lands
-    /// both stay false and the Sit chip
-    /// falling/jumping gate simply never fires;
-    /// `setMovement` preserves the last values and
-    /// disconnect resets them via `.neutral`.
+    /// Bridge caller landed s1798
+    /// (`OwnAvatarAirborneInference` over active
+    /// `recentSelfAnimations`); `setMovement`
+    /// preserves the last values and disconnect
+    /// resets them via `.neutral`.
     func applyOwnAvatarAirborneStatus(
         isFalling: Bool, isJumping: Bool
     ) {

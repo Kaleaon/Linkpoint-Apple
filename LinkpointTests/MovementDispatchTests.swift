@@ -802,3 +802,48 @@ final class AirborneLocomotion1795Tests: XCTestCase {
         XCTAssertFalse(applied.locomotion.isJumping)
     }
 }
+
+// Session 1798: bridge airborne inference caller.
+final class AirborneInference1798Tests: XCTestCase {
+    func testFallAndJumpIds() {
+        let fall = OwnAvatarAirborneInference.infer(
+            activeAnimationIds: [OwnAvatarAirborneInference.fallId])
+        XCTAssertTrue(fall.isFalling)
+        XCTAssertFalse(fall.isJumping)
+        let jump = OwnAvatarAirborneInference.infer(
+            activeAnimationIds: [OwnAvatarAirborneInference.jumpId])
+        XCTAssertFalse(jump.isFalling)
+        XCTAssertTrue(jump.isJumping)
+    }
+
+    func testBothAndNeither() {
+        let both = OwnAvatarAirborneInference.infer(
+            activeAnimationIds: [
+                OwnAvatarAirborneInference.fallId,
+                OwnAvatarAirborneInference.jumpId,
+            ])
+        XCTAssertTrue(both.isFalling)
+        XCTAssertTrue(both.isJumping)
+        let empty = OwnAvatarAirborneInference.infer(
+            activeAnimationIds: [])
+        XCTAssertFalse(empty.isFalling)
+        XCTAssertFalse(empty.isJumping)
+        let custom = OwnAvatarAirborneInference.infer(
+            activeAnimationIds: [UUID()])
+        XCTAssertFalse(custom.isFalling)
+        XCTAssertFalse(custom.isJumping)
+    }
+
+    func testSitFlyHoverSuppress() {
+        for suppressor in OwnAvatarAirborneInference.suppressingIds {
+            let result = OwnAvatarAirborneInference.infer(
+                activeAnimationIds: [
+                    OwnAvatarAirborneInference.fallId, suppressor,
+                ])
+            XCTAssertFalse(result.isFalling)
+            XCTAssertFalse(result.isJumping)
+        }
+        XCTAssertEqual(
+            OwnAvatarAirborneInference.suppressingIds.count, 10)
+    }
+}

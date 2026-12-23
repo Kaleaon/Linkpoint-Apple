@@ -124,12 +124,62 @@ struct MovementLocomotionState: Equatable {
     /// Simulator-reported airborne posture (Android
     /// `inferPostureState`: FALLDOWN 666307d9 /
     /// JUMP 2305bd75 AvatarAnimation UUIDs, read
-    /// live @c4bee9c5). No iOS AvatarAnimation feed
-    /// yet; defaults false, never faked (s1795).
+    /// live @c4bee9c5). Fed since s1798 by
+    /// `OwnAvatarAirborneInference` over the active
+    /// self-animation set; defaults false (s1795).
     var isFalling: Bool = false
     var isJumping: Bool = false
 
     static let neutral = MovementLocomotionState()
+}
+
+/// Own-avatar airborne inference from the active
+/// self-animation set (s1798, the bridge caller
+/// s1795 owed). UUIDs verbatim Android
+/// AvatarAppearance.kt @bdb7f1fc: FALLDOWN/JUMP
+/// set the flags; sit/ground-sit/fly/fly-slow/
+/// hover suppress both, matching
+/// `inferPostureState` early returns. The feed
+/// (base `recentSelfAnimations`, staged
+/// animation-explorer patch) is the authoritative
+/// currently-signaled set, so absence clears --
+/// unlike Android's null-preserve for
+/// custom-only packets, a stopped fall must not
+/// leave the Sit chip gated.
+enum OwnAvatarAirborneInference {
+    static let fallId = UUID(
+        uuidString: "666307d9-a860-572d-6fd4-c3ab8865c094")!
+    static let jumpId = UUID(
+        uuidString: "2305bd75-1ca9-b03b-1faa-b176b8a8c49e")!
+    static let suppressingIds: Set<UUID> = [
+        // ANIM_AGENT_SIT / SIT_FEMALE / SIT_GENERIC
+        UUID(uuidString: "1a5fe8ac-a804-8a5d-7cbd-56bd83184568")!,
+        UUID(uuidString: "b1709c8d-ecd3-54a1-4f28-d55ac0840782")!,
+        UUID(uuidString: "245f3c54-f1c0-bf2e-811f-4d8eed254016")!,
+        // ANIM_AGENT_SIT_GROUND / SIT_GROUND_CONSTRAINED
+        UUID(uuidString: "1c7600d6-661f-b87b-efe2-d7421eb93c86")!,
+        UUID(uuidString: "a2e76fcd-9360-4f6d-a924-000000000003")!,
+        // ANIM_AGENT_FLY / FLYSLOW
+        UUID(uuidString: "aec4610c-757f-bc4e-c092-c6e9caf18daf")!,
+        UUID(uuidString: "2b5a38b2-5e00-3a97-a495-4c826bc443e6")!,
+        // ANIM_AGENT_HOVER / HOVER_UP / HOVER_DOWN
+        UUID(uuidString: "4ae8016b-31b9-03bb-c401-b1ea941db41d")!,
+        UUID(uuidString: "62c5de58-cb33-5743-3d07-9e4cd4352864")!,
+        UUID(uuidString: "20f063ea-8306-2562-0b07-5c853b37b31e")!,
+    ]
+
+    static func infer(
+        activeAnimationIds: [UUID]
+    ) -> (isFalling: Bool, isJumping: Bool) {
+        let active = Set(activeAnimationIds)
+        if !active.isDisjoint(with: suppressingIds) {
+            return (isFalling: false, isJumping: false)
+        }
+        return (
+            isFalling: active.contains(fallId),
+            isJumping: active.contains(jumpId)
+        )
+    }
 }
 
 // MARK: - Wire state (B346-1 honesty)

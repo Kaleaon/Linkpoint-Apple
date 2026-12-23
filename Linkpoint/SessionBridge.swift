@@ -10321,7 +10321,7 @@ final class SessionBridge {
             session.recentSelfAnimations,
             as: [linkpoint_base.SelfAnimationHistoryEntry].self,
             in: flowSubscriptions
-        ) { [weak commerceInventoryStore] rawEntries in
+        ) { [weak self, weak commerceInventoryStore] rawEntries in
             let mapped = (rawEntries ?? []).compactMap { entry -> AnimationExplorerHistoryEntry? in
                 guard let animId = UUID(uuidString: "\(entry.animationId)") else { return nil }
                 let sourceId = entry.sourceObjectId.flatMap { UUID(uuidString: "\($0)") }
@@ -10334,6 +10334,21 @@ final class SessionBridge {
                 )
             }
             commerceInventoryStore?.applyRecentSelfAnimations(mapped)
+            // s1798: airborne posture from the active
+            // (currently signaled) self animations --
+            // the bridge caller for the s1795 seam.
+            // Inactive history rows never count; an
+            // empty active set clears both flags.
+            let airborne = OwnAvatarAirborneInference.infer(
+                activeAnimationIds: mapped
+                    .filter(\.active)
+                    .map(\.animationId)
+            )
+            self?.renderingSettingsStore
+                .applyOwnAvatarAirborneStatus(
+                    isFalling: airborne.isFalling,
+                    isJumping: airborne.isJumping
+                )
         }
 
         FlowBridge.collectStateFlow(
