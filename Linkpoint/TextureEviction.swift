@@ -289,6 +289,20 @@ final class GpuTextureStore {
         return evictFor(incomingBytes: incomingBytes)
     }
 
+    /// Drop one id's accounting without evicting anything
+    /// else (session 1834): the caller is already destroying
+    /// that texture through another path (explicit evict,
+    /// count-cap clear, replacement), so residency must not
+    /// keep counting bytes that no longer exist. Unknown ids
+    /// are tolerated.
+    func remove(id: UUID) {
+        if let removedBytes = bytes.removeValue(forKey: id) {
+            bytesUsed -= removedBytes
+        }
+        lru.remove(id)
+        usedThisFrame.remove(id)
+    }
+
     /// Drop all accounting. Called on logout — a texture never
     /// survives logout into the next region. (The Filament destroy
     /// for each held id is the renderer remainder's, as in

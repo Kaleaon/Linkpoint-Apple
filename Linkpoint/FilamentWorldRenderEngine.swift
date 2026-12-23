@@ -5224,6 +5224,11 @@
                 },
                 onInstalled: { [weak self] id, tex in
                     self?.rebindTextureReferences(for: id, to: tex, enabled: true)
+                },
+                onResidencyEvict: { [weak self] id, texture in
+                    guard let self else { return }
+                    self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                    self.bridge.destroy(texture)
                 }
             )
         }

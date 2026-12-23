@@ -1867,6 +1867,57 @@ final class WorldRenderEngineTests: XCTestCase {
         XCTAssertEqual(driver.resourcePool.textureCount, 0)
     }
 
+    func testUploadDriverResidencyAccountingAndFlushGatedEviction() {
+        // Session 1834: installs feed noteUpload, resident
+        // resolves feed markUsed, and evictUnusedTextures
+        // destroys only textures unused this frame, only
+        // after a successful flush.
+        let driver = WorldTextureUploadDriver<String>(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxResidentGpuTextures: 8,
+            maxGpuTextureUploadsPerFrame: 4
+        )
+        driver.isSceneActive = true
+        let texA = UUID()
+        let texB = UUID()
+        driver.residency.noteUpload(id: texA, levelSizes: [16])
+        driver.residency.noteUpload(id: texB, levelSizes: [16])
+        XCTAssertEqual(driver.residency.textureCount, 2)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 32)
+
+        // Explicit evict keeps accounting in sync.
+        _ = driver.evictTextures([texA])
+        XCTAssertEqual(driver.residency.textureCount, 1)
+        XCTAssertEqual(driver.residency.textureBytesUsed, 16)
+
+        // texB was used in its upload frame; a new frame
+        // makes it evictable, but a flush timeout defers.
+        driver.beginResidencyFrame()
+        var flushCalls = 0
+        let deferred = driver.evictUnusedTextures(flushAndWait: {
+            flushCalls += 1
+            return false
+        })
+        XCTAssertEqual(deferred, [])
+        XCTAssertEqual(flushCalls, 1)
+        XCTAssertEqual(driver.residency.textureCount, 1)
+
+        // Successful flush evicts it; a second call has no
+        // victims and does not flush again.
+        let evicted = driver.evictUnusedTextures(flushAndWait: {
+            flushCalls += 1
+            return true
+        })
+        XCTAssertEqual(evicted, [texB])
+        XCTAssertEqual(driver.residency.textureCount, 0)
+        let again = driver.evictUnusedTextures(flushAndWait: {
+            flushCalls += 1
+            return true
+        })
+        XCTAssertEqual(again, [])
+        XCTAssertEqual(flushCalls, 2)
+    }
+
     func testWorldCameraMathAvatarRigModelMatrix() {
         let avatar = WorldRenderPrim(
             localId: 42,
