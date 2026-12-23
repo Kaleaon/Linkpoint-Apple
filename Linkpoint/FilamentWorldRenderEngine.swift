@@ -505,6 +505,11 @@
         private lazy var displayLinkProxy = FilamentDisplayLinkProxy(engine: self)
         private let lifecycleHelper = WorldRenderLifecycleHelper()
         private var isDestroyed = false
+        /// iOS memory-warning observer (mirror cycle 971);
+        /// removed in `tearDown`. Nil on macOS, where the
+        /// pressure signal is DispatchSource-based and the
+        /// mac shell owns it (different parameters).
+        private var memoryWarningObserver: NSObjectProtocol?
         private var isForegroundActive = true
         private var lastFrameTimestampNs: Int64 = 0
         private var lastFpsWindowTimestamp: CFTimeInterval = 0
@@ -890,10 +895,50 @@
                     self?.resumeFromBackground()
                 }
             )
+            #if os(iOS)
+                // Memory-pressure trigger for flush-gated
+                // unused-texture eviction (cycle 971): the
+                // app-level warning only trimmed shared-media
+                // / grid-web caches; resident GPU textures
+                // were never evicted under pressure.
+                memoryWarningObserver = NotificationCenter.default.addObserver(
+                    forName: UIApplication.didReceiveMemoryWarningNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    self?.handleMemoryWarningEvictUnusedTextures()
+                }
+            #endif
         }
 
         deinit {
             tearDown()
+        }
+
+        /// iOS memory warning (mirror cycle 971): evict
+        /// resident textures not resolved this frame through
+        /// the cycle-968/969 flush gate. A flush timeout
+        /// destroys nothing and preserves accounting (the
+        /// next warning retries); textures resolved this
+        /// frame are protected, so bound textures in active
+        /// use survive. Evicted ids rebind to the white
+        /// placeholder and re-upload from the CPU pool on
+        /// the next resolve, same as admission evictions.
+        private func handleMemoryWarningEvictUnusedTextures() {
+            guard !isDestroyed else { return }
+            textureUploadDriver.evictUnusedTextures(
+                flushAndWait: { [weak self] in
+                    guard let self, !self.isDestroyed else { return true }
+                    return self.bridge.flushAndWait(
+                        withTimeoutNs: UInt64(
+                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
+                },
+                destroy: { [weak self] id, texture in
+                    guard let self else { return }
+                    self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
+                    self.bridge.destroy(texture)
+                }
+            )
         }
 
         // MARK: - Surface Attachment
@@ -1050,6 +1095,10 @@
         }
 
         override func tearDown() {
+            if let memoryWarningObserver {
+                NotificationCenter.default.removeObserver(memoryWarningObserver)
+                self.memoryWarningObserver = nil
+            }
             guard !isDestroyed else { return }
             isDestroyed = true
             pickGeneration &+= 1
@@ -2597,6 +2646,14 @@
             frameIndex &+= 1
 
             let syncStartNs = Int64(DispatchTime.now().uptimeNanoseconds)
+
+            // Residency frame (session 1835): used-this-frame
+            // means resolved/uploaded during this tick, so
+            // the upload driver's budget eviction has real
+            // LRU victims. Unused-eviction is deliberately
+            // not driven per frame (resolves are rebuild-
+            // time, not per-frame binds).
+            textureUploadDriver.beginResidencyFrame()
 
             // Pump bounded streamed 2D texture uploads on the main/Filament thread
             pumpAndUploadTextures()
@@ -5229,6 +5286,12 @@
                     guard let self else { return }
                     self.rebindTextureReferences(for: id, to: self.whiteTexture2D, enabled: false)
                     self.bridge.destroy(texture)
+                },
+                flushAndWait: { [weak self] in
+                    guard let self, !self.isDestroyed else { return true }
+                    return self.bridge.flushAndWait(
+                        withTimeoutNs: UInt64(
+                            SwapChainLifecycle.surfaceDestroyFlushTimeoutNs))
                 }
             )
         }
