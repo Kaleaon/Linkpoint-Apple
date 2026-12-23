@@ -247,12 +247,14 @@ enum ModalCloseAudioSource: Equatable {
 /// so re-enabling later in the same presentation can
 /// still sound. Host ordering: emit BEFORE the dismiss
 /// callback so teardown cannot cut the cue off.
-/// Wired this session: SheetChromeModifier's toolbar
-/// dismiss button (`.explicitHeaderClose`). Swipe /
-/// backdrop dismissal is NOT wired: SwiftUI `onDisappear`
-/// cannot distinguish it from programmatic removal, and
-/// guessing would sound closes nobody made — that
-/// distinction (and menu/popover hosts) is owed.
+/// Wired: SheetChromeModifier's toolbar dismiss
+/// button (`.explicitHeaderClose`, s1847), popover
+/// hosts (s1848), and swipe/backdrop dismissal via
+/// `SheetSwipeBackdropCloseAttribution` (s1850, c982
+/// stage): non-swipe endings mark themselves before
+/// dismissal, an unmarked disappearance of the
+/// current generation is attributed to the user.
+/// Menu (non-popover) hosts remain owed.
 /// Which presentation host a modal surface lives in,
 /// for open-cue purposes (c981). iOS parameters: a
 /// single-window modal sheet is a presentation entry;
@@ -358,5 +360,83 @@ struct ModalTransitionCloseAudioPolicy: Equatable {
     mutating func reset() {
         openCueEmitted = false
         closeCueEmitted = false
+    }
+}
+
+/// How a sheet ending that is NOT swipe/backdrop
+/// identifies itself before dismissal (c stage).
+enum SheetDismissalMarker: Equatable {
+    /// Header/toolbar close; cue already emitted via
+    /// closeCues(source: .explicitHeaderClose).
+    case explicitHeaderClose
+    /// Close button inside the sheet content; cue
+    /// already emitted via .nestedCloseButton.
+    case nestedCloseButton
+    /// Store/host cleared the binding; must stay silent.
+    case programmaticRemoval
+}
+
+/// Pure attribution state for one sheet host (c).
+struct SheetSwipeBackdropCloseAttribution: Equatable {
+    /// Current presentation generation; 0 = never
+    /// presented (docked/embedded/preview hosts stay
+    /// here and can never attribute a swipe).
+    private(set) var generation: Int = 0
+    private(set) var pendingMarker: SheetDismissalMarker?
+    private(set) var swipeCloseEmitted: Bool = false
+
+    /// Sheet appeared as a modal presentation: new
+    /// generation, prior marker/slot discarded.
+    /// Returns the generation the host stamps on its
+    /// marker/disappearance calls for this presentation.
+    mutating func beginPresentation() -> Int {
+        generation += 1
+        pendingMarker = nil
+        swipeCloseEmitted = false
+        return generation
+    }
+
+    /// Record a non-swipe ending before dismissing.
+    /// First marker of the generation wins (the ending
+    /// that started dismissal owns it); stale-generation
+    /// marks are inert. Returns whether it recorded.
+    @discardableResult
+    mutating func mark(
+        _ marker: SheetDismissalMarker,
+        generation markedGeneration: Int
+    ) -> Bool {
+        guard markedGeneration == generation, generation > 0,
+            pendingMarker == nil
+        else {
+            return false
+        }
+        pendingMarker = marker
+        return true
+    }
+
+    /// Sheet disappeared. Unmarked + current generation
+    /// = swipe/backdrop user dismissal: sound
+    /// .drawerClose once, under the same gates as
+    /// closeCues(source: .userDismissal) -- enabled AND
+    /// canDismiss (a guarded sheet cannot be swiped, so
+    /// an unmarked disappearance while guarded is not
+    /// attributed to the user). Marked endings already
+    /// sounded or must stay silent: no second cue.
+    /// Refusals do not consume the slot, matching
+    /// ModalTransitionCloseAudioPolicy semantics.
+    mutating func disappearanceCues(
+        generation disappearedGeneration: Int,
+        enabled: Bool,
+        canDismiss: Bool
+    ) -> [UiInteractionCue] {
+        guard disappearedGeneration == generation,
+            generation > 0,
+            pendingMarker == nil,
+            enabled, canDismiss, !swipeCloseEmitted
+        else {
+            return []
+        }
+        swipeCloseEmitted = true
+        return [.drawerClose]
     }
 }

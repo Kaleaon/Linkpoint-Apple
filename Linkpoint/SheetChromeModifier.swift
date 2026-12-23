@@ -56,6 +56,10 @@ struct SheetChromeModifier: ViewModifier {
     // injected) stay silent instead of crashing.
     @Environment(VoiceStore.self) private var voiceStore: VoiceStore?
     @State private var closeAudio = ModalTransitionCloseAudioPolicy()
+    // Session 1850 (c982): swipe/backdrop attribution.
+    @State private var swipeAttribution =
+        SheetSwipeBackdropCloseAttribution()
+    @State private var swipeGeneration = 0
     @Environment(\.linkpointSheetPresentationContext) private var environmentPresentationContext
     @Environment(\.linkpointTheme) private var theme
 
@@ -363,6 +367,14 @@ struct SheetChromeModifier: ViewModifier {
                             ToolbarItem(placement: dismissPlacement) {
                                 Button(
                                     action: {
+                                        // Session 1850: mark the
+                                        // header ending so the
+                                        // disappearance is not
+                                        // attributed to a swipe.
+                                        swipeAttribution.mark(
+                                            .explicitHeaderClose,
+                                            generation: swipeGeneration
+                                        )
                                         // Session 1847 (c980): explicit
                                         // header close sounds once,
                                         // before the dismiss callback.
@@ -391,6 +403,21 @@ struct SheetChromeModifier: ViewModifier {
                     }
             }
             .onAppear {
+                // Session 1850: only a true modal sheet
+                // begins an attribution generation;
+                // docked/embedded hosts stay at 0 and
+                // can never attribute a swipe.
+                if Self.isChromeActive(
+                    override: presentationContext,
+                    environment:
+                        environmentPresentationContext,
+                    embeddedInNavigationStack:
+                        embeddedInNavigationStack
+                ) {
+                    swipeGeneration =
+                        swipeAttribution
+                        .beginPresentation()
+                }
                 // Mirror c981: a true modal sheet sounds
                 // its open cue exactly once per
                 // presentation; docked/embedded hosts
@@ -412,6 +439,36 @@ struct SheetChromeModifier: ViewModifier {
                     for cue in closeAudio.openCues(
                         host: host
                     ) {
+                        UiInteractionCuePlayer.shared
+                            .play(cue, settings: settings)
+                    }
+                }
+            }
+            .onDisappear {
+                // Session 1850 (c982): an unmarked
+                // disappearance of the current modal
+                // generation is swipe/backdrop user
+                // dismissal; sound drawerClose once.
+                // Header closes marked themselves above.
+                // Known limit: nested/programmatic sites
+                // do not mark yet (none emit a nested cue
+                // today, so no double-sound; a programmatic
+                // clear sounds once) and guarded hosts do
+                // not feed canDismiss yet -- marker
+                // plumbing is owed.
+                if let settings = voiceStore?
+                    .soundAudioSettings {
+                    for cue in swipeAttribution
+                        .disappearanceCues(
+                            generation: swipeGeneration,
+                            enabled:
+                                UiInteractionCuePolicy
+                                .isEnabled(
+                                    settings: settings
+                                ),
+                            canDismiss:
+                                closeAudio.canDismiss
+                        ) {
                         UiInteractionCuePlayer.shared
                             .play(cue, settings: settings)
                     }

@@ -376,3 +376,87 @@ final class UiInteractionCuePolicyTests: XCTestCase {
         XCTAssertFalse(policy.closeCueEmitted)
     }
 }
+
+final class SheetSwipeBackdropCloseAttributionTests:
+    XCTestCase
+{
+    func testUnmarkedDisappearanceSoundsOnce() {
+        var a = SheetSwipeBackdropCloseAttribution()
+        let g = a.beginPresentation()
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true, canDismiss: true),
+            [.drawerClose])
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true, canDismiss: true),
+            [])
+    }
+
+    func testMarkedEndingsNeverDoubleSound() {
+        for marker in [
+            SheetDismissalMarker.explicitHeaderClose,
+            .nestedCloseButton, .programmaticRemoval,
+        ] {
+            var a = SheetSwipeBackdropCloseAttribution()
+            let g = a.beginPresentation()
+            XCTAssertTrue(a.mark(marker, generation: g))
+            XCTAssertEqual(
+                a.disappearanceCues(
+                    generation: g, enabled: true,
+                    canDismiss: true),
+                [])
+        }
+    }
+
+    func testFirstMarkerWinsAndStaleGenerationInert() {
+        var a = SheetSwipeBackdropCloseAttribution()
+        let g1 = a.beginPresentation()
+        XCTAssertTrue(
+            a.mark(.programmaticRemoval, generation: g1))
+        XCTAssertFalse(
+            a.mark(.explicitHeaderClose, generation: g1))
+        let g2 = a.beginPresentation()
+        // Stale marker/disappearance from g1 cannot mute
+        // or sound for the live g2 presentation.
+        XCTAssertFalse(
+            a.mark(.programmaticRemoval, generation: g1))
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g1, enabled: true,
+                canDismiss: true),
+            [])
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g2, enabled: true,
+                canDismiss: true),
+            [.drawerClose])
+    }
+
+    func testGatesAndNeverPresentedStaySilent() {
+        var a = SheetSwipeBackdropCloseAttribution()
+        // Docked/embedded/preview: no generation begun.
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: 0, enabled: true,
+                canDismiss: true),
+            [])
+        let g = a.beginPresentation()
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: false,
+                canDismiss: true),
+            [])
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true,
+                canDismiss: false),
+            [])
+        // Refusals do not consume the slot.
+        XCTAssertEqual(
+            a.disappearanceCues(
+                generation: g, enabled: true,
+                canDismiss: true),
+            [.drawerClose])
+    }
+}
