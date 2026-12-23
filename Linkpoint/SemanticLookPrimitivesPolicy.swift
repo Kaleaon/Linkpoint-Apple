@@ -1562,7 +1562,59 @@ enum DesktopMenuId: String, CaseIterable, Equatable {
         }
     }
 
+    /// Localized menu header (Android
+    /// `shell_desktop_menu_*`); `label` keeps the
+    /// English fallback (s1803 pattern).
+    var labelKey: L10nKey {
+        switch self {
+        case .file: return L10n.Shell.Desktop.menuFile
+        case .edit: return L10n.Shell.Desktop.menuEdit
+        case .view: return L10n.Shell.Desktop.menuView
+        case .world: return L10n.Shell.Desktop.menuWorld
+        case .build: return L10n.Shell.Desktop.menuBuild
+        case .help: return L10n.Shell.Desktop.menuHelp
+        }
+    }
+
     var testTagKey: String { rawValue }
+}
+
+/// Keyboard-shortcut sheet groups, Android order
+/// (DesktopShortcutCatalog.DesktopShortcutSheetGroup,
+/// 6ae4c358: `labelRes` replaces hardcoded English).
+/// iOS has no shortcut-sheet consumer yet; the group
+/// model + localized titles land here so the sheet /
+/// UIKeyCommand discoverability surface resolves
+/// titles through `labelKey`, never hardcoded text.
+/// Shortcut item labels remain a follow-up slice,
+/// matching Android's disclosed remainder.
+enum DesktopShortcutSheetGroup: String, CaseIterable, Equatable {
+    case desktopMenu = "desktop_menu"
+    case buildMode = "build_mode"
+    case floatersAndWindows = "floaters_windows"
+
+    /// English fallback title, verbatim Android en.
+    var label: String {
+        switch self {
+        case .desktopMenu: return "Desktop Menu"
+        case .buildMode: return "Build Mode"
+        case .floatersAndWindows:
+            return "Floaters & Windows"
+        }
+    }
+
+    /// Localized title (Android `labelRes`, 6ae4c358).
+    var labelKey: L10nKey {
+        switch self {
+        case .desktopMenu:
+            return L10n.Shell.Desktop.shortcutGroupDesktopMenu
+        case .buildMode:
+            return L10n.Shell.Desktop.shortcutGroupBuildMode
+        case .floatersAndWindows:
+            return L10n.Shell.Desktop
+                .shortcutGroupFloatersWindows
+        }
+    }
 }
 
 /// Actions dispatched by desktop menu items and desktop

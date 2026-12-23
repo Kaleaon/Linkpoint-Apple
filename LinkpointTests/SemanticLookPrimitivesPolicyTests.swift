@@ -2047,3 +2047,45 @@ final class DesktopMenuDockLocalization1803Tests: XCTestCase {
             ])
     }
 }
+
+/// Mirror cycle 947: desktop menu-header + keyboard-
+/// shortcut group localization (Android 6ae4c358
+/// shortcut groups; menu headers s1803-owed).
+final class DesktopShortcutGroupLocalization947Tests: XCTestCase {
+    func testMenuHeadersCarryLocalizedLabelKeys() {
+        XCTAssertEqual(
+            DesktopMenuId.allCases.map(\.rawValue),
+            ["file", "edit", "view", "world", "build", "help"])
+        XCTAssertEqual(
+            DesktopMenuId.allCases.map { $0.labelKey.rawValue },
+            [
+                "shell.desktop.menu_file",
+                "shell.desktop.menu_edit",
+                "shell.desktop.menu_view",
+                "shell.desktop.menu_world",
+                "shell.desktop.menu_build",
+                "shell.desktop.menu_help",
+            ])
+        XCTAssertEqual(
+            DesktopMenuId.allCases.map(\.label),
+            ["File", "Edit", "View", "World", "Build", "Help"])
+    }
+
+    func testShortcutGroupsOrderLabelsAndKeys() {
+        XCTAssertEqual(
+            DesktopShortcutSheetGroup.allCases.map(\.rawValue),
+            ["desktop_menu", "build_mode", "floaters_windows"])
+        XCTAssertEqual(
+            DesktopShortcutSheetGroup.allCases.map(\.label),
+            ["Desktop Menu", "Build Mode", "Floaters & Windows"])
+        XCTAssertEqual(
+            DesktopShortcutSheetGroup.allCases.map {
+                $0.labelKey.rawValue
+            },
+            [
+                "shell.desktop.shortcut_group_desktop_menu",
+                "shell.desktop.shortcut_group_build_mode",
+                "shell.desktop.shortcut_group_floaters_windows",
+            ])
+    }
+}

@@ -4582,7 +4582,7 @@ struct DesktopMenuBarView: View {
                             menuItem(item)
                         }
                     } label: {
-                        Text(menu.label)
+                        Text(menu.labelKey.key)
                             .lineLimit(1)
                             .padding(.horizontal, 8)
                             .frame(

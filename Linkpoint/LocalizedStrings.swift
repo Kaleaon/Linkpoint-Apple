@@ -3852,7 +3852,16 @@ extension LocalizedStrings.Shell {
         public static let dockRadarCd = L10nKey(rawValue: "shell.desktop.dock_radar_cd")
         public static let dockVoice = L10nKey(rawValue: "shell.desktop.dock_voice")
         public static let dockVoiceCd = L10nKey(rawValue: "shell.desktop.dock_voice_cd")
-        public static let allKeys: [L10nKey] = [camHud, floaterOpen, nearbyChatPlaceholder, sayButton, themeStudio, menuItemFileUpload, menuItemFileSnapshot, menuItemFilePreferences, menuItemFileAppearance, menuItemFileLogout, menuItemEditUndo, menuItemEditRedo, menuItemEditProfile, menuItemEditOutfits, menuItemEditAo, menuItemEditGestures, menuItemWorldTeleportHome, menuItemWorldMap, menuItemWorldMinimap, menuItemWorldPlaces, menuItemWorldFly, menuItemWorldSit, menuItemWorldEnvironment, menuItemWorldParcel, menuItemBuildTools, menuItemBuildFocus, menuItemBuildMove, menuItemBuildRotate, menuItemBuildStretch, menuItemBuildScriptDebug, menuItemBuildAreaSearch, menuItemHelpShortcuts, menuItemHelpDiagnostics, menuItemHelpAvatarHealth, menuItemHelpCache, menuItemHelpAbout, dockFly, dockFlyCd, dockSit, dockSitCd, dockSnap, dockSnapCd, dockMini, dockMiniCd, dockInv, dockInvCd, dockHome, dockHomeCd, dockAo, dockAoCd, dockSun, dockSunCd, dockBuild, dockBuildCd, dockMap, dockMapCd, dockRadar, dockRadarCd, dockVoice, dockVoiceCd]
+        public static let menuFile = L10nKey(rawValue: "shell.desktop.menu_file")
+        public static let menuEdit = L10nKey(rawValue: "shell.desktop.menu_edit")
+        public static let menuView = L10nKey(rawValue: "shell.desktop.menu_view")
+        public static let menuWorld = L10nKey(rawValue: "shell.desktop.menu_world")
+        public static let menuBuild = L10nKey(rawValue: "shell.desktop.menu_build")
+        public static let menuHelp = L10nKey(rawValue: "shell.desktop.menu_help")
+        public static let shortcutGroupDesktopMenu = L10nKey(rawValue: "shell.desktop.shortcut_group_desktop_menu")
+        public static let shortcutGroupBuildMode = L10nKey(rawValue: "shell.desktop.shortcut_group_build_mode")
+        public static let shortcutGroupFloatersWindows = L10nKey(rawValue: "shell.desktop.shortcut_group_floaters_windows")
+        public static let allKeys: [L10nKey] = [camHud, floaterOpen, nearbyChatPlaceholder, sayButton, themeStudio, menuItemFileUpload, menuItemFileSnapshot, menuItemFilePreferences, menuItemFileAppearance, menuItemFileLogout, menuItemEditUndo, menuItemEditRedo, menuItemEditProfile, menuItemEditOutfits, menuItemEditAo, menuItemEditGestures, menuItemWorldTeleportHome, menuItemWorldMap, menuItemWorldMinimap, menuItemWorldPlaces, menuItemWorldFly, menuItemWorldSit, menuItemWorldEnvironment, menuItemWorldParcel, menuItemBuildTools, menuItemBuildFocus, menuItemBuildMove, menuItemBuildRotate, menuItemBuildStretch, menuItemBuildScriptDebug, menuItemBuildAreaSearch, menuItemHelpShortcuts, menuItemHelpDiagnostics, menuItemHelpAvatarHealth, menuItemHelpCache, menuItemHelpAbout, dockFly, dockFlyCd, dockSit, dockSitCd, dockSnap, dockSnapCd, dockMini, dockMiniCd, dockInv, dockInvCd, dockHome, dockHomeCd, dockAo, dockAoCd, dockSun, dockSunCd, dockBuild, dockBuildCd, dockMap, dockMapCd, dockRadar, dockRadarCd, dockVoice, dockVoiceCd, menuFile, menuEdit, menuView, menuWorld, menuBuild, menuHelp, shortcutGroupDesktopMenu, shortcutGroupBuildMode, shortcutGroupFloatersWindows]
     }
 
     public enum Pip {
