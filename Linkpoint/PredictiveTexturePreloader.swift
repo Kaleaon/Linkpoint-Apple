@@ -165,14 +165,14 @@ enum AvatarTextureSlots {
     static let imgDefaultAvatar = UUID(uuidString: "c228d1cf-4b5d-4ba8-84f4-899a0796aa97")!
 
     /// Official Bakes on Mesh (`IMG_USE_BAKED_*`) sentinel UUIDs mapped to their avatar TE slot.
-    static let bomHead = UUID(uuidString: "5a9f4a74-30f2-821c-b88d-70499d3e7a83")!
+    static let bomHead = UUID(uuidString: "5a9f4a74-30f2-821c-b88d-70499d3e7183")!
     static let bomUpper = UUID(uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
     static let bomLower = UUID(uuidString: "24daea5f-0539-cfcf-047f-fbc40b2786ba")!
     static let bomEyes = UUID(uuidString: "52cc6bb6-2ee5-e632-d3ad-50197b1dcb8a")!
     static let bomSkirt = UUID(uuidString: "43529ce8-7faa-ad92-165a-bc4078371687")!
     static let bomHair = UUID(uuidString: "09aac1fb-6bce-0bee-7d44-caac6dbb6c63")!
     static let bomLeftArm = UUID(uuidString: "ff62763f-d60a-9855-890b-0c96f8f8cd98")!
-    static let bomLeftLeg = UUID(uuidString: "8e915e25-31d1-cc95-ae08-d58a47489fd0")!
+    static let bomLeftLeg = UUID(uuidString: "8e915e25-31d1-cc95-ae08-d58a47488251")!
     static let bomAux1 = UUID(uuidString: "9742065b-19b5-297c-858a-29711d539043")!
     static let bomAux2 = UUID(uuidString: "03642e83-2bd1-4eb9-34b4-4c47ed586d2d")!
     static let bomAux3 = UUID(uuidString: "edd51b77-fc10-ce7a-4b3d-011dfc349e4f")!

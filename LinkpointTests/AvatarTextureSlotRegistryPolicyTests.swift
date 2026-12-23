@@ -334,3 +334,52 @@ final class LegacyBakeHashCallerTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.hash)).count, 11)
     }
 }
+
+// Mirror cycle 950 (iOS): BoM sentinel UUID pin, the
+// Swift twin of Android BomSentinelUuidTest. Two iOS
+// literals had drifted from the official IMG_USE_BAKED
+// table (bomHead ...e7a83, bomLeftLeg ...89fd0), so
+// head/left-leg BoM faces never resolved to their
+// baked slot. All eleven pinned verbatim.
+final class BomSentinelUuid950Tests: XCTestCase {
+    func testBomSentinelsMatchOfficialImgUseBakedTable() {
+        let expected: [(UUID, String)] = [
+            (AvatarTextureSlots.bomHead,
+             "5a9f4a74-30f2-821c-b88d-70499d3e7183"),
+            (AvatarTextureSlots.bomUpper,
+             "ae2de45c-d252-50b8-5c6e-19f39ce79317"),
+            (AvatarTextureSlots.bomLower,
+             "24daea5f-0539-cfcf-047f-fbc40b2786ba"),
+            (AvatarTextureSlots.bomEyes,
+             "52cc6bb6-2ee5-e632-d3ad-50197b1dcb8a"),
+            (AvatarTextureSlots.bomSkirt,
+             "43529ce8-7faa-ad92-165a-bc4078371687"),
+            (AvatarTextureSlots.bomHair,
+             "09aac1fb-6bce-0bee-7d44-caac6dbb6c63"),
+            (AvatarTextureSlots.bomLeftArm,
+             "ff62763f-d60a-9855-890b-0c96f8f8cd98"),
+            (AvatarTextureSlots.bomLeftLeg,
+             "8e915e25-31d1-cc95-ae08-d58a47488251"),
+            (AvatarTextureSlots.bomAux1,
+             "9742065b-19b5-297c-858a-29711d539043"),
+            (AvatarTextureSlots.bomAux2,
+             "03642e83-2bd1-4eb9-34b4-4c47ed586d2d"),
+            (AvatarTextureSlots.bomAux3,
+             "edd51b77-fc10-ce7a-4b3d-011dfc349e4f"),
+        ]
+        XCTAssertEqual(expected.count, 11)
+        for (actual, uuid) in expected {
+            XCTAssertEqual(actual, UUID(uuidString: uuid))
+        }
+        XCTAssertEqual(
+            AvatarTextureSlots.bomUUIDToSlot.count, 11)
+        XCTAssertEqual(
+            AvatarTextureSlots.bomUUIDToSlot[
+                AvatarTextureSlots.bomHead],
+            AvatarTextureSlots.headBaked)
+        XCTAssertEqual(
+            AvatarTextureSlots.bomUUIDToSlot[
+                AvatarTextureSlots.bomLeftLeg],
+            AvatarTextureSlots.leftLegBaked)
+    }
+}
