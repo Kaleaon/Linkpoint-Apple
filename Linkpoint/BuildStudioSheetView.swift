@@ -325,6 +325,31 @@ struct BuildStudioGridOptionsView: View {
 }
 
 /// Native SwiftUI Build Studio inspector sheet for Legacy Texture & glTF PBR Material editing.
+/// Session 1816: studio-plan wizard placement in Build
+/// Studio. The entry lives only on the Create tab (the
+/// Build surface the c933 root policy gates on) and only
+/// when a caller supplies coordinator closures -- no iOS
+/// rez session exists yet, so with no closures the entry
+/// is absent rather than approximated. Presentation still
+/// requires connected + Create tab, via the root policy.
+enum BuildStudioWizardPlacementPolicy {
+    static func showsEntry(
+        hasClosures: Bool,
+        selectedTab: BuildStudioTab
+    ) -> Bool {
+        hasClosures && selectedTab == .create
+    }
+
+    static func canPresent(
+        isConnected: Bool,
+        selectedTab: BuildStudioTab
+    ) -> Bool {
+        RezStudioPlanWizardRootPolicy.canPresent(
+            isConnected: isConnected,
+            isBuildSurfaceActive: selectedTab == .create)
+    }
+}
+
 struct BuildStudioSheetView: View {
     @Environment(\.self) private var environment
     @Environment(\.locale) private var locale
@@ -346,6 +371,12 @@ struct BuildStudioSheetView: View {
         (_ axis: WorldGizmoAxis, _ operation: WorldGizmoAlignOperation)
             -> (status: BuildStudioStatus, updatedPrimaryTransform: BuildStudioObjectTransform?)
     )?
+    /// s1816: studio-plan wizard coordinator closures
+    /// (s1802). Nil (every current call site) hides the
+    /// wizard entry; the quote closure is replaced with
+    /// the live commerce-store seam at placement, so a
+    /// supplier only owns preflight / rez / cancel.
+    var wizardClosures: RezStudioPlanWizardClosures?
 
     @State private var selectedTab: BuildStudioTab
     @State private var workingState: BuildStudioWorkingState
@@ -443,9 +474,11 @@ struct BuildStudioSheetView: View {
         onAlignSelection: (
             (_ axis: WorldGizmoAxis, _ operation: WorldGizmoAlignOperation)
                 -> (status: BuildStudioStatus, updatedPrimaryTransform: BuildStudioObjectTransform?)
-        )? = nil
+        )? = nil,
+        wizardClosures: RezStudioPlanWizardClosures? = nil
     ) {
         self.target = target
+        self.wizardClosures = wizardClosures
         self.onApplyLegacyTexture = onApplyLegacyTexture
         self.onCommitPbrBatch = onCommitPbrBatch
         self.onRequestTapToRez = onRequestTapToRez
@@ -1805,6 +1838,38 @@ struct BuildStudioSheetView: View {
                     .buttonStyle(.bordered)
                     .disabled(!target.permissions.parcelAllowsBuild)
                     .accessibilityIdentifier("build_create_tap_ground")
+                }
+            }
+
+            // s1816: studio-plan wizard entry (c933 root
+            // view + s1802 closures), Create tab only.
+            // Quote is the live commerce-store seam;
+            // preflight / rez / cancel stay supplier-owned.
+            // Status lines land in this sheet's banner.
+            if BuildStudioWizardPlacementPolicy.showsEntry(
+                hasClosures: wizardClosures != nil,
+                selectedTab: selectedTab
+            ), let wizardClosures {
+                Divider()
+
+                RezStudioPlanWizardClosures(
+                    preflightForPlan:
+                        wizardClosures.preflightForPlan,
+                    onQuote: { plan in
+                        try await commerceInventoryStore
+                            .quoteStudioPlanLocalTextures(
+                                plan: plan)
+                    },
+                    onRez: wizardClosures.onRez,
+                    onCancelRez: wizardClosures.onCancelRez
+                ).rootView(
+                    isConnected:
+                        commerceInventoryStore.isConnected,
+                    isBuildSurfaceActive:
+                        selectedTab == .create
+                ) { message, isError in
+                    status = BuildStudioStatus(
+                        message: message, isError: isError)
                 }
             }
         }

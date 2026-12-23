@@ -1659,4 +1659,23 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
         XCTAssertEqual(dispatchedMaterial, BuildStudioPhysicalMaterial.glass.rawValue)
         XCTAssertEqual(dispatchedPhysics, draft.physics.clamped())
     }
+
+    // s1816: wizard entry shows only with supplied
+    // closures on the Create tab; presentation also
+    // requires a connected session (c933 root policy).
+    func testBuildStudioWizardPlacementPolicy() {
+        typealias P = BuildStudioWizardPlacementPolicy
+        XCTAssertTrue(P.showsEntry(
+            hasClosures: true, selectedTab: .create))
+        XCTAssertFalse(P.showsEntry(
+            hasClosures: false, selectedTab: .create))
+        XCTAssertFalse(P.showsEntry(
+            hasClosures: true, selectedTab: .general))
+        XCTAssertTrue(P.canPresent(
+            isConnected: true, selectedTab: .create))
+        XCTAssertFalse(P.canPresent(
+            isConnected: false, selectedTab: .create))
+        XCTAssertFalse(P.canPresent(
+            isConnected: true, selectedTab: .texture))
+    }
 }
