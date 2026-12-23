@@ -253,8 +253,11 @@ public enum ExperienceLlsdCodec {
     public static let acceptHeader = LlsdXmlCodec.llsdXmlContentType
 
     /// Validates and extracts an Experience capability URL from `capabilities`
-    /// through `EndpointSecurityPolicy.filterCapabilityUrls` and HTTPS/loopback
-    /// rules. Returns `nil` when missing, empty, or rejected by security policy.
+    /// through `EndpointSecurityPolicy.filterCapabilityUrls` and the grid's
+    /// HTTPS/loopback/cleartext-opt-in rules (s1830: the opt-in was not
+    /// threaded here, so an opted-in cleartext custom grid's Experience
+    /// caps were rejected after filtering kept them). Returns `nil` when
+    /// missing, empty, or rejected by security policy.
     public static func validatedCapabilityURL(
         for key: String,
         from capabilities: [String: String],
@@ -267,7 +270,8 @@ public enum ExperienceLlsdCodec {
         }
         guard (try? EndpointSecurityPolicy.requireHttpsOrLoopback(
             raw,
-            allowLoopback: policy.allowsLocal
+            allowLoopback: policy.allowsLocal,
+            allowCleartext: policy.allowCleartextCaps
         )) != nil else {
             return nil
         }
@@ -671,9 +675,12 @@ protocol ExperienceCapabilityGateway {
     ) async -> ExperienceGatewayOutcome<RegionExperiencesSnapshot>
 }
 
-/// Pure-Swift `ExperienceCapabilityGateway` backed by `URLSession` (or an
-/// injectable `DataLoader` for unit tests), `EndpointSecurityPolicy.filterCapabilityUrls`,
-/// `ParcelAdminGatingPolicy`, and `CapsGonePolicy` (HTTP 404/410 capability expiry).
+/// Pure-Swift `ExperienceCapabilityGateway` backed by the policy holder's
+/// pinned transport (s1830, c966 route: opted-in cleartext caps never ride
+/// URLSession-direct, where release ATS blocks them; responses are capped)
+/// or an injectable `DataLoader` for unit tests,
+/// `EndpointSecurityPolicy.filterCapabilityUrls`, `ParcelAdminGatingPolicy`,
+/// and `CapsGonePolicy` (HTTP 404/410 capability expiry).
 final class LiveExperienceCapabilityGateway: ExperienceCapabilityGateway {
     typealias DataLoader = (URLRequest) async throws -> (Data, Int)
 
@@ -681,16 +688,6 @@ final class LiveExperienceCapabilityGateway: ExperienceCapabilityGateway {
     private let endpointPolicyProvider: @MainActor () -> EndpointSecurityPolicy
     private let onCapabilityGone: (@MainActor (String, String) -> Void)?
     private let dataLoader: DataLoader
-
-    private static func makeEphemeralSession() -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        #if !os(Linux)
-            config.waitsForConnectivity = false
-        #endif
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 60
-        return URLSession(configuration: config)
-    }
 
     init(
         capabilitiesProvider: @escaping @MainActor () -> [String: String],
@@ -704,9 +701,24 @@ final class LiveExperienceCapabilityGateway: ExperienceCapabilityGateway {
         if let dataLoader {
             self.dataLoader = dataLoader
         } else {
-            let session = Self.makeEphemeralSession()
+            // The policy provider is @MainActor and cannot
+            // be read synchronously here; the strict
+            // placeholder never carries traffic because
+            // the loader refreshes the holder from the
+            // provider before every request (c966
+            // moderation-gateway pattern).
+            let holder = EndpointPolicySessionHolder(
+                policy: .publicOnly,
+                timeoutIntervalForRequest: 30,
+                timeoutIntervalForResource: 60
+            )
             self.dataLoader = { request in
-                let (data, response) = try await session.data(for: request)
+                holder.updatePolicy(await endpointPolicyProvider())
+                let (data, response) = try await holder.boundedData(
+                    for: request,
+                    maxResponseBytes:
+                        HttpResponseCapPolicy.maxCapabilityResponseBytes
+                )
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 return (data, status)
             }
