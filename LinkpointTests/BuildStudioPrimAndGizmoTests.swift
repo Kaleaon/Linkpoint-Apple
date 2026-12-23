@@ -2179,4 +2179,64 @@ final class BuildStudioPrimAndGizmoTests: XCTestCase {
             order,
             ["apply21", "deselect21", "apply22"])
     }
+
+    // c962: scene adapter root filter keeps only
+    // parentless non-avatar unattached prims, and the
+    // factory over a disconnected store blocks rez at
+    // preflight instead of dispatching verbs.
+    @MainActor
+    func testRezWizardSceneAdapter() async {
+        func prim(
+            _ localId: Int64, parentId: Int64 = 0,
+            isAvatar: Bool = false,
+            attachmentPoint: Int = 0
+        ) -> WorldRenderPrim {
+            WorldRenderPrim(
+                localId: localId, name: "P",
+                position: .zero, isAvatar: isAvatar,
+                parentId: parentId,
+                attachmentPoint: attachmentPoint)
+        }
+        XCTAssertEqual(
+            RezStudioPlanWizardSceneAdapter.rootLocalIds(
+                from: [
+                    prim(10), prim(11, parentId: 10),
+                    prim(12, isAvatar: true),
+                    prim(13, attachmentPoint: 1),
+                    prim(0), prim(10), prim(14)
+                ]),
+            [10, 14])
+        let store = CommerceInventoryStore()
+        let closures =
+            RezStudioPlanWizardSceneAdapter.closures(
+                store: store,
+                anchor: SIMD3<Float>(128, 128, 30),
+                parcel: nil, selfId: nil,
+                activeGroupId: nil,
+                rlvaAllowsRez: true,
+                scenePrims: { [prim(10)] })
+        let plan = StudioPlan(
+            name: "Plan",
+            prims: [StudioPlanPrimBody(
+                name: "A", description: "",
+                preset: .box,
+                params: StudioPlanPrimParams(),
+                positionOffset: .zero,
+                rotation: .identity,
+                scale: StudioPlanVec3(x: 1, y: 1, z: 1),
+                flags: StudioPlanPrimFlags(),
+                light: nil, lightImage: nil,
+                flexible: nil, textures: nil)],
+            rootIndex: 0, localTextures: [])
+        XCTAssertEqual(
+            closures.preflightForPlan(plan)?.canRez,
+            false)
+        let outcome = await closures.onRez(
+            plan, false, nil) { _ in }
+        if case .blocked = outcome {
+        } else {
+            XCTFail("expected blocked, got outcome")
+        }
+        closures.onCancelRez()
+    }
 }

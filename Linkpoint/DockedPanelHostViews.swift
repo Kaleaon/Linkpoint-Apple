@@ -6998,6 +6998,103 @@ struct RezStudioPlanWizardClosures {
     }
 }
 
+
+/// Mirror cycle 962: scene-adapter caller factory --
+/// the owed builder that turns live store/scene seams
+/// into finished wizard closures, so the World host
+/// only supplies anchor + parcel/group snapshot +
+/// scene prims at sheet presentation instead of
+/// hand-rolling supplier wiring. Preflight is a
+/// snapshot (rebuild per presentation, s1819); rez
+/// verbs read the store live through weak captures
+/// and fail closed when it is gone; applier is the
+/// s1821-s1823 store applier; quote is the live
+/// commerce-store seam (s1816 placement substitutes
+/// the same seam). Deselect signal/verb stay injected
+/// with s1824 defaults (no iOS bridge verb yet), and
+/// no call site flips live in this chunk -- the host
+/// still passes nil until anchor/parcel/self/group
+/// inputs are plumbed and verified on device.
+/// UNVERIFIED-ON-APPLE.
+enum RezStudioPlanWizardSceneAdapter {
+    /// Root candidates for the s1820 first-new-root
+    /// match: parentless, non-avatar, unattached,
+    /// positive localIds, first occurrence wins.
+    static func rootLocalIds(
+        from prims: [WorldRenderPrim]
+    ) -> [Int64] {
+        var seen: Set<Int64> = []
+        return prims.compactMap { prim in
+            guard prim.localId > 0,
+                  prim.parentId == 0,
+                  !prim.isAvatar,
+                  prim.attachmentPoint == 0,
+                  seen.insert(prim.localId).inserted
+            else { return nil }
+            return prim.localId
+        }
+    }
+
+    @MainActor
+    static func closures(
+        store: CommerceInventoryStore,
+        anchor: SIMD3<Float>,
+        parcel: ParcelSnapshot?,
+        selfId: UUID?,
+        activeGroupId: UUID?,
+        groups: [GroupMembership] = [],
+        rlvaAllowsRez: Bool,
+        isGodlike: Bool = false,
+        scenePrims: @escaping () -> [WorldRenderPrim],
+        needsDeselect: @escaping (Int64) -> Bool = {
+            _ in false
+        },
+        deselectObject: @escaping (Int64) -> Void = {
+            _ in
+        }
+    ) -> RezStudioPlanWizardClosures {
+        let preflight = StudioPlanPreflightSupplier(
+            isConnected: store.isConnected,
+            parcel: parcel,
+            selfId: selfId,
+            activeGroupId: activeGroupId,
+            groups: groups,
+            rlvaAllowsRez: rlvaAllowsRez,
+            isGodlike: isGodlike)
+        let rez = StudioPlanRezSessionSupplier(
+            anchor: anchor,
+            isConnected: { [weak store] in
+                store?.isConnected ?? false
+            },
+            createPrim: { [weak store] preset, pos, scale in
+                store?.createPrim(
+                    preset: preset, at: pos,
+                    scale: scale) ?? false
+            },
+            rootLocalIds: {
+                rootLocalIds(from: scenePrims())
+            },
+            needsDeselect: needsDeselect,
+            deselectObject: deselectObject,
+            linkObjects: { [weak store] localIds in
+                store?.linkObjects(localIds: localIds)
+                    ?? false
+            })
+        return RezStudioPlanWizardClosures(
+            preflight: preflight,
+            rez: rez,
+            applier: StudioPlanPrimApplier(store: store),
+            onQuote: { [weak store] plan in
+                guard let store else {
+                    throw CancellationError()
+                }
+                return try await store
+                    .quoteStudioPlanLocalTextures(
+                        plan: plan)
+            })
+    }
+}
+
 // MARK: - Desktop shortcut sheet (c948)
 
 /// Presentation constants for the shortcut sheet,
