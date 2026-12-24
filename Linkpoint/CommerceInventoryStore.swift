@@ -3132,7 +3132,30 @@ final class CommerceInventoryStore {
            !CapabilityAssetSentinelPolicy.mayFetch(id: assetId) {
             return false
         }
-        return onPlayGesture?(itemId) ?? false
+        if let onPlayGesture {
+            return onPlayGesture(itemId)
+        }
+        // Mirror cycle 1017: no session-bridge player is
+        // wired, so fall back to the s1891 host - fetch
+        // the item's asset and execute its steps (Android
+        // playGestureItem load-then-execute). Accepted
+        // only when connected with a fetchable asset id;
+        // the gestures-enabled gate still lives with the
+        // sheet toggle / bridge handler, owed a lift to
+        // the store so this fallback honours it too.
+        guard hasActiveSession,
+              let itemUuid = UUID(uuidString: itemId),
+              let assetId = inventoryItemForGesture(
+                  id: itemUuid)?.assetId,
+              CapabilityAssetSentinelPolicy.mayFetch(
+                  id: assetId) else {
+            return false
+        }
+        Task { [weak self] in
+            _ = await self?.playGestureAsset(
+                assetId: assetId, itemId: itemUuid)
+        }
+        return true
     }
 
     @discardableResult
@@ -3143,7 +3166,55 @@ final class CommerceInventoryStore {
            !CapabilityAssetSentinelPolicy.mayFetch(id: assetUuid) {
             return false
         }
-        return onPlayGestureAsset?(assetId) ?? false
+        if let onPlayGestureAsset {
+            return onPlayGestureAsset(assetId)
+        }
+        guard hasActiveSession,
+              let assetUuid = UUID(uuidString: assetId),
+              CapabilityAssetSentinelPolicy.mayFetch(
+                  id: assetUuid) else {
+            return false
+        }
+        Task { [weak self] in
+            _ = await self?.playGestureAsset(
+                assetId: assetUuid)
+        }
+        return true
+    }
+
+    /// Mirror cycle 1017: fetch a gesture asset and run
+    /// its steps through the s1891 host (Android
+    /// playGesture load-then-executeGestureSteps).
+    /// Sentinel ids and a missing session refuse before
+    /// any fetch; a fetch/parse failure or cancellation
+    /// reports false (the host stops started animations
+    /// on cancellation). Fetched metadata is cached
+    /// under the item+asset guard when the item is known.
+    @discardableResult
+    func playGestureAsset(
+        assetId: UUID,
+        itemId: UUID? = nil
+    ) async -> Bool {
+        guard CapabilityAssetSentinelPolicy.mayFetch(
+                  id: assetId),
+              hasActiveSession else {
+            return false
+        }
+        do {
+            let asset = try await fetchGestureAsset(
+                assetId: assetId)
+            if let itemId {
+                cacheGestureMetadata(
+                    itemId: itemId,
+                    fetchedAssetId: assetId,
+                    from: asset)
+            }
+            guard hasActiveSession else { return false }
+            try await executeGestureSteps(asset)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// Session 1891: run a parsed gesture's steps through

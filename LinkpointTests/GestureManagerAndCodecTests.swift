@@ -1113,3 +1113,104 @@ final class Session1891GestureStepHostTests: XCTestCase {
         XCTAssertEqual(delays, [15_000])
     }
 }
+
+/// Mirror cycle 1017: playGesture/playGestureAsset fall
+/// back to fetch + s1891 step host when no session-bridge
+/// player is wired; handler keeps precedence, sentinel
+/// and disconnected refuse without fetching.
+final class Mirror1017GesturePlayWiringTests: XCTestCase {
+    private let assetId = UUID(
+        uuidString: "11111111-2222-4333-8444-555555555555")!
+    private let animId = UUID(
+        uuidString: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee")!
+    private let soundId = UUID(
+        uuidString: "12345678-1234-4234-8234-123456789abc")!
+
+    @MainActor
+    func testFetchAndExecuteStepsThroughSinks() async {
+        let store = CommerceInventoryStore()
+        store.bindSession(
+            gridKey: "agni", name: "Tester Resident",
+            agentId: UUID())
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.secondlife.com/cap/viewer-asset",
+        ])
+        let document = GestureAsset(steps: [
+            GestureStep(kind: .animation(
+                name: "wave", assetId: animId, stop: false)),
+            GestureStep(kind: .sound(
+                name: "chime", assetId: soundId, flags: 0)),
+            GestureStep(kind: .chat(
+                text: "/1 hi", flags: 0)),
+            GestureStep(kind: .animation(
+                name: "wave", assetId: animId, stop: true)),
+        ])
+        var fetched: [UUID] = []
+        store.onFetchGestureAsset = { id, _, _ in
+            fetched.append(id)
+            return GestureAssetCodec.serialize(document)
+        }
+        var events: [String] = []
+        store.onStartAnimation = { events.append("start \($0)") }
+        store.onStopAnimation = { events.append("stop \($0)") }
+        store.onGestureSoundTrigger = {
+            events.append("sound \($0)")
+        }
+        store.onGestureChat = { events.append("chat \($0)") }
+        let played = await store.playGestureAsset(
+            assetId: assetId)
+        XCTAssertTrue(played)
+        XCTAssertEqual(fetched, [assetId])
+        XCTAssertEqual(events, [
+            "start \(animId.uuidString)",
+            "sound \(soundId)",
+            "chat /1 hi",
+            "stop \(animId.uuidString)",
+        ])
+    }
+
+    @MainActor
+    func testSentinelAndDisconnectedRefuseWithoutFetch()
+        async {
+        let store = CommerceInventoryStore()
+        var fetchCount = 0
+        store.onFetchGestureAsset = { _, _, _ in
+            fetchCount += 1
+            return Data()
+        }
+        // Disconnected: ordinary and sentinel both refuse.
+        let offline = await store.playGestureAsset(
+            assetId: assetId)
+        XCTAssertFalse(offline)
+        store.bindSession(
+            gridKey: "agni", name: "Tester Resident",
+            agentId: UUID())
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.secondlife.com/cap/viewer-asset",
+        ])
+        let sentinel = await store.playGestureAsset(
+            assetId: AvatarTextureSlots.bomHead)
+        XCTAssertFalse(sentinel)
+        XCTAssertEqual(fetchCount, 0)
+    }
+
+    @MainActor
+    func testSyncHandlerPrecedenceAndUnwiredRefusal() {
+        let store = CommerceInventoryStore()
+        // Unwired and disconnected: sync play refuses.
+        XCTAssertFalse(store.playGestureAsset(
+            assetId: assetId.uuidString))
+        XCTAssertFalse(store.playGesture(
+            itemId: assetId.uuidString))
+        var handlerCalls: [String] = []
+        store.onPlayGestureAsset = { id in
+            handlerCalls.append(id)
+            return true
+        }
+        XCTAssertTrue(store.playGestureAsset(
+            assetId: assetId.uuidString))
+        XCTAssertEqual(handlerCalls, [assetId.uuidString])
+    }
+}
