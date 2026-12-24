@@ -1156,7 +1156,12 @@ private struct ProfileAssetImageView: View {
         .task(id: assetId) {
             decodedImage = nil
             blockedByNoAssetFetch = false
-            guard let assetId, assetId != ResidentProfile.nilUUID else { return }
+            // Mirror cycle 1018 (Android efdff931
+            // ProfileTexturePreview): a BoM sentinel names a
+            // bake slot, never a fetchable profile/pick image.
+            guard let assetId, assetId != ResidentProfile.nilUUID,
+                !AvatarTextureSlots.isBomSentinel(assetId)
+            else { return }
             let result = await commerceInventoryStore.textureFetchSource.fetchDecodedImage(
                 id: assetId,
                 maxDimension: 512

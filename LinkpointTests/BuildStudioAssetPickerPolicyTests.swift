@@ -492,4 +492,23 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
             "Blank Texture"
         )
     }
+
+    // Mirror cycle 1018: Android efdff931 masks BoM
+    // sentinel ids in direct texture-id entry; the iOS
+    // required-UUID entry (Legacy Texture / Base Material)
+    // refuses nil and BoM like a malformed id, while the
+    // blank texture id stays a real, applicable asset.
+    func testParseRequiredUuidRefusesNilAndBoMSentinel() {
+        XCTAssertNil(
+            Policy.parseRequiredUuid(Policy.nilUuid.uuidString)
+        )
+        XCTAssertNil(
+            Policy.parseRequiredUuid(
+                AvatarTextureSlots.bomHead.uuidString)
+        )
+        XCTAssertEqual(
+            Policy.parseRequiredUuid(TextureEntry.blankId.uuidString),
+            TextureEntry.blankId
+        )
+    }
 }

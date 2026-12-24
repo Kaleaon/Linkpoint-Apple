@@ -322,10 +322,20 @@ enum BuildStudioAssetPickerPolicy {
 
     /// Strict required-UUID parse (Legacy Texture / Base
     /// Material): blank or malformed blocks the apply.
+    /// Mirror cycle 1018 (Android efdff931): a nil UUID or
+    /// BoM sentinel typed/pasted as a direct texture id is
+    /// not a fetchable asset, so it blocks the apply like a
+    /// malformed id instead of being saved outbound. Blank
+    /// and invisible ids stay real (Android parseOptionalUuid
+    /// keeps both; blank is a genuine texture).
     static func parseRequiredUuid(_ input: String) -> UUID? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return nil }
-        return UUID(uuidString: trimmed)
+        guard let parsed = UUID(uuidString: trimmed),
+            parsed != nilUuid,
+            !AvatarTextureSlots.isBomSentinel(parsed)
+        else { return nil }
+        return parsed
     }
 
     /// Transactional optimistic-commit outcome: keep the next
