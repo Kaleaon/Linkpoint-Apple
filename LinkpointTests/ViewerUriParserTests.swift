@@ -275,3 +275,124 @@ final class HopTourShareCodecTests: XCTestCase {
         XCTAssertNil(HopTourShareCodec.encodeQrPayload(HopItinerary(name: "T")))
     }
 }
+
+final class HopItineraryReducerTests: XCTestCase {
+    private func stop(
+        _ id: String, _ region: String, status: HopStopStatus = .pending
+    ) -> HopItineraryStop {
+        HopItineraryStop(
+            id: id, title: region, regionName: region, status: status,
+            visitedAtMs: status == .visited ? 7 : nil
+        )
+    }
+
+    private func tour(_ id: String, stops: [HopItineraryStop] = []) -> HopItinerary {
+        HopItinerary(id: id, name: id, stops: stops, createdAtMs: 1, updatedAtMs: 1)
+    }
+
+    func testCreatePrependsBlankNameDefaultsAndCapsAtFifty() {
+        let many = HopItinerarySnapshot(
+            itineraries: (0..<50).map { tour("t\($0)") }
+        )
+        let (next, created) = HopItineraryReducer.createItinerary(
+            many, name: "  ", nowMs: 99, id: "new"
+        )
+        XCTAssertEqual(created.name, "Hop Tour")
+        XCTAssertEqual(next.itineraries.count, 50)
+        XCTAssertEqual(next.itineraries.first?.id, "new")
+        XCTAssertEqual(next.itineraries.last?.id, "t48")
+    }
+
+    func testRenameBlankIsNoOpAndMoveClamps() {
+        let snap = HopItinerarySnapshot(itineraries: [tour("a"), tour("b")])
+        XCTAssertEqual(
+            HopItineraryReducer.renameItinerary(
+                snap, itineraryId: "a", newName: " ", nowMs: 5
+            ),
+            snap
+        )
+        let moved = HopItineraryReducer.moveItinerary(
+            snap, itineraryId: "a", delta: 9
+        )
+        XCTAssertEqual(moved.itineraries.map(\.id), ["b", "a"])
+    }
+
+    func testDuplicateResetsStopsAndDeleteClearsActivePause() {
+        let snap = HopItinerarySnapshot(
+            itineraries: [tour("a", stops: [stop("s1", "Welcome", status: .visited)])],
+            activeItineraryId: "a", activePaused: true
+        )
+        let (dupSnap, duplicated) = HopItineraryReducer.duplicateItinerary(
+            snap, itineraryId: "a", copySuffix: "(copy)", nowMs: 10
+        )
+        XCTAssertEqual(duplicated?.name, "a (copy)")
+        XCTAssertEqual(dupSnap.itineraries.count, 2)
+        XCTAssertEqual(duplicated?.stops.first?.status, .pending)
+        XCTAssertNil(duplicated?.stops.first?.visitedAtMs)
+        XCTAssertNotEqual(duplicated?.stops.first?.id, "s1")
+        let deleted = HopItineraryReducer.deleteItinerary(snap, itineraryId: "a")
+        XCTAssertNil(deleted.activeItineraryId)
+        XCTAssertFalse(deleted.activePaused)
+    }
+
+    func testRestoreRefusesDuplicateIdAndRestoresActive() {
+        let snap = HopItinerarySnapshot(itineraries: [tour("a")])
+        XCTAssertEqual(
+            HopItineraryReducer.restoreItinerary(snap, itinerary: tour("a"), index: 0),
+            snap
+        )
+        let restored = HopItineraryReducer.restoreItinerary(
+            snap, itinerary: tour("b"), index: 9, wasActive: true, wasPaused: true
+        )
+        XCTAssertEqual(restored.itineraries.map(\.id), ["a", "b"])
+        XCTAssertEqual(restored.activeItineraryId, "b")
+        XCTAssertTrue(restored.activePaused)
+    }
+
+    func testStopOpsCapToggleAndRestoreGuard() {
+        var snap = HopItinerarySnapshot(itineraries: [tour("a")])
+        for i in 0..<70 {
+            snap = HopItineraryReducer.addStop(
+                snap, itineraryId: "a", stop: stop("s\(i)", "R\(i)"), nowMs: 2
+            )
+        }
+        XCTAssertEqual(snap.itineraries[0].stops.count, 64)
+        let toggled = HopItineraryReducer.toggleStopVisited(
+            snap, itineraryId: "a", stopId: "s0", nowMs: 42
+        )
+        XCTAssertEqual(toggled.itineraries[0].stops[0].status, .visited)
+        XCTAssertEqual(toggled.itineraries[0].stops[0].visitedAtMs, 42)
+        XCTAssertEqual(
+            HopItineraryReducer.restoreStop(
+                snap, itineraryId: "a", stop: stop("s0", "R0"), index: 0, nowMs: 3
+            ),
+            snap
+        )
+    }
+
+    func testArrivalPreferenceDeferNextAndImportReset() {
+        let snap = HopItinerarySnapshot(itineraries: [
+            tour("a", stops: [stop("s1", "Welcome"), stop("s2", "Welcome")]),
+        ])
+        let (arrived, matched) = HopItineraryReducer.markArrivalVisited(
+            snap, itineraryId: "a", arrivedRegionName: "welcome",
+            preferredStopId: "s2", nowMs: 50
+        )
+        XCTAssertEqual(matched?.id, "s2")
+        XCTAssertEqual(arrived.itineraries[0].stops[1].status, .visited)
+        let (deferred, nextOpen) = HopItineraryReducer.deferStopAndSelectNextOpen(
+            snap, itineraryId: "a", stopId: "s1", nowMs: 51
+        )
+        XCTAssertEqual(deferred.itineraries[0].stops[0].status, .deferred)
+        XCTAssertEqual(nextOpen?.id, "s2")
+        let decoded = DecodedHopTour(
+            name: " ", stops: [stop("x", "Welcome", status: .visited)]
+        )
+        let (_, imported) = HopItineraryReducer.importTour(
+            snap, decoded: decoded, nowMs: 52
+        )
+        XCTAssertEqual(imported.name, HopTourShareCodec.defaultTourName)
+        XCTAssertEqual(imported.stops.first?.status, .pending)
+        XCTAssertNotEqual(imported.stops.first?.id, "x")
+    }
+}

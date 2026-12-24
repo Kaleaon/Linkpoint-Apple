@@ -1163,3 +1163,360 @@ enum HopTourShareCodec {
         return match.range.location == 0 && match.range.length == length
     }
 }
+
+// MARK: - Hop itinerary snapshot + reducer (mirror cycle 987)
+
+/// Persisted snapshot of all hop itineraries and active tour
+/// progress for one account+grid scope. Mirrors Android
+/// `HopItinerarySnapshot`; file persistence (account/grid-scoped
+/// JSON under Application Support) is the next chunk, not this one.
+struct HopItinerarySnapshot: Equatable, Sendable {
+    let itineraries: [HopItinerary]
+    let activeItineraryId: String?
+    let activePaused: Bool
+
+    init(
+        itineraries: [HopItinerary] = [],
+        activeItineraryId: String? = nil,
+        activePaused: Bool = false
+    ) {
+        self.itineraries = itineraries
+        self.activeItineraryId = activeItineraryId
+        self.activePaused = activePaused
+    }
+}
+
+/// Pure state-transition reducer for `HopItinerarySnapshot`,
+/// mirroring Android `HopItineraryReducer` transition-for-transition:
+/// caps (50 itineraries / 64 stops), blank-name rules, duplicate and
+/// import resetting stops to pending with fresh ids, delete clearing
+/// a deleted active tour (and its pause), restore refusing duplicate
+/// ids, arrival matching preferring the targeted stop, and deferral
+/// selecting the next pending stop. No I/O, no teleport side effects;
+/// the iOS controller/panel/deep-link wiring consumes this next.
+enum HopItineraryReducer {
+    static let maxItineraries = 50
+    static let maxStopsPerItinerary = 64
+
+    static func createItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        name: String,
+        nowMs: Int64,
+        id: String = UUID().uuidString.lowercased()
+    ) -> (snapshot: HopItinerarySnapshot, created: HopItinerary) {
+        let cleanName = trimmed(name).isEmpty ? "Hop Tour" : trimmed(name)
+        let created = HopItinerary(
+            id: id, name: cleanName, stops: [],
+            createdAtMs: nowMs, updatedAtMs: nowMs
+        )
+        let updated = Array(([created] + snapshot.itineraries).prefix(maxItineraries))
+        return (replacing(snapshot, itineraries: updated), created)
+    }
+
+    static func renameItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        newName: String,
+        nowMs: Int64
+    ) -> HopItinerarySnapshot {
+        let cleanName = trimmed(newName)
+        if cleanName.isEmpty { return snapshot }
+        return replacing(snapshot, itineraries: snapshot.itineraries.map { item in
+            item.id == itineraryId
+                ? copy(item, name: cleanName, updatedAtMs: nowMs) : item
+        })
+    }
+
+    static func moveItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        delta: Int
+    ) -> HopItinerarySnapshot {
+        guard let idx = snapshot.itineraries.firstIndex(where: { $0.id == itineraryId })
+        else { return snapshot }
+        let target = min(max(idx + delta, 0), snapshot.itineraries.count - 1)
+        if target == idx { return snapshot }
+        var mutable = snapshot.itineraries
+        let moved = mutable.remove(at: idx)
+        mutable.insert(moved, at: target)
+        return replacing(snapshot, itineraries: mutable)
+    }
+
+    static func duplicateItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        copySuffix: String,
+        nowMs: Int64
+    ) -> (snapshot: HopItinerarySnapshot, duplicated: HopItinerary?) {
+        guard let idx = snapshot.itineraries.firstIndex(where: { $0.id == itineraryId })
+        else { return (snapshot, nil) }
+        let source = snapshot.itineraries[idx]
+        let duplicated = HopItinerary(
+            id: UUID().uuidString.lowercased(),
+            name: trimmed("\(source.name) \(copySuffix)"),
+            stops: source.stops.map { resetStop($0) },
+            createdAtMs: nowMs, updatedAtMs: nowMs
+        )
+        var mutable = snapshot.itineraries
+        mutable.insert(duplicated, at: min(idx + 1, mutable.count))
+        return (
+            replacing(snapshot, itineraries: Array(mutable.prefix(maxItineraries))),
+            duplicated
+        )
+    }
+
+    static func deleteItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String
+    ) -> HopItinerarySnapshot {
+        let remaining = snapshot.itineraries.filter { $0.id != itineraryId }
+        let clearedActive = snapshot.activeItineraryId == itineraryId
+            ? nil : snapshot.activeItineraryId
+        return HopItinerarySnapshot(
+            itineraries: remaining,
+            activeItineraryId: clearedActive,
+            activePaused: clearedActive == nil ? false : snapshot.activePaused
+        )
+    }
+
+    static func restoreItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        itinerary: HopItinerary,
+        index: Int,
+        wasActive: Bool = false,
+        wasPaused: Bool = false
+    ) -> HopItinerarySnapshot {
+        if snapshot.itineraries.contains(where: { $0.id == itinerary.id }) {
+            return snapshot
+        }
+        var mutable = snapshot.itineraries
+        mutable.insert(itinerary, at: min(max(index, 0), mutable.count))
+        let updated = Array(mutable.prefix(maxItineraries))
+        let restoredPresent = updated.contains { $0.id == itinerary.id }
+        let restoreActive = wasActive && snapshot.activeItineraryId == nil && restoredPresent
+        return HopItinerarySnapshot(
+            itineraries: updated,
+            activeItineraryId: restoreActive ? itinerary.id : snapshot.activeItineraryId,
+            activePaused: restoreActive ? wasPaused : snapshot.activePaused
+        )
+    }
+
+    static func addStop(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stop: HopItineraryStop,
+        nowMs: Int64
+    ) -> HopItinerarySnapshot {
+        mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            copy(
+                item,
+                stops: Array((item.stops + [stop]).prefix(maxStopsPerItinerary)),
+                updatedAtMs: nowMs
+            )
+        }
+    }
+
+    static func removeStop(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stopId: String,
+        nowMs: Int64
+    ) -> HopItinerarySnapshot {
+        mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            copy(
+                item,
+                stops: item.stops.filter { $0.id != stopId },
+                updatedAtMs: nowMs
+            )
+        }
+    }
+
+    static func restoreStop(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stop: HopItineraryStop,
+        index: Int,
+        nowMs: Int64
+    ) -> HopItinerarySnapshot {
+        guard let target = snapshot.itineraries.first(where: { $0.id == itineraryId }),
+              !target.stops.contains(where: { $0.id == stop.id })
+        else { return snapshot }
+        return mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            var mutable = item.stops
+            mutable.insert(stop, at: min(max(index, 0), mutable.count))
+            return copy(
+                item,
+                stops: Array(mutable.prefix(maxStopsPerItinerary)),
+                updatedAtMs: nowMs
+            )
+        }
+    }
+
+    static func moveStop(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stopId: String,
+        delta: Int,
+        nowMs: Int64
+    ) -> HopItinerarySnapshot {
+        mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            guard let idx = item.stops.firstIndex(where: { $0.id == stopId })
+            else { return item }
+            let target = min(max(idx + delta, 0), item.stops.count - 1)
+            if target == idx { return item }
+            var mutable = item.stops
+            let moved = mutable.remove(at: idx)
+            mutable.insert(moved, at: target)
+            return copy(item, stops: mutable, updatedAtMs: nowMs)
+        }
+    }
+
+    static func toggleStopVisited(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stopId: String,
+        nowMs: Int64
+    ) -> HopItinerarySnapshot {
+        mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            copy(item, stops: item.stops.map { stop in
+                guard stop.id == stopId else { return stop }
+                return stop.status == .visited
+                    ? copy(stop, status: .pending, visitedAtMs: nil)
+                    : copy(stop, status: .visited, visitedAtMs: nowMs)
+            }, updatedAtMs: nowMs)
+        }
+    }
+
+    /// Marks the arrival-matched stop visited: the preferred (targeted)
+    /// stop wins when unvisited and region-compatible; otherwise the
+    /// first unvisited stop in the arrived region. Blank region only
+    /// ever matches the preferred stop, as on Android.
+    static func markArrivalVisited(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        arrivedRegionName: String?,
+        preferredStopId: String?,
+        nowMs: Int64
+    ) -> (snapshot: HopItinerarySnapshot, matched: HopItineraryStop?) {
+        guard let itinerary = snapshot.itineraries.first(where: { $0.id == itineraryId })
+        else { return (snapshot, nil) }
+        let normalizedRegion = trimmed(arrivedRegionName ?? "")
+        let matched = itinerary.stops.first { stop in
+            stop.id == preferredStopId && stop.status != .visited
+                && (normalizedRegion.isEmpty
+                    || stop.regionName.caseInsensitiveCompare(normalizedRegion) == .orderedSame)
+        } ?? (normalizedRegion.isEmpty ? nil : itinerary.stops.first { stop in
+            stop.status != .visited
+                && stop.regionName.caseInsensitiveCompare(normalizedRegion) == .orderedSame
+        })
+        guard let matched else { return (snapshot, nil) }
+        let updatedStop = copy(matched, status: .visited, visitedAtMs: nowMs)
+        let updated = mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            copy(item, stops: item.stops.map {
+                $0.id == matched.id ? updatedStop : $0
+            }, updatedAtMs: nowMs)
+        }
+        return (updated, updatedStop)
+    }
+
+    /// Marks `stopId` deferred (full venue, retry later) and returns
+    /// the next pending stop to teleport to immediately, if any.
+    static func deferStopAndSelectNextOpen(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        stopId: String,
+        nowMs: Int64
+    ) -> (snapshot: HopItinerarySnapshot, nextOpen: HopItineraryStop?) {
+        guard let itinerary = snapshot.itineraries.first(where: { $0.id == itineraryId }),
+              itinerary.stops.contains(where: { $0.id == stopId })
+        else { return (snapshot, nil) }
+        let updatedStops = itinerary.stops.map { stop in
+            stop.id == stopId
+                ? copy(stop, status: .deferred, visitedAtMs: nil) : stop
+        }
+        let nextOpen = updatedStops.first { $0.status == .pending && $0.id != stopId }
+        let updated = mapItinerary(snapshot, itineraryId: itineraryId) { item in
+            copy(item, stops: updatedStops, updatedAtMs: nowMs)
+        }
+        return (updated, nextOpen)
+    }
+
+    static func importTour(
+        _ snapshot: HopItinerarySnapshot,
+        decoded: DecodedHopTour,
+        nowMs: Int64
+    ) -> (snapshot: HopItinerarySnapshot, imported: HopItinerary) {
+        let imported = HopItinerary(
+            id: UUID().uuidString.lowercased(),
+            name: trimmed(decoded.name).isEmpty
+                ? HopTourShareCodec.defaultTourName : trimmed(decoded.name),
+            stops: decoded.stops.prefix(maxStopsPerItinerary).map { resetStop($0) },
+            createdAtMs: nowMs, updatedAtMs: nowMs
+        )
+        let updated = Array(([imported] + snapshot.itineraries).prefix(maxItineraries))
+        return (replacing(snapshot, itineraries: updated), imported)
+    }
+
+    // MARK: - Copy helpers (value types with let fields)
+
+    private static func trimmed(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func replacing(
+        _ snapshot: HopItinerarySnapshot,
+        itineraries: [HopItinerary]
+    ) -> HopItinerarySnapshot {
+        HopItinerarySnapshot(
+            itineraries: itineraries,
+            activeItineraryId: snapshot.activeItineraryId,
+            activePaused: snapshot.activePaused
+        )
+    }
+
+    private static func mapItinerary(
+        _ snapshot: HopItinerarySnapshot,
+        itineraryId: String,
+        _ transform: (HopItinerary) -> HopItinerary
+    ) -> HopItinerarySnapshot {
+        replacing(snapshot, itineraries: snapshot.itineraries.map {
+            $0.id == itineraryId ? transform($0) : $0
+        })
+    }
+
+    private static func copy(
+        _ item: HopItinerary,
+        name: String? = nil,
+        stops: [HopItineraryStop]? = nil,
+        updatedAtMs: Int64? = nil
+    ) -> HopItinerary {
+        HopItinerary(
+            id: item.id, name: name ?? item.name, stops: stops ?? item.stops,
+            createdAtMs: item.createdAtMs,
+            updatedAtMs: updatedAtMs ?? item.updatedAtMs
+        )
+    }
+
+    private static func copy(
+        _ stop: HopItineraryStop,
+        status: HopStopStatus,
+        visitedAtMs: Int64?
+    ) -> HopItineraryStop {
+        HopItineraryStop(
+            id: stop.id, title: stop.title, regionName: stop.regionName,
+            x: stop.x, y: stop.y, z: stop.z, slurl: stop.slurl,
+            gridScope: stop.gridScope, landmarkAssetId: stop.landmarkAssetId,
+            status: status, visitedAtMs: visitedAtMs
+        )
+    }
+
+    /// Fresh id, pending, unvisited — duplicate/import stop reset.
+    private static func resetStop(_ stop: HopItineraryStop) -> HopItineraryStop {
+        HopItineraryStop(
+            title: stop.title, regionName: stop.regionName,
+            x: stop.x, y: stop.y, z: stop.z, slurl: stop.slurl,
+            gridScope: stop.gridScope, landmarkAssetId: stop.landmarkAssetId,
+            status: .pending, visitedAtMs: nil
+        )
+    }
+}
