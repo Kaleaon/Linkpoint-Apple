@@ -2501,6 +2501,12 @@ final class CommerceInventoryStore {
     /// Fetches and parses a Second Life / OpenSim landmark asset over the
     /// `ViewerAsset` capability when available.
     func fetchLandmarkAsset(assetId: UUID) async -> ParsedLandmarkAssetData? {
+        // Session 1872 (Android 691e2e19): sentinel texture
+        // ids name no landmark asset; refuse before session,
+        // capability, handler, or disk use.
+        guard CapabilityAssetSentinelPolicy.mayFetch(id: assetId) else {
+            return nil
+        }
         guard hasActiveSession,
               let capUrl = viewerAssetCapUrl,
               (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil
@@ -2691,6 +2697,12 @@ final class CommerceInventoryStore {
 
     /// Fetches and parses a Second Life v2 gesture asset via `ViewerAsset?gesture_id=<uuid>`.
     func fetchGestureAsset(assetId: UUID) async throws -> GestureAsset {
+        // Session 1872 (Android 691e2e19): sentinel texture
+        // ids name no gesture asset; refuse before session,
+        // capability, handler, or disk use.
+        guard CapabilityAssetSentinelPolicy.mayFetch(id: assetId) else {
+            throw InventoryBridgeError.unsupportedVerb
+        }
         guard hasActiveSession else {
             throw InventoryBridgeError.noSession
         }
@@ -3094,12 +3106,26 @@ final class CommerceInventoryStore {
 
     @discardableResult
     func playGesture(itemId: String) -> Bool {
-        onPlayGesture?(itemId) ?? false
+        // Session 1872 (Android 691e2e19): a gesture item
+        // whose asset id is a sentinel texture id is never
+        // played or activated over the circuit.
+        if let itemUuid = UUID(uuidString: itemId),
+           let assetId = inventoryItemForGesture(id: itemUuid)?.assetId,
+           !CapabilityAssetSentinelPolicy.mayFetch(id: assetId) {
+            return false
+        }
+        return onPlayGesture?(itemId) ?? false
     }
 
     @discardableResult
     func playGestureAsset(assetId: String) -> Bool {
-        onPlayGestureAsset?(assetId) ?? false
+        // Session 1872 (Android 691e2e19): sentinel texture
+        // ids name no gesture asset to play.
+        if let assetUuid = UUID(uuidString: assetId),
+           !CapabilityAssetSentinelPolicy.mayFetch(id: assetUuid) {
+            return false
+        }
+        return onPlayGestureAsset?(assetId) ?? false
     }
 
     func startAnimation(id: String) {
@@ -4187,6 +4213,13 @@ final class CommerceInventoryStore {
 
     /// Downloads LSL script source for either an inventory script or an object-contained script.
     func fetchScriptSource(target: LSLEditorTarget) async throws -> String {
+        // Session 1872 (Android 691e2e19): sentinel texture
+        // ids name no LSL text asset; refuse before session,
+        // handler, capability, or disk use.
+        if let assetId = target.assetId,
+           !CapabilityAssetSentinelPolicy.mayFetch(id: assetId) {
+            throw InventoryBridgeError.unsupportedVerb
+        }
         guard hasActiveSession else {
             throw InventoryBridgeError.noSession
         }
@@ -6000,6 +6033,16 @@ final class CommerceInventoryStore {
         active: Bool,
         completion: @escaping (Error?) -> Void
     ) {
+        // Session 1872 (Android 691e2e19): activating a
+        // gesture whose asset id is a sentinel texture id
+        // never reaches the circuit; deactivation (cleanup)
+        // stays unguarded.
+        if active,
+           let assetId = inventoryItemForGesture(id: itemId)?.assetId,
+           !CapabilityAssetSentinelPolicy.mayFetch(id: assetId) {
+            completion(InventoryBridgeError.unsupportedVerb)
+            return
+        }
         guard hasActiveSession, let handler = onSetGestureActive else {
             completion(InventoryBridgeError.noSession)
             return
@@ -6011,6 +6054,14 @@ final class CommerceInventoryStore {
         assetId: UUID,
         completion: @escaping (NotecardParser.ParsedNotecard?, Error?) -> Void
     ) {
+        // Session 1872 (Android 691e2e19): sentinel texture
+        // ids name no notecard asset; refuse before session,
+        // capability, handler, or disk use.
+        guard CapabilityAssetSentinelPolicy.mayFetch(id: assetId) else {
+            completion(nil, InventoryBridgeError.notecardUploadFailed(
+                "This notecard has no readable asset ID."))
+            return
+        }
         guard hasActiveSession else {
             completion(nil, InventoryBridgeError.noSession)
             return
@@ -6103,6 +6154,13 @@ final class CommerceInventoryStore {
     }
 
     func fetchNotecardText(assetId: UUID, completion: @escaping (String?, Error?) -> Void) {
+        // Session 1872 (Android 691e2e19): same sentinel
+        // refusal as fetchNotecard, before any other work.
+        guard CapabilityAssetSentinelPolicy.mayFetch(id: assetId) else {
+            completion(nil, InventoryBridgeError.notecardUploadFailed(
+                "This notecard has no readable asset ID."))
+            return
+        }
         guard hasActiveSession else {
             completion(nil, InventoryBridgeError.noSession)
             return

@@ -856,3 +856,71 @@ final class GesturesManagerMuteGatingTests: XCTestCase {
             .playEnabled(gesturesEnabled: true))
     }
 }
+
+/// Session 1872 (iOS): gesture/notecard/landmark/LSL
+/// sentinel refusal (Android 691e2e19).
+final class Session1872SentinelTests: XCTestCase {
+    private var sentinels: [UUID] {
+        [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+    }
+
+    func test1872MayFetchRefusesEverySentinelClass() {
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000187")!
+        for id in sentinels {
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy.mayFetch(id: id), "\(id)")
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy.mayRequest(
+                    id: id, forceRetry: true), "\(id)")
+        }
+        XCTAssertTrue(
+            CapabilityAssetSentinelPolicy.mayFetch(id: ordinary))
+    }
+
+    @MainActor
+    func test1872SentinelFetchesRefuseBeforeSession() async {
+        let store = CommerceInventoryStore()
+        var playHandlerCalled = false
+        store.onPlayGestureAsset = { _ in
+            playHandlerCalled = true
+            return true
+        }
+        for id in sentinels {
+            let landmark = await store.fetchLandmarkAsset(assetId: id)
+            XCTAssertNil(landmark, "\(id)")
+            do {
+                _ = try await store.fetchGestureAsset(assetId: id)
+                XCTFail("sentinel gesture fetch must throw: \(id)")
+            } catch {
+                XCTAssertTrue(
+                    String(describing: error).contains("unsupportedVerb"),
+                    "\(id): \(error)")
+            }
+            XCTAssertFalse(
+                store.playGestureAsset(assetId: id.uuidString), "\(id)")
+        }
+        XCTAssertFalse(playHandlerCalled)
+        var notecardError: Error?
+        store.fetchNotecard(assetId: AvatarTextureSlots.blankId) { _, error in
+            notecardError = error
+        }
+        XCTAssertTrue(
+            String(describing: notecardError)
+                .contains("no readable asset ID"))
+        var notecardTextError: Error?
+        store.fetchNotecardText(assetId: AvatarTextureSlots.bomHead) { _, error in
+            notecardTextError = error
+        }
+        XCTAssertTrue(
+            String(describing: notecardTextError)
+                .contains("no readable asset ID"))
+    }
+}
