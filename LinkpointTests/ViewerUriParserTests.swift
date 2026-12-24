@@ -144,3 +144,134 @@ final class ViewerUriParserTests: XCTestCase {
         XCTAssertNil(store.resolveViewerUriGroupName(for: groupId))
     }
 }
+
+final class HopTourShareCodecTests: XCTestCase {
+    func testCanonicalSlurlClampsAndEncodesRegionSpaces() {
+        XCTAssertEqual(
+            HopTourShareCodec.canonicalSlurl(regionName: " Da Boom ", x: 300, y: -5, z: 9999),
+            "secondlife://Da%20Boom/255/0/4095"
+        )
+        XCTAssertEqual(
+            HopTourShareCodec.canonicalSlurl(
+                regionName: "Welcome", x: 128, y: 128, z: 30, gridHost: "grid.example.com:8002"
+            ),
+            "hop://grid.example.com:8002/Welcome/128/128/30"
+        )
+        XCTAssertEqual(HopTourShareCodec.canonicalSlurl(regionName: "  "), "")
+    }
+
+    func testPlainTextRoundTripKeepsHeaderTitlesAndCoords() {
+        let tour = HopItinerary(name: "Friday Hop", stops: [
+            HopItineraryStop(title: "Club", regionName: "Da Boom", x: 10, y: 20, z: 30),
+            HopItineraryStop(title: "", regionName: "Welcome", x: 1, y: 2, z: 3),
+        ])
+        let text = HopTourShareCodec.encodePlainText(tour)
+        XCTAssertEqual(
+            text,
+            "# Friday Hop\n"
+                + "1. Club - secondlife://Da%20Boom/10/20/30\n"
+                + "2. Welcome - secondlife://Welcome/1/2/3"
+        )
+        let decoded = HopTourShareCodec.decode(text)
+        XCTAssertEqual(decoded?.name, "Friday Hop")
+        XCTAssertEqual(decoded?.stops.map(\.title), ["Club", "Welcome"])
+        XCTAssertEqual(decoded?.stops.map(\.regionName), ["Da Boom", "Welcome"])
+        XCTAssertEqual(decoded?.stops.map(\.x), [10, 1])
+    }
+
+    func testQrPayloadRoundTripEscapesSeparators() {
+        let tour = HopItinerary(name: "A ~ B; C", stops: [
+            HopItineraryStop(
+                title: "Semi;Tilde~", regionName: "Da Boom", x: 10, y: 20, z: 30,
+                gridScope: "grid.example.com"
+            ),
+        ])
+        let payload = HopTourShareCodec.encodeQrPayload(tour)
+        XCTAssertEqual(
+            payload,
+            "linkpoint://tour?name=A%20%7E%20B%3B%20C"
+                + "&s=Da%20Boom~10~20~30~Semi%3BTilde%7E~grid.example.com"
+        )
+        let decoded = payload.flatMap(HopTourShareCodec.decodeQrUri)
+        XCTAssertEqual(decoded?.name, "A ~ B; C")
+        XCTAssertEqual(decoded?.stops.first?.title, "Semi;Tilde~")
+        XCTAssertEqual(decoded?.stops.first?.gridScope, "grid.example.com")
+        XCTAssertEqual(
+            decoded?.stops.first?.slurl,
+            "hop://grid.example.com/Da%20Boom/10/20/30"
+        )
+    }
+
+    func testQrDecodeRejectsForeignAndMalformedPayloads() {
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("https://tour?name=X&s=A~1~2~3"))
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("linkpoint://other?s=A~1~2~3"))
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("linkpoint://tour?s=A~1~2~3#frag"))
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("linkpoint://tour:8080?s=A~1~2~3"))
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("linkpoint://tour?=bad&s=A~1~2~3"))
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("linkpoint://tour?name=X"))
+        XCTAssertNil(HopTourShareCodec.decodeQrUri("linkpoint://tour?s=~1~2~3"))
+        // Malformed stops are skipped; coord fallbacks use the defaults.
+        let decoded = HopTourShareCodec.decodeQrUri(
+            "linkpoint://tour?s=bad;Welcome~x~999~3"
+        )
+        XCTAssertEqual(decoded?.name, HopTourShareCodec.defaultTourName)
+        XCTAssertEqual(decoded?.stops.first?.x, SlurlParser.defaultX)
+        XCTAssertEqual(decoded?.stops.first?.y, SlurlParser.maxXY)
+    }
+
+    func testPlainDecodeAcceptsBareRegionCoordsAndFirstHeaderOnly() {
+        let decoded = HopTourShareCodec.decode(
+            "# First\n# Second\n- Welcome/10/20/30\nnot a stop\n"
+        )
+        XCTAssertEqual(decoded?.name, "First")
+        XCTAssertEqual(decoded?.stops.count, 1)
+        XCTAssertEqual(decoded?.stops.first?.regionName, "Welcome")
+        XCTAssertEqual(
+            decoded?.stops.first?.slurl, "secondlife://Welcome/10/20/30"
+        )
+        XCTAssertNil(HopTourShareCodec.decode("  \n# Only a header\n"))
+    }
+
+    func testNextActionableStopPrefersPendingThenDeferred() {
+        let visited = HopItineraryStop(
+            title: "A", regionName: "A", status: .visited
+        )
+        let deferred = HopItineraryStop(
+            title: "B", regionName: "B", status: .deferred
+        )
+        let pending = HopItineraryStop(title: "C", regionName: "C")
+        XCTAssertEqual(
+            HopItinerary(name: "T", stops: [visited, deferred, pending])
+                .nextActionableStop?.title,
+            "C"
+        )
+        XCTAssertEqual(
+            HopItinerary(name: "T", stops: [visited, deferred])
+                .nextActionableStop?.title,
+            "B"
+        )
+        XCTAssertNil(
+            HopItinerary(name: "T", stops: [visited]).nextActionableStop
+        )
+        XCTAssertTrue(HopItinerary(name: "T", stops: [visited]).isCompleted)
+        XCTAssertFalse(HopItinerary(name: "T").isCompleted)
+    }
+
+    func testQrPayloadCapsStopsAndBytes() {
+        let many = HopItinerary(name: "T", stops: (0..<70).map {
+            HopItineraryStop(title: "S\($0)", regionName: "R\($0)")
+        })
+        let payload = HopTourShareCodec.encodeQrPayload(many)
+        XCTAssertEqual(
+            payload?.components(separatedBy: ";").count,
+            HopTourShareCodec.maxImportStops
+        )
+        let huge = HopItinerary(name: "T", stops: [
+            HopItineraryStop(
+                title: String(repeating: "x", count: 3_000), regionName: "Welcome"
+            ),
+        ])
+        XCTAssertNil(HopTourShareCodec.encodeQrPayload(huge))
+        XCTAssertNil(HopTourShareCodec.encodeQrPayload(HopItinerary(name: "T")))
+    }
+}

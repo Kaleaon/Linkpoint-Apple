@@ -693,3 +693,473 @@ enum SlurlParser {
         return String(bytes: bytes, encoding: .utf8)
     }
 }
+
+// MARK: - Hop tour share/import codec (c986, landed s1854)
+
+/// Visit lifecycle state of a stop inside a `HopItinerary`.
+/// Mirrors Android `HopStopStatus`.
+enum HopStopStatus: String, Equatable, Hashable, Sendable {
+    case pending = "PENDING"
+    case visited = "VISITED"
+    case deferred = "DEFERRED"
+}
+
+/// A single destination stop inside a persistent multi-stop
+/// `HopItinerary`. Mirrors Android `HopItineraryStop`; the default
+/// `slurl` is the canonical SLURL for the region/coords, as on Android.
+struct HopItineraryStop: Equatable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let regionName: String
+    let x: Int
+    let y: Int
+    let z: Int
+    let slurl: String
+    let gridScope: String
+    let landmarkAssetId: String?
+    let status: HopStopStatus
+    let visitedAtMs: Int64?
+
+    init(
+        id: String = UUID().uuidString.lowercased(),
+        title: String,
+        regionName: String,
+        x: Int = SlurlParser.defaultX,
+        y: Int = SlurlParser.defaultY,
+        z: Int = SlurlParser.defaultZ,
+        slurl: String? = nil,
+        gridScope: String = "",
+        landmarkAssetId: String? = nil,
+        status: HopStopStatus = .pending,
+        visitedAtMs: Int64? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.regionName = regionName
+        self.x = x
+        self.y = y
+        self.z = z
+        self.slurl = slurl ?? HopTourShareCodec.canonicalSlurl(
+            regionName: regionName, x: x, y: y, z: z
+        )
+        self.gridScope = gridScope
+        self.landmarkAssetId = landmarkAssetId
+        self.status = status
+        self.visitedAtMs = visitedAtMs
+    }
+}
+
+/// A persistent multi-stop hop itinerary. Mirrors Android
+/// `HopItinerary`, including the pending-then-deferred
+/// `nextActionableStop` retry rule for full venues.
+struct HopItinerary: Equatable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let stops: [HopItineraryStop]
+    let createdAtMs: Int64
+    let updatedAtMs: Int64
+
+    init(
+        id: String = UUID().uuidString.lowercased(),
+        name: String,
+        stops: [HopItineraryStop] = [],
+        createdAtMs: Int64 = 0,
+        updatedAtMs: Int64 = 0
+    ) {
+        self.id = id
+        self.name = name
+        self.stops = stops
+        self.createdAtMs = createdAtMs
+        self.updatedAtMs = updatedAtMs
+    }
+
+    var visitedCount: Int { stops.filter { $0.status == .visited }.count }
+    var deferredCount: Int { stops.filter { $0.status == .deferred }.count }
+    var pendingCount: Int { stops.filter { $0.status == .pending }.count }
+    var isCompleted: Bool {
+        !stops.isEmpty && stops.allSatisfy { $0.status == .visited }
+    }
+
+    /// First pending stop, or if none remain the first deferred stop
+    /// so full venues can be retried. Nil when neither exists.
+    var nextActionableStop: HopItineraryStop? {
+        stops.first { $0.status == .pending }
+            ?? stops.first { $0.status == .deferred }
+    }
+}
+
+/// Decoded representation of a shared multi-stop hop tour (from QR or
+/// plain-text SLURL list). Mirrors Android `DecodedHopTour`.
+struct DecodedHopTour: Equatable, Hashable, Sendable {
+    let name: String
+    let stops: [HopItineraryStop]
+}
+
+/// Pure encoder/parser for sharing and importing multi-stop hop tours
+/// via compact QR URI payloads (`linkpoint://tour?name=...&s=...`) and
+/// plain-text multi-line SLURL lists. Mirrors Android
+/// `HopTourShareCodec` byte-for-byte where the formats are observable:
+/// field separator `~`, stop separator `;`, Java URLEncoder component
+/// encoding with `+` rewritten to `%20`, and the 2,200-byte QR cap.
+enum HopTourShareCodec {
+    static let maxQrPayloadBytes = 2_200
+    static let maxImportStops = 64
+    static let defaultTourName = "Shared Hop Tour"
+
+    private static let schemeLinkpoint = "linkpoint"
+    private static let hostTour = "tour"
+    private static let fieldSeparator = "~"
+    private static let stopSeparator = ";"
+
+    private static let slurlRegex = makeRegex(#"(?:secondlife|sl|hop|https?)://\S+"#)
+    private static let regionCoordsRegex = makeRegex(#"^[^/]+/\d+(?:/\d+(?:/\d+)?)?$"#)
+    private static let leadingBulletRegex = makeRegex(#"^\s*(?:\d+[.)]\s*|[-*•]\s*)"#)
+
+    private static func makeRegex(_ pattern: String) -> NSRegularExpression {
+        do {
+            return try NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+        } catch {
+            preconditionFailure("Invalid hop-tour regex: \(error)")
+        }
+    }
+
+    /// Formats a canonical SLURL (`secondlife://...`, or
+    /// `hop://<gridHost>/...` when a grid host is given) for a stop.
+    /// Blank region yields the empty string; coords clamp to the
+    /// SlurlParser ranges; spaces in the region become `%20`.
+    static func canonicalSlurl(
+        regionName: String,
+        x: Int = SlurlParser.defaultX,
+        y: Int = SlurlParser.defaultY,
+        z: Int = SlurlParser.defaultZ,
+        gridHost: String? = nil
+    ) -> String {
+        let cleanRegion = trimmed(regionName)
+        if cleanRegion.isEmpty { return "" }
+        let cx = clamp(x, SlurlParser.minXY, SlurlParser.maxXY)
+        let cy = clamp(y, SlurlParser.minXY, SlurlParser.maxXY)
+        let cz = clamp(z, SlurlParser.minZ, SlurlParser.maxZ)
+        let encodedRegion = cleanRegion.replacingOccurrences(of: " ", with: "%20")
+        let host = gridHost.map(trimmed).flatMap { $0.isEmpty ? nil : $0 }
+        if let host {
+            return "hop://\(host)/\(encodedRegion)/\(cx)/\(cy)/\(cz)"
+        }
+        return "secondlife://\(encodedRegion)/\(cx)/\(cy)/\(cz)"
+    }
+
+    /// Human-readable plain-text SLURL bundle for clipboard sharing:
+    /// a `# <name>` header then numbered `Title - SLURL` lines. A stop
+    /// with a blank stored SLURL re-derives its canonical one, using
+    /// its grid scope as host only when it looks like a host (contains
+    /// `.` or `:`), exactly as Android does.
+    static func encodePlainText(_ itinerary: HopItinerary) -> String {
+        let title = nonEmpty(trimmed(itinerary.name)) ?? defaultTourName
+        var lines = ["# \(title)"]
+        for (index, stop) in itinerary.stops.enumerated() {
+            let stored = trimmed(stop.slurl)
+            let slurl = stored.isEmpty
+                ? canonicalSlurl(
+                    regionName: stop.regionName,
+                    x: stop.x,
+                    y: stop.y,
+                    z: stop.z,
+                    gridHost: (stop.gridScope.contains(".") || stop.gridScope.contains(":"))
+                        ? stop.gridScope : nil
+                )
+                : stored
+            let label = nonEmpty(trimmed(stop.title)) ?? trimmed(stop.regionName)
+            lines.append("\(index + 1). \(label) - \(slurl)")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Compact `linkpoint://tour?...` QR payload, or nil when the
+    /// itinerary has no valid stops or the payload exceeds
+    /// `maxQrPayloadBytes` UTF-8 bytes. At most `maxImportStops`
+    /// stops are encoded; blank-region stops are skipped.
+    static func encodeQrPayload(_ itinerary: HopItinerary) -> String? {
+        if itinerary.stops.isEmpty { return nil }
+        let cleanName = nonEmpty(sanitizeComponent(itinerary.name)) ?? defaultTourName
+        var encodedStops: [String] = []
+        for stop in itinerary.stops.prefix(maxImportStops) {
+            let region = sanitizeComponent(stop.regionName)
+            if region.isEmpty { continue }
+            let title = nonEmpty(sanitizeComponent(stop.title)) ?? region
+            let fields = [
+                encodePart(region),
+                String(clamp(stop.x, SlurlParser.minXY, SlurlParser.maxXY)),
+                String(clamp(stop.y, SlurlParser.minXY, SlurlParser.maxXY)),
+                String(clamp(stop.z, SlurlParser.minZ, SlurlParser.maxZ)),
+                encodePart(title),
+                encodePart(sanitizeComponent(stop.gridScope)),
+            ]
+            encodedStops.append(fields.joined(separator: fieldSeparator))
+        }
+        if encodedStops.isEmpty { return nil }
+        let payload = "\(schemeLinkpoint)://\(hostTour)?name=\(encodeQuery(cleanName))"
+            + "&s=\(encodedStops.joined(separator: stopSeparator))"
+        if payload.utf8.count > maxQrPayloadBytes { return nil }
+        return payload
+    }
+
+    /// Decodes a `linkpoint://tour?...` QR URI payload, or nil if
+    /// invalid. Rejects control characters, a foreign scheme/host,
+    /// userinfo, an explicit port, a fragment, a missing/blank query,
+    /// and any query pair without a non-empty key. Malformed stops
+    /// (fewer than 4 fields, blank region) are skipped, not fatal;
+    /// non-numeric coords fall back to the SlurlParser defaults.
+    static func decodeQrUri(_ raw: String) -> DecodedHopTour? {
+        let trimmedRaw = trimmed(raw)
+        if !trimmedRaw.lowercased().hasPrefix("\(schemeLinkpoint)://") { return nil }
+        if trimmedRaw.unicodeScalars.contains(where: {
+            CharacterSet.controlCharacters.contains($0)
+        }) { return nil }
+        guard let components = URLComponents(string: trimmedRaw),
+              components.scheme?.lowercased() == schemeLinkpoint,
+              components.host?.lowercased() == hostTour,
+              components.user == nil,
+              components.password == nil,
+              components.port == nil,
+              components.fragment == nil,
+              let rawQuery = components.percentEncodedQuery,
+              !trimmed(rawQuery).isEmpty
+        else { return nil }
+
+        var params: [String: String] = [:]
+        for pair in rawQuery.split(separator: "&", omittingEmptySubsequences: false) {
+            if pair.isEmpty { continue }
+            guard let eq = pair.firstIndex(of: "="),
+                  pair.distance(from: pair.startIndex, to: eq) > 0,
+                  let key = decodeQuery(String(pair[..<eq]))
+            else { return nil }
+            params[key] = String(pair[pair.index(after: eq)...])
+        }
+
+        let name = params["name"].flatMap(decodeQuery).map(trimmed)
+            .flatMap(nonEmpty) ?? defaultTourName
+        guard let rawStops = params["s"], !trimmed(rawStops).isEmpty else { return nil }
+        var stops: [HopItineraryStop] = []
+        for token in rawStops.split(
+            separator: Character(stopSeparator), omittingEmptySubsequences: false
+        ) {
+            if stops.count >= maxImportStops { break }
+            if trimmed(String(token)).isEmpty { continue }
+            let parts = token.split(
+                separator: Character(fieldSeparator), omittingEmptySubsequences: false
+            ).map(String.init)
+            if parts.count < 4 { continue }
+            guard let region = decodePart(parts[0]).map(trimmed).flatMap(nonEmpty)
+            else { continue }
+            let x = coord(parts[1], SlurlParser.minXY, SlurlParser.maxXY, SlurlParser.defaultX)
+            let y = coord(parts[2], SlurlParser.minXY, SlurlParser.maxXY, SlurlParser.defaultY)
+            let z = coord(parts[3], SlurlParser.minZ, SlurlParser.maxZ, SlurlParser.defaultZ)
+            let title = (parts.count > 4 ? decodePart(parts[4]) : nil)
+                .map(trimmed).flatMap(nonEmpty) ?? region
+            let gridScope = (parts.count > 5 ? decodePart(parts[5]) : nil)
+                .map(trimmed) ?? ""
+            let gridHost = (gridScope.contains(".") || gridScope.contains(":"))
+                ? gridScope : nil
+            stops.append(HopItineraryStop(
+                title: title,
+                regionName: region,
+                x: x,
+                y: y,
+                z: z,
+                slurl: canonicalSlurl(regionName: region, x: x, y: y, z: z, gridHost: gridHost),
+                gridScope: gridScope
+            ))
+        }
+        if stops.isEmpty { return nil }
+        return DecodedHopTour(name: name, stops: stops)
+    }
+
+    /// Decodes either a `linkpoint://tour?...` QR URI or a plain-text
+    /// multi-line SLURL list (optional `#` tour header, then numbered
+    /// or plain `Title - SLURL` lines, or bare `Region/x/y/z` lines).
+    /// Nil when no valid SLURL stops are found. Only the first `#`
+    /// header names the tour; later headers are ignored.
+    static func decode(_ raw: String) -> DecodedHopTour? {
+        let trimmedRaw = trimmed(raw)
+        if trimmedRaw.isEmpty { return nil }
+        if trimmedRaw.lowercased().hasPrefix("\(schemeLinkpoint)://\(hostTour)") {
+            return decodeQrUri(trimmedRaw)
+        }
+
+        var tourName: String?
+        var stops: [HopItineraryStop] = []
+        for rawLine in trimmedRaw.split(separator: "\n", omittingEmptySubsequences: false) {
+            if stops.count >= maxImportStops { break }
+            let line = trimmed(String(rawLine))
+            if line.isEmpty { continue }
+            if line.hasPrefix("#") {
+                if tourName == nil {
+                    let candidate = trimmed(String(line.dropFirst()))
+                    if !candidate.isEmpty { tourName = candidate }
+                }
+                continue
+            }
+
+            let nsLine = line as NSString
+            let match = slurlRegex.firstMatch(
+                in: line, range: NSRange(location: 0, length: nsLine.length)
+            )
+            let candidateUrl: String
+            if let match {
+                candidateUrl = trimTrailing(
+                    nsLine.substring(with: match.range), characters: ",;)]"
+                )
+            } else {
+                let stripped = trimmed(replaceMatches(leadingBulletRegex, in: line, with: ""))
+                if !fullMatch(regionCoordsRegex, stripped) { continue }
+                candidateUrl = stripped
+            }
+            guard let dest = SlurlParser.parse(candidateUrl) else { continue }
+            var title = dest.region
+            if let match {
+                let beforeUrl = trimmed(trimTrailing(
+                    trimmed(replaceMatches(
+                        leadingBulletRegex,
+                        in: nsLine.substring(to: match.range.location),
+                        with: ""
+                    )),
+                    characters: "-:—–|"
+                ))
+                if !beforeUrl.isEmpty { title = beforeUrl }
+            }
+            let gridHost = trimmed(dest.gridHost ?? "")
+            let slurl = match != nil
+                ? candidateUrl
+                : canonicalSlurl(
+                    regionName: dest.region, x: dest.x, y: dest.y, z: dest.z,
+                    gridHost: gridHost.isEmpty ? nil : gridHost
+                )
+            stops.append(HopItineraryStop(
+                title: title,
+                regionName: dest.region,
+                x: dest.x,
+                y: dest.y,
+                z: dest.z,
+                slurl: slurl,
+                gridScope: gridHost
+            ))
+        }
+        if stops.isEmpty { return nil }
+        return DecodedHopTour(name: tourName ?? defaultTourName, stops: stops)
+    }
+
+    // MARK: - Component coding (Java URLEncoder/URLDecoder semantics)
+
+    private static func sanitizeComponent(_ raw: String) -> String {
+        trimmed(raw)
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+    }
+
+    /// Java `URLEncoder.encode` keeps `[A-Za-z0-9.-*_]` and turns a
+    /// space into `+`; Android then rewrites `+` to `%20`. Every other
+    /// UTF-8 byte becomes uppercase `%XX`.
+    private static func encodeQuery(_ value: String) -> String {
+        var out = ""
+        for byte in value.utf8 {
+            switch byte {
+            case 0x41...0x5A, 0x61...0x7A, 0x30...0x39, 0x2E, 0x2D, 0x2A, 0x5F:
+                out.append(Character(UnicodeScalar(byte)))
+            case 0x20:
+                out.append("%20")
+            default:
+                out += String(format: "%%%02X", byte)
+            }
+        }
+        return out
+    }
+
+    /// Java `URLDecoder.decode`: `+` is a space, `%XX` is a byte, and
+    /// malformed escapes or invalid UTF-8 yield nil.
+    private static func decodeQuery(_ value: String) -> String? {
+        var bytes: [UInt8] = []
+        let utf8 = Array(value.utf8)
+        var index = 0
+        while index < utf8.count {
+            switch utf8[index] {
+            case 0x2B:
+                bytes.append(0x20)
+                index += 1
+            case 0x25:
+                guard index + 2 < utf8.count,
+                      let hi = hexValue(utf8[index + 1]),
+                      let lo = hexValue(utf8[index + 2])
+                else { return nil }
+                bytes.append(hi << 4 | lo)
+                index += 3
+            default:
+                bytes.append(utf8[index])
+                index += 1
+            }
+        }
+        return String(bytes: bytes, encoding: .utf8)
+    }
+
+    private static func hexValue(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 0x30...0x39: return byte - 0x30
+        case 0x41...0x46: return byte - 0x41 + 10
+        case 0x61...0x66: return byte - 0x61 + 10
+        default: return nil
+        }
+    }
+
+    private static func encodePart(_ value: String) -> String {
+        encodeQuery(value)
+            .replacingOccurrences(of: "~", with: "%7E")
+            .replacingOccurrences(of: ";", with: "%3B")
+    }
+
+    private static func decodePart(_ value: String) -> String? {
+        decodeQuery(value)
+    }
+
+    // MARK: - Small helpers
+
+    private static func trimmed(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func nonEmpty(_ value: String) -> String? {
+        value.isEmpty ? nil : value
+    }
+
+    private static func clamp(_ value: Int, _ low: Int, _ high: Int) -> Int {
+        min(max(value, low), high)
+    }
+
+    private static func coord(_ raw: String, _ low: Int, _ high: Int, _ fallback: Int) -> Int {
+        guard let parsed = Int(raw) else { return fallback }
+        return clamp(parsed, low, high)
+    }
+
+    private static func trimTrailing(_ value: String, characters: String) -> String {
+        var result = value
+        while let last = result.last, characters.contains(last) {
+            result.removeLast()
+        }
+        return result
+    }
+
+    private static func replaceMatches(
+        _ regex: NSRegularExpression, in value: String, with template: String
+    ) -> String {
+        regex.stringByReplacingMatches(
+            in: value,
+            range: NSRange(location: 0, length: (value as NSString).length),
+            withTemplate: template
+        )
+    }
+
+    private static func fullMatch(_ regex: NSRegularExpression, _ value: String) -> Bool {
+        let length = (value as NSString).length
+        guard let match = regex.firstMatch(
+            in: value, range: NSRange(location: 0, length: length)
+        ) else { return false }
+        return match.range.location == 0 && match.range.length == length
+    }
+}
