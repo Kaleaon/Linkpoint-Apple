@@ -401,3 +401,43 @@ enum LagMeterPolicy {
         )
     }
 }
+
+/// Horizontal placement for a discrete segmented meter
+/// (session 1911, Android b390a469). Logical segment 0 is
+/// the first filled slot: leftmost in LTR, rightmost in
+/// RTL, so a partial fill grows from the leading edge in
+/// either layout direction. Pure geometry -- the SwiftUI
+/// host supplies block width/gap in points and reads the
+/// layout direction from the environment; VoiceOver order
+/// stays logical, only the drawn x mirrors.
+enum SegmentedMeterPlacementPolicy {
+    static func segmentLeft(
+        logicalIndex: Int,
+        segments: Int,
+        blockWidth: Double,
+        gap: Double,
+        isRTL: Bool
+    ) -> Double {
+        let safeSegments = max(1, segments)
+        let safeIndex = min(max(0, logicalIndex), safeSegments - 1)
+        let visualIndex = isRTL ? safeSegments - 1 - safeIndex : safeIndex
+        return Double(visualIndex) * (blockWidth + gap)
+    }
+
+    static func segmentLefts(
+        segments: Int,
+        blockWidth: Double,
+        gap: Double,
+        isRTL: Bool
+    ) -> [Double] {
+        (0..<max(1, segments)).map { index in
+            segmentLeft(
+                logicalIndex: index,
+                segments: segments,
+                blockWidth: blockWidth,
+                gap: gap,
+                isRTL: isRTL
+            )
+        }
+    }
+}

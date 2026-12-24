@@ -379,4 +379,56 @@ final class LagMeterPolicyTests: XCTestCase {
             "Double tap to collapse lag meter details"
         )
     }
+
+    // Session 1911 (Android b390a469): segmented-meter
+    // placement mirrors in RTL so partial fills grow from
+    // the leading edge; slot set is identical either way.
+    func testSegmentedMeterPlacementMirrorsInRTL1911() {
+        let stride = 12.0
+        let ltr = SegmentedMeterPlacementPolicy.segmentLefts(
+            segments: 15, blockWidth: 10, gap: 2, isRTL: false)
+        let rtl = SegmentedMeterPlacementPolicy.segmentLefts(
+            segments: 15, blockWidth: 10, gap: 2, isRTL: true)
+        // Partial fill of 5: active slots leftmost in LTR,
+        // rightmost in RTL.
+        XCTAssertEqual(Array(ltr.prefix(5)),
+                       [0, stride, 2 * stride, 3 * stride, 4 * stride])
+        XCTAssertEqual(Array(rtl.prefix(5)),
+                       [14 * stride, 13 * stride, 12 * stride,
+                        11 * stride, 10 * stride])
+        XCTAssertTrue(ltr.prefix(5).max()! < ltr.dropFirst(5).min()!)
+        XCTAssertTrue(rtl.prefix(5).min()! > rtl.dropFirst(5).max()!)
+        // Empty/full fills visit the same slot set reversed.
+        XCTAssertEqual(Array(ltr.reversed()), rtl)
+        XCTAssertEqual(Set(ltr), Set(rtl))
+        XCTAssertEqual(rtl.last, 0)
+        XCTAssertEqual(rtl.first, 14 * stride)
+        // Single segment sits at the origin either way.
+        for isRTL in [false, true] {
+            XCTAssertEqual(
+                SegmentedMeterPlacementPolicy.segmentLeft(
+                    logicalIndex: 0, segments: 1,
+                    blockWidth: 40, gap: 2, isRTL: isRTL), 0)
+        }
+        // Narrow clamped width mirrors cleanly, never negative.
+        let narrowLTR = SegmentedMeterPlacementPolicy.segmentLefts(
+            segments: 6, blockWidth: 1, gap: 2, isRTL: false)
+        let narrowRTL = SegmentedMeterPlacementPolicy.segmentLefts(
+            segments: 6, blockWidth: 1, gap: 2, isRTL: true)
+        XCTAssertTrue(narrowRTL.allSatisfy { $0 >= 0 })
+        XCTAssertEqual(Array(narrowLTR.reversed()), narrowRTL)
+        XCTAssertEqual(narrowLTR.max(), narrowRTL.max())
+        // Out-of-range index/segment counts clamp, never trap.
+        XCTAssertEqual(
+            SegmentedMeterPlacementPolicy.segmentLeft(
+                logicalIndex: -3, segments: 15,
+                blockWidth: 10, gap: 2, isRTL: false), 0)
+        XCTAssertEqual(
+            SegmentedMeterPlacementPolicy.segmentLeft(
+                logicalIndex: 99, segments: 15,
+                blockWidth: 10, gap: 2, isRTL: false), 14 * stride)
+        XCTAssertEqual(
+            SegmentedMeterPlacementPolicy.segmentLefts(
+                segments: 0, blockWidth: 10, gap: 2, isRTL: true), [0])
+    }
 }
