@@ -357,3 +357,55 @@ final class EepSettingsPolicyTests: XCTestCase {
         }
     }
 }
+
+/// Session 1871 (Android 4bf5604c): sentinel texture
+/// ids fail closed for settings + capability assets.
+final class Session1871SentinelTests: XCTestCase {
+    private var sentinels: [UUID] {
+        [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+    }
+
+    func test1871SettingsRefusesSentinelIds() {
+        for id in sentinels {
+            XCTAssertFalse(EepSettingsPolicy.isUsableAssetID(id))
+            let result = EepSettingsPolicy.fetchPlan(
+                capability: "https://asset-cdn.secondlife.com/cap",
+                assetID: id
+            )
+            if case .missingAssetID = result {
+                // Expected.
+            } else {
+                XCTFail("sentinel \(id) must plan no settings fetch")
+            }
+        }
+        XCTAssertFalse(EepSettingsPolicy.isUsableAssetID(nil))
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-0000000004bf")!
+        XCTAssertTrue(EepSettingsPolicy.isUsableAssetID(ordinary))
+    }
+
+    func test1871CapabilitySentinelPolicyGates() {
+        for id in sentinels {
+            XCTAssertTrue(CapabilityAssetSentinelPolicy.isSentinelId(id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy.mayRequest(id: id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy.mayRequest(
+                id: id, forceRetry: true))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy.mayFetch(id: id))
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy.mayServePeek(id: id))
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy.mayServeFailure(id: id))
+        }
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-0000000004bf")!
+        XCTAssertTrue(CapabilityAssetSentinelPolicy.mayRequest(id: ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy.mayFetch(id: ordinary))
+    }
+}

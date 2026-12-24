@@ -500,3 +500,71 @@ private final class LockedCounter: @unchecked Sendable {
         lock.withLock { storage += 1 }
     }
 }
+
+/// Session 1871 (Android 4bf5604c): sentinel texture
+/// ids fail closed in the sound pipeline.
+final class Session1871SentinelTests: XCTestCase {
+    private var sentinels: [UUID] {
+        [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+    }
+
+    @MainActor
+    func test1871SoundPipelineRefusesSentinelIds() async {
+        let fetchCount = LockedCounter()
+        let pipeline = WorldSoundAssetPipeline(
+            capabilityUrlProvider: {
+                "https://asset-cdn.secondlife.com/cap/sound"
+            },
+            dataLoader: { _ in
+                fetchCount.increment()
+                return (Data(), 200)
+            }
+        )
+        for id in sentinels {
+            let result = await pipeline.loadClip(soundId: id)
+            if case .failure(.sentinelSoundId) = result {
+                // Expected.
+            } else {
+                XCTFail("sentinel \(id) must fail closed")
+            }
+            XCTAssertNil(pipeline.peekDecoded(soundId: id))
+            pipeline.preload(soundId: id)
+        }
+        XCTAssertEqual(fetchCount.value, 0)
+        XCTAssertEqual(pipeline.pcmCache.count, 0)
+    }
+
+    func test1871PcmCacheNeverServesOrStoresSentinels() {
+        let cache = SoundPcmCache()
+        for id in sentinels {
+            cache.put(DecodedSoundClip(
+                soundId: id,
+                samples: [0.25],
+                sampleRateHz: 44_100,
+                sourceSampleRateHz: 44_100,
+                sourceChannels: 1,
+                wasTruncated: false
+            ))
+            XCTAssertNil(cache.get(soundId: id))
+        }
+        XCTAssertEqual(cache.count, 0)
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-0000000004bf")!
+        cache.put(DecodedSoundClip(
+            soundId: ordinary,
+            samples: [0.25],
+            sampleRateHz: 44_100,
+            sourceSampleRateHz: 44_100,
+            sourceChannels: 1,
+            wasTruncated: false
+        ))
+        XCTAssertNotNil(cache.get(soundId: ordinary))
+    }
+}

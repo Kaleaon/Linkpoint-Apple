@@ -16,6 +16,7 @@ import Foundation
 
 /// Errors emitted by `WorldSoundAssetPipeline` when a sound cannot be loaded.
 enum WorldSoundFetchError: Error, Equatable {
+    case sentinelSoundId
     case blacklisted
     case assetFetchDisabled
     case noCapability
@@ -47,6 +48,11 @@ final class SoundPcmCache: @unchecked Sendable {
     }
 
     func get(soundId: UUID) -> DecodedSoundClip? {
+        // Session 1871 (Android 4bf5604c): sentinel
+        // texture ids name no sound; never serve a
+        // poisoned PCM entry for one.
+        guard CapabilityAssetSentinelPolicy.mayServePeek(id: soundId)
+        else { return nil }
         let key = soundId.uuidString.lowercased()
         return lock.withLock {
             guard let clip = entries[key] else { return nil }
@@ -56,6 +62,8 @@ final class SoundPcmCache: @unchecked Sendable {
     }
 
     func put(_ clip: DecodedSoundClip) {
+        guard CapabilityAssetSentinelPolicy.mayRequest(id: clip.soundId)
+        else { return }
         let key = clip.soundId.uuidString.lowercased()
         lock.withLock {
             entries[key] = clip
@@ -172,7 +180,8 @@ final class WorldSoundAssetPipeline {
 
     /// Synchronous peek into the in-memory decoded PCM cache.
     func peekDecoded(soundId: UUID) -> DecodedSoundClip? {
-        guard !isBlacklisted(soundId) else { return nil }
+        guard CapabilityAssetSentinelPolicy.mayServePeek(id: soundId),
+              !isBlacklisted(soundId) else { return nil }
         return pcmCache.get(soundId: soundId)
     }
 
@@ -184,6 +193,11 @@ final class WorldSoundAssetPipeline {
     /// Loads and decodes a sound clip (PCM cache -> `.sounds` disk bucket ->
     /// `ViewerAsset` HTTP fetch). Deduplicates concurrent requests per `soundId`.
     func loadClip(soundId: UUID) async -> Result<DecodedSoundClip, WorldSoundFetchError> {
+        // Sentinel refusal lands before blacklist, PCM,
+        // disk, and capability lookup (Android 4bf5604c).
+        guard CapabilityAssetSentinelPolicy.mayFetch(id: soundId) else {
+            return .failure(.sentinelSoundId)
+        }
         guard !isBlacklisted(soundId) else {
             return .failure(.blacklisted)
         }
@@ -225,7 +239,8 @@ final class WorldSoundAssetPipeline {
     /// Prefetches and decodes a sound asset into both `.sounds` disk cache and
     /// in-memory PCM LRU cache without triggering playback.
     func preload(soundId: UUID) {
-        guard !isBlacklisted(soundId), pcmCache.get(soundId: soundId) == nil else {
+        guard CapabilityAssetSentinelPolicy.mayRequest(id: soundId),
+              !isBlacklisted(soundId), pcmCache.get(soundId: soundId) == nil else {
             return
         }
         Task { [weak self] in
@@ -253,6 +268,9 @@ final class WorldSoundAssetPipeline {
         policy: EndpointSecurityPolicy,
         dataLoader: DataLoader
     ) async -> Result<DecodedSoundClip, WorldSoundFetchError> {
+        guard CapabilityAssetSentinelPolicy.mayFetch(id: soundId) else {
+            return .failure(.sentinelSoundId)
+        }
         if let cached = pcmCache.get(soundId: soundId) {
             return .success(cached)
         }

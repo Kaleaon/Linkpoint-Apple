@@ -75,7 +75,12 @@ enum EepSettingsPolicy {
 
     static func isUsableAssetID(_ id: UUID?) -> Bool {
         guard let id else { return false }
-        return id.uuidString != "00000000-0000-0000-0000-000000000000"
+        // Session 1871 (Android 4bf5604c): the settings
+        // fetcher refuses the whole sentinel set, not
+        // just the null UUID -- blank/invisible/BoM
+        // settings ids plan no fetch and mark no row
+        // usable.
+        return CapabilityAssetSentinelPolicy.mayFetch(id: id)
     }
 }
 

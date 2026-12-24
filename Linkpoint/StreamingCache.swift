@@ -2062,3 +2062,54 @@ enum CapabilityAssetNullIdPolicy {
         !isNullId(id)
     }
 }
+
+// Session 1871 (Android 4bf5604c): sentinel texture
+// ids fail closed in the Anim, Settings, and Sound
+// fetchers. CapabilityAssetCache refused only the
+// null UUID (c993 policy above); an animation or
+// settings slot carrying the blank, built-in
+// invisible, or a Bakes on Mesh sentinel enqueued a
+// doomed ViewerAsset download and failure tombstone
+// and could serve a poisoned entry. iOS has no
+// AnimFetcher / SettingsAssetFetcher type yet (asset
+// fetch lives behind the base bridge), so this is
+// the policy seam those conformers consume, beside
+// the retry (s1827), decode (s1829), and null-id
+// (c993) policies. The live iOS seams consume it
+// today: EepSettingsPolicy.isUsableAssetID (settings)
+// and WorldSoundAssetPipeline (sound). forceRetry
+// never overrides the refusal.
+enum CapabilityAssetSentinelPolicy {
+    static func isSentinelId(_ id: UUID) -> Bool {
+        AvatarTextureSlots.isSentinelMaterialId(id)
+    }
+
+    /// Request gate: false for every sentinel, so no
+    /// fetch is issued and no cache/failure entry is
+    /// created. forceRetry does not reopen it.
+    static func mayRequest(
+        id: UUID,
+        forceRetry: Bool = false
+    ) -> Bool {
+        _ = forceRetry
+        return !isSentinelId(id)
+    }
+
+    /// Fetch gate: a sentinel fetch fails before any
+    /// capability or disk lookup.
+    static func mayFetch(id: UUID) -> Bool {
+        !isSentinelId(id)
+    }
+
+    /// Peek gate: a poisoned sentinel entry is never
+    /// served, even if one somehow exists.
+    static func mayServePeek(id: UUID) -> Bool {
+        !isSentinelId(id)
+    }
+
+    /// Failure gate: no recorded failure is served
+    /// for a sentinel id.
+    static func mayServeFailure(id: UUID) -> Bool {
+        !isSentinelId(id)
+    }
+}
