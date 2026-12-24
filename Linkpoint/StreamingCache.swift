@@ -2820,12 +2820,14 @@ enum CapabilityAssetSentinelPolicy {
     // is never served, so refusing its invalidation
     // changes nothing observable). The sentinel set
     // is isSentinelId verbatim: null, blank, built-in
-    // invisible/transparent, BoM.
+    // invisible/transparent/default-avatar, BoM
+    // (default-avatar inherited since session 1904;
+    // named here session 1906, Android 890fdbc).
 
     /// Android isSentinelLegacyMaterialId: the null
-    /// and blank UUIDs, built-in invisible textures,
-    /// and Bakes on Mesh sentinels can never name a
-    /// legacy material.
+    /// and blank UUIDs, built-in invisible and
+    /// default-avatar textures, and Bakes on Mesh
+    /// sentinels can never name a legacy material.
     static func isSentinelLegacyMaterialId(
         _ id: UUID
     ) -> Bool {

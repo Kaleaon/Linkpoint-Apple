@@ -332,6 +332,8 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
 
     // Mirror cycle 1015: async offline resolver peek /
     // collect / claim (Android 3735bf31 vectors verbatim).
+    // Session 1906 (Android 890fdbc): default-avatar
+    // joins the BuildStudio sentinel set.
     func testMirror1015AsyncResolverSkipsSentinels() {
         let bom = UUID(
             uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
@@ -341,7 +343,9 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
         var consulted: [UUID] = []
         let project: (UUID) -> String? = { id in
             consulted.append(id)
-            return id == bom || id == invisible ? "bundled" : nil
+            return id == bom || id == invisible
+                || id == AvatarTextureSlots.imgDefaultAvatar
+                ? "bundled" : nil
         }
         XCTAssertNil(Policy.peekBaseMaterial(
             bom, project: project, resolved: [bom: "cached"]))
@@ -352,9 +356,20 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
             TextureEntry.blankId, project: project,
             resolved: [TextureEntry.blankId: "cached"]))
         XCTAssertTrue(consulted.isEmpty)
+        XCTAssertNil(Policy.peekBaseMaterial(
+            AvatarTextureSlots.imgDefaultAvatar,
+            project: project,
+            resolved: [AvatarTextureSlots.imgDefaultAvatar: "cached"]))
+        XCTAssertTrue(consulted.isEmpty)
         XCTAssertNil(Policy.peekMesh(bom, resolved: [bom: 1]))
         XCTAssertNil(Policy.peekSculpt(
             invisible, resolved: [invisible: 1]))
+        XCTAssertNil(Policy.peekMesh(
+            AvatarTextureSlots.imgDefaultAvatar,
+            resolved: [AvatarTextureSlots.imgDefaultAvatar: 1]))
+        XCTAssertNil(Policy.peekSculpt(
+            AvatarTextureSlots.imgDefaultAvatar,
+            resolved: [AvatarTextureSlots.imgDefaultAvatar: 1]))
         // Blank is material-only refusal: mesh/sculpt kept.
         XCTAssertEqual(
             Policy.peekMesh(
@@ -371,10 +386,19 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
 
         let objects = [
             Policy.AsyncResolverObject(
-                materialIds: [bom, invisible, real, real],
+                materialIds: [
+                    bom, invisible,
+                    AvatarTextureSlots.imgDefaultAvatar, real, real,
+                ],
                 sculptKind: .mesh, sculptAssetId: bom),
             Policy.AsyncResolverObject(
                 sculptKind: .sculpt, sculptAssetId: invisible),
+            Policy.AsyncResolverObject(
+                sculptKind: .mesh,
+                sculptAssetId: AvatarTextureSlots.imgDefaultAvatar),
+            Policy.AsyncResolverObject(
+                sculptKind: .sculpt,
+                sculptAssetId: AvatarTextureSlots.imgDefaultAvatar),
             Policy.AsyncResolverObject(
                 isAvatar: true, materialIds: [UUID()]),
             Policy.AsyncResolverObject(

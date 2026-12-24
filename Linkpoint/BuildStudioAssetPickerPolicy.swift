@@ -52,7 +52,9 @@ enum BuildStudioAssetPickerPolicy {
 
     /// Sentinel material ids name no base material (Android
     /// 3735bf31 offline-resolver guard): null/blank/
-    /// invisible/BoM, the peekBaseMaterial refusal set.
+    /// invisible/default-avatar/BoM (default-avatar added
+    /// session 1906, Android 890fdbc), the peekBaseMaterial
+    /// refusal set.
     static func isSentinelMaterialId(_ id: UUID) -> Bool {
         AvatarTextureSlots.isSentinelMaterialId(id)
     }
@@ -65,15 +67,18 @@ enum BuildStudioAssetPickerPolicy {
 
     // MARK: - Async offline asset resolver (mirror cycle 1015)
 
-    /// BoM/invisible sentinels (and null) name no material,
-    /// mesh, or sculpt map (Android
+    /// BoM/invisible/default-avatar sentinels (and null)
+    /// name no material, mesh, or sculpt map (Android
     /// BuildStudioAsyncAssetResolver.isSentinelAssetId,
-    /// 3735bf31). Blank is deliberately NOT in this set:
-    /// Android refuses blank only as a base material, so a
-    /// blank mesh/sculpt id is still collected below.
+    /// 3735bf31; default-avatar added session 1906,
+    /// Android 890fdbc). Blank is deliberately NOT in
+    /// this set: Android refuses blank only as a base
+    /// material, so a blank mesh/sculpt id is still
+    /// collected below.
     static func isSentinelAssetId(_ id: UUID) -> Bool {
         id == AvatarTextureSlots.nullId
             || AvatarTextureSlots.isInvisibleTexture(id)
+            || id == AvatarTextureSlots.imgDefaultAvatar
             || AvatarTextureSlots.isBomSentinel(id)
     }
 
