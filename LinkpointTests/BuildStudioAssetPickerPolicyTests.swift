@@ -329,4 +329,101 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
         )
         XCTAssertEqual(searchEntries.items.map(\.id), [fullPermLandmark.id])
     }
+
+    // Mirror cycle 1015: async offline resolver peek /
+    // collect / claim (Android 3735bf31 vectors verbatim).
+    func testMirror1015AsyncResolverSkipsSentinels() {
+        let bom = UUID(
+            uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+        let invisible = UUID(
+            uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+        let real = UUID()
+        var consulted: [UUID] = []
+        let project: (UUID) -> String? = { id in
+            consulted.append(id)
+            return id == bom || id == invisible ? "bundled" : nil
+        }
+        XCTAssertNil(Policy.peekBaseMaterial(
+            bom, project: project, resolved: [bom: "cached"]))
+        XCTAssertNil(Policy.peekBaseMaterial(
+            invisible, project: project,
+            resolved: [invisible: "cached"]))
+        XCTAssertNil(Policy.peekBaseMaterial(
+            TextureEntry.blankId, project: project,
+            resolved: [TextureEntry.blankId: "cached"]))
+        XCTAssertTrue(consulted.isEmpty)
+        XCTAssertNil(Policy.peekMesh(bom, resolved: [bom: 1]))
+        XCTAssertNil(Policy.peekSculpt(
+            invisible, resolved: [invisible: 1]))
+        // Blank is material-only refusal: mesh/sculpt kept.
+        XCTAssertEqual(
+            Policy.peekMesh(
+                TextureEntry.blankId,
+                resolved: [TextureEntry.blankId: 7]), 7)
+        XCTAssertEqual(
+            Policy.peekBaseMaterial(
+                real, project: { _ in "bundled" },
+                resolved: [real: "cached"]), "bundled")
+        XCTAssertEqual(
+            Policy.peekBaseMaterial(
+                real, project: { _ in nil },
+                resolved: [real: "cached"]), "cached")
+
+        let objects = [
+            Policy.AsyncResolverObject(
+                materialIds: [bom, invisible, real, real],
+                sculptKind: .mesh, sculptAssetId: bom),
+            Policy.AsyncResolverObject(
+                sculptKind: .sculpt, sculptAssetId: invisible),
+            Policy.AsyncResolverObject(
+                isAvatar: true, materialIds: [UUID()]),
+            Policy.AsyncResolverObject(
+                isPrim: false, materialIds: [UUID()]),
+        ]
+        var state = Policy.AsyncResolverState()
+        let pending = Policy.claimPendingAsyncAssets(
+            objects: objects, state: &state)
+        XCTAssertEqual(pending?.materialIds, [real])
+        XCTAssertEqual(pending?.meshIds, [])
+        XCTAssertEqual(pending?.sculptIds, [])
+        // Claimed ids are attempted: no double-queue.
+        XCTAssertNil(Policy.claimPendingAsyncAssets(
+            objects: objects, state: &state))
+        // No persistent negative caching.
+        state.clearMisses()
+        XCTAssertEqual(
+            Policy.collectPendingAsyncAssets(
+                objects: objects, state: state).materialIds,
+            [real])
+        state.resolvedMaterialIds.insert(real)
+        XCTAssertTrue(Policy.collectPendingAsyncAssets(
+            objects: objects, state: state).isEmpty)
+        state.clearAll()
+        XCTAssertTrue(state.resolvedMaterialIds.isEmpty)
+    }
+
+    func testMirror1015AsyncResolverProjectAndKindRouting() {
+        let bundled = UUID()
+        let mesh = UUID()
+        let sculpt = UUID()
+        let objects = [
+            Policy.AsyncResolverObject(
+                materialIds: [bundled],
+                sculptKind: .mesh, sculptAssetId: mesh),
+            Policy.AsyncResolverObject(
+                sculptKind: .sculpt, sculptAssetId: sculpt),
+            Policy.AsyncResolverObject(
+                sculptKind: .none, sculptAssetId: UUID()),
+        ]
+        let pending = Policy.collectPendingAsyncAssets(
+            objects: objects,
+            state: Policy.AsyncResolverState(),
+            projectMaterialAvailable: { $0 == bundled })
+        XCTAssertEqual(pending.materialIds, [])
+        XCTAssertEqual(pending.meshIds, [mesh])
+        XCTAssertEqual(pending.sculptIds, [sculpt])
+        XCTAssertFalse(Policy.ResolvedAssetsSummary().anyResolved)
+        XCTAssertTrue(Policy.ResolvedAssetsSummary(
+            meshesResolved: 1).anyResolved)
+    }
 }

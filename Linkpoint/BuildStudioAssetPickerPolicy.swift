@@ -57,10 +57,203 @@ enum BuildStudioAssetPickerPolicy {
         AvatarTextureSlots.isSentinelMaterialId(id)
     }
 
-    enum SculptKind: Equatable {
+    enum SculptKind: Equatable, Sendable {
         case none
         case sculpt
         case mesh
+    }
+
+    // MARK: - Async offline asset resolver (mirror cycle 1015)
+
+    /// BoM/invisible sentinels (and null) name no material,
+    /// mesh, or sculpt map (Android
+    /// BuildStudioAsyncAssetResolver.isSentinelAssetId,
+    /// 3735bf31). Blank is deliberately NOT in this set:
+    /// Android refuses blank only as a base material, so a
+    /// blank mesh/sculpt id is still collected below.
+    static func isSentinelAssetId(_ id: UUID) -> Bool {
+        id == AvatarTextureSlots.nullId
+            || AvatarTextureSlots.isInvisibleTexture(id)
+            || AvatarTextureSlots.isBomSentinel(id)
+    }
+
+    /// One object as the async resolver sees it (Android
+    /// SimObject projection): avatars and non-prims never
+    /// contribute pending assets.
+    struct AsyncResolverObject: Equatable, Sendable {
+        var isAvatar: Bool = false
+        var isPrim: Bool = true
+        var materialIds: [UUID] = []
+        var sculptKind: SculptKind = .none
+        var sculptAssetId: UUID? = nil
+    }
+
+    /// Pending ids needing off-main-thread resolution, in
+    /// first-seen order (Android PendingBuildStudioAssets).
+    struct PendingAsyncAssets: Equatable, Sendable {
+        var materialIds: [UUID] = []
+        var meshIds: [UUID] = []
+        var sculptIds: [UUID] = []
+        var isEmpty: Bool {
+            materialIds.isEmpty && meshIds.isEmpty
+                && sculptIds.isEmpty
+        }
+    }
+
+    /// Resolved/attempted tracking (Android resolver maps +
+    /// attempted sets). The host owns the decoded values;
+    /// this state only decides what is still pending. No
+    /// persistent negative caching: clearMisses re-arms
+    /// failed/absent ids when scene or project changes.
+    struct AsyncResolverState: Equatable, Sendable {
+        var resolvedMaterialIds: Set<UUID> = []
+        var resolvedMeshIds: Set<UUID> = []
+        var resolvedSculptIds: Set<UUID> = []
+        var attemptedMaterialIds: Set<UUID> = []
+        var attemptedMeshIds: Set<UUID> = []
+        var attemptedSculptIds: Set<UUID> = []
+
+        mutating func markAttempted(_ pending: PendingAsyncAssets) {
+            attemptedMaterialIds.formUnion(pending.materialIds)
+            attemptedMeshIds.formUnion(pending.meshIds)
+            attemptedSculptIds.formUnion(pending.sculptIds)
+        }
+
+        mutating func clearMisses() {
+            attemptedMaterialIds = []
+            attemptedMeshIds = []
+            attemptedSculptIds = []
+        }
+
+        mutating func clearAll() {
+            resolvedMaterialIds = []
+            resolvedMeshIds = []
+            resolvedSculptIds = []
+            clearMisses()
+        }
+    }
+
+    /// Background batch outcome (Android
+    /// BuildStudioResolvedAssetsSummary): the host hops
+    /// back to the main actor only when anyResolved.
+    struct ResolvedAssetsSummary: Equatable, Sendable {
+        var materialsResolved: Int = 0
+        var meshesResolved: Int = 0
+        var sculptsResolved: Int = 0
+        var anyResolved: Bool {
+            materialsResolved > 0 || meshesResolved > 0
+                || sculptsResolved > 0
+        }
+    }
+
+    /// Pure in-memory base-material lookup: project-bundled
+    /// materials win over resolved grid-cache entries, and
+    /// sentinel/blank ids return nil WITHOUT consulting
+    /// the project provider (Android peekBaseMaterial).
+    /// Never performs disk I/O.
+    static func peekBaseMaterial<Value>(
+        _ id: UUID,
+        project: (UUID) -> Value?,
+        resolved: [UUID: Value]
+    ) -> Value? {
+        if isSentinelMaterialId(id) { return nil }
+        if let bundled = project(id) { return bundled }
+        return resolved[id]
+    }
+
+    /// Pure in-memory mesh lookup (Android peekMesh):
+    /// sentinel ids are refused, blank is kept.
+    static func peekMesh<Value>(
+        _ id: UUID,
+        resolved: [UUID: Value]
+    ) -> Value? {
+        isSentinelAssetId(id) ? nil : resolved[id]
+    }
+
+    /// Pure in-memory sculpt lookup (Android peekSculpt):
+    /// sentinel ids are refused, blank is kept.
+    static func peekSculpt<Value>(
+        _ id: UUID,
+        resolved: [UUID: Value]
+    ) -> Value? {
+        isSentinelAssetId(id) ? nil : resolved[id]
+    }
+
+    /// Collect pending material/mesh/sculpt ids (Android
+    /// collectPendingAssets): avatars and non-prims are
+    /// skipped, sentinel/blank materials and sentinel
+    /// mesh/sculpt ids are never queued, project-bundled
+    /// materials are already resident, and resolved or
+    /// already-attempted ids are not re-queued. Order is
+    /// first-seen, duplicates collapsed.
+    static func collectPendingAsyncAssets(
+        objects: [AsyncResolverObject],
+        state: AsyncResolverState,
+        projectMaterialAvailable: (UUID) -> Bool = { _ in false }
+    ) -> PendingAsyncAssets {
+        var pending = PendingAsyncAssets()
+        var seenMaterials: Set<UUID> = []
+        var seenMeshes: Set<UUID> = []
+        var seenSculpts: Set<UUID> = []
+        for object in objects {
+            if object.isAvatar || !object.isPrim { continue }
+            for materialId in object.materialIds {
+                if isSentinelMaterialId(materialId) { continue }
+                if projectMaterialAvailable(materialId) { continue }
+                if state.resolvedMaterialIds.contains(materialId)
+                    || state.attemptedMaterialIds.contains(materialId)
+                { continue }
+                if seenMaterials.insert(materialId).inserted {
+                    pending.materialIds.append(materialId)
+                }
+            }
+            guard let assetId = object.sculptAssetId,
+                !isSentinelAssetId(assetId)
+            else { continue }
+            switch object.sculptKind {
+            case .mesh:
+                if !state.resolvedMeshIds.contains(assetId)
+                    && !state.attemptedMeshIds.contains(assetId)
+                    && seenMeshes.insert(assetId).inserted
+                {
+                    pending.meshIds.append(assetId)
+                }
+            case .sculpt:
+                if !state.resolvedSculptIds.contains(assetId)
+                    && !state.attemptedSculptIds.contains(assetId)
+                    && seenSculpts.insert(assetId).inserted
+                {
+                    pending.sculptIds.append(assetId)
+                }
+            case .none:
+                break
+            }
+        }
+        return pending
+    }
+
+    /// Claim the pending batch for one background
+    /// resolution pass (Android scheduleResolution):
+    /// nil when nothing is pending (no task launched);
+    /// otherwise the ids are marked attempted BEFORE the
+    /// host launches its off-main-actor work, so a second
+    /// claim cannot double-queue them. The host resolves
+    /// project bytes first, then grid cache, and reports
+    /// a ResolvedAssetsSummary on the main actor only
+    /// when anyResolved.
+    static func claimPendingAsyncAssets(
+        objects: [AsyncResolverObject],
+        state: inout AsyncResolverState,
+        projectMaterialAvailable: (UUID) -> Bool = { _ in false }
+    ) -> PendingAsyncAssets? {
+        let pending = collectPendingAsyncAssets(
+            objects: objects,
+            state: state,
+            projectMaterialAvailable: projectMaterialAvailable
+        )
+        if pending.isEmpty { return nil }
+        state.markAttempted(pending)
+        return pending
     }
 
     /// Android SimObject.resolvedFaceCount: decoded mesh count
