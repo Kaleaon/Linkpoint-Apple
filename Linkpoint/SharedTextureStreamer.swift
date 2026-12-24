@@ -188,6 +188,7 @@ final class SharedTextureStreamer {
     }
 
     func streamState(id: UUID) -> TextureStreamState? {
+        if TextureFetcherNullIdPolicy.isNullId(id) { return nil }
         stateLock.lock(); defer { stateLock.unlock() }
         return tracks[id]?.status
     }
@@ -207,6 +208,9 @@ final class SharedTextureStreamer {
         prepareTopDownSlab: Bool = false,
         enqueueGpuUploadIfPooled: Bool = false
     ) -> SharedTextureEntry? {
+        // Android TextureFetcher null-UUID fail-closed
+        // (3ca3c75c): no pool/fetcher/track/queue touch.
+        if TextureFetcherNullIdPolicy.isNullId(id) { return nil }
         let safeTarget = clampTarget(
             targetMaxDimension ?? fetcher.maxDimension,
             fetcher: fetcher
@@ -358,6 +362,7 @@ final class SharedTextureStreamer {
         priorityScore: Float = 0,
         prepareTopDownSlab: Bool = false
     ) -> Bool {
+        if TextureFetcherNullIdPolicy.isNullId(id) { return false }
         if pool.peekTexture(id: id) != nil { return false }
         stateLock.lock()
         if tracks[id] != nil {
@@ -871,5 +876,50 @@ final class SharedTextureStreamer {
     private func failedStreamsCount() -> Int64 {
         stateLock.lock(); defer { stateLock.unlock() }
         return failedCount
+    }
+}
+
+// MARK: - TextureFetcher null-UUID fail-closed (session 1865)
+//
+// Android TextureFetcher @3ca3c75c: the null UUID
+// (FaceAppearance.NULL_ID) fails closed at every entry
+// point -- request / requestForDistance /
+// requestAvatarProgressive / requestMip / observeFullAsync
+// / observeMipAsync return false, awaitTexture / peek /
+// peekMip / peekBest / failure / requestedTargetDimension
+// return nil, hasAny returns false, and no HTTP fetch or
+// cache entry is created. iOS has no TextureFetcher yet;
+// its seam is TextureFetchSource + SharedTextureStreamer
+// above. The streamer guards its own entry points
+// (requestStreamAsync nil, prefetchMipAsync false,
+// streamState nil, before any pool/fetcher/track/queue
+// touch, so a null id can never be queued or dispatched);
+// this policy is the gate a TextureFetchSource conformer
+// applies at peek/peekMip/hasAny/observe* when the real
+// J2K fetch source lands. Near-null ids are unaffected.
+enum TextureFetcherNullIdPolicy {
+    static let nullId = CapabilityAssetNullIdPolicy.nullId
+
+    static func isNullId(_ id: UUID) -> Bool {
+        CapabilityAssetNullIdPolicy.isNullId(id)
+    }
+
+    /// Request/observe gate: false for the null id, so
+    /// no fetch starts and no cache entry is created.
+    static func mayRequest(id: UUID) -> Bool {
+        !isNullId(id)
+    }
+
+    /// Peek gate (full + preview mip): a poisoned
+    /// null-id entry is never served.
+    static func mayServePeek(id: UUID) -> Bool {
+        !isNullId(id)
+    }
+
+    /// hasAny/failure/requestedTargetDimension gate:
+    /// false/nil for the null id, never a recorded
+    /// failure or target.
+    static func mayReportState(id: UUID) -> Bool {
+        !isNullId(id)
     }
 }

@@ -1156,6 +1156,40 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(pool.stats().asyncStreamsCompleted, 2)
         XCTAssertEqual(pool.stats().asyncPrefetchesCompleted, 1)
     }
+
+    func testNullUuidTextureFailsClosedWithoutQueueOrTrack() {
+        // Session 1865: Android TextureFetcher @3ca3c75c
+        // null-UUID fail-closed, iOS streamer seam.
+        let fetcher = TestFetchSource()
+        let nullId = TextureFetcherNullIdPolicy.nullId
+        fetcher.full[nullId] = testTextureData(dim: 128, preview: false)
+        fetcher.mips[nullId] = testTextureData(dim: 32, preview: true)
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 4 * 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024
+        )
+        defer { pool.shutdown() }
+        XCTAssertNil(pool.requestTextureAsync(
+            fetcher: fetcher, id: nullId,
+            priorityTier: TexturePriorityTier.selfAvatar, distanceSq: 1,
+            targetMaxDimension: 128, highPriority: true
+        ))
+        XCTAssertFalse(pool.prefetchTextureMipAsync(
+            fetcher: fetcher, id: nullId, targetMaxDimension: 32
+        ))
+        XCTAssertNil(pool.streamState(id: nullId))
+        XCTAssertEqual(pool.stats().streamingQueued, 0)
+        XCTAssertNil(pool.peekTexture(id: nullId))
+        XCTAssertFalse(TextureFetcherNullIdPolicy.mayRequest(id: nullId))
+        XCTAssertFalse(TextureFetcherNullIdPolicy.mayServePeek(id: nullId))
+        XCTAssertFalse(TextureFetcherNullIdPolicy.mayReportState(id: nullId))
+        let nearNull = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001")!
+        XCTAssertTrue(TextureFetcherNullIdPolicy.mayRequest(id: nearNull))
+        XCTAssertTrue(pool.prefetchTextureMipAsync(
+            fetcher: fetcher, id: nearNull, targetMaxDimension: 32
+        ))
+    }
 }
 
 private extension Array {
