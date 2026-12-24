@@ -201,6 +201,14 @@ enum AvatarTextureSlots {
     /// The grid's built-in plain white texture.
     static let blankId = UUID(uuidString: "5748decc-f629-461c-9a36-a35a221fe21f")!
 
+    /// True only for the null UUID and `IMG_DEFAULT_AVATAR`
+    /// (Android AvatarTextureSlots.isUnsetTexture, pinned
+    /// 66251240, session 1912): blank is a real fetchable
+    /// texture, and invisible/transparent/BoM sentinels
+    /// carry their own resolution paths, so none of them
+    /// count as unset. AppearanceWire148Policy carries the
+    /// same predicate for the legacy bake handshake; the
+    /// session-1912 XCTest pins both to this exact set.
     static func isUnsetTexture(_ id: UUID) -> Bool {
         id == nullId || id == imgDefaultAvatar
     }

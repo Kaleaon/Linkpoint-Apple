@@ -415,4 +415,58 @@ final class BomSentinelUuid950Tests: XCTestCase {
             AvatarTextureSlots.leftLegBaked
         )
     }
+
+    func testIsUnsetTextureExactSentinelSet1912() {
+        // Android 66251240: isUnsetTexture is exactly null +
+        // default-avatar. Blank is a real fetchable texture;
+        // invisible/transparent/BoM sentinels resolve through
+        // their own paths and are not unset.
+        let unset: [UUID] = [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.imgDefaultAvatar,
+        ]
+        let notUnset: [UUID] = [
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomUpper,
+            AvatarTextureSlots.bomAux3,
+            real,
+        ]
+        for id in unset {
+            XCTAssertTrue(
+                AvatarTextureSlots.isUnsetTexture(id), "\(id)"
+            )
+            XCTAssertTrue(
+                AppearanceWire148Policy.isUnsetTexture(id),
+                "\(id)"
+            )
+        }
+        for id in notUnset {
+            XCTAssertFalse(
+                AvatarTextureSlots.isUnsetTexture(id), "\(id)"
+            )
+            XCTAssertFalse(
+                AppearanceWire148Policy.isUnsetTexture(id),
+                "\(id)"
+            )
+        }
+        // The two predicates must never drift apart.
+        for id in unset + notUnset {
+            XCTAssertEqual(
+                AvatarTextureSlots.isUnsetTexture(id),
+                AppearanceWire148Policy.isUnsetTexture(id),
+                "\(id)"
+            )
+        }
+        XCTAssertEqual(
+            AvatarTextureSlots.nullId,
+            AppearanceWire148Policy.nullId
+        )
+        XCTAssertEqual(
+            AvatarTextureSlots.imgDefaultAvatar,
+            AppearanceWire148Policy.imgDefaultAvatar
+        )
+    }
 }
