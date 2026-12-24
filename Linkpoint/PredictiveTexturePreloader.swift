@@ -161,6 +161,9 @@ enum AvatarTextureSlots {
 
     /// Official `IMG_INVISIBLE`: fully hides the avatar/attachment face.
     static let imgInvisible = UUID(uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+    /// Official `IMG_TRANSPARENT`: built-in fully transparent texture
+    /// (Android AvatarTextureSlots.IMG_TRANSPARENT, session 1868).
+    static let imgTransparent = UUID(uuidString: "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903")!
     /// Official `IMG_DEFAULT_AVATAR`: default fallback avatar texture.
     static let imgDefaultAvatar = UUID(uuidString: "c228d1cf-4b5d-4ba8-84f4-899a0796aa97")!
 
@@ -200,6 +203,19 @@ enum AvatarTextureSlots {
 
     static func isUnsetTexture(_ id: UUID) -> Bool {
         id == nullId || id == imgDefaultAvatar
+    }
+
+    /// True for built-in fully transparent textures
+    /// (`IMG_INVISIBLE` and `IMG_TRANSPARENT`); mirrors
+    /// Android AvatarTextureSlots.isInvisibleTexture.
+    static func isInvisibleTexture(_ id: UUID) -> Bool {
+        id == imgInvisible || id == imgTransparent
+    }
+
+    /// True for a Bakes on Mesh sentinel UUID; mirrors
+    /// Android AvatarTextureSlots.isBomSentinel.
+    static func isBomSentinel(_ id: UUID) -> Bool {
+        bomUUIDToSlot[id] != nil
     }
 }
 

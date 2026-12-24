@@ -1315,6 +1315,59 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             diffuseTextureId: AvatarTextureSlots.nullId))
         XCTAssertEqual(cache.proceduralCount, 1)
     }
+
+    func testSplitSpecularRefusesSentinelSourceIds1868() {
+        // Session 1868: Android 95b6e7de refuses null / BoM /
+        // invisible split-specular source ids in either slot;
+        // IMG_TRANSPARENT joins IMG_INVISIBLE (Android
+        // isInvisibleTexture), which also widens the cycle
+        // 997 luminance-bump predicate.
+        let ordinary = UUID(
+            uuidString: "11111111-2222-3333-4444-555555555555")!
+        let sentinels = [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+        ]
+        XCTAssertEqual(
+            AvatarTextureSlots.imgTransparent.uuidString.lowercased(),
+            "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903")
+        for sentinel in sentinels {
+            XCTAssertTrue(SplitSpecularSentinelPolicy
+                .isDisallowedSplitSpecularTextureId(sentinel))
+            XCTAssertTrue(SplitSpecularSentinelPolicy
+                .hasDisallowedTextureId(
+                    specularTextureId: sentinel,
+                    specularColorTextureId: ordinary))
+            XCTAssertTrue(SplitSpecularSentinelPolicy
+                .hasDisallowedTextureId(
+                    specularTextureId: ordinary,
+                    specularColorTextureId: sentinel))
+            XCTAssertFalse(SplitSpecularSentinelPolicy.mayPack(
+                specularTextureId: sentinel,
+                specularColorTextureId: ordinary))
+            XCTAssertFalse(SplitSpecularSentinelPolicy.mayUpload(
+                specularTextureId: ordinary,
+                specularColorTextureId: sentinel))
+            XCTAssertTrue(LegacySurfaceMaterial
+                .isDisallowedLuminanceBumpDiffuseId(sentinel))
+        }
+        XCTAssertFalse(SplitSpecularSentinelPolicy
+            .isDisallowedSplitSpecularTextureId(ordinary))
+        XCTAssertTrue(SplitSpecularSentinelPolicy.mayPack(
+            specularTextureId: ordinary,
+            specularColorTextureId: ordinary))
+        XCTAssertTrue(SplitSpecularSentinelPolicy.mayUpload(
+            specularTextureId: ordinary,
+            specularColorTextureId: ordinary))
+        XCTAssertTrue(AvatarTextureSlots.isInvisibleTexture(
+            AvatarTextureSlots.imgTransparent))
+        XCTAssertFalse(AvatarTextureSlots.isInvisibleTexture(ordinary))
+        XCTAssertTrue(AvatarTextureSlots.isBomSentinel(
+            AvatarTextureSlots.bomAux3))
+        XCTAssertFalse(AvatarTextureSlots.isBomSentinel(ordinary))
+    }
 }
 
 private extension Array {

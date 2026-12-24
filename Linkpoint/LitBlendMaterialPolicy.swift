@@ -500,3 +500,62 @@ public enum LitBlendMaterialPolicy {
         value.isFinite ? max(value, 0) : 0
     }
 }
+
+/// Android 95b6e7de (session 1868): split-specular packing
+/// carries two source UUIDs (specular + specular-color). A
+/// SPLIT material whose either slot holds the null UUID, a
+/// Bakes on Mesh sentinel, or a built-in invisible texture
+/// (IMG_INVISIBLE / IMG_TRANSPARENT) has no real source for
+/// that channel: packing and GPU upload are refused without
+/// fetching, and callers keep the progressive single-channel
+/// fallback. iOS has no SplitSpecular pack/upload cache yet,
+/// so this is the fail-closed seam that cache must consult
+/// at getOrEnqueue / put / getOrUpload, exactly where
+/// Android SplitSpecularPackCache and the Filament/GLES
+/// upload caches refuse.
+public enum SplitSpecularSentinelPolicy {
+    /// True for a source id that must never be fetched or
+    /// packed as a split-specular source; mirrors Android
+    /// isDisallowedSplitSpecularTextureId.
+    public static func isDisallowedSplitSpecularTextureId(
+        _ id: UUID
+    ) -> Bool {
+        id == AvatarTextureSlots.nullId
+            || AvatarTextureSlots.isBomSentinel(id)
+            || AvatarTextureSlots.isInvisibleTexture(id)
+    }
+
+    /// True when either source id is disallowed; mirrors
+    /// Android SplitSpecularKey.hasDisallowedTextureId.
+    public static func hasDisallowedTextureId(
+        specularTextureId: UUID,
+        specularColorTextureId: UUID
+    ) -> Bool {
+        isDisallowedSplitSpecularTextureId(specularTextureId)
+            || isDisallowedSplitSpecularTextureId(
+                specularColorTextureId)
+    }
+
+    /// Pack-cache admission (getOrEnqueue / put): refused
+    /// keys are never fetched, packed, or stored.
+    public static func mayPack(
+        specularTextureId: UUID,
+        specularColorTextureId: UUID
+    ) -> Bool {
+        !hasDisallowedTextureId(
+            specularTextureId: specularTextureId,
+            specularColorTextureId: specularColorTextureId)
+    }
+
+    /// GPU upload-cache admission (getOrUpload): a packed
+    /// result keyed on a sentinel is never uploaded, even
+    /// if a poisoned entry somehow exists.
+    public static func mayUpload(
+        specularTextureId: UUID,
+        specularColorTextureId: UUID
+    ) -> Bool {
+        mayPack(
+            specularTextureId: specularTextureId,
+            specularColorTextureId: specularColorTextureId)
+    }
+}

@@ -87,15 +87,17 @@ enum LegacySurfaceMaterial {
     /// so a diffuse id that names no real texture must
     /// fail closed instead of keying a cache entry by
     /// the sentinel: the null UUID (no texture), any
-    /// Bakes on Mesh sentinel, and IMG_INVISIBLE are
+    /// Bakes on Mesh sentinel, and the built-in invisible
+    /// textures (IMG_INVISIBLE / IMG_TRANSPARENT, widened
+    /// session 1868 to Android isInvisibleTexture) are
     /// disallowed. Procedural presets 3..17 never
     /// consult the diffuse id and are unaffected.
     static func isDisallowedLuminanceBumpDiffuseId(
         _ diffuseTextureId: UUID
     ) -> Bool {
         diffuseTextureId == AvatarTextureSlots.nullId
-            || AvatarTextureSlots.bomUUIDToSlot[diffuseTextureId] != nil
-            || diffuseTextureId == AvatarTextureSlots.imgInvisible
+            || AvatarTextureSlots.isBomSentinel(diffuseTextureId)
+            || AvatarTextureSlots.isInvisibleTexture(diffuseTextureId)
     }
 
     /// Maps legacy `shiny` (`0..3`) to a bounded dielectric roughness in `[0.15, 0.85]`.
