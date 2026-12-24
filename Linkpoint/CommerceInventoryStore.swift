@@ -8122,7 +8122,10 @@ extension CommerceInventoryStore: WearablesTransport {
     /// `ViewerAssetTextureFetchSource` (which honors `noAssetFetch`).
     func syncOutfitLookbookThumbnails(for folders: [InventoryFolderInfo]) async {
         for folder in folders {
-            let remoteThumb = LlsdXmlCodec.normalizeThumbnailId(folder.thumbnailId)
+            let remoteThumb = OutfitRemoteTexturePolicy
+                .resolveRemoteTextureId(
+                    folder: folder,
+                    snapshot: inventorySnapshot)
             if remoteThumb == nil {
                 outfitLookbookStore.clearSyncedThumbnailIfRemovedRemotely(
                     for: folder.id,

@@ -448,3 +448,83 @@ final class InventoryThumbnailSyncTests: XCTestCase {
         XCTAssertTrue(store.hasThumbnail(for: folderId))
     }
 }
+
+/// Mirror cycle 1016 (Android 4a689822): BoM sentinel
+/// outfit thumbnail ids skipped in both slots, legacy
+/// fall-through, blank/invisible preserved.
+final class Mirror1016OutfitRemoteTextureTests: XCTestCase {
+    private let outfitId = UUID(
+        uuidString: "00000000-0000-4000-8000-000000000d01")!
+    private let legacyId = UUID(
+        uuidString: "55555555-5555-4555-8555-555555555555")!
+
+    private func folder(_ thumbnailId: UUID?)
+        -> InventoryFolderInfo {
+        InventoryFolderInfo(
+            id: outfitId, parentId: nil, name: "Sentinel Outfit",
+            typeDefault: 47, version: 1,
+            thumbnailId: thumbnailId)
+    }
+
+    private func snapshot(
+        legacy: [(assetType: Int, assetId: UUID?)]
+    ) -> InventorySnapshot {
+        let items = legacy.enumerated().map { index, entry in
+            InventoryItemInfo(
+                id: UUID(uuidString:
+                    "00000000-0000-4000-8000-000000000d1\(index)")!,
+                parentId: outfitId, name: "Legacy \(index)",
+                assetType: entry.assetType, description: "",
+                assetId: entry.assetId)
+        }
+        return InventorySnapshot(items: [outfitId: items])
+    }
+
+    func testBomSyncedFallsThroughToLegacy() {
+        XCTAssertEqual(
+            OutfitRemoteTexturePolicy.resolveRemoteTextureId(
+                folder: folder(AvatarTextureSlots.bomHead),
+                snapshot: snapshot(legacy: [(0, legacyId)])),
+            legacyId)
+    }
+
+    func testBomInBothSlotsResolvesNil() {
+        XCTAssertNil(
+            OutfitRemoteTexturePolicy.resolveRemoteTextureId(
+                folder: folder(AvatarTextureSlots.bomUpper),
+                snapshot: snapshot(legacy: [
+                    (0, AvatarTextureSlots.bomAux3)])))
+    }
+
+    func testBomLegacyContinuesScanToRealTexture() {
+        XCTAssertEqual(
+            OutfitRemoteTexturePolicy.resolveRemoteTextureId(
+                folder: folder(nil),
+                snapshot: snapshot(legacy: [
+                    (3, legacyId),
+                    (0, AvatarTextureSlots.bomHead),
+                    (0, legacyId)])),
+            legacyId)
+    }
+
+    func testBlankAndInvisibleSyncedStayReal() {
+        for sentinel in [AvatarTextureSlots.blankId,
+                         AvatarTextureSlots.imgInvisible] {
+            XCTAssertEqual(
+                OutfitRemoteTexturePolicy
+                    .resolveRemoteTextureId(
+                        folder: folder(sentinel),
+                        snapshot: snapshot(
+                            legacy: [(0, legacyId)])),
+                sentinel)
+            XCTAssertEqual(
+                OutfitRemoteTexturePolicy
+                    .normalizedRemoteId(sentinel),
+                sentinel)
+        }
+        XCTAssertNil(OutfitRemoteTexturePolicy
+            .normalizedRemoteId(AvatarTextureSlots.bomHead))
+        XCTAssertNil(OutfitRemoteTexturePolicy
+            .normalizedRemoteId(AvatarTextureSlots.nullId))
+    }
+}
