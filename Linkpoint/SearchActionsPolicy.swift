@@ -171,7 +171,8 @@ public enum SearchActionsPolicy {
             self.openEnrollment = openEnrollment
             self.membershipFee = membershipFee; self.charter = charter
             self.memberTitle = memberTitle
-            self.insigniaId = insigniaId; self.founderId = founderId
+            self.insigniaId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(insigniaId)
+            self.founderId = founderId
         }
     }
 

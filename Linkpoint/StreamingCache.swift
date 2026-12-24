@@ -2377,6 +2377,26 @@ enum CapabilityAssetSentinelPolicy {
         uploadCompletionAssetId(id, assetType: "texture")
     }
 
+    // Session 1881 (Android aaaafdc8): a BoM sentinel
+    // names no parcel/pick/classified snapshot or
+    // group insignia texture, so it masks exactly
+    // like the null UUID at every iOS model layer
+    // (inbound profile/directory replies and the
+    // outbound pick/classified/group-edit drafts
+    // below). Blank/invisible/transparent stay real
+    // textures (the texture rule, not the full
+    // sentinel set). iOS ParcelEditDraftPolicy has
+    // no snapshot/media id fields, so there is no
+    // parcel-draft layer to mask here.
+
+    /// Snapshot/insignia texture id: nil for a
+    /// missing, null, or BoM sentinel id.
+    static func snapshotOrInsigniaId(
+        _ id: UUID?
+    ) -> UUID? {
+        uploadCompletionAssetId(id, assetType: "texture")
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.

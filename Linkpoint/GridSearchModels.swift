@@ -773,7 +773,7 @@ public struct GridSearchGroupResult: Equatable, Identifiable {
         self.membershipFee = max(0, membershipFee)
         self.isMember = isMember
         self.memberTitle = memberTitle
-        self.insigniaId = insigniaId
+        self.insigniaId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(insigniaId)
         self.founderId = founderId
         self.founderName = founderName
         self.showInList = showInList
@@ -842,7 +842,7 @@ public struct GridSearchClassifiedResult: Equatable, Identifiable, Sendable {
         self.simName = simName
         self.parcelName = parcelName
         self.parcelId = parcelId
-        self.snapshotId = snapshotId
+        self.snapshotId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(snapshotId)
         self.globalX = globalX
         self.globalY = globalY
         self.globalZ = globalZ

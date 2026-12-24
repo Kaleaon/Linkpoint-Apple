@@ -519,7 +519,7 @@ public struct ResidentProfilePick: Identifiable, Equatable, Sendable {
         self.name = name
         self.description = description
         self.simName = simName
-        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.snapshotId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(snapshotId)
         self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
         self.posGlobal = posGlobal
     }
@@ -582,7 +582,7 @@ public struct ResidentProfileClassified: Identifiable, Equatable, Sendable {
         self.simName = simName
         self.parcelName = parcelName
         self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
-        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.snapshotId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(snapshotId)
         self.posGlobal = posGlobal
         self.category = category
         self.classifiedFlags = classifiedFlags
@@ -650,7 +650,7 @@ public struct ResidentProfileGroup: Identifiable, Equatable, Sendable {
         self.id = id
         self.name = name
         self.title = title
-        self.insigniaId = insigniaId
+        self.insigniaId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(insigniaId)
     }
 }
 
@@ -922,7 +922,7 @@ public struct ResidentProfilePickDraft: Identifiable, Equatable, Sendable {
         self.simName = simName
         self.parcelName = parcelName
         self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
-        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.snapshotId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(snapshotId)
         self.posGlobal = posGlobal
         self.topPick = topPick
         self.sortOrder = sortOrder
@@ -1064,7 +1064,7 @@ public struct ResidentProfileClassifiedDraft: Identifiable, Equatable, Sendable 
         self.parcelName = parcelName
         self.parcelId = parcelId == ResidentProfile.nilUUID ? nil : parcelId
         self.parentEstate = parentEstate
-        self.snapshotId = snapshotId == ResidentProfile.nilUUID ? nil : snapshotId
+        self.snapshotId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(snapshotId)
         self.posGlobal = posGlobal
         self.isNew = isNew
         self.originalPrice = originalPrice
@@ -1164,6 +1164,10 @@ public enum ResidentProfileWriteValidator {
         var copy = draft
         copy.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.description = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A BoM snapshot assigned after init clears
+        // like null before PickInfoUpdate (s1881).
+        copy.snapshotId = CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(copy.snapshotId)
         return copy
     }
 
@@ -1200,6 +1204,10 @@ public enum ResidentProfileWriteValidator {
         var copy = draft
         copy.name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.description = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A BoM snapshot assigned after init clears
+        // like null before ClassifiedInfoUpdate.
+        copy.snapshotId = CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(copy.snapshotId)
         return copy
     }
 

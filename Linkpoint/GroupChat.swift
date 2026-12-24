@@ -1642,7 +1642,7 @@ struct GroupInfoEditDraft: Equatable, Sendable {
         self.showInList = showInList
         self.allowPublish = allowPublish
         self.maturePublish = maturePublish
-        self.insigniaId = insigniaId
+        self.insigniaId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(insigniaId)
     }
 
     static func fromProfile(_ profile: GridSearchGroupResult) -> GroupInfoEditDraft {
@@ -2652,7 +2652,7 @@ struct GroupOwnedParcelRow: Identifiable, Equatable, Sendable {
         self.globalY = globalY
         self.globalZ = globalZ
         self.simName = trimmedSim
-        self.snapshotId = snapshotId
+        self.snapshotId = CapabilityAssetSentinelPolicy.snapshotOrInsigniaId(snapshotId)
         self.dwell = dwell
         self.price = price
     }

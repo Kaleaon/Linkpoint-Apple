@@ -1755,3 +1755,89 @@ private final class DeferredResidentProfileGateway: ResidentProfileGateway {
         completion(outcome)
     }
 }
+
+// Session 1881: BoM sentinel snapshot/insignia ids
+// mask like the null UUID (Android aaaafdc8);
+// blank/invisible stay real textures.
+final class Session1881SnapshotInsigniaTests: XCTestCase {
+    func testPolicyMasksBomAndNullKeepsBlankInvisible() {
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(AvatarTextureSlots.bomHead))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(AvatarTextureSlots.bomUpper))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(ResidentProfile.nilUUID))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(nil))
+        XCTAssertEqual(CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(AvatarTextureSlots.blankId),
+            AvatarTextureSlots.blankId)
+        XCTAssertEqual(CapabilityAssetSentinelPolicy
+            .snapshotOrInsigniaId(AvatarTextureSlots.imgInvisible),
+            AvatarTextureSlots.imgInvisible)
+    }
+
+    func testProfileModelsAndDraftsMaskBom() {
+        let pick = ResidentProfilePick(
+            id: UUID(), name: "Home",
+            snapshotId: AvatarTextureSlots.bomHead)
+        XCTAssertNil(pick.snapshotId)
+        let classified = ResidentProfileClassified(
+            id: UUID(), name: "Shop",
+            snapshotId: AvatarTextureSlots.bomUpper)
+        XCTAssertNil(classified.snapshotId)
+        let group = ResidentProfileGroup(
+            id: UUID(), name: "Builders",
+            insigniaId: AvatarTextureSlots.bomLower)
+        XCTAssertNil(group.insigniaId)
+        let blankGroup = ResidentProfileGroup(
+            id: UUID(), name: "Builders",
+            insigniaId: AvatarTextureSlots.blankId)
+        XCTAssertEqual(blankGroup.insigniaId,
+                       AvatarTextureSlots.blankId)
+        // BoM assigned after init clears in the
+        // normalized outbound drafts.
+        var pickDraft = ResidentProfilePickDraft(name: "Home")
+        pickDraft.snapshotId = AvatarTextureSlots.bomHead
+        XCTAssertNil(ResidentProfileWriteValidator
+            .normalizedPick(pickDraft)?.snapshotId)
+        var classifiedDraft = ResidentProfileClassifiedDraft(
+            name: "Shop")
+        classifiedDraft.snapshotId = AvatarTextureSlots.bomUpper
+        XCTAssertNil(ResidentProfileWriteValidator
+            .normalizedClassified(classifiedDraft)?.snapshotId)
+    }
+
+    func testDirectoryAndGroupModelsMaskBom() {
+        let group = GridSearchGroupResult(
+            id: UUID(), name: "Builders",
+            insigniaId: AvatarTextureSlots.bomHead)
+        XCTAssertNil(group.insigniaId)
+        XCTAssertNil(group.toModalProfile().insigniaId)
+        let classified = GridSearchClassifiedResult(
+            id: UUID(), name: "Shop",
+            snapshotId: AvatarTextureSlots.bomUpper)
+        XCTAssertNil(classified.snapshotId)
+        let draft = GroupInfoEditDraft(
+            insigniaId: AvatarTextureSlots.bomLower)
+        XCTAssertNil(draft.insigniaId)
+        if case .valid(let normalized) =
+            GroupInfoEditValidation.validate(draft) {
+            XCTAssertNil(normalized.insigniaId)
+        } else {
+            XCTFail("Expected valid group edit draft")
+        }
+        let parcel = GroupOwnedParcelRow(
+            ownerId: UUID(), name: "North", actualArea: 1024,
+            snapshotId: AvatarTextureSlots.bomHead)
+        XCTAssertNil(parcel.snapshotId)
+        let modal = SearchActionsPolicy.GroupModalProfile(
+            name: "Builders", memberCount: 1,
+            openEnrollment: true, membershipFee: 0,
+            charter: "", memberTitle: "",
+            insigniaId: AvatarTextureSlots.imgInvisible,
+            founderId: nil)
+        XCTAssertEqual(modal.insigniaId,
+                       AvatarTextureSlots.imgInvisible)
+    }
+}
