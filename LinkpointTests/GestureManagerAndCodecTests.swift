@@ -1214,3 +1214,94 @@ final class Mirror1017GesturePlayWiringTests: XCTestCase {
         XCTAssertEqual(handlerCalls, [assetId.uuidString])
     }
 }
+
+/// Session 1893: gestures-enabled mute gate lifted to
+/// CommerceInventoryStore - muted play refuses at every
+/// entry point (bridge handler, sync fallback, async
+/// fetch-and-execute) with no handler call and no fetch;
+/// absent key defaults on, matching Android.
+final class Session1893GestureMuteGateTests: XCTestCase {
+    private let assetId = UUID(
+        uuidString: "11111111-2222-4333-8444-555555555555")!
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "Session1893GestureMuteGateTests"
+        defaults = UserDefaults(suiteName: suiteName)
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults = nil
+        suiteName = nil
+        super.tearDown()
+    }
+
+    @MainActor
+    func testAbsentKeyDefaultsOnAndSetterPersists() {
+        let store = CommerceInventoryStore()
+        store.gesturesEnabledDefaults = defaults
+        XCTAssertTrue(store.gesturesEnabled)
+        store.gesturesEnabled = false
+        XCTAssertFalse(store.gesturesEnabled)
+        XCTAssertEqual(
+            defaults.object(
+                forKey: CommerceInventoryStore
+                    .gesturesEnabledDefaultsKey) as? Bool,
+            false)
+        store.gesturesEnabled = true
+        XCTAssertTrue(store.gesturesEnabled)
+    }
+
+    @MainActor
+    func testMutedSyncPlayRefusesBeforeHandler() {
+        let store = CommerceInventoryStore()
+        store.gesturesEnabledDefaults = defaults
+        store.gesturesEnabled = false
+        var handlerCalls: [String] = []
+        store.onPlayGesture = { id in
+            handlerCalls.append(id)
+            return true
+        }
+        store.onPlayGestureAsset = { id in
+            handlerCalls.append(id)
+            return true
+        }
+        XCTAssertFalse(store.playGesture(
+            itemId: assetId.uuidString))
+        XCTAssertFalse(store.playGestureAsset(
+            assetId: assetId.uuidString))
+        XCTAssertEqual(handlerCalls, [])
+        // Unmuted: handler precedence is restored.
+        store.gesturesEnabled = true
+        XCTAssertTrue(store.playGestureAsset(
+            assetId: assetId.uuidString))
+        XCTAssertEqual(handlerCalls, [assetId.uuidString])
+    }
+
+    @MainActor
+    func testMutedAsyncPlayRefusesWithoutFetch() async {
+        let store = CommerceInventoryStore()
+        store.gesturesEnabledDefaults = defaults
+        store.gesturesEnabled = false
+        store.bindSession(
+            gridKey: "agni", name: "Tester Resident",
+            agentId: UUID())
+        store.applyCapabilities([
+            "ViewerAsset":
+                "https://sim.secondlife.com/cap/viewer-asset",
+        ])
+        var fetchCount = 0
+        store.onFetchGestureAsset = { _, _, _ in
+            fetchCount += 1
+            return Data()
+        }
+        let played = await store.playGestureAsset(
+            assetId: assetId)
+        XCTAssertFalse(played)
+        XCTAssertEqual(fetchCount, 0)
+    }
+}

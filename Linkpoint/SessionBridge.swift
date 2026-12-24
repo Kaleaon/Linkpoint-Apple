@@ -4717,9 +4717,8 @@ final class SessionBridge {
                 speechRange: speechRange,
                 channel: channel,
                 gestureTriggers: self.socialChatStore.gestureTriggers,
-                gesturesEnabled: UserDefaults.standard
-                    .object(forKey: "gestures_enabled")
-                    as? Bool ?? true,
+                gesturesEnabled: self.commerceInventoryStore
+                    .gesturesEnabled,
                 locale: .current
             ) {
             case .empty:

@@ -848,6 +848,32 @@ final class CommerceInventoryStore {
     @ObservationIgnored var inventoryLogoffDefaults: UserDefaults = .standard
     @ObservationIgnored private var spendLedgerAccount: (gridKey: String, name: String)?
     @ObservationIgnored var spendLedgerDefaults: UserDefaults = .standard
+
+    // Session 1893: gestures-enabled master toggle lifted
+    // to the store. Android gates playGesture /
+    // playGestureItem on areGesturesEnabled(); iOS had the
+    // toggle only as @AppStorage in the two gesture sheets
+    // plus a UserDefaults read in the chat-send path, so
+    // the store play entry points (bridge handler and the
+    // c1017 fetch-and-execute fallback alike) played while
+    // muted whenever a caller forgot the sheet gate. One
+    // key, absent = on (Android default); the sheets'
+    // @AppStorage and this property read/write the same
+    // defaults entry, so they stay in sync.
+    static let gesturesEnabledDefaultsKey = "gestures_enabled"
+    @ObservationIgnored var gesturesEnabledDefaults: UserDefaults = .standard
+    var gesturesEnabled: Bool {
+        get {
+            gesturesEnabledDefaults
+                .object(forKey: Self.gesturesEnabledDefaultsKey)
+                as? Bool ?? true
+        }
+        set {
+            gesturesEnabledDefaults.set(
+                newValue,
+                forKey: Self.gesturesEnabledDefaultsKey)
+        }
+    }
     @ObservationIgnored var spendLedgerClockMs: () -> Int64 = {
         Int64(Date().timeIntervalSince1970 * 1_000)
     }
@@ -3124,6 +3150,10 @@ final class CommerceInventoryStore {
 
     @discardableResult
     func playGesture(itemId: String) -> Bool {
+        // Session 1893: muted gestures never play, bridge
+        // handler or fallback (Android areGesturesEnabled
+        // gate in playGesture).
+        guard gesturesEnabled else { return false }
         // Session 1872 (Android 691e2e19): a gesture item
         // whose asset id is a sentinel texture id is never
         // played or activated over the circuit.
@@ -3140,9 +3170,8 @@ final class CommerceInventoryStore {
         // the item's asset and execute its steps (Android
         // playGestureItem load-then-execute). Accepted
         // only when connected with a fetchable asset id;
-        // the gestures-enabled gate still lives with the
-        // sheet toggle / bridge handler, owed a lift to
-        // the store so this fallback honours it too.
+        // the gestures-enabled gate above (s1893) covers
+        // this fallback and the bridge handler alike.
         guard hasActiveSession,
               let itemUuid = UUID(uuidString: itemId),
               let assetId = inventoryItemForGesture(
@@ -3160,6 +3189,9 @@ final class CommerceInventoryStore {
 
     @discardableResult
     func playGestureAsset(assetId: String) -> Bool {
+        // Session 1893: muted gestures never play (see
+        // playGesture).
+        guard gesturesEnabled else { return false }
         // Session 1872 (Android 691e2e19): sentinel texture
         // ids name no gesture asset to play.
         if let assetUuid = UUID(uuidString: assetId),
@@ -3195,7 +3227,10 @@ final class CommerceInventoryStore {
         assetId: UUID,
         itemId: UUID? = nil
     ) async -> Bool {
-        guard CapabilityAssetSentinelPolicy.mayFetch(
+        // Session 1893: muted gestures refuse before any
+        // fetch, like sentinel ids and a missing session.
+        guard gesturesEnabled,
+              CapabilityAssetSentinelPolicy.mayFetch(
                   id: assetId),
               hasActiveSession else {
             return false
