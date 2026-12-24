@@ -448,14 +448,27 @@ final class BackgroundAssetCacheEngine {
 
             // 2. Active `.anim` tracks driving this avatar's posture.
             if let appearance {
-                for animId in appearance.animations where animId != nullId {
+                // Sentinel anim ids name no .anim asset
+                // (Android 38c528d0): skip null/invisible/
+                // BoM like warmTexture; blank/real kept.
+                for animId in appearance.animations
+                where animId != nullId
+                    && !AvatarTextureSlots.isInvisibleTexture(animId)
+                    && !AvatarTextureSlots.isBomSentinel(animId) {
                     if seenAnims.insert(animId).inserted { hooks.requestAnim(animId) }
                 }
             }
 
             // 3. Body attachments: rigged meshes, sculpts, glTF PBR materials, face textures.
             for att in bodyAttachments[avatar.localId] ?? [] {
-                if let sculptId = att.sculptAssetId, sculptId != nullId {
+                // Same sentinel guard for attachment
+                // sculpt/mesh ids (Android 38c528d0);
+                // material ids below already refuse the
+                // wider isSentinelMaterialId set.
+                if let sculptId = att.sculptAssetId,
+                   sculptId != nullId,
+                   !AvatarTextureSlots.isInvisibleTexture(sculptId),
+                   !AvatarTextureSlots.isBomSentinel(sculptId) {
                     if att.sculptIsMesh {
                         if seenMeshes.insert(sculptId).inserted { hooks.requestMesh(sculptId) }
                     } else {

@@ -1426,3 +1426,125 @@ final class Mirror999SentinelTests: XCTestCase {
         XCTAssertEqual(ordinaryLayer.metallicRoughnessTextureId, ordinary)
     }
 }
+
+// Session 1888 (Android 38c528d0): avatar prefetch
+// skips sentinel mesh/sculpt/material/anim ids.
+// Android vectors verbatim (bomUpper/invisible);
+// material was already guarded wider on iOS
+// (isSentinelMaterialId), anim + sculpt/mesh were
+// null-only. Blank sculpt stays requested, matching
+// Android's null/invisible/BoM-only guard.
+final class Session1888PrefetchSentinelTests: XCTestCase {
+    private final class Scene: BackgroundAssetSceneSource {
+        let selfId = UUID(
+            uuidString: "40000000-0000-0000-0000-000000000001")!
+        let bom = UUID(
+            uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+        let invisible = UUID(
+            uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+        let blank = UUID(
+            uuidString: "5748decc-f629-461c-9a36-a35a221fe21f")!
+        let realMesh = UUID(
+            uuidString: "40000000-0000-0000-0000-000000000002")!
+        let realMaterial = UUID(
+            uuidString: "40000000-0000-0000-0000-000000000003")!
+        let realAnim = UUID(
+            uuidString: "40000000-0000-0000-0000-000000000004")!
+
+        private func object(
+            _ localId: Int64,
+            parentId: Int64,
+            isAvatar: Bool = false,
+            materialIds: [UUID] = [],
+            sculptAssetId: UUID? = nil,
+            sculptIsMesh: Bool = false
+        ) -> AvatarPrefetchObject {
+            AvatarPrefetchObject(
+                localId: localId,
+                fullId: isAvatar ? selfId : nil,
+                parentId: parentId,
+                isAvatar: isAvatar,
+                worldPosition: SIMD3<Float>(100, 100, 25),
+                attachmentPoint: 1,
+                faceTextureIds: [],
+                materialIds: materialIds,
+                sculptAssetId: sculptAssetId,
+                sculptIsMesh: sculptIsMesh
+            )
+        }
+
+        func snapshotObjects() -> [AvatarPrefetchObject] {
+            [
+                object(1, parentId: 0, isAvatar: true),
+                object(
+                    10, parentId: 1,
+                    materialIds: [bom, invisible, realMaterial],
+                    sculptAssetId: bom, sculptIsMesh: true
+                ),
+                object(11, parentId: 1, sculptAssetId: invisible),
+                object(
+                    12, parentId: 1,
+                    sculptAssetId: realMesh, sculptIsMesh: true
+                ),
+                object(13, parentId: 1, sculptAssetId: blank),
+            ]
+        }
+
+        func sceneVersion() -> Int64 { 1 }
+        func worldPosition(of localId: Int64) -> SIMD3<Float>? {
+            nil
+        }
+        func attachmentRoot(
+            of object: AvatarPrefetchObject
+        ) -> AvatarPrefetchObject? { object }
+        func object(localId: Int64) -> AvatarPrefetchObject? {
+            localId == 1
+                ? object(1, parentId: 0, isAvatar: true) : nil
+        }
+        func avatarAppearance(
+            for fullId: UUID
+        ) -> AvatarAppearanceSnapshot? {
+            AvatarAppearanceSnapshot(
+                bakedTextureIds: [:],
+                animations: [
+                    bom, invisible,
+                    UUID(uuidString:
+                        "00000000-0000-0000-0000-000000000000")!,
+                    realAnim,
+                ]
+            )
+        }
+    }
+
+    func testPrefetchSkipsSentinelMeshSculptMaterialAnim() {
+        let scene = Scene()
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "linkpoint-prefetch-sentinel-\(UUID().uuidString)"
+            )
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let engine = BackgroundAssetCacheEngine(
+            cacheManager: AssetCacheManager(
+                rootDir: tempDir,
+                totalLimitBytes: 64 * 1024 * 1024
+            )
+        )
+        var meshes = Set<UUID>()
+        var sculpts = Set<UUID>()
+        var materials = Set<UUID>()
+        var anims = Set<UUID>()
+        var hooks = AvatarPrefetchHooks()
+        hooks.requestMesh = { meshes.insert($0) }
+        hooks.requestSculpt = { sculpts.insert($0) }
+        hooks.requestMaterial = { materials.insert($0) }
+        hooks.requestAnim = { anims.insert($0) }
+        engine.prefetchAvatarAssets(
+            scene: scene, selfId: scene.selfId,
+            hooks: hooks, maxAvatars: 2
+        )
+        XCTAssertEqual(meshes, [scene.realMesh])
+        XCTAssertEqual(sculpts, [scene.blank])
+        XCTAssertEqual(materials, [scene.realMaterial])
+        XCTAssertEqual(anims, [scene.realAnim])
+    }
+}
