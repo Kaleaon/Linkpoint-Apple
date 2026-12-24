@@ -64,6 +64,11 @@ enum AppearanceBakeCasPolicy {
 
     enum Effect: Equatable {
         case cancelDebouncedBake
+        /// Cancel the already-started legacy bake of this
+        /// generation AND wait for it to stop (Android
+        /// c3c21b5d cancel + join) before the explicit
+        /// save publishes any terminal state.
+        case cancelAndAwaitRunningLegacyBake(generation: Int)
         case dispatchLegacyBake(
             generation: Int, isRebake: Bool, forcedIndices: Set<Int>
         )
@@ -159,6 +164,61 @@ enum AppearanceBakeCasPolicy {
         if state.runningGeneration == generation {
             state.runningGeneration = 0
         }
+    }
+
+    // MARK: - Explicit appearance save preemption
+
+    /// Session 1889, Android c3c21b5d ("Wait for started
+    /// legacy bake before explicit appearance save"): an
+    /// explicit appearance save first cancels the pending
+    /// debounced bake, then cancels AND waits for a legacy
+    /// bake that already started, and only then publishes
+    /// its terminal state -- otherwise the late legacy
+    /// bake overwrites e.g. a no-modify save failure.
+    /// Pending forced indices are dropped, not merged:
+    /// the explicit save supersedes them. The running
+    /// generation is invalidated here, so a bake that
+    /// wakes after cancellation publishes nothing
+    /// (mayPublishBakeState). The caller applies the
+    /// effects in order, awaits the cancel-and-await
+    /// effect to completion, re-checks its own
+    /// cancellation (Android ensureActive after join),
+    /// and holds save serialisation throughout so no new
+    /// bake can dispatch in between. An empty result
+    /// means nothing was pending or running.
+    static func explicitAppearanceSavePreemption(
+        _ state: inout State
+    ) -> [Effect] {
+        var effects: [Effect] = []
+        if state.hasPendingDebounced {
+            effects.append(.cancelDebouncedBake)
+        }
+        state.pendingRebake = false
+        state.pendingForcedIndices = []
+        state.hasPendingDebounced = false
+        if state.runningGeneration != 0 {
+            effects.append(.cancelAndAwaitRunningLegacyBake(
+                generation: state.runningGeneration
+            ))
+            state.runningGeneration = 0
+        }
+        return effects
+    }
+
+    /// Terminal-state gate after preemption effects have
+    /// completed: the save itself must not have been
+    /// cancelled while waiting, the preempted generation
+    /// must no longer be able to publish, and no other
+    /// bake may have started in the meantime.
+    static func explicitSaveMayPublishTerminal(
+        _ state: State,
+        preemptedGeneration: Int,
+        saveCancelled: Bool
+    ) -> Bool {
+        !saveCancelled
+            && state.runningGeneration == 0
+            && !mayPublishBakeState(
+                state, generation: preemptedGeneration)
     }
 
     // MARK: - Scene lifecycle
