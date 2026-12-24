@@ -50,7 +50,13 @@ final class SoundPcmCache: @unchecked Sendable {
     func get(soundId: UUID) -> DecodedSoundClip? {
         // Session 1871 (Android 4bf5604c): sentinel
         // texture ids name no sound; never serve a
-        // poisoned PCM entry for one.
+        // poisoned PCM entry for one. Mirror cycle
+        // 1029 (Android 56a3bedc): the set includes
+        // the default-avatar texture UUID, inherited
+        // via isSentinelMaterialId (s1904) -- every
+        // sound door (peek/put/load/preload) shares
+        // CapabilityAssetSentinelPolicy, so no
+        // separate isSentinelSoundId predicate.
         guard CapabilityAssetSentinelPolicy.mayServePeek(id: soundId)
         else { return nil }
         let key = soundId.uuidString.lowercased()

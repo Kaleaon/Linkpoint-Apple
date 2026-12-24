@@ -502,7 +502,11 @@ private final class LockedCounter: @unchecked Sendable {
 }
 
 /// Session 1871 (Android 4bf5604c): sentinel texture
-/// ids fail closed in the sound pipeline.
+/// ids fail closed in the sound pipeline. Mirror
+/// cycle 1029 (Android 56a3bedc): default-avatar
+/// added to the sound sentinel list, mirroring
+/// CapabilityAssetCacheTest; iOS inherits the
+/// refusal via isSentinelMaterialId (s1904).
 final class Session1871SentinelTests: XCTestCase {
     private var sentinels: [UUID] {
         [
@@ -510,6 +514,7 @@ final class Session1871SentinelTests: XCTestCase {
             AvatarTextureSlots.blankId,
             AvatarTextureSlots.imgInvisible,
             AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.imgDefaultAvatar,
             AvatarTextureSlots.bomHead,
             AvatarTextureSlots.bomAux3,
         ]
