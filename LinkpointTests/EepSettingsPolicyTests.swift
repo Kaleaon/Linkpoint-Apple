@@ -1081,3 +1081,58 @@ final class Session1878LegacyBakedTests: XCTestCase {
         }
     }
 }
+
+// Session 1886 (Android 79f7e0c9): EEP sky/water
+// texture BoM sentinel masking, Android EnvTest
+// vectors verbatim (fallback ids take the viewer
+// default, sun takes nil, invisible kept).
+final class Session1886EnvironmentTextureTests: XCTestCase {
+    private let bomUpper = UUID(
+        uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+    private let invisible = UUID(
+        uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+    private let fallback = UUID(
+        uuidString: "40000000-0000-0000-0000-000000000001")!
+    private let nullId = CapabilityAssetNullIdPolicy.nullId
+
+    func testBomEnvironmentTextureFallsBackLikeNil() {
+        // cloud/bloom/moon/rainbow/halo and water
+        // normal/transparent share this guard.
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .environmentTextureId(
+                    bomUpper, fallback: fallback),
+            fallback)
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .environmentTextureId(
+                    nullId, fallback: fallback),
+            fallback)
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .environmentTextureId(
+                    nil, fallback: fallback),
+            fallback)
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .environmentTextureId(
+                    invisible, fallback: fallback),
+            invisible)
+    }
+
+    func testBomSunTextureMaskedToNil() {
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .environmentSunTextureId(bomUpper))
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .environmentSunTextureId(nullId))
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .environmentSunTextureId(nil))
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .environmentSunTextureId(invisible),
+            invisible)
+    }
+}

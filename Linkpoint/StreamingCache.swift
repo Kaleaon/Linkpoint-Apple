@@ -2508,6 +2508,44 @@ enum CapabilityAssetSentinelPolicy {
         ids.map(terrainDetailTextureId)
     }
 
+    // Session 1886 (Android 79f7e0c9): the same
+    // texture rule for EEP sky/water texture ids
+    // (cloud/bloom/moon/rainbow/halo, water
+    // normal/transparent, and the sun disc) -- a
+    // BoM sentinel names no sky/water texture, so
+    // it masks like the null UUID, while
+    // blank/invisible stay real. Android masks in
+    // Env.normalizeSky/normalizeWater (fallback ids
+    // take the viewer default; the sun id takes
+    // null, i.e. no disc). The iOS EEP settings
+    // parse lives in linkpoint-base (base-owned,
+    // owed there); EepSettingsPolicy is fetch-plan
+    // only. This is the model-layer guard the
+    // base-gateway environment population passes
+    // through, so a sentinel never reaches
+    // fetch/bind as a sky/water texture id.
+
+    /// EEP sky/water texture id with a viewer
+    /// default: the fallback for a missing, null,
+    /// or BoM sentinel id; blank/invisible stay
+    /// real. Covers cloud/bloom/moon/rainbow/halo
+    /// and water normal/transparent.
+    static func environmentTextureId(
+        _ id: UUID?,
+        fallback: UUID
+    ) -> UUID {
+        snapshotOrInsigniaId(id) ?? fallback
+    }
+
+    /// EEP sun texture id: nil (no disc) for a
+    /// missing, null, or BoM sentinel id;
+    /// blank/invisible stay real.
+    static func environmentSunTextureId(
+        _ id: UUID?
+    ) -> UUID? {
+        snapshotOrInsigniaId(id)
+    }
+
     /// PBR terrain material id: nil for a
     /// missing, null, or BoM sentinel id (legacy
     /// diffuse); blank/invisible stay real.
