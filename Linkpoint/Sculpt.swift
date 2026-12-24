@@ -223,4 +223,24 @@ enum SculptSentinelPolicy {
     static func mayServePeek(_ id: UUID) -> Bool { mayRequest(id) }
 
     static func mayServeFailure(_ id: UUID) -> Bool { mayRequest(id) }
+
+    /// Session 1900 (Android 94f1341e loadedSculpts):
+    /// the bulk snapshot seam fails closed the same
+    /// way - a legacy poisoned sentinel entry never
+    /// reaches snapshot consumers. Blank stays served
+    /// (real texture asset); null/invisible/BoM do not.
+    static func mayServeInSnapshot(_ id: UUID) -> Bool {
+        mayRequest(id)
+    }
+
+    /// Filter a completed-entries snapshot to the ids
+    /// the per-id peek/request/failure paths would
+    /// serve. Generic over the decoded image type so
+    /// the future iOS SculptFetcher cache can hand its
+    /// completed entries straight through.
+    static func loadedSculpts<Value>(
+        from completed: [UUID: Value]
+    ) -> [UUID: Value] {
+        completed.filter { mayServeInSnapshot($0.key) }
+    }
 }

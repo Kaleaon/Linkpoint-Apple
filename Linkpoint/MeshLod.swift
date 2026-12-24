@@ -331,6 +331,18 @@ final class MeshLodStore {
         base &* 31 &+ (lodName.map(lodSignatureTerm) ?? 0)
     }
 
+    /// Bulk snapshot of decoded meshes, keyed per
+    /// (id, LOD) as held (session 1900, Android
+    /// 94f1341e loadedMeshes): a legacy poisoned
+    /// sentinel entry is never served to snapshot
+    /// consumers (diagnostics, offline renderer),
+    /// even though the feed points already refuse
+    /// sentinels - defense in depth at the bulk seam,
+    /// matching Android. Removal/clear stay unguarded.
+    func loadedMeshes() -> [MeshLodKey: DecodedMeshRecord] {
+        decoded.filter { !Self.isSentinelId($0.key.assetId) }
+    }
+
     /// Number of decoded (id, LOD) records held.
     var decodedCount: Int { decoded.count }
 

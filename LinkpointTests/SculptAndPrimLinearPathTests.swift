@@ -243,3 +243,50 @@ final class Session1870SentinelTests: XCTestCase {
             assetId: AvatarTextureSlots.blankId))
     }
 }
+
+/// Session 1900 (Android 94f1341e): bulk loadedMeshes /
+/// loadedSculpts snapshots fail closed for sentinel ids.
+final class Session1900SnapshotSentinelTests: XCTestCase {
+    func testLoadedMeshesSnapshotServesNoSentinel() {
+        let store = MeshLodStore()
+        let record = DecodedMeshRecord(
+            lod: "high_lod", triangleCount: 1, vertexCount: 3)
+        for id in [AvatarTextureSlots.nullId,
+                   AvatarTextureSlots.blankId,
+                   AvatarTextureSlots.imgInvisible,
+                   AvatarTextureSlots.imgTransparent,
+                   AvatarTextureSlots.bomHead,
+                   AvatarTextureSlots.bomAux3] {
+            store.noteDecoded(id: id, lod: "high_lod", record: record)
+        }
+        XCTAssertTrue(store.loadedMeshes().isEmpty)
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000387")!
+        store.noteDecoded(
+            id: ordinary, lod: "high_lod", record: record)
+        XCTAssertEqual(
+            store.loadedMeshes(),
+            [MeshLodKey(assetId: ordinary, lod: "high_lod"): record])
+    }
+
+    func testLoadedSculptsSnapshotFiltersSentinelsKeepsBlank() {
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000387")!
+        let completed: [UUID: Int] = [
+            AvatarTextureSlots.nullId: 1,
+            AvatarTextureSlots.imgInvisible: 2,
+            AvatarTextureSlots.imgTransparent: 3,
+            AvatarTextureSlots.bomHead: 4,
+            AvatarTextureSlots.bomAux3: 5,
+            AvatarTextureSlots.blankId: 6,
+            ordinary: 7,
+        ]
+        XCTAssertEqual(
+            SculptSentinelPolicy.loadedSculpts(from: completed),
+            [AvatarTextureSlots.blankId: 6, ordinary: 7])
+        XCTAssertFalse(SculptSentinelPolicy.mayServeInSnapshot(
+            AvatarTextureSlots.nullId))
+        XCTAssertTrue(SculptSentinelPolicy.mayServeInSnapshot(
+            AvatarTextureSlots.blankId))
+    }
+}
