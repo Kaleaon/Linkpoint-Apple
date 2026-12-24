@@ -191,8 +191,15 @@ struct LightImageParams: Equatable, Sendable {
     let focus: Double
     let ambiance: Double
 
-    /// True when the light has a projection texture (non-zero UUID).
-    var isSpotlight: Bool { texture != nil }
+    /// True when the light has a projection texture
+    /// (non-zero UUID). A BoM sentinel names no
+    /// projection texture, so it is never a spot
+    /// however constructed; blank/invisible stay real
+    /// (Android 227e8608).
+    var isSpotlight: Bool {
+        texture.map { !AvatarTextureSlots.isBomSentinel($0) }
+            ?? false
+    }
 
     /// Constructor defaults (zero texture, fov π/2, focus 0,
     /// ambiance 0 — `llprimitive.cpp:4108-4116`).
@@ -204,8 +211,13 @@ struct LightImageParams: Equatable, Sendable {
     /// size 28).
     static func parse(data: Data) -> LightImageParams? {
         guard data.count >= 28 else { return nil }
+        // BoM sentinel = no projection texture, masked
+        // like nil (Android 227e8608).
+        let parsed = Self.uuid(from: data, at: 0)
         return LightImageParams(
-            texture: Self.uuid(from: data, at: 0),
+            texture: parsed.flatMap {
+                AvatarTextureSlots.isBomSentinel($0) ? nil : $0
+            },
             fov: readF32LE(data, 16),
             focus: readF32LE(data, 20),
             ambiance: readF32LE(data, 24)

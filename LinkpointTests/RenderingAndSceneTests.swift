@@ -1947,3 +1947,35 @@ final class MeshLodStoreNullId1864Tests: XCTestCase {
         XCTAssertEqual(store.downloadCount, 1)
     }
 }
+
+// Mirror cycle 1012 (Android 227e8608): BoM sentinel
+// light-projection texture masks like nil.
+final class Mirror1012LightImageSentinelTests: XCTestCase {
+    func testBomSentinelLightImageTextureMasksLikeNil() {
+        let bomUpper = UUID(
+            uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317"
+        )!
+        let parsed = LightImageParams.parse(
+            data: LightImageParams(
+                texture: bomUpper, fov: 1, focus: 0, ambiance: 0
+            ).encode()
+        )!
+        XCTAssertNil(parsed.texture)
+        XCTAssertFalse(parsed.isSpotlight)
+        XCTAssertFalse(
+            LightImageParams(
+                texture: bomUpper, fov: 1, focus: 0, ambiance: 0
+            ).isSpotlight
+        )
+        let invisible = UUID(
+            uuidString: "38b86f85-2575-52a9-a531-23108d8da837"
+        )!
+        let kept = LightImageParams.parse(
+            data: LightImageParams(
+                texture: invisible, fov: 1, focus: 0, ambiance: 0
+            ).encode()
+        )!
+        XCTAssertEqual(kept.texture, invisible)
+        XCTAssertTrue(kept.isSpotlight)
+    }
+}
