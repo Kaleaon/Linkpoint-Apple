@@ -2112,4 +2112,49 @@ enum CapabilityAssetSentinelPolicy {
     static func mayServeFailure(id: UUID) -> Bool {
         !isSentinelId(id)
     }
+
+    // Session 1873 (Android 1200901f): raw .oxp
+    // export fetches. iOS has no raw-export fetcher
+    // yet, so this is the policy seam that fetcher
+    // consumes, gated BEFORE any disk-cache serve or
+    // HTTP/UDP fetch (a poisoned sentinel cache entry
+    // must never be served either). The texture rule
+    // is deliberately narrower than mayFetch: the
+    // blank, built-in invisible, and transparent
+    // textures are real texture assets a face can
+    // legitimately carry, so they stay fetchable for
+    // texture export; only the null UUID and Bakes
+    // on Mesh sentinels name no texture asset.
+    // Non-texture export refuses the full sentinel
+    // set, matching the notecard/landmark/LSL paths
+    // (s1872).
+
+    /// Android fetchRawAssetBytesForExport
+    /// texture-typed asset types, verbatim.
+    static let rawExportTextureAssetTypes: Set<Int> =
+        [0, 12, 15, 18, 19]
+
+    /// Raw texture export gate: false only for the
+    /// null UUID and BoM sentinels.
+    static func mayFetchRawTextureForExport(
+        id: UUID
+    ) -> Bool {
+        !CapabilityAssetNullIdPolicy.isNullId(id)
+            && !AvatarTextureSlots.isBomSentinel(id)
+    }
+
+    /// Raw asset export gate by asset type:
+    /// texture-typed slots use the narrower texture
+    /// rule; every other type (sound, notecard,
+    /// script, animation, material, ...) refuses
+    /// the full sentinel set.
+    static func mayFetchRawAssetForExport(
+        id: UUID,
+        assetType: Int
+    ) -> Bool {
+        if rawExportTextureAssetTypes.contains(assetType) {
+            return mayFetchRawTextureForExport(id: id)
+        }
+        return mayFetch(id: id)
+    }
 }

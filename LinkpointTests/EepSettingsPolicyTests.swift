@@ -409,3 +409,83 @@ final class Session1871SettingsSentinelTests: XCTestCase {
         XCTAssertTrue(CapabilityAssetSentinelPolicy.mayFetch(id: ordinary))
     }
 }
+
+/// Session 1873 (Android 1200901f): raw .oxp export
+/// sentinel refusal, blank/invisible textures kept.
+final class Session1873RawExportTests: XCTestCase {
+    func test1873RawTextureExportRefusesNullAndBomOnly() {
+        XCTAssertFalse(
+            CapabilityAssetSentinelPolicy
+                .mayFetchRawTextureForExport(
+                    id: AvatarTextureSlots.nullId))
+        for id in [AvatarTextureSlots.bomHead,
+                   AvatarTextureSlots.bomAux3] {
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawTextureForExport(id: id),
+                "\(id)")
+        }
+        // Real textures a face can carry stay fetchable.
+        for id in [AvatarTextureSlots.blankId,
+                   AvatarTextureSlots.imgInvisible,
+                   AvatarTextureSlots.imgTransparent] {
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawTextureForExport(id: id),
+                "\(id)")
+        }
+    }
+
+    func test1873RawAssetExportByType() {
+        let sentinels = [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+        // Non-texture types refuse the full set.
+        for id in sentinels {
+            for assetType in [1, 7, 10, 20, 57] {
+                XCTAssertFalse(
+                    CapabilityAssetSentinelPolicy
+                        .mayFetchRawAssetForExport(
+                            id: id, assetType: assetType),
+                    "\(id) type \(assetType)")
+            }
+        }
+        // Texture-typed slots keep blank/invisible,
+        // refuse BoM and null.
+        for assetType in [0, 12, 15, 18, 19] {
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawAssetForExport(
+                        id: AvatarTextureSlots.blankId,
+                        assetType: assetType))
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawAssetForExport(
+                        id: AvatarTextureSlots.imgInvisible,
+                        assetType: assetType))
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawAssetForExport(
+                        id: AvatarTextureSlots.bomHead,
+                        assetType: assetType))
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawAssetForExport(
+                        id: AvatarTextureSlots.nullId,
+                        assetType: assetType))
+        }
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000187")!
+        for assetType in [0, 1, 7, 10, 20, 57] {
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .mayFetchRawAssetForExport(
+                        id: ordinary, assetType: assetType))
+        }
+    }
+}
