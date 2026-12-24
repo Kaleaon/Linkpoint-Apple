@@ -620,7 +620,8 @@ final class SharedRenderResourcePool {
     /// Retrieve a pooled decoded texture without re-decoding or
     /// hitting disk.
     func getTexture(id: UUID) -> SharedTextureEntry? {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return nil }
         textureLock.lock(); defer { textureLock.unlock() }
         if let entry = textureEntries[id] {
             _textureHits += 1
@@ -634,7 +635,8 @@ final class SharedRenderResourcePool {
     /// Peek without mutating hit/miss stats (useful for preload
     /// checks). Does NOT move the entry in LRU order.
     func peekTexture(id: UUID) -> SharedTextureEntry? {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return nil }
         textureLock.lock(); defer { textureLock.unlock() }
         return textureEntries[id]
     }
@@ -649,7 +651,8 @@ final class SharedRenderResourcePool {
         metalTopDownLevel0: Data? = nil
     ) -> SharedTextureEntry {
         let dataBytes = SharedRenderResourcePool.estimateTextureBytes(data)
-        if SharedRenderPoolNullIdPolicy.isNullId(id) {
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) {
             return SharedTextureEntry(
                 id: id, data: data, dataBytes: dataBytes,
                 metalTopDownLevel0: metalTopDownLevel0
@@ -703,7 +706,8 @@ final class SharedRenderResourcePool {
     func attachMetalTopDownLevel0(
         id: UUID, expectedData: PooledTextureData, slab: Data
     ) {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return }
         textureLock.lock(); defer { textureLock.unlock() }
         guard let existing = textureEntries[id] else { return }
         guard existing.data == expectedData else { return }
@@ -727,7 +731,8 @@ final class SharedRenderResourcePool {
         prepareTopDownSlab: Bool = false,
         enqueueGpuUploadIfPooled: Bool = false
     ) -> SharedTextureEntry? {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return nil }
         return textureStreamer.requestStreamAsync(
             fetcher: fetcher, id: id, priorityTier: priorityTier,
             distanceSq: distanceSq,
@@ -747,7 +752,8 @@ final class SharedRenderResourcePool {
         priorityScore: Float = 0,
         prepareTopDownSlab: Bool = false
     ) -> Bool {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return false }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return false }
         return textureStreamer.prefetchMipAsync(
             fetcher: fetcher, id: id,
             targetMaxDimension: targetMaxDimension,
@@ -775,7 +781,8 @@ final class SharedRenderResourcePool {
         id: UUID, priorityTier: Int, distanceSq: Float,
         highPriority: Bool? = nil
     ) -> Bool {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return false }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return false }
         return textureStreamer.enqueueReadyForGpuIfPooled(
             id: id, priorityTier: priorityTier, distanceSq: distanceSq,
             highPriority: highPriority
@@ -784,7 +791,8 @@ final class SharedRenderResourcePool {
     }
 
     func streamState(id: UUID) -> TextureStreamState? {
-        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return nil }
         return textureStreamer.streamState(id: id)
     }
 
@@ -1100,6 +1108,20 @@ enum SharedRenderPoolNullIdPolicy {
 
     static func isNullId(_ id: UUID) -> Bool {
         CapabilityAssetNullIdPolicy.isNullId(id)
+    }
+
+    /// Session 1894 (Android a59b5124): BoM sentinel
+    /// ids name a baked avatar slot, never a fetchable
+    /// asset, so texture paths fail closed for them
+    /// exactly like the null UUID. Geometry keys keep
+    /// the null-only rule below; blank/invisible stay
+    /// fetchable; removal paths stay unguarded so a
+    /// legacy poisoned entry can still be cleaned up.
+    static func isNonFetchableTextureId(
+        _ id: UUID
+    ) -> Bool {
+        isNullId(id)
+            || AvatarTextureSlots.isBomSentinel(id)
     }
 
     static func isNullGeometryKey(

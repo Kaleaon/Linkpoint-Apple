@@ -484,18 +484,26 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     // MARK: - TextureFetchSource
 
     func peek(id: UUID) -> PooledTextureData? {
+        // Android a59b5124 (s1894): a stale null/BoM
+        // sentinel entry is never served.
+        guard TextureFetcherNullIdPolicy
+            .mayServePeek(id: id) else { return nil }
         lock.lock()
         defer { lock.unlock() }
         return fullCache.get(id)
     }
 
     func peekMip(id: UUID) -> PooledTextureData? {
+        guard TextureFetcherNullIdPolicy
+            .mayServePeek(id: id) else { return nil }
         lock.lock()
         defer { lock.unlock() }
         return mipCache.get(id)
     }
 
     func hasAny(id: UUID) -> Bool {
+        guard TextureFetcherNullIdPolicy
+            .mayReportState(id: id) else { return false }
         lock.lock()
         defer { lock.unlock() }
         return fullCache.contains(id) || mipCache.contains(id)

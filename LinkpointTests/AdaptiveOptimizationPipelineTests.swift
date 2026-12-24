@@ -1257,6 +1257,56 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertEqual(pool.textureCount, 1)
     }
 
+    func testBoMSentinelTextureStreamingFailsClosed1894() {
+        // Session 1894: Android a59b5124 refuses BoM
+        // sentinel ids in shared texture streaming
+        // queues exactly like the null UUID.
+        let bomId = AvatarTextureSlots.bomHead
+        let fetcher = TestFetchSource()
+        fetcher.full[bomId] = testTextureData(dim: 128, preview: false)
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024
+        )
+        defer { pool.shutdown() }
+        let data = sampleTexture(dim: 8, fill: 0x33)
+        let candidate = pool.putTexture(id: bomId, data: data)
+        XCTAssertEqual(candidate.id, bomId)
+        XCTAssertEqual(pool.textureCount, 0)
+        XCTAssertNil(pool.getTexture(id: bomId))
+        XCTAssertNil(pool.peekTexture(id: bomId))
+        XCTAssertNil(pool.requestTextureAsync(
+            fetcher: fetcher, id: bomId,
+            priorityTier: TexturePriorityTier.selfAvatar,
+            distanceSq: 1, targetMaxDimension: 128,
+            highPriority: true
+        ))
+        XCTAssertFalse(pool.prefetchTextureMipAsync(
+            fetcher: fetcher, id: bomId, targetMaxDimension: 32
+        ))
+        XCTAssertFalse(pool.enqueueReadyForGpuIfPooled(
+            id: bomId,
+            priorityTier: TexturePriorityTier.selfAvatar,
+            distanceSq: 1
+        ))
+        XCTAssertNil(pool.streamState(id: bomId))
+        XCTAssertEqual(pool.stats().streamingQueued, 0)
+        XCTAssertFalse(TextureFetcherNullIdPolicy.mayRequest(id: bomId))
+        XCTAssertFalse(TextureFetcherNullIdPolicy.mayServePeek(id: bomId))
+        XCTAssertFalse(TextureFetcherNullIdPolicy.mayReportState(id: bomId))
+        // Geometry keys keep the null-only rule.
+        XCTAssertFalse(
+            SharedRenderPoolNullIdPolicy.isNullGeometryKey(
+                .mesh(assetId: bomId, lod: "high", mirrorMask: 0)
+            )
+        )
+        let nearNull = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001")!
+        XCTAssertTrue(TextureFetcherNullIdPolicy.mayRequest(id: nearNull))
+        pool.putTexture(id: nearNull, data: data)
+        XCTAssertNotNil(pool.getTexture(id: nearNull))
+    }
+
     func testLuminanceBumpRefusesNullBomInvisible997() {
         // Cycle 997: Android efc36121 refuses null / BoM /
         // invisible diffuse ids for legacy luminance bumps.

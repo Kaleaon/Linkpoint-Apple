@@ -188,7 +188,8 @@ final class SharedTextureStreamer {
     }
 
     func streamState(id: UUID) -> TextureStreamState? {
-        if TextureFetcherNullIdPolicy.isNullId(id) { return nil }
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return nil }
         stateLock.lock(); defer { stateLock.unlock() }
         return tracks[id]?.status
     }
@@ -209,8 +210,10 @@ final class SharedTextureStreamer {
         enqueueGpuUploadIfPooled: Bool = false
     ) -> SharedTextureEntry? {
         // Android TextureFetcher null-UUID fail-closed
-        // (3ca3c75c): no pool/fetcher/track/queue touch.
-        if TextureFetcherNullIdPolicy.isNullId(id) { return nil }
+        // (3ca3c75c) + BoM sentinel (a59b5124, s1894):
+        // no pool/fetcher/track/queue touch.
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return nil }
         let safeTarget = clampTarget(
             targetMaxDimension ?? fetcher.maxDimension,
             fetcher: fetcher
@@ -362,7 +365,8 @@ final class SharedTextureStreamer {
         priorityScore: Float = 0,
         prepareTopDownSlab: Bool = false
     ) -> Bool {
-        if TextureFetcherNullIdPolicy.isNullId(id) { return false }
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return false }
         if pool.peekTexture(id: id) != nil { return false }
         stateLock.lock()
         if tracks[id] != nil {
@@ -531,6 +535,10 @@ final class SharedTextureStreamer {
         id: UUID, priorityTier: Int, distanceSq: Float,
         highPriority: Bool? = nil
     ) -> Bool {
+        // Android a59b5124: never queue a BoM/null id
+        // for GPU upload, even if a legacy entry pooled.
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return false }
         guard let entry = pool.peekTexture(id: id) else { return false }
         enqueueReadyForGpuBounded(
             id: id, priorityTier: priorityTier, distanceSq: distanceSq,
@@ -904,22 +912,33 @@ enum TextureFetcherNullIdPolicy {
         CapabilityAssetNullIdPolicy.isNullId(id)
     }
 
+    /// Session 1894 (Android a59b5124): BoM sentinel
+    /// ids fail closed exactly like the null UUID in
+    /// the shared texture streaming queues and fetcher
+    /// peeks; blank/invisible stay fetchable.
+    static func isNonFetchableTextureId(
+        _ id: UUID
+    ) -> Bool {
+        isNullId(id)
+            || AvatarTextureSlots.isBomSentinel(id)
+    }
+
     /// Request/observe gate: false for the null id, so
     /// no fetch starts and no cache entry is created.
     static func mayRequest(id: UUID) -> Bool {
-        !isNullId(id)
+        !isNonFetchableTextureId(id)
     }
 
     /// Peek gate (full + preview mip): a poisoned
     /// null-id entry is never served.
     static func mayServePeek(id: UUID) -> Bool {
-        !isNullId(id)
+        !isNonFetchableTextureId(id)
     }
 
     /// hasAny/failure/requestedTargetDimension gate:
     /// false/nil for the null id, never a recorded
     /// failure or target.
     static func mayReportState(id: UUID) -> Bool {
-        !isNullId(id)
+        !isNonFetchableTextureId(id)
     }
 }
