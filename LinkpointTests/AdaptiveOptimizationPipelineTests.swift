@@ -1474,6 +1474,33 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertTrue(SplitSpecularSentinelPolicy.mayUpload(
             specularTextureId: ordinary,
             specularColorTextureId: ordinary))
+        // Mirror cycle 1032 (Android a35df814): blank and
+        // default-avatar are real fetchable textures, so
+        // packing/uploading a split-specular source from
+        // them stays allowed in either slot, matching the
+        // luminance-bump caches' disallowed set. Transparent
+        // refusal above was already pinned (session 1868).
+        for allowed in [
+            FaceAppearance.blankId,
+            AvatarTextureSlots.imgDefaultAvatar,
+        ] {
+            XCTAssertFalse(SplitSpecularSentinelPolicy
+                .isDisallowedSplitSpecularTextureId(allowed))
+            XCTAssertFalse(SplitSpecularSentinelPolicy
+                .hasDisallowedTextureId(
+                    specularTextureId: allowed,
+                    specularColorTextureId: ordinary))
+            XCTAssertTrue(SplitSpecularSentinelPolicy.mayPack(
+                specularTextureId: allowed,
+                specularColorTextureId: ordinary))
+            XCTAssertTrue(SplitSpecularSentinelPolicy.mayUpload(
+                specularTextureId: ordinary,
+                specularColorTextureId: allowed))
+        }
+        XCTAssertTrue(SplitSpecularSentinelPolicy.mayPack(
+            specularTextureId: FaceAppearance.blankId,
+            specularColorTextureId:
+                AvatarTextureSlots.imgDefaultAvatar))
         XCTAssertTrue(AvatarTextureSlots.isInvisibleTexture(
             AvatarTextureSlots.imgTransparent))
         XCTAssertFalse(AvatarTextureSlots.isInvisibleTexture(ordinary))

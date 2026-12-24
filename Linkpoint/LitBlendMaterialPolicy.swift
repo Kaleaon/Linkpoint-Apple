@@ -512,7 +512,10 @@ public enum LitBlendMaterialPolicy {
 /// so this is the fail-closed seam that cache must consult
 /// at getOrEnqueue / put / getOrUpload, exactly where
 /// Android SplitSpecularPackCache and the Filament/GLES
-/// upload caches refuse.
+/// upload caches refuse. Blank and default-avatar are
+/// real fetchable textures and stay allowed in either
+/// slot (Android a35df814 pin), matching the luminance-
+/// bump caches' disallowed set.
 public enum SplitSpecularSentinelPolicy {
     /// True for a source id that must never be fetched or
     /// packed as a split-specular source; mirrors Android
