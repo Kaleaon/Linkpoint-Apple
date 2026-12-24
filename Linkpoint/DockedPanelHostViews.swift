@@ -8704,10 +8704,16 @@ import SwiftUI
 struct HopPanelHostView: View {
     let controller: HopItineraryController
     let state: HopItineraryUiState
-    var labels: HopPanelLabels = HopPanelLabels()
+    /// Nil resolves per-locale labels from the catalog
+    /// (s1867); a host may still inject explicit labels.
+    var labels: HopPanelLabels? = nil
     var onTeleportLaunched: () -> Void = {}
 
+    @Environment(\.locale) private var locale
+
     var body: some View {
+        let labels = labels
+            ?? HopPanelLabels.localized(in: locale)
         let model = HopPanelHostModel(state: state, labels: labels)
         HopPanelSheetView(
             state: state,
@@ -8725,3 +8731,49 @@ struct HopPanelHostView: View {
     }
 }
 #endif
+
+extension HopPanelLabels {
+    /// Dotted catalog keys in field order (s1867): only the
+    /// three panel fields with a verbatim Android hop string
+    /// already catalogued in s1862. The other five fields
+    /// (emptyItineraries, activeBadge, pendingStatus,
+    /// visitedStatus, deferredStatus) have no Android
+    /// hop-panel string to mirror: Android's empty_hint and
+    /// no_stops_hint are different sentences, and Active /
+    /// Pending / Visited / Deferred never stand alone there
+    /// (deferred exists only as the stop tag). They keep
+    /// their English defaults rather than invented
+    /// translations; extend this list when Android adds
+    /// panel keys.
+    static let catalogKeys = [
+        "hop_itinerary.hud_empty",
+        "hop_itinerary.hud_paused_badge",
+        "hop_itinerary.hud_completed",
+    ]
+
+    /// Per-locale labels for the catalogued fields, mirroring
+    /// `HopHudLabels.localized`: each resolves through its
+    /// typed `L10n` key in `locale`, and a bundle miss
+    /// (resolved value still the raw key, or empty) keeps
+    /// the English default.
+    static func localized(
+        in locale: Locale,
+        bundle: Bundle = .main,
+        resolve: ((L10nKey) -> String)? = nil
+    ) -> HopPanelLabels {
+        let fields: [(WritableKeyPath<HopPanelLabels, String>, L10nKey)] = [
+            (\.emptyStops, L10n.HopItinerary.hudEmpty),
+            (\.pausedBadge, L10n.HopItinerary.hudPausedBadge),
+            (\.completedBadge, L10n.HopItinerary.hudCompleted),
+        ]
+        var labels = HopPanelLabels()
+        for (field, key) in fields {
+            let value = resolve?(key)
+                ?? key.localized(in: locale, bundle: bundle)
+            if value != key.rawValue && !value.isEmpty {
+                labels[keyPath: field] = value
+            }
+        }
+        return labels
+    }
+}

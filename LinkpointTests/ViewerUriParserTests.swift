@@ -1218,3 +1218,49 @@ final class HopPanelHost1866Tests: XCTestCase {
             .selectStop("s1"), on: controller))
     }
 }
+
+/// s1867: per-locale HopPanelLabels over the s1862 catalog.
+final class HopPanelLabels1867Tests: XCTestCase {
+    func testLocalizedResolvesCataloguedFieldsOnly() {
+        let labels = HopPanelLabels.localized(
+            in: Locale(identifier: "fr"),
+            resolve: { key in
+                switch key.rawValue {
+                case "hop_itinerary.hud_empty":
+                    return "Aucune etape"
+                case "hop_itinerary.hud_paused_badge":
+                    return "En pause"
+                default:
+                    return key.rawValue
+                }
+            })
+        XCTAssertEqual(labels.emptyStops, "Aucune etape")
+        XCTAssertEqual(labels.pausedBadge, "En pause")
+        // Bundle miss keeps the English default.
+        XCTAssertEqual(labels.completedBadge, "Tour complete")
+        // No Android hop-panel string: English defaults stay.
+        XCTAssertEqual(labels.emptyItineraries, "No hop tours yet")
+        XCTAssertEqual(labels.activeBadge, "Active")
+        XCTAssertEqual(labels.pendingStatus, "Pending")
+        XCTAssertEqual(labels.visitedStatus, "Visited")
+        XCTAssertEqual(labels.deferredStatus, "Deferred")
+        XCTAssertEqual(labels.statusLabel(.deferred), "Deferred")
+    }
+
+    func testCatalogKeysMatchTypedHudKeys() {
+        XCTAssertEqual(HopPanelLabels.catalogKeys, [
+            "hop_itinerary.hud_empty",
+            "hop_itinerary.hud_paused_badge",
+            "hop_itinerary.hud_completed",
+        ])
+        XCTAssertEqual(
+            L10n.HopItinerary.hudEmpty.rawValue,
+            HopPanelLabels.catalogKeys[0])
+        XCTAssertEqual(
+            L10n.HopItinerary.hudPausedBadge.rawValue,
+            HopPanelLabels.catalogKeys[1])
+        XCTAssertEqual(
+            L10n.HopItinerary.hudCompleted.rawValue,
+            HopPanelLabels.catalogKeys[2])
+    }
+}
