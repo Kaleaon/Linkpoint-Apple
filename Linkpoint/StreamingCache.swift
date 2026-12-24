@@ -2792,4 +2792,87 @@ enum CapabilityAssetSentinelPolicy {
         return "Inventory script \"\(itemName)\""
             + " has no readable asset ID"
     }
+
+    // Session 1901 (Android 36950850): sentinel ids
+    // fail closed in LegacyMaterialFetcher. The glTF
+    // MaterialFetcher already refused the full
+    // sentinel set, but the legacy (Blinn-Phong)
+    // fetcher refused only the null UUID, so a legacy
+    // material slot carrying a blank, invisible, or
+    // BoM texture sentinel (corrupt or hand-edited
+    // prim data) enqueued a doomed RenderMaterials
+    // fetch, cached the result or a failure tombstone
+    // for it, and put() stored a material under the
+    // sentinel id. iOS has no LegacyMaterialFetcher
+    // type yet (legacy resolution lives behind the
+    // base bridge), so this is the policy seam that
+    // fetcher consumes, beside the s1871 sentinel
+    // policy it extends: every per-id path --
+    // peek/isPending/failure/put/invalidate/request --
+    // refuses the full set, invalidate included
+    // exactly as Android scopes it (a poisoned entry
+    // is never served, so refusing its invalidation
+    // changes nothing observable). The sentinel set
+    // is isSentinelId verbatim: null, blank, built-in
+    // invisible/transparent, BoM.
+
+    /// Android isSentinelLegacyMaterialId: the null
+    /// and blank UUIDs, built-in invisible textures,
+    /// and Bakes on Mesh sentinels can never name a
+    /// legacy material.
+    static func isSentinelLegacyMaterialId(
+        _ id: UUID
+    ) -> Bool {
+        isSentinelId(id)
+    }
+
+    /// Request gate: false for every sentinel, so no
+    /// RenderMaterials fetch is issued and no
+    /// cache/failure entry is created.
+    static func mayRequestLegacyMaterial(
+        id: UUID
+    ) -> Bool {
+        !isSentinelLegacyMaterialId(id)
+    }
+
+    /// Peek gate: a poisoned sentinel entry is never
+    /// served, even if one somehow exists.
+    static func mayServeLegacyMaterialPeek(
+        id: UUID
+    ) -> Bool {
+        !isSentinelLegacyMaterialId(id)
+    }
+
+    /// Pending gate: a sentinel is never reported
+    /// queued or in flight.
+    static func mayReportLegacyMaterialPending(
+        id: UUID
+    ) -> Bool {
+        !isSentinelLegacyMaterialId(id)
+    }
+
+    /// Failure gate: no recorded failure is served
+    /// for a sentinel id.
+    static func mayServeLegacyMaterialFailure(
+        id: UUID
+    ) -> Bool {
+        !isSentinelLegacyMaterialId(id)
+    }
+
+    /// Put gate: a material is never stored under a
+    /// sentinel id (Android put() early-return).
+    static func mayStoreLegacyMaterial(
+        id: UUID
+    ) -> Bool {
+        !isSentinelLegacyMaterialId(id)
+    }
+
+    /// Invalidate gate: Android invalidate() also
+    /// early-returns for sentinels; the poisoned
+    /// entry it would remove is unservable anyway.
+    static func mayInvalidateLegacyMaterial(
+        id: UUID
+    ) -> Bool {
+        !isSentinelLegacyMaterialId(id)
+    }
 }

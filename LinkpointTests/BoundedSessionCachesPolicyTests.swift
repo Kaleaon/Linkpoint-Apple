@@ -398,3 +398,53 @@ final class Mirror1025NullSnapshotTests: XCTestCase {
                 opaqueIds: []).isEmpty)
     }
 }
+
+/// Session 1901 (Android 36950850): sentinel ids fail
+/// closed on every LegacyMaterialFetcher path.
+final class Session1901LegacyMaterialSentinelTests:
+    XCTestCase {
+    func testSentinelsRefusedOnEveryPath() {
+        let sentinels = [
+            CapabilityAssetNullIdPolicy.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+        ]
+        for id in sentinels {
+            XCTAssertTrue(CapabilityAssetSentinelPolicy
+                .isSentinelLegacyMaterialId(id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy
+                .mayRequestLegacyMaterial(id: id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy
+                .mayServeLegacyMaterialPeek(id: id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy
+                .mayReportLegacyMaterialPending(id: id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy
+                .mayServeLegacyMaterialFailure(id: id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy
+                .mayStoreLegacyMaterial(id: id))
+            XCTAssertFalse(CapabilityAssetSentinelPolicy
+                .mayInvalidateLegacyMaterial(id: id))
+        }
+    }
+
+    func testOrdinaryMaterialIdPassesEveryPath() {
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000001901")!
+        XCTAssertFalse(CapabilityAssetSentinelPolicy
+            .isSentinelLegacyMaterialId(ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy
+            .mayRequestLegacyMaterial(id: ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy
+            .mayServeLegacyMaterialPeek(id: ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy
+            .mayReportLegacyMaterialPending(id: ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy
+            .mayServeLegacyMaterialFailure(id: ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy
+            .mayStoreLegacyMaterial(id: ordinary))
+        XCTAssertTrue(CapabilityAssetSentinelPolicy
+            .mayInvalidateLegacyMaterial(id: ordinary))
+    }
+}
