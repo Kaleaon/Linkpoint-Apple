@@ -993,3 +993,91 @@ final class Mirror1005UploadCompletionTests: XCTestCase {
         }
     }
 }
+
+final class Session1878LegacyBakedTests: XCTestCase {
+    private let policy = CapabilityAssetSentinelPolicy.self
+    private let realBake = UUID(uuidString:
+        "11111111-2222-3333-4444-555555555555")!
+    private let fallbackBake = UUID(uuidString:
+        "66666666-7777-8888-9999-aaaaaaaaaaaa")!
+
+    func test1878BomNewAssetFallsBackToAssetId() {
+        // Android d89a4e53: BoM-upper new_asset with a
+        // real asset_id commits the fallback id, never
+        // the sentinel, with no UDP fallback needed.
+        XCTAssertEqual(
+            policy.legacyBakedTextureUploadId(
+                newAsset: AvatarTextureSlots.bomUpper,
+                assetId: fallbackBake),
+            fallbackBake)
+        // Every BoM sentinel is masked, not just upper.
+        for bom in [AvatarTextureSlots.bomHead,
+                    AvatarTextureSlots.bomLower,
+                    AvatarTextureSlots.bomEyes,
+                    AvatarTextureSlots.bomHair,
+                    AvatarTextureSlots.bomAux1] {
+            XCTAssertEqual(
+                policy.legacyBakedTextureUploadId(
+                    newAsset: bom, assetId: fallbackBake),
+                fallbackBake)
+        }
+        // Null/missing new_asset falls back the same.
+        XCTAssertEqual(
+            policy.legacyBakedTextureUploadId(
+                newAsset: AvatarTextureSlots.nullId,
+                assetId: fallbackBake),
+            fallbackBake)
+        XCTAssertEqual(
+            policy.legacyBakedTextureUploadId(
+                newAsset: nil, assetId: fallbackBake),
+            fallbackBake)
+        // A real new_asset wins over asset_id.
+        XCTAssertEqual(
+            policy.legacyBakedTextureUploadId(
+                newAsset: realBake,
+                assetId: fallbackBake),
+            realBake)
+    }
+
+    func test1878BothMaskedFallsThroughToUdp() {
+        // Both ids BoM/null/missing: nil, so the caller
+        // runs the UDP upload instead of committing a
+        // sentinel baked layer or caching its hash.
+        XCTAssertNil(policy.legacyBakedTextureUploadId(
+            newAsset: AvatarTextureSlots.bomUpper,
+            assetId: AvatarTextureSlots.bomUpper))
+        XCTAssertNil(policy.legacyBakedTextureUploadId(
+            newAsset: AvatarTextureSlots.bomUpper,
+            assetId: AvatarTextureSlots.nullId))
+        XCTAssertNil(policy.legacyBakedTextureUploadId(
+            newAsset: nil, assetId: nil))
+        // The UDP fallback's returned id gets the same
+        // guard: BoM/null/missing commit nothing.
+        XCTAssertNil(policy.legacyBakedTextureUdpUploadId(
+            AvatarTextureSlots.bomUpper))
+        XCTAssertNil(policy.legacyBakedTextureUdpUploadId(
+            AvatarTextureSlots.nullId))
+        XCTAssertNil(
+            policy.legacyBakedTextureUdpUploadId(nil))
+        XCTAssertEqual(
+            policy.legacyBakedTextureUdpUploadId(realBake),
+            realBake)
+    }
+
+    func test1878BlankInvisibleTransparentStayReal() {
+        // Texture rule, not the full sentinel set:
+        // blank/invisible/transparent are real texture
+        // assets and stay committable baked ids.
+        for id in [AvatarTextureSlots.blankId,
+                   AvatarTextureSlots.imgInvisible,
+                   AvatarTextureSlots.imgTransparent] {
+            XCTAssertEqual(
+                policy.legacyBakedTextureUploadId(
+                    newAsset: id, assetId: fallbackBake),
+                id)
+            XCTAssertEqual(
+                policy.legacyBakedTextureUdpUploadId(id),
+                id)
+        }
+    }
+}

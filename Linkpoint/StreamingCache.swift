@@ -2328,6 +2328,55 @@ enum CapabilityAssetSentinelPolicy {
                 inventoryItemId: item ?? resolved)
     }
 
+    // Session 1878 (Android d89a4e53): BoM sentinel
+    // ids in a legacy baked-texture upload reply are
+    // masked exactly like the null UUID. Android's
+    // uploadLegacyBakedTexture normalized only the
+    // null UUID in the UploadBakedTexture completion
+    // reply, so an IMG_USE_BAKED_* sentinel returned
+    // as new_asset/asset_id was committed as the
+    // baked layer id (AgentSetAppearance +
+    // lastBakedTextures) with its bake hash cached:
+    // the layer rendered the BoM placeholder and
+    // never re-uploaded. iOS has no legacy
+    // baked-upload client yet, so this is the policy
+    // seam that port consumes, beside the cycle-1005
+    // upload-completion masking above: a BoM (or
+    // null/missing) new_asset falls back to asset_id,
+    // a BoM/null asset_id falls through to the UDP
+    // upload, and the UDP fallback's returned id gets
+    // the same guard -- nil means commit nothing and
+    // cache no bake hash. Blank/invisible/transparent
+    // stay real texture assets, as on texture
+    // uploads (the texture rule, not the full
+    // sentinel set).
+
+    /// UploadBakedTexture completion id: the first
+    /// of new_asset / asset_id that names a minted
+    /// bake; nil when both are missing, null, or BoM
+    /// sentinels, so the caller runs the UDP upload
+    /// instead of committing a sentinel layer.
+    static func legacyBakedTextureUploadId(
+        newAsset: UUID?,
+        assetId: UUID?
+    ) -> UUID? {
+        uploadCompletionAssetId(
+            newAsset, assetType: "texture")
+            ?? uploadCompletionAssetId(
+                assetId, assetType: "texture")
+    }
+
+    /// UDP baked-upload fallback id: nil for a
+    /// missing, null, or BoM sentinel return, so no
+    /// sentinel is committed as the baked layer or
+    /// cached under its bake hash; blank/invisible/
+    /// transparent remain committable texture ids.
+    static func legacyBakedTextureUdpUploadId(
+        _ id: UUID?
+    ) -> UUID? {
+        uploadCompletionAssetId(id, assetType: "texture")
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.
