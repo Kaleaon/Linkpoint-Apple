@@ -491,3 +491,163 @@ enum GestureStepExecutionPolicy {
         }
     }
 }
+
+/// Session 1891: step-execution host consuming the
+/// s1890 policy (Android executeGestureSteps /
+/// executeLocalGesturePreview, ViewerSessionGestureHandler
+/// at 4a689822). Live: disconnected at entry returns,
+/// disconnect mid-gesture breaks; sentinel animation /
+/// sound steps never reach the sinks; started animations
+/// are tracked in start order, a stop step untracks, a
+/// wait-for-animations step waits on the started snapshot
+/// then untracks it, and cancellation stops every still-
+/// started animation (when still connected) before
+/// rethrowing. Wait time is capped at Android
+/// GestureEngine.MAX_WAIT_SECONDS (30 s) live and 15 s in
+/// local preview. Local preview: animation steps are
+/// skipped entirely, sound/chat go to the local sinks
+/// (chat trimmed, empty dropped), and the stop-preview
+/// sink always fires, cancellation included. Chat text is
+/// handed to the sink raw live / trimmed local - channel
+/// parsing and RLVA gating stay with the caller's chat
+/// path, exactly as Android parses/gates before sending;
+/// this host invents no chat behaviour. Sinks are the
+/// session's: AgentAnimation / SoundTrigger / ChatFromViewer
+/// live, preview callbacks local. MainActor because the
+/// iOS store/session shell is; UNVERIFIED-ON-APPLE.
+@MainActor
+enum GestureStepExecutionHost {
+    static let maxLiveWaitMilliseconds = 30_000
+    static let maxLocalWaitMilliseconds = 15_000
+
+    struct Sinks {
+        var animation: (UUID, Bool) -> Void = { _, _ in }
+        var sound: (UUID) -> Void = { _ in }
+        var chat: (String) -> Void = { _ in }
+        var localChat: (String) -> Void = { _ in }
+        var localSound: (UUID) -> Void = { _ in }
+        var stopLocalPreview: () -> Void = {}
+        var isConnected: () -> Bool = { true }
+        /// Wait `milliseconds` and/or for `animations`;
+        /// false means disconnected - stop executing.
+        var wait: (Int, [UUID]) async throws -> Bool = {
+            milliseconds, _ in
+            if milliseconds > 0 {
+                try await Task.sleep(
+                    nanoseconds: UInt64(milliseconds)
+                        * 1_000_000)
+            }
+            return true
+        }
+    }
+
+    static func execute(
+        steps: [GestureStep],
+        localOnly: Bool = false,
+        sinks: Sinks
+    ) async throws {
+        if localOnly {
+            try await executeLocalPreview(
+                steps: steps, sinks: sinks)
+            return
+        }
+        guard sinks.isConnected() else { return }
+        var startedAnimations: [UUID] = []
+        do {
+            for step in steps {
+                guard sinks.isConnected() else { break }
+                switch step.kind {
+                case .animation(_, let assetId, let stop):
+                    guard !GestureStepExecutionPolicy
+                        .isSentinelStepAssetId(assetId)
+                    else { continue }
+                    sinks.animation(assetId, !stop)
+                    if stop {
+                        startedAnimations.removeAll {
+                            $0 == assetId
+                        }
+                    } else if !startedAnimations
+                        .contains(assetId) {
+                        startedAnimations.append(assetId)
+                    }
+                case .sound(_, let assetId, _):
+                    guard !GestureStepExecutionPolicy
+                        .isSentinelStepAssetId(assetId)
+                    else { continue }
+                    sinks.sound(assetId)
+                case .chat(let text, _):
+                    sinks.chat(text)
+                case .wait(
+                    let seconds, let waitForTime,
+                    let waitForAnimations):
+                    let delay = waitMilliseconds(
+                        seconds: seconds,
+                        waitForTime: waitForTime,
+                        cap: maxLiveWaitMilliseconds)
+                    let animsToWait = waitForAnimations
+                        ? startedAnimations : []
+                    if delay > 0 || !animsToWait.isEmpty {
+                        guard try await sinks.wait(
+                            delay, animsToWait)
+                        else { return }
+                    }
+                    if !animsToWait.isEmpty {
+                        startedAnimations.removeAll {
+                            animsToWait.contains($0)
+                        }
+                    }
+                }
+            }
+        } catch is CancellationError {
+            if sinks.isConnected() {
+                for assetId in startedAnimations {
+                    sinks.animation(assetId, false)
+                }
+            }
+            throw CancellationError()
+        }
+    }
+
+    private static func executeLocalPreview(
+        steps: [GestureStep],
+        sinks: Sinks
+    ) async throws {
+        defer { sinks.stopLocalPreview() }
+        for step in steps {
+            switch step.kind {
+            case .animation:
+                continue
+            case .sound(_, let assetId, _):
+                guard !GestureStepExecutionPolicy
+                    .isSentinelStepAssetId(assetId)
+                else { continue }
+                sinks.localSound(assetId)
+            case .chat(let text, _):
+                let rendered = text.trimmingCharacters(
+                    in: .whitespacesAndNewlines)
+                if !rendered.isEmpty {
+                    sinks.localChat(rendered)
+                }
+            case .wait(let seconds, let waitForTime, _):
+                let delay = waitMilliseconds(
+                    seconds: seconds,
+                    waitForTime: waitForTime,
+                    cap: maxLocalWaitMilliseconds)
+                if delay > 0 {
+                    guard try await sinks.wait(delay, [])
+                    else { return }
+                }
+            }
+        }
+    }
+
+    static func waitMilliseconds(
+        seconds: Double,
+        waitForTime: Bool,
+        cap: Int
+    ) -> Int {
+        guard waitForTime, seconds.isFinite,
+              seconds > 0 else { return 0 }
+        return min(Int(seconds * 1000), cap)
+    }
+}

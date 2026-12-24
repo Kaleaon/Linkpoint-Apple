@@ -978,3 +978,138 @@ final class Session1890GestureStepSentinelTests: XCTestCase {
                 AvatarTextureSlots.imgTransparent))
     }
 }
+
+/// Session 1891: gesture step-execution host (Android
+/// executeGestureSteps live + local preview semantics).
+@MainActor
+final class Session1891GestureStepHostTests: XCTestCase {
+    private let realAnim = UUID(
+        uuidString: "11111111-1111-4111-8111-111111111111")!
+    private let realSound = UUID(
+        uuidString: "22222222-2222-4222-8222-222222222222")!
+
+    func testLiveSkipsSentinelsTracksWaitsCaps() async throws {
+        var events: [String] = []
+        var waits: [(Int, [UUID])] = []
+        var sinks = GestureStepExecutionHost.Sinks()
+        sinks.animation = { id, start in
+            events.append("anim \(id) \(start)")
+        }
+        sinks.sound = { events.append("sound \($0)") }
+        sinks.chat = { events.append("chat \($0)") }
+        sinks.wait = { delay, anims in
+            waits.append((delay, anims))
+            return true
+        }
+        let steps = [
+            GestureStep(kind: .animation(
+                name: "bom", assetId: AvatarTextureSlots.bomHead,
+                stop: false)),
+            GestureStep(kind: .animation(
+                name: "wave", assetId: realAnim, stop: false)),
+            GestureStep(kind: .sound(
+                name: "blank",
+                assetId: AvatarTextureSlots.blankId, flags: 0)),
+            GestureStep(kind: .sound(
+                name: "chime", assetId: realSound, flags: 0)),
+            GestureStep(kind: .chat(text: "/1 hi", flags: 0)),
+            GestureStep(kind: .wait(
+                seconds: 999, waitForTime: true,
+                waitForAnimations: true)),
+            GestureStep(kind: .animation(
+                name: "wave", assetId: realAnim, stop: true)),
+        ]
+        try await GestureStepExecutionHost.execute(
+            steps: steps, sinks: sinks)
+        XCTAssertEqual(events, [
+            "anim \(realAnim) true",
+            "sound \(realSound)",
+            "chat /1 hi",
+            "anim \(realAnim) false",
+        ])
+        XCTAssertEqual(waits.count, 1)
+        XCTAssertEqual(waits.first?.0, 30_000)
+        XCTAssertEqual(waits.first?.1, [realAnim])
+    }
+
+    func testLiveDisconnectedAndCancellationStopsStarted()
+        async {
+        var events: [String] = []
+        var sinks = GestureStepExecutionHost.Sinks()
+        sinks.animation = { id, start in
+            events.append("anim \(id) \(start)")
+        }
+        sinks.isConnected = { false }
+        try? await GestureStepExecutionHost.execute(
+            steps: [GestureStep(kind: .animation(
+                name: "wave", assetId: realAnim,
+                stop: false))],
+            sinks: sinks)
+        XCTAssertEqual(events, [])
+
+        sinks.isConnected = { true }
+        sinks.wait = { _, _ in throw CancellationError() }
+        do {
+            try await GestureStepExecutionHost.execute(
+                steps: [
+                    GestureStep(kind: .animation(
+                        name: "wave", assetId: realAnim,
+                        stop: false)),
+                    GestureStep(kind: .wait(
+                        seconds: 5, waitForTime: true,
+                        waitForAnimations: false)),
+                ],
+                sinks: sinks)
+            XCTFail("cancellation must rethrow")
+        } catch is CancellationError {
+            XCTAssertEqual(events, [
+                "anim \(realAnim) true",
+                "anim \(realAnim) false",
+            ])
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+    }
+
+    func testLocalPreviewSkipsAnimTrimsChatAlwaysStops()
+        async throws {
+        var events: [String] = []
+        var delays: [Int] = []
+        var sinks = GestureStepExecutionHost.Sinks()
+        sinks.animation = { _, _ in events.append("anim") }
+        sinks.sound = { _ in events.append("live-sound") }
+        sinks.localSound = { events.append("sound \($0)") }
+        sinks.localChat = { events.append("chat \($0)") }
+        sinks.stopLocalPreview = { events.append("stop") }
+        sinks.wait = { delay, _ in
+            delays.append(delay)
+            return true
+        }
+        try await GestureStepExecutionHost.execute(
+            steps: [
+                GestureStep(kind: .animation(
+                    name: "wave", assetId: realAnim,
+                    stop: false)),
+                GestureStep(kind: .sound(
+                    name: "bom",
+                    assetId: AvatarTextureSlots.bomAux3,
+                    flags: 0)),
+                GestureStep(kind: .sound(
+                    name: "chime", assetId: realSound,
+                    flags: 0)),
+                GestureStep(kind: .chat(
+                    text: "  hello  ", flags: 0)),
+                GestureStep(kind: .chat(
+                    text: "   ", flags: 0)),
+                GestureStep(kind: .wait(
+                    seconds: 999, waitForTime: true,
+                    waitForAnimations: true)),
+            ],
+            localOnly: true,
+            sinks: sinks)
+        XCTAssertEqual(events, [
+            "sound \(realSound)", "chat hello", "stop",
+        ])
+        XCTAssertEqual(delays, [15_000])
+    }
+}

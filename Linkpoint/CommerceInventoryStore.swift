@@ -909,6 +909,17 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCopyInventoryFromNotecard: ((UUID, UUID, UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onPlayGesture: ((String) -> Bool)?
     @ObservationIgnored var onPlayGestureAsset: ((String) -> Bool)?
+    // Session 1891 gesture step-execution sinks: live
+    // SoundTrigger / chat (raw text; channel parse +
+    // RLVA gate stay in the caller's chat path) and
+    // local-preview callbacks. Nil drops the step -
+    // no invented send path. Animation steps reuse
+    // onStartAnimation / onStopAnimation below.
+    @ObservationIgnored var onGestureSoundTrigger: ((UUID) -> Void)?
+    @ObservationIgnored var onGestureChat: ((String) -> Void)?
+    @ObservationIgnored var onGestureLocalChat: ((String) -> Void)?
+    @ObservationIgnored var onGestureLocalSound: ((UUID) -> Void)?
+    @ObservationIgnored var onStopGestureLocalPreview: (() -> Void)?
     @ObservationIgnored var onStartAnimation: ((String) -> Void)?
     @ObservationIgnored var onStopAnimation: ((String) -> Void)?
     @ObservationIgnored var onStopAllAnimations: (() -> Void)?
@@ -3133,6 +3144,49 @@ final class CommerceInventoryStore {
             return false
         }
         return onPlayGestureAsset?(assetId) ?? false
+    }
+
+    /// Session 1891: run a parsed gesture's steps through
+    /// GestureStepExecutionHost (Android
+    /// executeGestureSteps). Live animation steps go to
+    /// the existing start/stop animation handlers; sound
+    /// and chat steps fail closed when their sink is
+    /// unwired. Local preview never touches live sinks.
+    func executeGestureSteps(
+        _ asset: GestureAsset,
+        localOnly: Bool = false
+    ) async throws {
+        var sinks = GestureStepExecutionHost.Sinks()
+        sinks.animation = { [weak self] assetId, start in
+            guard let self else { return }
+            if start {
+                onStartAnimation?(assetId.uuidString)
+            } else {
+                onStopAnimation?(assetId.uuidString)
+            }
+        }
+        sinks.sound = { [weak self] assetId in
+            self?.onGestureSoundTrigger?(assetId)
+        }
+        sinks.chat = { [weak self] text in
+            self?.onGestureChat?(text)
+        }
+        sinks.localChat = { [weak self] text in
+            self?.onGestureLocalChat?(text)
+        }
+        sinks.localSound = { [weak self] assetId in
+            self?.onGestureLocalSound?(assetId)
+        }
+        sinks.stopLocalPreview = { [weak self] in
+            self?.onStopGestureLocalPreview?()
+        }
+        sinks.isConnected = { [weak self] in
+            self?.hasActiveSession ?? false
+        }
+        try await GestureStepExecutionHost.execute(
+            steps: asset.steps,
+            localOnly: localOnly,
+            sinks: sinks)
     }
 
     func startAnimation(id: String) {
