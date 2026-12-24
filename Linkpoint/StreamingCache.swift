@@ -2111,7 +2111,13 @@ enum CapabilityAssetNullIdPolicy {
 // settings slot carrying the blank, built-in
 // invisible, or a Bakes on Mesh sentinel enqueued a
 // doomed ViewerAsset download and failure tombstone
-// and could serve a poisoned entry. iOS has no
+// and could serve a poisoned entry. Session 1905
+// (Android 01ca0ca5) adds the default-avatar texture
+// UUID to the Anim/Settings predicates; iOS inherits
+// it here because isSentinelId delegates to
+// isSentinelMaterialId, widened in session 1904 --
+// pinned by the s1871 sentinel list, no second
+// predicate to drift. iOS has no
 // AnimFetcher / SettingsAssetFetcher type yet (asset
 // fetch lives behind the base bridge), so this is
 // the policy seam those conformers consume, beside

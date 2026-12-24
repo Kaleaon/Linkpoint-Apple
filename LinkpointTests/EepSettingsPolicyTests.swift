@@ -360,6 +360,10 @@ final class EepSettingsPolicyTests: XCTestCase {
 
 /// Session 1871 (Android 4bf5604c): sentinel texture
 /// ids fail closed for settings + capability assets.
+/// Session 1905 (Android 01ca0ca5): default-avatar
+/// added to the shared anim/settings sentinel list,
+/// mirroring CapabilityAssetCacheTest; iOS inherits
+/// the refusal via isSentinelMaterialId (s1904).
 final class Session1871SettingsSentinelTests: XCTestCase {
     private var sentinels: [UUID] {
         [
@@ -367,6 +371,7 @@ final class Session1871SettingsSentinelTests: XCTestCase {
             AvatarTextureSlots.blankId,
             AvatarTextureSlots.imgInvisible,
             AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.imgDefaultAvatar,
             AvatarTextureSlots.bomHead,
             AvatarTextureSlots.bomAux3,
         ]

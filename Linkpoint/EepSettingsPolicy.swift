@@ -79,7 +79,9 @@ enum EepSettingsPolicy {
         // fetcher refuses the whole sentinel set, not
         // just the null UUID -- blank/invisible/BoM
         // settings ids plan no fetch and mark no row
-        // usable.
+        // usable. Session 1905 (Android 01ca0ca5):
+        // default-avatar joins that set via the shared
+        // predicate (session 1904).
         return CapabilityAssetSentinelPolicy.mayFetch(id: id)
     }
 }
