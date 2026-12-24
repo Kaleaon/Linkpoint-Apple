@@ -1227,7 +1227,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         for key in nullKeys {
             XCTAssertTrue(
                 SharedRenderPoolNullIdPolicy
-                    .isNullGeometryKey(key)
+                    .isNonFetchableGeometryKey(key)
             )
             let entry = pool.putGeometry(
                 key: key, faces: [sampleTriangleFace()]
@@ -1244,7 +1244,7 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         )
         XCTAssertFalse(
             SharedRenderPoolNullIdPolicy
-                .isNullGeometryKey(primKey)
+                .isNonFetchableGeometryKey(primKey)
         )
         pool.putGeometry(
             key: primKey, faces: [sampleTriangleFace()]
@@ -1294,12 +1294,47 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertFalse(TextureFetcherNullIdPolicy.mayRequest(id: bomId))
         XCTAssertFalse(TextureFetcherNullIdPolicy.mayServePeek(id: bomId))
         XCTAssertFalse(TextureFetcherNullIdPolicy.mayReportState(id: bomId))
-        // Geometry keys keep the null-only rule.
-        XCTAssertFalse(
-            SharedRenderPoolNullIdPolicy.isNullGeometryKey(
-                .mesh(assetId: bomId, lod: "high", mirrorMask: 0)
+        // Session 1897 (Android 26a3c533): geometry keys
+        // follow the texture rule - BoM-asset Mesh/
+        // Sculpt/RiggedMesh keys never pool or serve.
+        let bomGeometryKeys: [SharedGeometryKey] = [
+            .mesh(
+                assetId: AvatarTextureSlots.bomHead,
+                lod: "high", mirrorMask: 0
+            ),
+            .sculpt(
+                assetId: AvatarTextureSlots.bomUpper,
+                type: 1, mirrorMask: 0
+            ),
+            .riggedMesh(
+                assetId: bomId, lod: "high",
+                maxBoneIndex: 31
+            ),
+        ]
+        for key in bomGeometryKeys {
+            XCTAssertTrue(
+                SharedRenderPoolNullIdPolicy
+                    .isNonFetchableGeometryKey(key)
             )
-        )
+            let entry = pool.putGeometry(
+                key: key, faces: [sampleTriangleFace()]
+            )
+            XCTAssertEqual(entry.faces.count, 1)
+            XCTAssertNil(pool.getGeometry(key: key))
+        }
+        var builds = 0
+        let built = pool.getOrPutFaces(
+            key: bomGeometryKeys[0]
+        ) {
+            builds += 1
+            return [sampleTriangleFace()]
+        }
+        XCTAssertEqual(built?.count, 1)
+        XCTAssertEqual(builds, 1)
+        XCTAssertEqual(pool.geometryCount, 0)
+        XCTAssertEqual(pool.geometryPoolBytes, 0)
+        XCTAssertEqual(pool.geometryHits, 0)
+        XCTAssertEqual(pool.geometryMisses, 0)
         let nearNull = UUID(
             uuidString: "00000000-0000-0000-0000-000000000001")!
         XCTAssertTrue(TextureFetcherNullIdPolicy.mayRequest(id: nearNull))

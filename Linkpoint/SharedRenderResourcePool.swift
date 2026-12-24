@@ -798,7 +798,7 @@ final class SharedRenderResourcePool {
 
     /// Look up a cached geometry entry and update LRU order.
     func getGeometry(key: SharedGeometryKey) -> SharedGeometryEntry? {
-        if SharedRenderPoolNullIdPolicy.isNullGeometryKey(key) { return nil }
+        if SharedRenderPoolNullIdPolicy.isNonFetchableGeometryKey(key) { return nil }
         geometryLock.lock(); defer { geometryLock.unlock() }
         if let entry = geometryEntries[key] {
             _geometryHits += 1
@@ -827,7 +827,7 @@ final class SharedRenderResourcePool {
         metalPacked: [PackedMetalMeshFace]? = nil
     ) -> SharedGeometryEntry {
         let cpuBytes = SharedRenderResourcePool.estimateGeometryBytes(faces)
-        if SharedRenderPoolNullIdPolicy.isNullGeometryKey(key) {
+        if SharedRenderPoolNullIdPolicy.isNonFetchableGeometryKey(key) {
             return SharedGeometryEntry(
                 key: key, faces: faces, cpuBytes: cpuBytes,
                 metalPacked: metalPacked
@@ -1120,8 +1120,7 @@ enum SharedRenderPoolNullIdPolicy {
     /// Session 1894 (Android a59b5124): BoM sentinel
     /// ids name a baked avatar slot, never a fetchable
     /// asset, so texture paths fail closed for them
-    /// exactly like the null UUID. Geometry keys keep
-    /// the null-only rule below; blank/invisible stay
+    /// exactly like the null UUID. Blank/invisible stay
     /// fetchable; removal paths stay unguarded so a
     /// legacy poisoned entry can still be cleaned up.
     static func isNonFetchableTextureId(
@@ -1147,18 +1146,34 @@ enum SharedRenderPoolNullIdPolicy {
             && !isNonFetchableTextureId(id)
     }
 
-    static func isNullGeometryKey(
+    /// Session 1897 (Android 26a3c533): geometry asset
+    /// ids follow the texture rule. A Mesh/Sculpt/
+    /// RiggedMesh key carrying a null/BoM asset id must
+    /// never pool or be served - every avatar face
+    /// bound to a sentinel slot could otherwise share
+    /// one poisoned entry. Prim keys carry no asset id
+    /// and are unaffected; blank/invisible/ordinary
+    /// geometry ids stay pooled. getGeometry returns
+    /// nil without hit/miss stats, putGeometry returns
+    /// the unstored candidate, and getOrPutFaces /
+    /// attachMetalPacked inherit both guards. Removal
+    /// paths stay unguarded for legacy cleanup. (No
+    /// iOS SplitSpecular pack cache exists yet; its
+    /// admission policy already refuses disallowed
+    /// keys, so Android's get-side guard has no iOS
+    /// seam to land on.)
+    static func isNonFetchableGeometryKey(
         _ key: SharedGeometryKey
     ) -> Bool {
         switch key {
         case .prim:
             return false
         case let .mesh(assetId, _, _):
-            return isNullId(assetId)
+            return isNonFetchableTextureId(assetId)
         case let .sculpt(assetId, _, _):
-            return isNullId(assetId)
+            return isNonFetchableTextureId(assetId)
         case let .riggedMesh(assetId, _, _):
-            return isNullId(assetId)
+            return isNonFetchableTextureId(assetId)
         }
     }
 }
