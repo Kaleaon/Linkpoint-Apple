@@ -442,8 +442,23 @@ enum InventoryUploadLlsdCodec {
         )
     }
 
+    /// Which completion reply is being parsed. A
+    /// `NewFileAgentInventory` reply mints both an
+    /// asset and an item, so the surviving real id
+    /// fills both roles (Android 5d5a7f98). An
+    /// update reply (notecard/gesture) mints only a
+    /// new asset for an existing item: a masked
+    /// sentinel asset is reported as the null UUID
+    /// so the caller refreshes instead of stamping
+    /// it (s1877), never as the item id.
+    enum UploadCompletionKind {
+        case newFile(assetType: String)
+        case update(assetType: String)
+    }
+
     static func parseStep2CompletionResponse(
-        _ data: Data
+        _ data: Data,
+        kind: UploadCompletionKind = .newFile(assetType: "")
     ) -> Result<CapabilityUploadCompletion, AssetUploadBridgeError> {
         guard let map = LlsdXmlCodec.parseTopLevelMap(data, options: mapParseOptions) else {
             return .failure(.malformedResponse("Unable to parse LLSD upload completion response."))
@@ -457,17 +472,35 @@ enum InventoryUploadLlsdCodec {
             let detail = map["message"] ?? map["error"] ?? "Unexpected upload completion state: \(state)"
             return .failure(.malformedResponse(detail))
         }
-        guard let assetIdRaw = map["new_asset"] ?? map["asset_id"],
-              let assetId = UUID(uuidString: assetIdRaw),
-              assetId != nullUuid else {
-            let detail = map["message"] ?? map["error"] ?? "Upload completed without a valid new_asset UUID."
-            return .failure(.malformedResponse(detail))
+        let rawAssetId = (map["new_asset"] ?? map["asset_id"])
+            .flatMap(UUID.init(uuidString:))
+        let rawItemId = map["new_inventory_item"]
+            .flatMap(UUID.init(uuidString:))
+        switch kind {
+        case .newFile(let assetType):
+            guard let resolved = CapabilityAssetSentinelPolicy
+                .resolvedUploadCompletion(
+                    assetId: rawAssetId,
+                    itemId: rawItemId,
+                    assetType: assetType
+                ) else {
+                let detail = map["message"] ?? map["error"]
+                    ?? "Asset upload completed without returning an asset or inventory item ID"
+                return .failure(.malformedResponse(detail))
+            }
+            return .success(CapabilityUploadCompletion(
+                assetId: resolved.assetId,
+                inventoryItemId: resolved.inventoryItemId))
+        case .update(let assetType):
+            let assetId = CapabilityAssetSentinelPolicy
+                .uploadCompletionAssetId(
+                    rawAssetId, assetType: assetType)
+                ?? nullUuid
+            return .success(CapabilityUploadCompletion(
+                assetId: assetId,
+                inventoryItemId: CapabilityAssetSentinelPolicy
+                    .uploadCompletionItemId(rawItemId)))
         }
-        let itemId = map["new_inventory_item"].flatMap { raw -> UUID? in
-            guard let parsed = UUID(uuidString: raw), parsed != nullUuid else { return nil }
-            return parsed
-        }
-        return .success(CapabilityUploadCompletion(assetId: assetId, inventoryItemId: itemId))
     }
 
     static func xmlEscape(_ text: String) -> String {
@@ -566,7 +599,8 @@ final class InventoryCapabilityUploadClient: Sendable {
         uploaderURL: URL,
         payload: Data,
         endpointPolicy: EndpointSecurityPolicy = .publicOnly,
-        allowInsecureLocalHttp: Bool = false
+        allowInsecureLocalHttp: Bool = false,
+        assetType: String = ""
     ) async throws -> CapabilityUploadCompletion {
         guard !payload.isEmpty else {
             throw AssetUploadBridgeError.invalidPayload("Upload payload is empty.")
@@ -576,7 +610,9 @@ final class InventoryCapabilityUploadClient: Sendable {
             endpointPolicy: endpointPolicy,
             allowInsecureLocalHttp: allowInsecureLocalHttp
         )
-        return try await performStep2(uploaderURL: validatedUrl, payload: payload)
+        return try await performStep2(
+            uploaderURL: validatedUrl, payload: payload,
+            kind: .newFile(assetType: assetType))
     }
 
     /// Executes Step 1 + Step 2 of `NewFileAgentInventory`.
@@ -596,7 +632,9 @@ final class InventoryCapabilityUploadClient: Sendable {
             endpointPolicy: endpointPolicy
         )
         await onQuote?(quote.uploadPrice)
-        return try await performStep2(uploaderURL: quote.uploaderURL, payload: payload)
+        return try await performStep2(
+            uploaderURL: quote.uploaderURL, payload: payload,
+            kind: .newFile(assetType: request.assetType))
     }
 
     /// Executes Step 1 + Step 2 of `UpdateNotecardAgentInventory`.
@@ -616,7 +654,10 @@ final class InventoryCapabilityUploadClient: Sendable {
             body: step1Body,
             endpointPolicy: endpointPolicy
         )
-        return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedNotecardData)
+        return try await performStep2(
+            uploaderURL: quote.uploaderURL,
+            payload: encodedNotecardData,
+            kind: .update(assetType: "notecard"))
     }
 
     /// Executes Step 1 + Step 2 of `UpdateGestureAgentInventory`.
@@ -636,7 +677,10 @@ final class InventoryCapabilityUploadClient: Sendable {
             body: step1Body,
             endpointPolicy: endpointPolicy
         )
-        return try await performStep2(uploaderURL: quote.uploaderURL, payload: encodedGestureData)
+        return try await performStep2(
+            uploaderURL: quote.uploaderURL,
+            payload: encodedGestureData,
+            kind: .update(assetType: "gesture"))
     }
 
     // MARK: - Private Two-Step Transport
@@ -719,7 +763,11 @@ final class InventoryCapabilityUploadClient: Sendable {
         ).get()
     }
 
-    private func performStep2(uploaderURL: URL, payload: Data) async throws -> CapabilityUploadCompletion {
+    private func performStep2(
+        uploaderURL: URL,
+        payload: Data,
+        kind: InventoryUploadLlsdCodec.UploadCompletionKind
+    ) async throws -> CapabilityUploadCompletion {
         var req = NotecardFetchSession.makeRequest(url: uploaderURL)
         req.httpMethod = "POST"
         req.timeoutInterval = Self.defaultStep2TimeoutSec
@@ -742,6 +790,7 @@ final class InventoryCapabilityUploadClient: Sendable {
         guard (200 ... 299).contains(response.statusCode) else {
             throw AssetUploadBridgeError.httpStatus(response.statusCode)
         }
-        return try InventoryUploadLlsdCodec.parseStep2CompletionResponse(data).get()
+        return try InventoryUploadLlsdCodec
+            .parseStep2CompletionResponse(data, kind: kind).get()
     }
 }

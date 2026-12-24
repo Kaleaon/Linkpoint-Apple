@@ -2277,6 +2277,57 @@ enum CapabilityAssetSentinelPolicy {
         readableAssetId(id)
     }
 
+    // Mirror cycle 1005 (Android 5d5a7f98): sentinel
+    // ids in an asset-upload completion reply are
+    // masked exactly like the null UUID. A BoM
+    // `new_asset` names no minted asset on any
+    // upload, and a blank/invisible/transparent
+    // `new_asset` names none on a non-texture
+    // upload; blank/invisible/transparent stay
+    // real on texture uploads, where they name
+    // real texture assets. Any sentinel
+    // `new_inventory_item` names no minted item.
+    // The surviving real id fills both roles (the
+    // existing missing-id fallback); a reply with
+    // both ids sentinel resolves to nil and the
+    // caller fails it like a reply returning
+    // neither, so a sentinel is never inserted
+    // into inventory or handed back as the result.
+    static func uploadCompletionAssetId(
+        _ id: UUID?,
+        assetType: String
+    ) -> UUID? {
+        guard let id,
+              !CapabilityAssetNullIdPolicy.isNullId(id),
+              !AvatarTextureSlots.isBomSentinel(id)
+        else { return nil }
+        if assetType != "texture" && isSentinelId(id) {
+            return nil
+        }
+        return id
+    }
+
+    static func uploadCompletionItemId(
+        _ id: UUID?
+    ) -> UUID? {
+        readableAssetId(id)
+    }
+
+    static func resolvedUploadCompletion(
+        assetId: UUID?,
+        itemId: UUID?,
+        assetType: String
+    ) -> (assetId: UUID, inventoryItemId: UUID)? {
+        let asset = uploadCompletionAssetId(
+            assetId, assetType: assetType)
+        let item = uploadCompletionItemId(itemId)
+        guard let resolved = asset ?? item else {
+            return nil
+        }
+        return (assetId: asset ?? resolved,
+                inventoryItemId: item ?? resolved)
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.

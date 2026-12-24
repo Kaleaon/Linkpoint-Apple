@@ -846,3 +846,150 @@ final class Session1877NewTextAssetIdTests: XCTestCase {
             ordinary)
     }
 }
+
+/// Mirror cycle 1005 (Android 5d5a7f98): sentinel
+/// ids in an asset-upload completion reply are
+/// masked like the null UUID; the surviving real
+/// id fills both roles, and a both-sentinel reply
+/// fails like one returning neither. Blank and
+/// invisible stay real on texture uploads.
+final class Mirror1005UploadCompletionTests: XCTestCase {
+    private let realAsset = UUID(uuidString:
+        "00000000-0000-0000-0000-000000001005")!
+    private let realItem = UUID(uuidString:
+        "00000000-0000-0000-0000-000000002005")!
+
+    private func completionXml(
+        asset: UUID?, item: UUID?
+    ) -> Data {
+        var xml = "<llsd><map>"
+            + "<key>state</key><string>complete</string>"
+        if let asset {
+            xml += "<key>new_asset</key><uuid>"
+                + asset.uuidString.lowercased()
+                + "</uuid>"
+        }
+        if let item {
+            xml += "<key>new_inventory_item</key><uuid>"
+                + item.uuidString.lowercased()
+                + "</uuid>"
+        }
+        return Data((xml + "</map></llsd>").utf8)
+    }
+
+    func test1005ResolvedCompletionMatrix() {
+        let policy = CapabilityAssetSentinelPolicy.self
+        // Mesh: blank new_asset falls back to item.
+        var resolved = policy.resolvedUploadCompletion(
+            assetId: AvatarTextureSlots.blankId,
+            itemId: realItem, assetType: "mesh")
+        XCTAssertEqual(resolved?.assetId, realItem)
+        XCTAssertEqual(resolved?.inventoryItemId, realItem)
+        // BoM item falls back to the real asset.
+        resolved = policy.resolvedUploadCompletion(
+            assetId: realAsset,
+            itemId: AvatarTextureSlots.bomHead,
+            assetType: "mesh")
+        XCTAssertEqual(resolved?.assetId, realAsset)
+        XCTAssertEqual(
+            resolved?.inventoryItemId, realAsset)
+        // Both sentinel: no minted asset or item.
+        XCTAssertNil(policy.resolvedUploadCompletion(
+            assetId: AvatarTextureSlots.bomHead,
+            itemId: AvatarTextureSlots.blankId,
+            assetType: "mesh"))
+        XCTAssertNil(policy.resolvedUploadCompletion(
+            assetId: AvatarTextureSlots.nullId,
+            itemId: nil, assetType: "texture"))
+        // Texture: blank/invisible stay real, BoM
+        // is masked on any upload.
+        resolved = policy.resolvedUploadCompletion(
+            assetId: AvatarTextureSlots.blankId,
+            itemId: realItem, assetType: "texture")
+        XCTAssertEqual(
+            resolved?.assetId, AvatarTextureSlots.blankId)
+        XCTAssertEqual(resolved?.inventoryItemId, realItem)
+        resolved = policy.resolvedUploadCompletion(
+            assetId: AvatarTextureSlots.imgInvisible,
+            itemId: realItem, assetType: "texture")
+        XCTAssertEqual(
+            resolved?.assetId,
+            AvatarTextureSlots.imgInvisible)
+        resolved = policy.resolvedUploadCompletion(
+            assetId: AvatarTextureSlots.bomHead,
+            itemId: realItem, assetType: "texture")
+        XCTAssertEqual(resolved?.assetId, realItem)
+        // Ordinary pair is untouched.
+        resolved = policy.resolvedUploadCompletion(
+            assetId: realAsset, itemId: realItem,
+            assetType: "mesh")
+        XCTAssertEqual(resolved?.assetId, realAsset)
+        XCTAssertEqual(resolved?.inventoryItemId, realItem)
+    }
+
+    func test1005ParserNewFileAndUpdate() {
+        let codec = InventoryUploadLlsdCodec.self
+        // New-file mesh: blank asset, real item.
+        var result = codec.parseStep2CompletionResponse(
+            completionXml(
+                asset: AvatarTextureSlots.blankId,
+                item: realItem),
+            kind: .newFile(assetType: "mesh"))
+        XCTAssertEqual(
+            try? result.get().assetId, realItem)
+        XCTAssertEqual(
+            try? result.get().inventoryItemId, realItem)
+        // Both sentinel fails like neither returned.
+        result = codec.parseStep2CompletionResponse(
+            completionXml(
+                asset: AvatarTextureSlots.bomHead,
+                item: AvatarTextureSlots.blankId),
+            kind: .newFile(assetType: "mesh"))
+        if case .failure(.malformedResponse) = result {
+            // Expected.
+        } else {
+            XCTFail("both-sentinel must fail")
+        }
+        // Texture blank asset is kept.
+        result = codec.parseStep2CompletionResponse(
+            completionXml(
+                asset: AvatarTextureSlots.blankId,
+                item: realItem),
+            kind: .newFile(assetType: "texture"))
+        XCTAssertEqual(
+            try? result.get().assetId,
+            AvatarTextureSlots.blankId)
+        // Update: sentinel asset is the null marker
+        // (caller refreshes), never the item id, and
+        // a sentinel item is masked to nil.
+        result = codec.parseStep2CompletionResponse(
+            completionXml(
+                asset: AvatarTextureSlots.bomHead,
+                item: AvatarTextureSlots.blankId),
+            kind: .update(assetType: "notecard"))
+        XCTAssertEqual(
+            try? result.get().assetId,
+            AvatarTextureSlots.nullId)
+        XCTAssertNil(try? result.get().inventoryItemId)
+    }
+
+    func test1005SnapshotCodecItemOnlyReply() {
+        // A reply whose new_asset is missing but
+        // whose item survived still parses; the
+        // caller resolves the fallback.
+        let result = SnapshotLlsdCodec
+            .parseConfirmResponse(completionXml(
+                asset: nil, item: realItem))
+        XCTAssertEqual(
+            try? result.get().inventoryItemID,
+            realItem.uuidString.lowercased())
+        let neither = SnapshotLlsdCodec
+            .parseConfirmResponse(completionXml(
+                asset: nil, item: nil))
+        if case .failure(.malformedResponse) = neither {
+            // Expected.
+        } else {
+            XCTFail("neither id must fail")
+        }
+    }
+}

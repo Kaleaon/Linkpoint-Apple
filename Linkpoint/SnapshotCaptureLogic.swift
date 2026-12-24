@@ -830,10 +830,15 @@ enum SnapshotLlsdCodec {
             return .failure(.malformedResponse(detail))
         }
         let assetID = map["new_asset"] ?? map["asset_id"] ?? ""
-        guard !assetID.isEmpty else {
+        let itemID = map["new_inventory_item"].flatMap { $0.isEmpty ? nil : $0 }
+        // Either id may be the surviving real one
+        // when the other is masked as a sentinel
+        // (Android 5d5a7f98); only a reply with
+        // neither is malformed here. The caller
+        // resolves the sentinel masking.
+        guard !assetID.isEmpty || itemID != nil else {
             return .failure(.malformedResponse("Missing new_asset UUID in upload completion."))
         }
-        let itemID = map["new_inventory_item"].flatMap { $0.isEmpty ? nil : $0 }
         return .success(SnapshotConfirmServerResponse(assetID: assetID, inventoryItemID: itemID))
     }
 

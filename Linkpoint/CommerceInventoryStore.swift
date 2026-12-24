@@ -2889,13 +2889,20 @@ final class CommerceInventoryStore {
             updatedDescription = item.description
         }
 
+        // A masked sentinel completion asset (null
+        // marker from the update parser) keeps the
+        // item's existing asset id until the folder
+        // refresh lands; never stamp a sentinel.
+        let readableAssetId = CapabilityAssetSentinelPolicy
+            .newTextAssetIdAfterSave(completion.assetId)
+            ?? item.assetId
         let updated = InventoryItemInfo(
             id: item.id,
             parentId: item.parentId,
             name: item.name,
             assetType: item.assetType,
             description: updatedDescription,
-            assetId: completion.assetId,
+            assetId: readableAssetId,
             invType: item.invType,
             flags: item.flags,
             creatorId: item.creatorId,
@@ -2917,7 +2924,7 @@ final class CommerceInventoryStore {
         cacheGestureMetadata(itemId: item.id, from: document)
         onRefreshGestureTriggers?()
         await refreshFolderBestEffort(item.parentId)
-        return completion.assetId
+        return readableAssetId
     }
 
     func animations() -> [TextModeAnimation] {
@@ -6365,14 +6372,21 @@ final class CommerceInventoryStore {
         let confirm = try mapSnapshotUploadError {
             try SnapshotLlsdCodec.parseConfirmResponse(data).get()
         }
-        guard let assetId = UUID(uuidString: confirm.assetID) else {
+        guard let resolved = CapabilityAssetSentinelPolicy
+            .resolvedUploadCompletion(
+                assetId: UUID(uuidString: confirm.assetID),
+                itemId: confirm.inventoryItemID
+                    .flatMap(UUID.init(uuidString:)),
+                assetType: quote.assetType
+            ) else {
             throw AssetUploadBridgeError.malformedResponse(
-                "Invalid new_asset UUID in upload completion: \(confirm.assetID)"
+                "Asset upload completed without returning an asset or inventory item ID"
             )
         }
-        let itemId = confirm.inventoryItemID.flatMap(UUID.init(uuidString:))
         onFetchInventoryFolder?(quote.targetFolderId) { _ in }
-        return NewFileAgentInventoryCompletion(assetId: assetId, inventoryItemId: itemId)
+        return NewFileAgentInventoryCompletion(
+            assetId: resolved.assetId,
+            inventoryItemId: resolved.inventoryItemId)
     }
 
     /// Executes both Step 1 (LLSD quote) and Step 2 (binary payload upload)
@@ -6605,7 +6619,27 @@ final class CommerceInventoryStore {
         guard (200 ... 299).contains(status) else {
             throw SnapshotUploadError.httpStatus(status)
         }
-        return try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+        let confirm = try SnapshotLlsdCodec.parseConfirmResponse(data).get()
+        // Snapshot uploads are texture uploads:
+        // blank/invisible stay real, a BoM or null
+        // new_asset and any sentinel item are
+        // masked, and the surviving id fills both
+        // roles (Android 5d5a7f98).
+        guard let resolved = CapabilityAssetSentinelPolicy
+            .resolvedUploadCompletion(
+                assetId: UUID(uuidString: confirm.assetID),
+                itemId: confirm.inventoryItemID
+                    .flatMap(UUID.init(uuidString:)),
+                assetType: "texture"
+            ) else {
+            throw SnapshotUploadError.malformedResponse(
+                "Asset upload completed without returning an asset or inventory item ID"
+            )
+        }
+        return SnapshotConfirmServerResponse(
+            assetID: resolved.assetId.uuidString.lowercased(),
+            inventoryItemID: resolved.inventoryItemId
+                .uuidString.lowercased())
     }
 
     // MARK: - Phototools Free Profile Feed Upload (L$0)
