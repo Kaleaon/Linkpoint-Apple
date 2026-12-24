@@ -362,3 +362,59 @@ final class ExperienceCapabilityTests: XCTestCase {
         XCTAssertEqual(prompt.permissionLabels, ["Experience"])
     }
 }
+
+// Session 1884 (Android 53ca28ba): BoM sentinel
+// experience logo masks like null; invisible stays.
+final class Session1884ExperienceLogoTests: XCTestCase {
+    private let expId = UUID(
+        uuidString: "33333333-4444-5555-6666-777777778888")!
+    private let bomUpper = UUID(
+        uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+    private let invisible = UUID(
+        uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+
+    func testBomLogoMaskedAtInitAndEncode() {
+        let profile = ExperienceProfile(
+            id: expId, name: "Logo Experience",
+            logoId: bomUpper)
+        XCTAssertNil(profile.logoId)
+        let xml = String(
+            decoding: ExperienceLlsdCodec
+                .encodeUpdateExperience(profile: profile),
+            as: UTF8.self)
+        XCTAssertFalse(xml.contains("<key>logo</key>"))
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .experienceLogoId(bomUpper))
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .experienceLogoId(nil))
+    }
+
+    func testInvisibleLogoKeptAtInitParseAndEncode() {
+        let profile = ExperienceProfile(
+            id: expId, name: "Logo Experience",
+            logoId: invisible)
+        XCTAssertEqual(profile.logoId, invisible)
+        let xml = String(
+            decoding: ExperienceLlsdCodec
+                .encodeUpdateExperience(profile: profile),
+            as: UTF8.self)
+        XCTAssertTrue(xml.contains(
+            "<key>logo</key><uuid>"
+                + invisible.uuidString.lowercased()
+                + "</uuid>"))
+        let response = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <llsd><map><key>experience_keys</key><array><map>
+            <key>public_id</key><uuid>\(expId.uuidString.lowercased())</uuid>
+            <key>name</key><string>Logo Experience</string>
+            <key>logo</key><uuid>\(bomUpper.uuidString.lowercased())</uuid>
+            </map></array></map></llsd>
+            """
+        let parsed = ExperienceLlsdCodec
+            .parseExperiencesResponse(Data(response.utf8))
+        XCTAssertEqual(parsed.count, 1)
+        XCTAssertNil(parsed.first?.logoId)
+    }
+}

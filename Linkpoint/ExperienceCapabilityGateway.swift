@@ -158,7 +158,8 @@ public struct ExperienceProfile: Identifiable, Equatable, Hashable, Sendable {
         self.groupId = groupId
         self.slurl = slurl
         self.marketplaceUrl = marketplaceUrl
-        self.logoId = logoId
+        // BoM sentinel logo masks like null (s1884).
+        self.logoId = CapabilityAssetSentinelPolicy.experienceLogoId(logoId)
         self.properties = properties
         self.maturity = maturity
     }
@@ -425,7 +426,7 @@ public enum ExperienceLlsdCodec {
         if let marketplaceUrl = profile.marketplaceUrl, !marketplaceUrl.isEmpty {
             body += "<key>marketplace</key><string>\(LlsdXmlCodec.xmlEscape(marketplaceUrl))</string>"
         }
-        if let logoId = profile.logoId, logoId != LlsdXmlCodec.nilUuid {
+        if let logoId = CapabilityAssetSentinelPolicy.experienceLogoId(profile.logoId) {
             body += "<key>logo</key><uuid>\(logoId.uuidString.lowercased())</uuid>"
         }
         let xml = """

@@ -2451,6 +2451,23 @@ enum CapabilityAssetSentinelPolicy {
         snapshotOrInsigniaId(id)
     }
 
+    // Session 1884 (Android 53ca28ba): the same
+    // texture rule for the GetExperienceInfo
+    // logo/logo_id -- a BoM sentinel names no
+    // experience logo texture, so it masks like
+    // the null UUID, while blank/invisible stay
+    // real. Masked at ExperienceProfile init, so
+    // inbound parse and outbound UpdateExperience
+    // encode both pass through it.
+
+    /// Experience logo texture id: nil for a
+    /// missing, null, or BoM sentinel id.
+    static func experienceLogoId(
+        _ id: UUID?
+    ) -> UUID? {
+        snapshotOrInsigniaId(id)
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.
