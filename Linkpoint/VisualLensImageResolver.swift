@@ -38,9 +38,14 @@ enum VisualLensImageResolver {
         if hasSharedMedia {
             return .sharedMediaFace
         }
+        // Mirror cycle 1019 (Android 3b1e7b45): a BoM
+        // sentinel face texture is baked avatar output,
+        // not a fetchable prim texture; it falls back
+        // like blank/null instead of a direct read.
         guard let textureId = appearance.textureId,
               textureId != nullTextureId,
-              textureId != blankTextureId
+              textureId != blankTextureId,
+              !AvatarTextureSlots.isBomSentinel(textureId)
         else {
             return .blankOrNullTexture
         }

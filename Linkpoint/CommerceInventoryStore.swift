@@ -4683,6 +4683,17 @@ final class CommerceInventoryStore {
     /// image, and preview types are cross-platform (CoreGraphics /
     /// ImageIO), and the macOS inventory sheet calls this too.
     func loadTexturePreview(assetId: UUID) async -> Result<TexturePreviewImage, Error> {
+        // Mirror cycle 1019 (Android 3b1e7b45): the
+        // inventory texture preview never fetches a
+        // null or BoM sentinel id (baked avatar output
+        // is not a fetchable texture); blank/invisible
+        // stay fetchable, matching Android's preview
+        // mask. Refused before any session/fetch work.
+        guard assetId != AvatarTextureSlots.nullId,
+              !AvatarTextureSlots.isBomSentinel(assetId)
+        else {
+            return .failure(TexturePreviewLoadError.noAssetId)
+        }
         guard hasActiveSession else {
             return .failure(InventoryBridgeError.noSession)
         }

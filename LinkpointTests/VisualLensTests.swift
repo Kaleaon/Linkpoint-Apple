@@ -90,6 +90,17 @@ final class VisualLensTests: XCTestCase {
             VisualLensImageResolver.evaluatePrimFaceForTextureRead(appearance: blankFace),
             .blankOrNullTexture
         )
+
+        // Mirror cycle 1019 (Android 3b1e7b45): BoM
+        // sentinel face textures fall back like
+        // blank/null, never a direct texture read.
+        let bomFace = WorldPrimFaceAppearance(
+            faceIndex: 0,
+            textureId: AvatarTextureSlots.bomHead)
+        XCTAssertEqual(
+            VisualLensImageResolver.evaluatePrimFaceForTextureRead(appearance: bomFace),
+            .blankOrNullTexture
+        )
     }
 
     func testEvaluatePrimFaceRejectsNonStandardUvRepeatOffsetRotationAndPbrTransform() {
