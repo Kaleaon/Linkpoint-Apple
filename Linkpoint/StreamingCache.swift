@@ -2432,6 +2432,25 @@ enum CapabilityAssetSentinelPolicy {
         snapshotOrInsigniaId(id)
     }
 
+    // Session 1883 (Android 9d6f706d): the same
+    // texture rule for the ParcelMediaUpdate /
+    // ParcelPropertiesUpdate MediaID -- a BoM
+    // sentinel names no parcel media texture, so
+    // it masks like the null UUID inbound and
+    // outbound, while blank/invisible stay real.
+    // The wire parse/encode live in linkpoint-base
+    // (base-owned, owed there); this is the iOS
+    // model-layer guard every parcel snapshot
+    // construction passes through.
+
+    /// Parcel media texture id: nil for a
+    /// missing, null, or BoM sentinel id.
+    static func parcelMediaId(
+        _ id: UUID?
+    ) -> UUID? {
+        snapshotOrInsigniaId(id)
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.

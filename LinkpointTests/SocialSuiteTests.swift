@@ -1927,3 +1927,38 @@ final class MirrorCycle1009MapDialogImageTests: XCTestCase {
         XCTAssertNil(unset.mapImageId)
     }
 }
+
+final class Session1883ParcelMediaTests: XCTestCase {
+    func testParcelMediaIdMasksBomAndNullKeepsBlankInvisible() {
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .parcelMediaId(AvatarTextureSlots.bomHead))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .parcelMediaId(AvatarTextureSlots.bomUpper))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .parcelMediaId(AvatarTextureSlots.bomLower))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .parcelMediaId(ResidentProfile.nilUUID))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .parcelMediaId(nil))
+        XCTAssertEqual(CapabilityAssetSentinelPolicy
+            .parcelMediaId(AvatarTextureSlots.blankId),
+            AvatarTextureSlots.blankId)
+        XCTAssertEqual(CapabilityAssetSentinelPolicy
+            .parcelMediaId(AvatarTextureSlots.imgInvisible),
+            AvatarTextureSlots.imgInvisible)
+    }
+
+    func testParcelSnapshotMasksBomMediaKeepsInvisible() {
+        let masked = ParcelSnapshot(
+            localId: 7, name: "Parcel",
+            mediaId: AvatarTextureSlots.bomUpper)
+        XCTAssertNil(masked.mediaId)
+        let kept = ParcelSnapshot(
+            localId: 7, name: "Parcel",
+            mediaId: AvatarTextureSlots.imgInvisible)
+        XCTAssertEqual(kept.mediaId,
+                       AvatarTextureSlots.imgInvisible)
+        let unset = ParcelSnapshot(localId: 7, name: "Parcel")
+        XCTAssertNil(unset.mediaId)
+    }
+}

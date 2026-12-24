@@ -66,6 +66,15 @@ struct ParcelSnapshot: Equatable, Sendable {
     let flags: UInt32?
     let musicUrl: String?
     let mediaUrl: String?
+    /// ParcelMediaUpdate MediaID texture id
+    /// (Android Incoming.ParcelMediaUpdate.mediaId);
+    /// nil until the base gateway populates it.
+    /// Masked at init (session 1883, Android
+    /// 9d6f706d): a BoM sentinel names no parcel
+    /// media texture and masks like the null UUID,
+    /// while blank/invisible stay real. A `let`, so
+    /// no later assignment reintroduces a sentinel.
+    let mediaId: UUID?
     let obscureMusic: Bool
     let obscureMedia: Bool
     let maxPrims: Int?
@@ -90,6 +99,7 @@ struct ParcelSnapshot: Equatable, Sendable {
         flags: UInt32? = nil,
         musicUrl: String? = nil,
         mediaUrl: String? = nil,
+        mediaId: UUID? = nil,
         obscureMusic: Bool = false,
         obscureMedia: Bool = false,
         maxPrims: Int? = nil,
@@ -113,6 +123,8 @@ struct ParcelSnapshot: Equatable, Sendable {
         self.flags = flags
         self.musicUrl = musicUrl
         self.mediaUrl = mediaUrl
+        self.mediaId = CapabilityAssetSentinelPolicy
+            .parcelMediaId(mediaId)
         self.obscureMusic = obscureMusic
         self.obscureMedia = obscureMedia
         self.maxPrims = maxPrims
