@@ -551,3 +551,59 @@ final class Mirror1021BomGpuStoreTests: XCTestCase {
         XCTAssertEqual(store.textureCount, 1)
     }
 }
+
+/// Session 1896 (Android c074f03a): active-frame
+/// protection must not shield stale null/BoM asset
+/// entries; blank/invisible/ordinary stay protected.
+final class Session1896ActiveProtectTests: XCTestCase {
+    func testSentinelActiveIdsAreNeverProtected() {
+        let ordinary = UUID()
+        let active: Set<UUID> = [
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            ordinary,
+        ]
+        XCTAssertFalse(
+            SharedRenderPoolNullIdPolicy
+                .isActiveFrameProtected(
+                    AvatarTextureSlots.bomHead,
+                    activeIds: active
+                )
+        )
+        XCTAssertFalse(
+            SharedRenderPoolNullIdPolicy
+                .isActiveFrameProtected(
+                    AvatarTextureSlots.nullId,
+                    activeIds: active
+                )
+        )
+        XCTAssertTrue(
+            SharedRenderPoolNullIdPolicy
+                .isActiveFrameProtected(
+                    AvatarTextureSlots.blankId,
+                    activeIds: active
+                )
+        )
+        XCTAssertTrue(
+            SharedRenderPoolNullIdPolicy
+                .isActiveFrameProtected(
+                    AvatarTextureSlots.imgInvisible,
+                    activeIds: active
+                )
+        )
+        XCTAssertTrue(
+            SharedRenderPoolNullIdPolicy
+                .isActiveFrameProtected(
+                    ordinary, activeIds: active
+                )
+        )
+        XCTAssertFalse(
+            SharedRenderPoolNullIdPolicy
+                .isActiveFrameProtected(
+                    UUID(), activeIds: active
+                )
+        )
+    }
+}

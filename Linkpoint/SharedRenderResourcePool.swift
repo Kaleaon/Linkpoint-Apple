@@ -1035,7 +1035,14 @@ final class SharedRenderResourcePool {
         guard _texturePoolBytes > targetBytes else { return }
         textureOrder.evictOldest { key in
             guard _texturePoolBytes > targetBytes else { return .stop }
-            if key == protectKey {
+            // Session 1896: a sentinel protectKey (stale
+            // residue / future caller) never shields its
+            // entry from budget eviction.
+            if let protectKey,
+               SharedRenderPoolNullIdPolicy
+                   .isActiveFrameProtected(
+                       key, activeIds: [protectKey]
+                   ) {
                 return .skip
             }
             if let entry = textureEntries.removeValue(forKey: key) {
@@ -1122,6 +1129,22 @@ enum SharedRenderPoolNullIdPolicy {
     ) -> Bool {
         isNullId(id)
             || AvatarTextureSlots.isBomSentinel(id)
+    }
+
+    /// Session 1896 (Android c074f03a): active-frame
+    /// protection must not shield a stale null/BoM
+    /// asset entry. Faces bound to a sentinel id are
+    /// active every frame, so id-only protection would
+    /// keep such an entry resident forever even though
+    /// get/peek refuse it. iOS keys no media textures
+    /// through the pool/GPU store, so Android's media
+    /// exception does not apply here; blank/invisible
+    /// and ordinary active ids stay protected.
+    static func isActiveFrameProtected(
+        _ id: UUID, activeIds: Set<UUID>
+    ) -> Bool {
+        activeIds.contains(id)
+            && !isNonFetchableTextureId(id)
     }
 
     static func isNullGeometryKey(

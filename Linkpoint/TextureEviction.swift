@@ -228,6 +228,16 @@ final class GpuTextureStore {
         return evicted
     }
 
+    /// Session 1896 (Android c074f03a): used-this-frame
+    /// protection never applies to a null/BoM id, even
+    /// if a stale sentinel somehow sits in the active
+    /// set; blank/invisible/ordinary ids stay protected.
+    private func isProtectedThisFrame(_ id: UUID) -> Bool {
+        SharedRenderPoolNullIdPolicy.isActiveFrameProtected(
+            id, activeIds: usedThisFrame
+        )
+    }
+
     /// Evict least-recently-used textures not used this frame until
     /// admitting `incomingBytes` fits the budget. The budget-rule
     /// trigger, called from `noteUpload`.
@@ -238,7 +248,7 @@ final class GpuTextureStore {
         var victims: [UUID] = []
         lru.evictOldest { id in
             guard over > 0 else { return .stop }
-            if usedThisFrame.contains(id) { return .skip }
+            if isProtectedThisFrame(id) { return .skip }
             let removedBytes = bytes.removeValue(forKey: id) ?? 0
             bytesUsed -= removedBytes
             over -= removedBytes
@@ -261,7 +271,7 @@ final class GpuTextureStore {
         // order, matching the budget rule without copying or sorting.
         var victims: [UUID] = []
         lru.evictOldest { id in
-            if usedThisFrame.contains(id) { return .skip }
+            if isProtectedThisFrame(id) { return .skip }
             bytesUsed -= bytes.removeValue(forKey: id) ?? 0
             victims.append(id)
             return .remove
@@ -283,7 +293,7 @@ final class GpuTextureStore {
     /// outranks deferral.
     @discardableResult
     func evictAllUnusedThisFrame(flushAndWait: () -> Bool) -> [UUID] {
-        guard bytes.keys.contains(where: { !usedThisFrame.contains($0) })
+        guard bytes.keys.contains(where: { !isProtectedThisFrame($0) })
         else { return [] }
         guard flushAndWait() else { return [] }
         return evictAllUnusedThisFrame()
@@ -299,7 +309,7 @@ final class GpuTextureStore {
     func evictFor(incomingBytes: Int64,
                   flushAndWait: () -> Bool) -> [UUID] {
         guard bytesUsed + incomingBytes > budgetBytes,
-              bytes.keys.contains(where: { !usedThisFrame.contains($0) })
+              bytes.keys.contains(where: { !isProtectedThisFrame($0) })
         else { return [] }
         guard flushAndWait() else { return [] }
         return evictFor(incomingBytes: incomingBytes)
@@ -316,7 +326,7 @@ final class GpuTextureStore {
     func evictForAdmission(incomingBytes: Int64,
                            flushAndWait: () -> Bool) -> [UUID]? {
         guard bytesUsed + incomingBytes > budgetBytes,
-              bytes.keys.contains(where: { !usedThisFrame.contains($0) })
+              bytes.keys.contains(where: { !isProtectedThisFrame($0) })
         else { return [] }
         guard flushAndWait() else { return nil }
         return evictFor(incomingBytes: incomingBytes)
