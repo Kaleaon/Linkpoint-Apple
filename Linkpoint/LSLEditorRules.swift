@@ -125,6 +125,267 @@ enum LSLCompileResult: Equatable, Sendable {
     }
 }
 
+/// Result of resolving one LSL `#include "name"` directive
+/// (Android `LslIncludeResult`): found content with the
+/// label it resolved from, not-found with the locations
+/// actually searched, or a fail-closed error message.
+enum LSLIncludeResult: Equatable, Sendable {
+    case found(content: String, resolvedLabel: String)
+    case notFound(searchedLocations: [String])
+    case error(String)
+}
+
+/// Mirror cycle 1007 iOS leg: the LSL include-resolver
+/// consumer for the cycle-1004 `lslIncludeRefusal` seam,
+/// mirroring Android `InventoryLslIncludeResolver`
+/// (core/lsl) in iOS parameters. Resolution order is
+/// Android's verbatim: an optional caller-supplied local
+/// reader first (on iOS that is a Files security-scoped
+/// reader the sheet supplies per run -- there is no SAF
+/// folder and no background access under iOS lifecycle
+/// limits), then agent inventory (`assetType == 10`,
+/// skipping Trash, following `AT_LINK` via
+/// `InventorySnapshot.resolveLinkedItem`). A matched
+/// script with a missing/sentinel asset id fails closed
+/// through `CapabilityAssetSentinelPolicy
+/// .lslIncludeRefusal` -- never fetched, never cached
+/// under the sentinel key. Fetched text is cached per
+/// resolver instance (one preprocessor run), keyed by
+/// the readable asset id only. Android also skips
+/// Library folders; the iOS snapshot has no
+/// library-folder helper (see `canReceivePaste`), so
+/// none is invented here. Android decodes the
+/// unprocessed-source block on both legs; iOS has no
+/// `LslUnprocessedBlockCodec` yet, so content passes
+/// through verbatim and that decode stays owed with the
+/// preprocessor port -- no half-codec is faked here.
+/// An actor, so the per-run cache is race-free when the
+/// future preprocessor resolves includes concurrently;
+/// cancellation propagates as `CancellationError`,
+/// matching Android's rethrown `CancellationException`.
+actor InventoryLSLIncludeResolver {
+    private let inventoryProvider:
+        @Sendable () -> InventorySnapshot
+    private let fetchAssetText:
+        @Sendable (UUID) async throws -> String
+    private let localIncludeReader:
+        (@Sendable (String) async throws -> String?)?
+    private var fetchedAssetCache: [UUID: String] = [:]
+
+    init(
+        inventoryProvider:
+            @escaping @Sendable () -> InventorySnapshot,
+        fetchAssetText:
+            @escaping @Sendable (UUID) async throws -> String,
+        localIncludeReader:
+            (@Sendable (String) async throws -> String?)? = nil
+    ) {
+        self.inventoryProvider = inventoryProvider
+        self.fetchAssetText = fetchAssetText
+        self.localIncludeReader = localIncludeReader
+    }
+
+    func resolveInclude(
+        name: String
+    ) async throws -> LSLIncludeResult {
+        let cleanName = name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\", with: "/")
+        if cleanName.isEmpty {
+            return .notFound(searchedLocations: [])
+        }
+
+        var searched: [String] = []
+
+        // 1. Optional local reader (Files, caller-owned).
+        if let localIncludeReader {
+            searched.append("Local folder")
+            do {
+                if let localText =
+                    try await localIncludeReader(cleanName) {
+                    return .found(
+                        content: localText,
+                        resolvedLabel: "Local: \(cleanName)"
+                    )
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let message =
+                    (error as NSError).localizedDescription
+                return .error(
+                    message.isEmpty
+                        ? "Local include read failed"
+                        : message
+                )
+            }
+        }
+
+        // 2. Agent inventory scripts.
+        searched.append("Inventory")
+        let inventory = inventoryProvider()
+        guard let matched = Self.findInventoryScript(
+            in: inventory, rawQuery: cleanName
+        ) else {
+            return .notFound(searchedLocations: searched)
+        }
+        if let refusal = CapabilityAssetSentinelPolicy
+            .lslIncludeRefusal(
+                itemName: matched.name,
+                assetId: matched.assetId
+            ) {
+            return .error(refusal)
+        }
+        guard let assetId = matched.assetId else {
+            // Unreachable: the refusal above covers nil.
+            return .error(
+                "Inventory script \"\(matched.name)\""
+                    + " has no readable asset ID"
+            )
+        }
+
+        let rawText: String
+        if let cached = fetchedAssetCache[assetId] {
+            rawText = cached
+        } else {
+            do {
+                rawText = try await fetchAssetText(assetId)
+                fetchedAssetCache[assetId] = rawText
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                let message =
+                    (error as NSError).localizedDescription
+                return .error(
+                    message.isEmpty
+                        ? "Failed to fetch inventory asset "
+                            + "\(assetId)"
+                        : message
+                )
+            }
+        }
+        return .found(
+            content: rawText,
+            resolvedLabel: "Inventory: \(matched.name)"
+        )
+    }
+
+    /// Android `findInventoryScript`, verbatim precedence:
+    /// exact leaf name wins immediately, then an exact
+    /// candidate (`.lsl` added/stripped), then a
+    /// case-insensitive candidate. Folder segments in
+    /// the query must match the item's ancestor chain
+    /// (case-insensitive). Folder iteration is sorted by
+    /// id so iOS resolution is deterministic where
+    /// Android's map order is not.
+    nonisolated static func findInventoryScript(
+        in inventory: InventorySnapshot,
+        rawQuery: String
+    ) -> InventoryItemInfo? {
+        let normalized = rawQuery
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\\", with: "/")
+            .drop(while: { $0 == "/" })
+        if normalized.isEmpty { return nil }
+
+        let pathSegments = normalized
+            .split(separator: "/")
+            .map(String.init)
+            .filter { !$0.isEmpty }
+        guard let leafName = pathSegments.last else {
+            return nil
+        }
+        let requiredFolderSegments = pathSegments.count > 1
+            ? Array(pathSegments.dropLast())
+            : []
+        let candidateNames = buildCandidateNames(leafName)
+
+        var exactMatch: InventoryItemInfo?
+        var caseInsensitiveMatch: InventoryItemInfo?
+
+        let folderIds = inventory.items.keys.sorted {
+            $0.uuidString < $1.uuidString
+        }
+        for folderId in folderIds {
+            for rawItem in inventory.items[folderId] ?? [] {
+                if inventory.isItemInTrash(rawItem) {
+                    continue
+                }
+                let resolved =
+                    inventory.resolveLinkedItem(rawItem)
+                if resolved.assetType != 10 { continue }
+                if inventory.isItemInTrash(resolved) {
+                    continue
+                }
+                if !requiredFolderSegments.isEmpty
+                    && !matchesFolderPath(
+                        inventory: inventory,
+                        startFolderId: rawItem.parentId,
+                        requiredSegments:
+                            requiredFolderSegments
+                    ) {
+                    continue
+                }
+
+                if candidateNames.contains(rawItem.name)
+                    || candidateNames.contains(resolved.name) {
+                    if rawItem.name == leafName
+                        || resolved.name == leafName {
+                        return resolved
+                    }
+                    if exactMatch == nil {
+                        exactMatch = resolved
+                    }
+                } else if candidateNames.contains(where: {
+                    $0.caseInsensitiveCompare(rawItem.name)
+                        == .orderedSame
+                        || $0.caseInsensitiveCompare(
+                            resolved.name
+                        ) == .orderedSame
+                }) {
+                    if caseInsensitiveMatch == nil {
+                        caseInsensitiveMatch = resolved
+                    }
+                }
+            }
+        }
+        return exactMatch ?? caseInsensitiveMatch
+    }
+
+    nonisolated static func buildCandidateNames(
+        _ leafName: String
+    ) -> [String] {
+        var candidates = [leafName]
+        if leafName.lowercased().hasSuffix(".lsl") {
+            candidates.append(String(leafName.dropLast(4)))
+        } else {
+            candidates.append("\(leafName).lsl")
+        }
+        return candidates
+    }
+
+    nonisolated static func matchesFolderPath(
+        inventory: InventorySnapshot,
+        startFolderId: UUID,
+        requiredSegments: [String]
+    ) -> Bool {
+        var currentId: UUID? = startFolderId
+        var visited = Set<UUID>()
+        for expected in requiredSegments.reversed() {
+            guard let folderId = currentId,
+                  let folder = inventory.folders[folderId],
+                  visited.insert(folderId).inserted
+            else { return false }
+            if folder.name.caseInsensitiveCompare(expected)
+                != .orderedSame {
+                return false
+            }
+            currentId = folder.parentId
+        }
+        return true
+    }
+}
+
 /// Pure, unit-testable rules for `LSLEditorSheetView`: UTF-8 byte count,
 /// dirty/discard guards, permission checks, and `SimulatorConnectionGatePolicy`
 /// gating on `Surface.lslEditor`.

@@ -4282,6 +4282,47 @@ final class CommerceInventoryStore {
         }
     }
 
+    /// Mirror cycle 1007: builds the per-run LSL include
+    /// resolver (Android `InventoryLslIncludeResolver`)
+    /// over a snapshot of the current inventory and the
+    /// existing bounded pinned `ViewerAsset?lsltext_id=`
+    /// fetcher. One resolver per preprocessor run, so its
+    /// fetched-text cache never outlives the run and no
+    /// include fetch happens in the background under iOS
+    /// lifecycle limits. The optional local reader is a
+    /// Files security-scoped reader the editor sheet
+    /// supplies; the store invents no folder access.
+    /// Session/capability are captured at creation: with
+    /// no session or no ViewerAsset cap the fetch leg
+    /// fails closed instead of issuing a request.
+    func makeLSLIncludeResolver(
+        localIncludeReader:
+            (@Sendable (String) async throws -> String?)? = nil
+    ) -> InventoryLSLIncludeResolver {
+        let snapshot = inventorySnapshot
+        let sessionActive = hasActiveSession
+        let capUrl = viewerAssetCapUrl
+        let policy = endpointSecurityPolicy
+        return InventoryLSLIncludeResolver(
+            inventoryProvider: { snapshot },
+            fetchAssetText: { assetId in
+                guard sessionActive else {
+                    throw InventoryBridgeError.noSession
+                }
+                guard let capUrl else {
+                    throw InventoryBridgeError.noViewerAssetCap
+                }
+                return try await NotecardFetchSession
+                    .fetchScriptSource(
+                        assetId: assetId,
+                        viewerAssetCapUrl: capUrl,
+                        policy: policy
+                    )
+            },
+            localIncludeReader: localIncludeReader
+        )
+    }
+
     /// Saves and compiles an LSL script on the simulator.
     func saveAndCompileScript(
         target: LSLEditorTarget,

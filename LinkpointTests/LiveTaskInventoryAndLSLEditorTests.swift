@@ -992,3 +992,118 @@ final class Mirror1006ScriptEditorLoadModeConsumerTests: XCTestCase {
         )
     }
 }
+
+/// Mirror cycle 1007: LSL include-resolver consumer
+/// (Android InventoryLslIncludeResolver) -- inventory
+/// matching precedence, Trash exclusion, sentinel
+/// fail-closed with no fetch, per-run cache, and the
+/// local-reader leg.
+final class Mirror1007LSLIncludeResolverTests: XCTestCase {
+    private final class FetchBox: @unchecked Sendable {
+        var ids: [UUID] = []
+    }
+
+    private func folder(
+        _ name: String, parent: UUID? = nil, type: Int = -1
+    ) -> InventoryFolderInfo {
+        InventoryFolderInfo(
+            id: UUID(), parentId: parent, name: name,
+            typeDefault: type, version: 1
+        )
+    }
+
+    private func script(
+        _ name: String, parent: UUID, assetId: UUID?,
+        assetType: Int = 10
+    ) -> InventoryItemInfo {
+        InventoryItemInfo(
+            id: UUID(), parentId: parent, name: name,
+            assetType: assetType, description: "",
+            assetId: assetId
+        )
+    }
+
+    func test1007InventoryIncludeResolvesAndCaches()
+        async throws {
+        let root = folder("Inventory")
+        let scripts = folder("Scripts", parent: root.id)
+        let assetId = UUID()
+        let item = script(
+            "lib.lsl", parent: scripts.id, assetId: assetId)
+        let snapshot = InventorySnapshot(
+            rootId: root.id,
+            folders: [root.id: root, scripts.id: scripts],
+            items: [scripts.id: [item]],
+            loaded: [scripts.id]
+        )
+        let box = FetchBox()
+        let resolver = InventoryLSLIncludeResolver(
+            inventoryProvider: { snapshot },
+            fetchAssetText: { id in
+                box.ids.append(id)
+                return "// lib"
+            }
+        )
+        // Candidate ".lsl" suffix and folder path both
+        // resolve; the second run hits the per-run cache.
+        let first = try await resolver.resolveInclude(
+            name: "scripts/lib")
+        XCTAssertEqual(
+            first,
+            .found(
+                content: "// lib",
+                resolvedLabel: "Inventory: lib.lsl"))
+        let second = try await resolver.resolveInclude(
+            name: "LIB.LSL")
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(box.ids, [assetId])
+        let missing = try await resolver.resolveInclude(
+            name: "nope")
+        XCTAssertEqual(
+            missing,
+            .notFound(searchedLocations: ["Inventory"]))
+        let empty = try await resolver.resolveInclude(
+            name: "  ")
+        XCTAssertEqual(
+            empty, .notFound(searchedLocations: []))
+    }
+
+    func test1007SentinelAndTrashFailClosedNoFetch()
+        async throws {
+        let root = folder("Inventory")
+        let trash = folder("Trash", parent: root.id, type: 14)
+        let masked = script(
+            "masked", parent: root.id, assetId: nil)
+        let trashed = script(
+            "trashed", parent: trash.id, assetId: UUID())
+        let snapshot = InventorySnapshot(
+            rootId: root.id,
+            folders: [root.id: root, trash.id: trash],
+            items: [root.id: [masked], trash.id: [trashed]],
+            loaded: [root.id, trash.id]
+        )
+        let box = FetchBox()
+        let resolver = InventoryLSLIncludeResolver(
+            inventoryProvider: { snapshot },
+            fetchAssetText: { id in
+                box.ids.append(id)
+                return "never"
+            },
+            localIncludeReader: { _ in nil }
+        )
+        let refused = try await resolver.resolveInclude(
+            name: "masked")
+        XCTAssertEqual(
+            refused,
+            .error(
+                "Inventory script \"masked\""
+                    + " has no readable asset ID"))
+        let inTrash = try await resolver.resolveInclude(
+            name: "trashed")
+        XCTAssertEqual(
+            inTrash,
+            .notFound(
+                searchedLocations: ["Local folder", "Inventory"]))
+        XCTAssertEqual(box.ids, [])
+    }
+}
