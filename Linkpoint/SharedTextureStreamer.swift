@@ -418,6 +418,19 @@ final class SharedTextureStreamer {
                 break
             }
             guard let req = pendingQueue.pollNext() else { break }
+            // Mirror cycle 1023 (Android 45efb21d): a
+            // legacy sentinel request queued before the
+            // request/prefetch guards is dropped here -
+            // no fetcher dispatch, no streaming status,
+            // no dispatch-budget spend.
+            if TextureFetcherNullIdPolicy
+                .isNonFetchableTextureId(req.id) {
+                stateLock.lock()
+                tracks.removeValue(forKey: req.id)
+                activeIds.remove(req.id)
+                stateLock.unlock()
+                continue
+            }
             let isPrefetchTier =
                 req.priorityTier >= TexturePriorityTier.previewMip
             if isPrefetchTier && activeCount() >= maxConcurrentPrefetchActive {
@@ -668,17 +681,26 @@ final class SharedTextureStreamer {
     func pollNextReadyForGpu(
         maxPriorityTier: Int = TexturePriorityTier.previewMip
     ) -> PriorityTextureLoadQueue.Request? {
-        guard let req = readyForGpuQueue.pollNext(
-            maxPriorityTier: maxPriorityTier
-        ) else { return nil }
-        stateLock.lock()
-        if let tracked = readyForGpuEntryBytes.removeValue(forKey: req.id) {
-            _readyForGpuBytes = UploadedCpuEvictionPolicy.clampedSubtract(
-                _readyForGpuBytes, tracked
-            )
+        // Mirror cycle 1023 (Android 45efb21d): poll
+        // drops legacy sentinel requests (untracking
+        // their ready bytes) instead of handing them
+        // to the GPU upload consumer.
+        while true {
+            guard let req = readyForGpuQueue.pollNext(
+                maxPriorityTier: maxPriorityTier
+            ) else { return nil }
+            stateLock.lock()
+            if let tracked = readyForGpuEntryBytes
+                .removeValue(forKey: req.id) {
+                _readyForGpuBytes = UploadedCpuEvictionPolicy
+                    .clampedSubtract(_readyForGpuBytes, tracked)
+            }
+            stateLock.unlock()
+            if !TextureFetcherNullIdPolicy
+                .isNonFetchableTextureId(req.id) {
+                return req
+            }
         }
-        stateLock.unlock()
-        return req
     }
 
     func requeueReadyForGpu(_ req: PriorityTextureLoadQueue.Request) {
@@ -758,6 +780,11 @@ final class SharedTextureStreamer {
         wantTopDown: Bool,
         isPrefetch: Bool
     ) {
+        // Mirror cycle 1023 (Android 45efb21d): a
+        // sentinel completion never pools, releases,
+        // counts, queues, or fires onTexturePooled.
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(req.id) { return }
         submitOffThread { [weak self] in
             guard let self = self else { return }
             let topDown = wantTopDown ? Self.makeTopDownLevel0(decoded) : nil
@@ -804,6 +831,9 @@ final class SharedTextureStreamer {
     }
 
     private func onStreamFailed(id: UUID) {
+        // Mirror cycle 1023 (Android 45efb21d).
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return }
         stateLock.lock()
         activeIds.remove(id)
         tracks[id]?.status = .failed

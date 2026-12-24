@@ -1684,3 +1684,46 @@ final class Mirror1020BomCoordinatorTests: XCTestCase {
         }
     }
 }
+
+/// Mirror cycle 1023 (iOS): sentinel ids fail closed in
+/// streamer tracks and GPU queue (Android 45efb21d).
+final class Mirror1023BomStreamerQueueTests: XCTestCase {
+    func testSentinelReadsRequeueAndPollFailClosed() {
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 256 * 1024,
+            maxGeometryPoolBytes: 256 * 1024
+        )
+        defer { pool.shutdown() }
+        let streamer = pool.textureStreamer
+        for bomId in [AvatarTextureSlots.bomHead,
+                      AvatarTextureSlots.bomUpper,
+                      TextureFetcherNullIdPolicy.nullId] {
+            XCTAssertNil(streamer.streamState(id: bomId))
+            XCTAssertFalse(streamer.isVisibleTrack(id: bomId))
+            XCTAssertNil(streamer.peekReadyEntry(id: bomId))
+            streamer.requeueReadyForGpu(
+                PriorityTextureLoadQueue.Request(
+                    id: bomId,
+                    priorityTier: TexturePriorityTier.worldNear,
+                    distanceSq: 1, targetMaxDimension: 128,
+                    highPriority: false, generation: 1
+                )
+            )
+        }
+        XCTAssertNil(streamer.pollNextReadyForGpu())
+        XCTAssertEqual(streamer.readyForGpuBytes, 0)
+        XCTAssertEqual(streamer.stats().readyForGpuCount, 0)
+        // Ordinary ids still queue and poll back out.
+        let ordinary = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000007")!
+        streamer.enqueueReadyForGpuBounded(
+            id: ordinary,
+            priorityTier: TexturePriorityTier.worldNear,
+            distanceSq: 1, targetMaxDimension: 128,
+            highPriority: false, entryBytes: 1024
+        )
+        XCTAssertEqual(
+            streamer.pollNextReadyForGpu()?.id, ordinary)
+        XCTAssertEqual(streamer.readyForGpuBytes, 0)
+    }
+}
