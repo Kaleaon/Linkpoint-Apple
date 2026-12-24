@@ -719,10 +719,12 @@ struct InventoryNavigationHistoryState: Equatable, Sendable {
 // the ordered actions; the caller executes them through the
 // existing inventory verbs (rename/move/trash/restore) and
 // reports the resolution back. No protocol behaviour is
-// invented here and no live wiring is claimed: recording
-// from the mutation hosts, the executor, and 44pt
-// undo/redo header buttons remain owed (see
-// docs/MIRROR-CYCLE-985.md). Permanent operations (empty
+// invented here. Session 1853 wires the single-target
+// hosts (rename / move / move-to-Trash record on success,
+// executor through the existing verbs, 44pt undo/redo
+// header buttons, clear/prune lifecycle); bulk-action
+// recording and the applied/missing snackbar remain owed
+// (see docs/SESSION-1853.md). Permanent operations (empty
 // trash / lost-and-found, permanent deletion) must never
 // be recorded, exactly as on Android. Session memory only,
 // capacity 20, clear on disconnect/account switch.
@@ -1125,3 +1127,63 @@ extension InventoryUndoCommand.MovedEntry:
     InventoryUndoPreviousParent {}
 extension InventoryUndoCommand.TrashedEntry:
     InventoryUndoPreviousParent {}
+
+// MARK: - Undo command factories (session 1853)
+
+extension InventoryTarget {
+    var isFolderTarget: Bool {
+        if case .folder = self { return true }
+        return false
+    }
+
+    /// Parent folder id, nil only for a root folder (which
+    /// can never be moved or trashed, so no undo command
+    /// is recorded for it).
+    var parentFolderId: UUID? {
+        switch self {
+        case .folder(let folder): return folder.parentId
+        case .item(let item): return item.parentId
+        }
+    }
+}
+
+extension InventoryUndoCommand {
+    /// Single-target rename captured before execution; a
+    /// same-name rename constructs but `record` rejects it.
+    static func renameCommand(
+        target: InventoryTarget, newName: String
+    ) -> InventoryUndoCommand {
+        .rename(targetId: target.id,
+                isFolder: target.isFolderTarget,
+                previousName: target.name, newName: newName)
+    }
+
+    /// Single-target move; nil when the target has no
+    /// parent (root) or already sits in the destination.
+    static func moveCommand(
+        target: InventoryTarget,
+        destinationFolderId: UUID, destinationName: String
+    ) -> InventoryUndoCommand? {
+        guard let previousParentId = target.parentFolderId,
+              previousParentId != destinationFolderId
+        else { return nil }
+        return .move(entries: [.init(
+            id: target.id, isFolder: target.isFolderTarget,
+            name: target.name,
+            previousParentId: previousParentId)],
+            destinationFolderId: destinationFolderId,
+            destinationName: destinationName)
+    }
+
+    /// Single-target move-to-Trash; nil for a root folder.
+    static func trashCommand(
+        target: InventoryTarget
+    ) -> InventoryUndoCommand? {
+        guard let previousParentId = target.parentFolderId
+        else { return nil }
+        return .trash(entries: [.init(
+            id: target.id, isFolder: target.isFolderTarget,
+            name: target.name,
+            previousParentId: previousParentId)])
+    }
+}

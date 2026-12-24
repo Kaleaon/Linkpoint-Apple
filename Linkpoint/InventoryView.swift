@@ -184,6 +184,12 @@ private struct InventoryPaneView: View {
     // account switch, pruned on snapshot revision.
     @State private var navigationHistory =
         InventoryNavigationHistoryState()
+    // Session 1853 (c985 wiring): bounded mutation
+    // undo/redo, per pane, memory only -- cleared on
+    // disconnect / account switch, pruned on revision.
+    // Single-target rename/move/trash record on success;
+    // bulk recording remains owed.
+    @State private var undoState = InventoryUndoState()
     @State private var filterQuery = ""
     @State private var filterState = InventoryFilterState()
     @State private var showFilterSheet = false
@@ -492,6 +498,7 @@ private struct InventoryPaneView: View {
             if case .connected = newState {
             } else {
                 navigationHistory = navigationHistory.clear()
+                undoState = undoState.clear()
             }
         }
         .onDisappear {
@@ -521,6 +528,7 @@ private struct InventoryPaneView: View {
             if snap.rootId != nil {
                 navigationHistory =
                     navigationHistory.pruneMissing(snap)
+                undoState = undoState.pruneStale(snap)
             }
             if !multiSelectState.selectedIds.isEmpty {
                 multiSelectState = multiSelectState.retainingValid(in: snap)
@@ -640,7 +648,10 @@ private struct InventoryPaneView: View {
                 },
                 onMoveToTrash: { target in
                     activeSheetTarget = nil
-                    runMutation("move to Trash") { done in
+                    runMutation(
+                        "move to Trash",
+                        undoCommand: .trashCommand(target: target)
+                    ) { done in
                         switch target {
                         case .folder(let folder):
                             commerceInventoryStore.trashInventoryFolder(folderId: folder.id, completion: done)
@@ -763,7 +774,14 @@ private struct InventoryPaneView: View {
                 otherPaneDestination: isDualPaneActive ? otherPaneFolderId.flatMap { snapshot.folders[$0] } : nil,
                 onMoveToOtherPane: { target, destinationId in
                     activeSheetTarget = nil
-                    runMutation("move") { done in
+                    runMutation(
+                        "move",
+                        undoCommand: .moveCommand(
+                            target: target,
+                            destinationFolderId: destinationId,
+                            destinationName: snapshot
+                                .folders[destinationId]?.name ?? "")
+                    ) { done in
                         switch target {
                         case .folder(let folder):
                             commerceInventoryStore.moveInventoryFolder(
@@ -870,7 +888,13 @@ private struct InventoryPaneView: View {
                         moveRequest = nil
                         switch request {
                         case .single(let target):
-                            runMutation("move") { done in
+                            runMutation(
+                                "move",
+                                undoCommand: .moveCommand(
+                                    target: target,
+                                    destinationFolderId: dest.id,
+                                    destinationName: dest.name)
+                            ) { done in
                                 switch target {
                                 case .folder(let folder):
                                     commerceInventoryStore.moveInventoryFolder(folderId: folder.id, newParentId: dest.id, completion: done)
@@ -918,7 +942,11 @@ private struct InventoryPaneView: View {
                     guard let target = renamingTarget else { return }
                     let name = renameText
                     renamingTarget = nil
-                    runMutation("rename") { done in
+                    runMutation(
+                        "rename",
+                        undoCommand: .renameCommand(
+                            target: target, newName: name)
+                    ) { done in
                         switch target {
                         case .folder(let folder):
                             commerceInventoryStore.renameInventoryFolder(folderId: folder.id, newName: name, completion: done)
@@ -1323,6 +1351,30 @@ private struct InventoryPaneView: View {
             .disabled(!navigationHistory.canGoForward || isBulkRunning)
             .accessibilityLabel(L10n.Shell.Common.forward.key)
             .accessibilityIdentifier("inventory_nav_forward")
+            // Session 1853: undo/redo, disabled-not-hidden,
+            // gated on mutation/bulk like Android
+            // (!mutationBusy && isConnected && canUndo; the
+            // connected gate is the lifecycle clear above).
+            Button {
+                runUndoRedo(redo: false)
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(!undoState.canUndo || mutationBusy
+                || isBulkRunning)
+            .accessibilityLabel(L10n.Common.undo.key)
+            .accessibilityIdentifier("inventory_undo")
+            Button {
+                runUndoRedo(redo: true)
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .disabled(!undoState.canRedo || mutationBusy
+                || isBulkRunning)
+            .accessibilityLabel(L10n.Common.redo.key)
+            .accessibilityIdentifier("inventory_redo")
             if !path.isEmpty && !visible.isGlobalSearch {
                 Button {
                     switch InventoryMultiSelectBulkPolicy.backDecision(state: multiSelectState) {
@@ -2653,7 +2705,11 @@ private struct InventoryPaneView: View {
     /// trunk clears canRetryInventoryLoad on mutation start —
     /// PR #22, cycle 179): a mutation error is not a load
     /// failure, so Retry must not re-fetch the folder.
-    private func runMutation(_ actionLabel: String, _ work: @escaping (@escaping (Error?) -> Void) -> Void) {
+    private func runMutation(
+        _ actionLabel: String,
+        undoCommand: InventoryUndoCommand? = nil,
+        _ work: @escaping (@escaping (Error?) -> Void) -> Void
+    ) {
         mutationBusy = true
         error = nil
         canRetryInventoryLoad = false
@@ -2663,9 +2719,184 @@ private struct InventoryPaneView: View {
                 if let err {
                     error = err.localizedDescription
                 } else {
+                    // Session 1853: record only on success;
+                    // permanent operations never pass a
+                    // command, as on Android.
+                    if let undoCommand {
+                        undoState = undoState.record(undoCommand)
+                    }
                     commerceInventoryStore.refreshInventorySnapshot()
                 }
             }
+        }
+    }
+
+    // MARK: - Undo/redo executor (session 1853, c985 plan)
+
+    /// Executes the top undo/redo plan through the
+    /// existing inventory verbs, in plan order. Bulk plan
+    /// actions run as sequential singles (iOS has no bulk
+    /// verb; the bulk executor does the same). Resolution
+    /// follows Android: applied when at least one target
+    /// applied, failed when every verb errored (stacks
+    /// untouched, retryable), stale when the plan had no
+    /// live targets.
+    private func runUndoRedo(redo: Bool) {
+        guard !mutationBusy, !isBulkRunning else { return }
+        guard let plan = redo
+            ? undoState.planRedo(snapshot)
+            : undoState.planUndo(snapshot)
+        else { return }
+        if plan.isStale {
+            undoState = undoState.resolving(plan, .stale)
+            return
+        }
+        mutationBusy = true
+        error = nil
+        canRetryInventoryLoad = false
+        Task { @MainActor in
+            var applied = 0
+            var failed = 0
+            for action in plan.actions {
+                let outcome = await executeUndoAction(action)
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            mutationBusy = false
+            let resolution: InventoryUndoResolution =
+                applied > 0 ? .applied
+                : (failed > 0 ? .failed : .stale)
+            undoState = undoState.resolving(plan, resolution)
+            if resolution == .failed {
+                error = redo ? "Redo failed" : "Undo failed"
+            }
+            commerceInventoryStore.refreshInventorySnapshot()
+        }
+    }
+
+    private func executeUndoAction(
+        _ action: InventoryUndoAction
+    ) async -> (applied: Int, failed: Int) {
+        func verb(
+            _ work: (@escaping (Error?) -> Void) -> Void
+        ) async -> Bool {
+            await withCheckedContinuation { continuation in
+                work { err in
+                    continuation.resume(returning: err == nil)
+                }
+            }
+        }
+        func tally(_ ok: Bool) -> (applied: Int, failed: Int) {
+            ok ? (1, 0) : (0, 1)
+        }
+        func restore(id: UUID, isFolder: Bool) async -> Bool {
+            let target: InventoryTarget?
+            if isFolder {
+                target = snapshot.folders[id].map { .folder($0) }
+            } else {
+                target = snapshot.findItem(id: id).map { .item($0) }
+            }
+            guard let target else { return false }
+            return await withCheckedContinuation { continuation in
+                commerceInventoryStore.restoreFromTrash(
+                    target: target
+                ) { result in
+                    if case .success = result {
+                        continuation.resume(returning: true)
+                    } else {
+                        continuation.resume(returning: false)
+                    }
+                }
+            }
+        }
+        switch action {
+        case .renameFolder(let id, let name):
+            return tally(await verb {
+                commerceInventoryStore.renameInventoryFolder(
+                    folderId: id, newName: name, completion: $0)
+            })
+        case .renameItem(let id, let name):
+            return tally(await verb {
+                commerceInventoryStore.renameInventoryItem(
+                    itemId: id, newName: name, completion: $0)
+            })
+        case .moveFolder(let id, let destinationFolderId):
+            return tally(await verb {
+                commerceInventoryStore.moveInventoryFolder(
+                    folderId: id, newParentId: destinationFolderId,
+                    completion: $0)
+            })
+        case .moveItem(let id, let destinationFolderId):
+            return tally(await verb {
+                commerceInventoryStore.moveInventoryItem(
+                    itemId: id, newFolderId: destinationFolderId,
+                    completion: $0)
+            })
+        case .moveBulk(let folderIds, let itemIds,
+                       let destinationFolderId):
+            var applied = 0
+            var failed = 0
+            for id in folderIds {
+                let outcome = await executeUndoAction(
+                    .moveFolder(id: id,
+                                destinationFolderId: destinationFolderId))
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            for id in itemIds {
+                let outcome = await executeUndoAction(
+                    .moveItem(id: id,
+                              destinationFolderId: destinationFolderId))
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            return (applied, failed)
+        case .trashFolder(let id):
+            return tally(await verb {
+                commerceInventoryStore.trashInventoryFolder(
+                    folderId: id, completion: $0)
+            })
+        case .trashItem(let id):
+            return tally(await verb {
+                commerceInventoryStore.trashInventoryItem(
+                    itemId: id, completion: $0)
+            })
+        case .trashBulk(let folderIds, let itemIds):
+            var applied = 0
+            var failed = 0
+            for id in folderIds {
+                let outcome = await executeUndoAction(
+                    .trashFolder(id: id))
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            for id in itemIds {
+                let outcome = await executeUndoAction(
+                    .trashItem(id: id))
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            return (applied, failed)
+        case .restoreFolderFromTrash(let id):
+            return tally(await restore(id: id, isFolder: true))
+        case .restoreItemFromTrash(let id):
+            return tally(await restore(id: id, isFolder: false))
+        case .restoreBulkFromTrash(let folderIds, let itemIds):
+            var applied = 0
+            var failed = 0
+            for id in folderIds {
+                let outcome = await executeUndoAction(
+                    .restoreFolderFromTrash(id: id))
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            for id in itemIds {
+                let outcome = await executeUndoAction(
+                    .restoreItemFromTrash(id: id))
+                applied += outcome.applied
+                failed += outcome.failed
+            }
+            return (applied, failed)
         }
     }
 

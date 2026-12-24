@@ -183,9 +183,11 @@ public enum LocalizedStrings {
         public static let retry = L10nKey(rawValue: "common.retry")
         public static let save = L10nKey(rawValue: "common.save")
         public static let search = L10nKey(rawValue: "common.search")
+        public static let redo = L10nKey(rawValue: "common.redo")
         public static let send = L10nKey(rawValue: "common.send")
+        public static let undo = L10nKey(rawValue: "common.undo")
         public static let view = L10nKey(rawValue: "common.view")
-        public static let allKeys: [L10nKey] = [accept, back, cancel, clear, close, decline, dismiss, forward, goBack, loading, minimize, moreOptions, off, on, retry, save, search, send]
+        public static let allKeys: [L10nKey] = [accept, back, cancel, clear, close, decline, dismiss, forward, goBack, loading, minimize, moreOptions, off, on, redo, retry, save, search, send, undo]
     }
 
     public enum Diagnostics {

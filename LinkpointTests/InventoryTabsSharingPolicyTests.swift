@@ -780,4 +780,51 @@ final class InventoryUndoStateTests: XCTestCase {
         XCTAssertFalse(pruned.clear().canUndo)
         XCTAssertFalse(pruned.clear().canRedo)
     }
+
+    // Session 1853: single-target command factories.
+    func testCommandFactories() {
+        let item = InventoryItemInfo(
+            id: itemId, parentId: folderA, name: "Thing",
+            assetType: 6, description: "", assetId: nil)
+        let folderTarget = InventoryTarget.folder(
+            folder(folderA, parent: root, "A"))
+        let itemTarget = InventoryTarget.item(item)
+        let rootTarget = InventoryTarget.folder(
+            folder(root, parent: nil, "Inventory"))
+
+        XCTAssertEqual(
+            InventoryUndoCommand.renameCommand(
+                target: itemTarget, newName: "Renamed"),
+            .rename(targetId: itemId, isFolder: false,
+                    previousName: "Thing", newName: "Renamed"))
+        XCTAssertEqual(
+            InventoryUndoCommand.moveCommand(
+                target: folderTarget,
+                destinationFolderId: folderB,
+                destinationName: "B"),
+            .move(entries: [.init(
+                id: folderA, isFolder: true, name: "A",
+                previousParentId: root)],
+                destinationFolderId: folderB,
+                destinationName: "B"))
+        // Already in the destination: nothing to record.
+        XCTAssertNil(InventoryUndoCommand.moveCommand(
+            target: itemTarget, destinationFolderId: folderA,
+            destinationName: "A"))
+        XCTAssertEqual(
+            InventoryUndoCommand.trashCommand(target: itemTarget),
+            .trash(entries: [.init(
+                id: itemId, isFolder: false, name: "Thing",
+                previousParentId: folderA)]))
+        // A root folder has no parent to return to.
+        XCTAssertNil(InventoryUndoCommand.moveCommand(
+            target: rootTarget, destinationFolderId: folderB,
+            destinationName: "B"))
+        XCTAssertNil(InventoryUndoCommand.trashCommand(
+            target: rootTarget))
+        XCTAssertTrue(itemTarget.isFolderTarget == false)
+        XCTAssertTrue(folderTarget.isFolderTarget)
+        XCTAssertEqual(itemTarget.parentFolderId, folderA)
+        XCTAssertNil(rootTarget.parentFolderId)
+    }
 }
