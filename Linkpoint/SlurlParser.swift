@@ -2274,17 +2274,24 @@ struct HopItineraryUiState: Equatable, Sendable {
 /// `HopItineraryReducer` + `HopItineraryFileStore`, mirroring Android
 /// `HopItineraryController` transition-for-transition for the
 /// account-binding, CRUD/undo, start/pause/resume/exit, and
-/// import/staging surface. Teleport dispatch, skip-and-retry, arrival
-/// marking, and cross-grid confirmation are the next slice; no
-/// protocol behaviour is invented here. State is a value snapshot
+/// import/staging surface, plus teleport dispatch, skip-and-retry,
+/// arrival marking, and cross-grid confirmation (s1860); no
+/// protocol behaviour is invented here. The launch/cancel/grid
+/// seams default to no-ops until the SwiftUI host binds them to
+/// the live teleport store. State is a value snapshot
 /// republished through `onStateChange` (the SwiftUI host wraps it in
 /// an observable object); the recursive lock mirrors Android's
 /// reentrant `synchronized(lock)`.
 final class HopItineraryController: @unchecked Sendable {
     private let store: HopItineraryFileStore
+    private let activeGridScopeProvider: () -> String
+    private let normalizeGridScope: (String) -> String
+    private let launchTeleport: (HopItineraryStop) -> Void
+    private let cancelActiveTeleport: () -> Void
     private let clock: () -> Int64
     private let lock = NSRecursiveLock()
     private var boundAccountScope: String?
+    private var lastCompletedAttemptId: Int64 = -1
     private var pendingPreLoginTours: [DecodedHopTour] = []
 
     private(set) var state = HopItineraryUiState()
@@ -2292,11 +2299,21 @@ final class HopItineraryController: @unchecked Sendable {
 
     init(
         store: HopItineraryFileStore = HopItineraryFileStore(),
+        activeGridScopeProvider: @escaping () -> String = { "" },
+        normalizeGridScope: @escaping (String) -> String = {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        },
+        launchTeleport: @escaping (HopItineraryStop) -> Void = { _ in },
+        cancelActiveTeleport: @escaping () -> Void = {},
         clock: @escaping () -> Int64 = {
             Int64(Date().timeIntervalSince1970 * 1000)
         }
     ) {
         self.store = store
+        self.activeGridScopeProvider = activeGridScopeProvider
+        self.normalizeGridScope = normalizeGridScope
+        self.launchTeleport = launchTeleport
+        self.cancelActiveTeleport = cancelActiveTeleport
         self.clock = clock
     }
 
@@ -2323,6 +2340,7 @@ final class HopItineraryController: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         boundAccountScope = normalized
+        lastCompletedAttemptId = -1
         var snap = store.load(accountScope: normalized)
         if !pendingPreLoginTours.isEmpty {
             for staged in pendingPreLoginTours {
@@ -2390,6 +2408,7 @@ final class HopItineraryController: @unchecked Sendable {
 
     private func resetLocked() {
         boundAccountScope = nil
+        lastCompletedAttemptId = -1
         state = HopItineraryUiState()
         publishLocked()
     }
@@ -2785,6 +2804,253 @@ final class HopItineraryController: @unchecked Sendable {
         return HopTourImportResult(
             itinerary: result.imported, stagedForNextLogin: false
         )
+    }
+
+    /// Teleports to the active itinerary's next actionable stop,
+    /// resuming first when paused, as on Android.
+    @discardableResult
+    func teleportToNextStop() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let active = state.activeItinerary,
+              let stop = active.nextActionableStop
+        else { return false }
+        if state.activePaused {
+            resumeActiveItinerary()
+        }
+        return dispatchStopTeleport(
+            itineraryId: active.id, stop: stop
+        )
+    }
+
+    /// Teleports directly to a specific stop in `itineraryId`.
+    @discardableResult
+    func teleportToStop(itineraryId: String, stopId: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let itinerary = state.itineraries.first(
+            where: { $0.id == itineraryId }
+        ), let stop = itinerary.stops.first(
+            where: { $0.id == stopId }
+        ) else { return false }
+        return dispatchStopTeleport(
+            itineraryId: itineraryId, stop: stop
+        )
+    }
+
+    /// Skips the current actionable stop (marking it deferred so it
+    /// can be retried later) and immediately teleports to the next
+    /// open pending stop if available.
+    @discardableResult
+    func skipCurrentStop() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let active = state.activeItinerary else { return false }
+        let targetStop = state.activeTargetStopId.flatMap { id in
+            active.stops.first {
+                $0.id == id && $0.status != .visited
+            }
+        }
+        guard let stopToDefer = targetStop
+            ?? active.nextActionableStop
+        else { return false }
+        var nextOpen: HopItineraryStop?
+        mutateSnapshot { snap in
+            let result = HopItineraryReducer
+                .deferStopAndSelectNextOpen(
+                    snap, itineraryId: active.id,
+                    stopId: stopToDefer.id, nowMs: clock()
+                )
+            nextOpen = result.nextOpen
+            return result.snapshot
+        }
+        if let target = nextOpen {
+            return dispatchStopTeleport(
+                itineraryId: active.id, stop: target
+            )
+        }
+        state = state.replacing(activeTargetStopId: .some(nil))
+        publishLocked()
+        return false
+    }
+
+    /// Defers `stopId` (or the active target stop when nil) and
+    /// immediately advances to the next open stop without waiting
+    /// for a full-region failure.
+    @discardableResult
+    func deferStopAndAdvance(stopId: String? = nil) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let active = state.activeItinerary else { return false }
+        let namedStop = stopId.flatMap { id in
+            active.stops.first {
+                $0.id == id && $0.status != .visited
+            }
+        }
+        let targetStop = state.activeTargetStopId.flatMap { id in
+            active.stops.first {
+                $0.id == id && $0.status != .visited
+            }
+        }
+        guard let stopToDefer = namedStop ?? targetStop
+            ?? active.nextActionableStop
+        else { return false }
+        var nextOpen: HopItineraryStop?
+        mutateSnapshot { snap in
+            let result = HopItineraryReducer
+                .deferStopAndSelectNextOpen(
+                    snap, itineraryId: active.id,
+                    stopId: stopToDefer.id, nowMs: clock()
+                )
+            nextOpen = result.nextOpen
+            return result.snapshot
+        }
+        if let target = nextOpen {
+            return dispatchStopTeleport(
+                itineraryId: active.id, stop: target
+            )
+        }
+        state = state.replacing(activeTargetStopId: .some(nil))
+        publishLocked()
+        return false
+    }
+
+    /// Triggered from the full-region teleport failure banner:
+    /// cancels the pending backoff retry, marks the full stop
+    /// deferred, and teleports immediately to the next open stop.
+    @discardableResult
+    func skipAndRetryLaterCurrentStop() -> Bool {
+        cancelActiveTeleport()
+        return skipCurrentStop()
+    }
+
+    /// True when the teleport banner should offer Skip and Retry
+    /// Later for a full stop: a failed region-full or parcel-full
+    /// attempt (Android `CODE_REGION_FULL` / `CODE_PARCEL_FULL`;
+    /// iOS carries the region code as
+    /// `TeleportFailurePolicy.codeRegionFull`) with an unpaused
+    /// active itinerary that still has an unvisited stop.
+    func canSkipAndRetryLater(
+        _ teleportState: TeleportSessionState?
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let teleportState,
+              teleportState.phase == .failed
+        else { return false }
+        let code = teleportState.reasonCode
+        if code != TeleportFailurePolicy.codeRegionFull
+            && code != "parcel_full" {
+            return false
+        }
+        guard let active = state.activeItinerary else { return false }
+        if state.activePaused { return false }
+        return active.stops.contains { $0.status != .visited }
+    }
+
+    /// Observes teleport session updates and automatically marks
+    /// the matching stop in the active itinerary visited upon
+    /// completion. A repeated non-zero attempt id is ignored, as
+    /// on Android; attempt 0 (unstamped) always processes.
+    func onTeleportSessionStateChanged(
+        _ teleportState: TeleportSessionState?
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let teleportState,
+              teleportState.phase == .completed
+        else { return }
+        if teleportState.attemptId != 0
+            && teleportState.attemptId == lastCompletedAttemptId {
+            return
+        }
+        lastCompletedAttemptId = teleportState.attemptId
+        guard let activeId = state.activeItineraryId else { return }
+        let arrivedRegion = Self.nonBlank(teleportState.regionName)
+            ?? Self.nonBlank(teleportState.destination)
+        let preferredStopId = state.activeTargetStopId
+        var markedStop: HopItineraryStop?
+        mutateSnapshot { snap in
+            let result = HopItineraryReducer.markArrivalVisited(
+                snap, itineraryId: activeId,
+                arrivedRegionName: arrivedRegion,
+                preferredStopId: preferredStopId, nowMs: clock()
+            )
+            markedStop = result.matched
+            return result.snapshot
+        }
+        if let markedStop, markedStop.id == preferredStopId {
+            state = state.replacing(activeTargetStopId: .some(nil))
+            publishLocked()
+        }
+    }
+
+    func confirmCrossGridStopTeleport() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let prompt = state.pendingCrossGridStop else { return }
+        state = state.replacing(
+            activeTargetStopId: .some(prompt.stop.id),
+            pendingCrossGridStop: .some(nil)
+        )
+        publishLocked()
+        launchTeleport(prompt.stop)
+    }
+
+    func dismissCrossGridStopTeleport() {
+        lock.lock()
+        defer { lock.unlock() }
+        state = state.replacing(pendingCrossGridStop: .some(nil))
+        publishLocked()
+    }
+
+    private static func nonBlank(_ value: String?) -> String? {
+        guard let value,
+              !value.trimmingCharacters(
+                  in: .whitespacesAndNewlines
+              ).isEmpty
+        else { return nil }
+        return value
+    }
+
+    /// Same-grid stops launch immediately with the target recorded;
+    /// a stop scoped to a different grid instead stages the
+    /// cross-grid prompt and launches nothing until confirmed.
+    /// Blank scopes on either side never prompt, and scope
+    /// comparison is case-insensitive, as on Android.
+    private func dispatchStopTeleport(
+        itineraryId: String, stop: HopItineraryStop
+    ) -> Bool {
+        let trimmedScope = stop.gridScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let stopScope = trimmedScope.isEmpty
+            ? "" : normalizeGridScope(trimmedScope)
+        let currentScope = normalizeGridScope(
+            activeGridScopeProvider()
+        )
+        if !stopScope.isEmpty && !currentScope.isEmpty
+            && stopScope.caseInsensitiveCompare(currentScope)
+                != .orderedSame {
+            state = state.replacing(
+                pendingCrossGridStop: .some(
+                    CrossGridHopStopPrompt(
+                        itineraryId: itineraryId,
+                        stop: stop,
+                        stopGridScope: stopScope,
+                        activeGridScope: currentScope
+                    )
+                )
+            )
+            publishLocked()
+            return true
+        }
+        state = state.replacing(
+            activeTargetStopId: .some(stop.id)
+        )
+        publishLocked()
+        launchTeleport(stop)
+        return true
     }
 
     private func snapshotLocked() -> HopItinerarySnapshot {

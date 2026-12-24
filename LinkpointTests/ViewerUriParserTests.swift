@@ -756,3 +756,157 @@ final class HopItineraryControllerTests: XCTestCase {
         XCTAssertTrue(controller.currentState().itineraries.isEmpty)
     }
 }
+
+final class HopItineraryControllerDispatchTests: XCTestCase {
+    private final class Harness {
+        var launched: [HopItineraryStop] = []
+        var cancelCount = 0
+        var gridScope = "grid-a"
+    }
+
+    private func makeController(
+        _ harness: Harness
+    ) -> (HopItineraryController, URL) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "hop-dispatch-1860-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        let store = HopItineraryFileStore(storageDirectory: dir)
+        var tick: Int64 = 2_000
+        let controller = HopItineraryController(
+            store: store,
+            activeGridScopeProvider: { harness.gridScope },
+            launchTeleport: { harness.launched.append($0) },
+            cancelActiveTeleport: { harness.cancelCount += 1 }
+        ) {
+            tick += 1
+            return tick
+        }
+        return (controller, dir)
+    }
+
+    func testNextStopResumesAndCrossGridPromptConfirmDismiss() {
+        let harness = Harness()
+        harness.gridScope = "GRID-A"
+        let (controller, dir) = makeController(harness)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        controller.bindAccount("dispatch-account-1860")
+        let tour = controller.createItinerary(name: "Dispatch Hop")
+        let first = HopItineraryStop(
+            title: "One", regionName: "Ahern", gridScope: "grid-a"
+        )
+        let second = HopItineraryStop(
+            title: "Two", regionName: "Dore", gridScope: "grid-b"
+        )
+        controller.addStop(itineraryId: tour.id, stop: first)
+        controller.addStop(itineraryId: tour.id, stop: second)
+        controller.startItinerary(itineraryId: tour.id)
+        controller.pauseActiveItinerary()
+        XCTAssertTrue(controller.teleportToNextStop())
+        XCTAssertFalse(controller.currentState().activePaused)
+        XCTAssertEqual(harness.launched.map(\.id), [first.id])
+        XCTAssertEqual(
+            controller.currentState().activeTargetStopId, first.id
+        )
+        XCTAssertTrue(
+            controller.teleportToStop(
+                itineraryId: tour.id, stopId: second.id
+            )
+        )
+        XCTAssertEqual(harness.launched.count, 1)
+        XCTAssertEqual(
+            controller.currentState().pendingCrossGridStop?.stop.id,
+            second.id
+        )
+        XCTAssertEqual(
+            controller.currentState().pendingCrossGridStop?
+                .activeGridScope,
+            "GRID-A"
+        )
+        controller.dismissCrossGridStopTeleport()
+        XCTAssertNil(controller.currentState().pendingCrossGridStop)
+        XCTAssertTrue(
+            controller.teleportToStop(
+                itineraryId: tour.id, stopId: second.id
+            )
+        )
+        controller.confirmCrossGridStopTeleport()
+        XCTAssertNil(controller.currentState().pendingCrossGridStop)
+        XCTAssertEqual(
+            harness.launched.map(\.id), [first.id, second.id]
+        )
+        XCTAssertEqual(
+            controller.currentState().activeTargetStopId, second.id
+        )
+        XCTAssertFalse(
+            controller.teleportToStop(
+                itineraryId: tour.id, stopId: "missing"
+            )
+        )
+    }
+
+    func testSkipRetryArrivalAndDeferAdvance() {
+        let harness = Harness()
+        let (controller, dir) = makeController(harness)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        controller.bindAccount("dispatch-account-1860")
+        let tour = controller.createItinerary(name: "Skip Hop")
+        let first = HopItineraryStop(
+            title: "One", regionName: "Ahern"
+        )
+        let second = HopItineraryStop(
+            title: "Two", regionName: "Dore"
+        )
+        let third = HopItineraryStop(
+            title: "Three", regionName: "Morris"
+        )
+        controller.addStop(itineraryId: tour.id, stop: first)
+        controller.addStop(itineraryId: tour.id, stop: second)
+        controller.addStop(itineraryId: tour.id, stop: third)
+        controller.startItinerary(itineraryId: tour.id)
+        XCTAssertTrue(controller.teleportToNextStop())
+        var failed = TeleportSessionState(destination: "Ahern")
+        failed.phase = .failed
+        failed.reasonCode = TeleportFailurePolicy.codeRegionFull
+        XCTAssertTrue(controller.canSkipAndRetryLater(failed))
+        failed.reasonCode = "parcel_full"
+        XCTAssertTrue(controller.canSkipAndRetryLater(failed))
+        failed.reasonCode = "no_host"
+        XCTAssertFalse(controller.canSkipAndRetryLater(failed))
+        failed.phase = .completed
+        failed.reasonCode = TeleportFailurePolicy.codeRegionFull
+        XCTAssertFalse(controller.canSkipAndRetryLater(failed))
+        XCTAssertFalse(controller.canSkipAndRetryLater(nil))
+        XCTAssertTrue(controller.skipAndRetryLaterCurrentStop())
+        XCTAssertEqual(harness.cancelCount, 1)
+        XCTAssertEqual(
+            harness.launched.map(\.id), [first.id, second.id]
+        )
+        let stops = controller.currentState().activeItinerary?.stops
+        XCTAssertEqual(stops?.first?.status, .deferred)
+        XCTAssertEqual(
+            controller.currentState().activeTargetStopId, second.id
+        )
+        var completed = TeleportSessionState(destination: "Dore")
+        completed.phase = .completed
+        completed.regionName = "Dore"
+        completed.attemptId = 7
+        controller.onTeleportSessionStateChanged(completed)
+        let afterArrival =
+            controller.currentState().activeItinerary?.stops
+        XCTAssertEqual(afterArrival?[1].status, .visited)
+        XCTAssertNil(controller.currentState().activeTargetStopId)
+        controller.onTeleportSessionStateChanged(completed)
+        XCTAssertEqual(
+            controller.currentState().activeItinerary?.stops[2]
+                .status,
+            .pending
+        )
+        XCTAssertFalse(controller.deferStopAndAdvance())
+        let afterDefer =
+            controller.currentState().activeItinerary?.stops
+        XCTAssertEqual(afterDefer?[2].status, .deferred)
+        XCTAssertNil(controller.currentState().activeTargetStopId)
+    }
+}
