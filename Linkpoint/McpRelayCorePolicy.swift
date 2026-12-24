@@ -684,17 +684,105 @@ public enum McpLocalServerPolicy {
     public static let authLockoutMs: Int64 = 60_000
     public static let retryAfterSeconds = authLockoutMs / 1000 // 60
 
-    /// Endpoint mcpUrl: REMOTE_PUBLIC + non-blank public URL wins,
-    /// else http://advertisedHost:port/mcp.
+    /// Endpoint mcpUrl (Android McpServerEndpoint):
+    /// REMOTE_PUBLIC + non-blank public URL wins, else
+    /// https when TLS is on, else http loopback form.
     public static func mcpUrl(scope: McpAccessScope,
                               publicEndpointUrl: String?,
-                              advertisedHost: String, port: Int) -> String {
+                              advertisedHost: String, port: Int,
+                              tlsEnabled: Bool = false) -> String {
         if scope == .remotePublic,
            let url = publicEndpointUrl,
            !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return url
         }
-        return "http://\(advertisedHost):\(port)/mcp"
+        let scheme = tlsEnabled ? "https" : "http"
+        return "\(scheme)://\(advertisedHost):\(port)/mcp"
+    }
+
+    /// Session 1887 (LAN TLS audit): Android
+    /// validateAndResolveBindAddress invariants.
+    /// Loopback = 127.0.0.0/8, ::1, or localhost.
+    public static func isLoopbackBindAddress(
+        _ bindAddress: String
+    ) -> Bool {
+        let trimmed = bindAddress.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        if trimmed == "localhost" || trimmed == "::1"
+            || trimmed == "[::1]" {
+            return true
+        }
+        let parts = trimmed.split(
+            separator: ".", omittingEmptySubsequences: false
+        )
+        let octets = parts.compactMap { Int($0) }
+        return parts.count == 4 && octets.count == 4
+            && octets[0] == 127
+            && octets.allSatisfy { (0 ... 255).contains($0) }
+            && parts.allSatisfy { String(Int($0) ?? -1) == $0 }
+    }
+
+    public static func isWildcardBindAddress(
+        _ bindAddress: String
+    ) -> Bool {
+        let trimmed = bindAddress.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        return trimmed == "0.0.0.0" || trimmed == "::"
+            || trimmed == "[::]" || trimmed == "*"
+    }
+
+    /// Nil when the bind is valid for `scope`, else the
+    /// Android refusal message verbatim. Wildcard is
+    /// always prohibited; LOOPBACK / REMOTE_PUBLIC /
+    /// INTERNET_RELAY bind loopback only; LAN binds the
+    /// exact private RFC-1918 address it advertises.
+    public static func validateBindAddress(
+        _ bindAddress: String, advertisedHost: String,
+        scope: McpAccessScope
+    ) -> String? {
+        let trimmed = bindAddress.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if trimmed.isEmpty {
+            return "MCP bindAddress must not be blank."
+        }
+        if isWildcardBindAddress(trimmed) {
+            return "Wildcard bind address (\(trimmed)) "
+                + "is prohibited for MCP server."
+        }
+        switch scope {
+        case .loopback, .remotePublic, .internetRelay:
+            if !isLoopbackBindAddress(trimmed) {
+                return "MCP scope \(scope.rawValue) must bind "
+                    + "strictly to a loopback address "
+                    + "(127.0.0.1), not \(trimmed)."
+            }
+        case .lan:
+            if !McpRelayProtocol.isPrivateLanIpv4(trimmed) {
+                return "MCP LAN scope must bind strictly to "
+                    + "a private RFC-1918 Wi-Fi IPv4 "
+                    + "address, not \(trimmed)."
+            }
+            let advertised = advertisedHost.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if advertised != trimmed {
+                return "MCP LAN advertisedHost (\(advertised)) "
+                    + "must match the bound Wi-Fi IPv4 "
+                    + "address (\(trimmed))."
+            }
+        }
+        return nil
+    }
+
+    /// Android: useTls = requireTls || !addr.isLoopback.
+    /// Plaintext HTTP is permitted only on loopback.
+    public static func requiresTls(
+        bindAddress: String, requireTls: Bool = false
+    ) -> Bool {
+        requireTls || !isLoopbackBindAddress(bindAddress)
     }
 
     /// Constant-time raw-token check (length gate first, as Android).
@@ -775,13 +863,16 @@ public enum McpLocalServerPolicy {
     /// Authenticated GET /health body fields (order-free).
     public static func healthFields(scope: McpAccessScope,
                                     killSwitchEngaged: Bool,
-                                    serverName: String) -> [String: String] {
+                                    serverName: String,
+                                    tlsEnabled: Bool = false)
+        -> [String: String] {
         [
             "status": "ok",
             "server": serverName,
             "version": McpCatalogPins.serverVersion,
             "protocolVersion": McpCatalogPins.protocolVersion,
             "scope": scope.rawValue,
+            "tlsEnabled": tlsEnabled ? "true" : "false",
             "killSwitchEngaged": killSwitchEngaged ? "true" : "false",
         ]
     }

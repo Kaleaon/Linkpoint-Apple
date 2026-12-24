@@ -259,7 +259,10 @@ public struct McpHttpServerConfig: Equatable {
             scope: scope,
             publicEndpointUrl: publicEndpointUrl,
             advertisedHost: advertisedHost,
-            port: port
+            port: port,
+            tlsEnabled: McpLocalServerPolicy.requiresTls(
+                bindAddress: bindAddress
+            )
         )
     }
 
@@ -449,6 +452,8 @@ public protocol McpLocalServerTransporting: AnyObject {
 
 public enum McpLocalServerError: LocalizedError, Equatable {
     case invalidPort(Int)
+    case invalidBindAddress(String)
+    case tlsRequiredForNonLoopback(String)
     case networkFrameworkUnavailable
     case listenerFailed(String)
 
@@ -456,6 +461,14 @@ public enum McpLocalServerError: LocalizedError, Equatable {
         switch self {
         case .invalidPort(let port):
             return "Invalid MCP listen port: \(port)"
+        case .invalidBindAddress(let message):
+            return message
+        case .tlsRequiredForNonLoopback(let bindAddress):
+            return "MCP LAN mode requires TLS with a pinned "
+                + "self-signed certificate (Android parity); "
+                + "refusing plaintext bind on \(bindAddress). "
+                + "Use Device Only or WSS Relay until the "
+                + "iOS TLS identity lands."
         case .networkFrameworkUnavailable:
             return "Network.framework is unavailable on this platform."
         case .listenerFailed(let message):
@@ -497,6 +510,33 @@ public enum McpLocalServerError: LocalizedError, Equatable {
         ) {
             stop()
 
+            // Session 1887: Android bind invariants,
+            // fail closed. No iOS TLS identity yet, so a
+            // non-loopback (LAN) bind refuses plaintext
+            // instead of silently serving http on every
+            // interface as the old 0.0.0.0 path did.
+            if let refusal = McpLocalServerPolicy
+                .validateBindAddress(
+                    config.bindAddress,
+                    advertisedHost: config.advertisedHost,
+                    scope: config.scope
+                ) {
+                onReady(.failure(
+                    McpLocalServerError.invalidBindAddress(refusal)
+                ))
+                return
+            }
+            if McpLocalServerPolicy.requiresTls(
+                bindAddress: config.bindAddress
+            ) {
+                onReady(.failure(
+                    McpLocalServerError.tlsRequiredForNonLoopback(
+                        config.bindAddress
+                    )
+                ))
+                return
+            }
+
             guard let nwPort = NWEndpoint.Port(rawValue: UInt16(config.port)) else {
                 onReady(.failure(McpLocalServerError.invalidPort(config.port)))
                 return
@@ -504,7 +544,16 @@ public enum McpLocalServerError: LocalizedError, Equatable {
 
             let parameters = NWParameters.tcp
             parameters.allowLocalEndpointReuse = true
-            if config.bindAddress == McpLocalServerPolicy.defaultLoopbackHost {
+            // Bind strictly to the validated address;
+            // NWListener(using:on:) alone binds all
+            // interfaces regardless of bindAddress.
+            parameters.requiredLocalEndpoint = .hostPort(
+                host: NWEndpoint.Host(config.bindAddress),
+                port: nwPort
+            )
+            if McpLocalServerPolicy.isLoopbackBindAddress(
+                config.bindAddress
+            ) {
                 parameters.requiredInterfaceType = .loopback
             }
 

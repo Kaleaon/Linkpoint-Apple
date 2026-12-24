@@ -1067,22 +1067,23 @@ public enum McpBridgeServicePolicy {
             ).isEmpty
     }
 
-    /// Advertised host / bind address per scope. LAN advertises the
-    /// private LAN address; REMOTE_PUBLIC advertises LAN address or
-    /// loopback fallback; both bind 0.0.0.0. LOOPBACK and
-    /// INTERNET_RELAY stay on 127.0.0.1 for both.
+    /// Advertised host / bind address per scope
+    /// (session 1887, Android McpLocalServer): never
+    /// wildcard. LAN binds exactly the private address
+    /// it advertises (TLS required there); LOOPBACK,
+    /// REMOTE_PUBLIC (tunnel forwards to loopback) and
+    /// INTERNET_RELAY bind loopback only.
     public static func advertisedAndBind(
         scope: McpAccessScope,
         lanAddress: String?
     ) -> (advertised: String, bind: String) {
         let loopback = McpLocalServerPolicy.defaultLoopbackHost
         switch scope {
-        case .loopback, .internetRelay:
+        case .loopback, .remotePublic, .internetRelay:
             return (loopback, loopback)
         case .lan:
-            return (lanAddress ?? loopback, "0.0.0.0")
-        case .remotePublic:
-            return (lanAddress ?? loopback, "0.0.0.0")
+            let lan = lanAddress ?? loopback
+            return (lan, lan)
         }
     }
 

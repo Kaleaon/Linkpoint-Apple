@@ -219,7 +219,7 @@ final class McpAppShellPolicyTests: XCTestCase {
         ).bind, "127.0.0.1")
         XCTAssertEqual(McpBridgeServicePolicy.advertisedAndBind(
             scope: .lan, lanAddress: "192.168.1.5"
-        ).bind, "0.0.0.0")
+        ).bind, "192.168.1.5")
         XCTAssertEqual(McpBridgeServicePolicy.modeLabel(
             scope: .internetRelay, endpointUrl: "u", activeRelayUrl: nil
         ),

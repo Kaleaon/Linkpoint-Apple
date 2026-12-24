@@ -448,3 +448,109 @@ final class McpRelayCorePolicyTests: XCTestCase {
         XCTAssertEqual(McpObjectSchema.emptyObjectSchema().required.count, 0)
     }
 }
+
+// Session 1887: LAN bind/TLS fail-closed (Android
+// McpLocalServer validateAndResolveBindAddress +
+// useTls = requireTls || !isLoopback).
+final class Session1887McpBindTlsTests: XCTestCase {
+    func testWildcardAndBlankBindRefused() {
+        for bind in ["0.0.0.0", "::", "*", "  "] {
+            XCTAssertNotNil(
+                McpLocalServerPolicy.validateBindAddress(
+                    bind, advertisedHost: "192.168.1.5",
+                    scope: .lan
+                ), bind
+            )
+        }
+    }
+
+    func testNonLanScopesBindLoopbackOnly() {
+        for scope in [McpAccessScope.loopback,
+                      .remotePublic, .internetRelay] {
+            XCTAssertNil(
+                McpLocalServerPolicy.validateBindAddress(
+                    "127.0.0.1", advertisedHost: "127.0.0.1",
+                    scope: scope
+                )
+            )
+            XCTAssertNotNil(
+                McpLocalServerPolicy.validateBindAddress(
+                    "192.168.1.5", advertisedHost: "192.168.1.5",
+                    scope: scope
+                )
+            )
+        }
+        XCTAssertTrue(
+            McpLocalServerPolicy.isLoopbackBindAddress("127.0.0.2")
+        )
+        XCTAssertTrue(
+            McpLocalServerPolicy.isLoopbackBindAddress("::1")
+        )
+        XCTAssertFalse(
+            McpLocalServerPolicy.isLoopbackBindAddress("0177.0.0.1")
+        )
+    }
+
+    func testLanBindsExactPrivateAdvertisedAddress() {
+        XCTAssertNil(
+            McpLocalServerPolicy.validateBindAddress(
+                "192.168.1.5", advertisedHost: "192.168.1.5",
+                scope: .lan
+            )
+        )
+        XCTAssertNotNil(
+            McpLocalServerPolicy.validateBindAddress(
+                "192.168.1.5", advertisedHost: "192.168.1.6",
+                scope: .lan
+            )
+        )
+        XCTAssertNotNil(
+            McpLocalServerPolicy.validateBindAddress(
+                "8.8.8.8", advertisedHost: "8.8.8.8",
+                scope: .lan
+            )
+        )
+        XCTAssertNotNil(
+            McpLocalServerPolicy.validateBindAddress(
+                "127.0.0.1", advertisedHost: "127.0.0.1",
+                scope: .lan
+            )
+        )
+    }
+
+    func testTlsRequiredOffLoopbackAndHttpsUrl() {
+        XCTAssertFalse(
+            McpLocalServerPolicy.requiresTls(
+                bindAddress: "127.0.0.1"
+            )
+        )
+        XCTAssertTrue(
+            McpLocalServerPolicy.requiresTls(
+                bindAddress: "192.168.1.5"
+            )
+        )
+        XCTAssertTrue(
+            McpLocalServerPolicy.requiresTls(
+                bindAddress: "127.0.0.1", requireTls: true
+            )
+        )
+        XCTAssertEqual(
+            McpLocalServerPolicy.mcpUrl(
+                scope: .lan, publicEndpointUrl: nil,
+                advertisedHost: "192.168.1.5", port: 8765,
+                tlsEnabled: true
+            ),
+            "https://192.168.1.5:8765/mcp"
+        )
+        XCTAssertEqual(
+            McpBridgeServicePolicy.advertisedAndBind(
+                scope: .lan, lanAddress: "192.168.1.5"
+            ).bind, "192.168.1.5"
+        )
+        XCTAssertEqual(
+            McpBridgeServicePolicy.advertisedAndBind(
+                scope: .remotePublic, lanAddress: "192.168.1.5"
+            ).bind, "127.0.0.1"
+        )
+    }
+}
