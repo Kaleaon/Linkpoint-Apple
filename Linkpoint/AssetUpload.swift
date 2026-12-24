@@ -1127,6 +1127,26 @@ enum AssetUploadLogic {
     /// Full permissions (MOVE | MODIFY | COPY | TRANSFER) = 581632.
     static let fullPermissionsMask: Int = permMove | permModify | permCopy | permTransfer
 
+    /// Maximum raw picked-file bytes for on-device
+    /// ingestion of `kind` on `tier` (Android
+    /// `maxIngestionBytes(kind, deviceTier)`, 3fd3e5a3;
+    /// session 1909). Default tier is standard, matching
+    /// Android's default overload.
+    static func maxIngestionBytes(
+        kind: UploadAssetKind,
+        tier: DeviceTier = .standard
+    ) -> Int64 {
+        DeviceTierUploadCaps.forTier(tier).maxBytes(for: kind)
+    }
+
+    /// Highest single-asset ingestion ceiling across
+    /// kinds for `tier` (Android `maxAnyIngestionBytes`).
+    static func maxAnyIngestionBytes(
+        tier: DeviceTier = .standard
+    ) -> Int64 {
+        DeviceTierUploadCaps.forTier(tier).maxAnyBytes
+    }
+
     /// Compute standard Second Life `next_owner_mask` from Modify / Copy / Transfer toggles.
     static func nextOwnerPermissionsMask(modify: Bool, copy: Bool, transfer: Bool) -> Int {
         // SL enforces at least Copy OR Transfer on next-owner permissions;

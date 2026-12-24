@@ -339,4 +339,46 @@ final class DeviceTierPolicyTests: XCTestCase {
         chat.updateMaxLogBytes(4 * mib, maxGlobalLogBytes: 16 * mib)
         XCTAssertEqual(chat.totalBytesOnDisk(), trimmed)
     }
+
+    // Session 1909: tier-scaled upload ingestion caps
+    // (Android 3fd3e5a3 DeviceTierTest +
+    // AssetUploadIngestionTest vectors).
+    func testUploadIngestionCapsScaleByTier() {
+        let mib64: Int64 = 1024 * 1024
+        let standard = DeviceTierUploadCaps.forTier(.standard)
+        XCTAssertEqual(standard.meshMaxBytes, 50 * mib64)
+        XCTAssertEqual(standard.imageMaxBytes, 20 * mib64)
+        XCTAssertEqual(standard.animationMaxBytes, 10 * mib64)
+        XCTAssertEqual(standard.soundMaxBytes, 20 * mib64)
+        XCTAssertEqual(standard.materialMaxBytes, 2 * mib64)
+        XCTAssertEqual(standard.textMaxBytes, 2 * mib64)
+        XCTAssertEqual(
+            DeviceTierUploadCaps.forTier(.highEnd), standard)
+        for kind in UploadAssetKind.allCases {
+            let constrained = AssetUploadLogic
+                .maxIngestionBytes(kind: kind, tier: .constrained)
+            let standardCap = AssetUploadLogic
+                .maxIngestionBytes(kind: kind, tier: .standard)
+            let highEnd = AssetUploadLogic
+                .maxIngestionBytes(kind: kind, tier: .highEnd)
+            XCTAssertTrue(
+                constrained > 0 && constrained < standardCap,
+                "\(kind)")
+            XCTAssertEqual(standardCap, highEnd, "\(kind)")
+            XCTAssertEqual(
+                standardCap,
+                AssetUploadLogic.maxIngestionBytes(kind: kind),
+                "\(kind)")
+        }
+        XCTAssertEqual(
+            AssetUploadLogic.maxAnyIngestionBytes(
+                tier: .constrained),
+            16 * mib64)
+        XCTAssertEqual(
+            AssetUploadLogic.maxAnyIngestionBytes(
+                tier: .standard),
+            50 * mib64)
+        XCTAssertEqual(
+            AssetUploadLogic.maxAnyIngestionBytes(), 50 * mib64)
+    }
 }

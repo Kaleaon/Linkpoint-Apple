@@ -270,3 +270,76 @@ enum DeviceTierPolicy {
         return tier
     }
 }
+
+/// Per-kind single-asset upload ingestion ceilings for
+/// one tier (Android `DeviceTierDefaults.uploadMax*Bytes`,
+/// 3fd3e5a3; session 1909). Standard and high-end share
+/// the default caps; constrained tightens every kind.
+/// Caps gate raw picked-file bytes before inspection;
+/// they are consulted at ingestion time only and never
+/// persisted, matching the store caps above.
+struct DeviceTierUploadCaps: Equatable, Sendable {
+    let meshMaxBytes: Int64
+    let imageMaxBytes: Int64
+    let animationMaxBytes: Int64
+    let soundMaxBytes: Int64
+    let materialMaxBytes: Int64
+    let textMaxBytes: Int64
+
+    private static let mib: Int64 = 1024 * 1024
+
+    /// Android constrained caps: mesh 16, image 8,
+    /// animation 4, sound 8, material 1, text 1 MiB.
+    static let constrained = DeviceTierUploadCaps(
+        meshMaxBytes: 16 * mib,
+        imageMaxBytes: 8 * mib,
+        animationMaxBytes: 4 * mib,
+        soundMaxBytes: 8 * mib,
+        materialMaxBytes: 1 * mib,
+        textMaxBytes: 1 * mib
+    )
+
+    /// Android default caps, shared by standard and
+    /// high-end: mesh 50, image 20, animation 10,
+    /// sound 20, material 2, text 2 MiB.
+    static let standard = DeviceTierUploadCaps(
+        meshMaxBytes: 50 * mib,
+        imageMaxBytes: 20 * mib,
+        animationMaxBytes: 10 * mib,
+        soundMaxBytes: 20 * mib,
+        materialMaxBytes: 2 * mib,
+        textMaxBytes: 2 * mib
+    )
+
+    static func forTier(
+        _ tier: DeviceTier
+    ) -> DeviceTierUploadCaps {
+        switch tier {
+        case .constrained:
+            return .constrained
+        case .standard, .highEnd:
+            return .standard
+        }
+    }
+
+    /// Ceiling for one upload kind (Android
+    /// `AssetUploadLogic.maxIngestionBytes(kind, tier)`).
+    func maxBytes(for kind: UploadAssetKind) -> Int64 {
+        switch kind {
+        case .mesh: return meshMaxBytes
+        case .image: return imageMaxBytes
+        case .animation: return animationMaxBytes
+        case .sound: return soundMaxBytes
+        case .material: return materialMaxBytes
+        case .text: return textMaxBytes
+        }
+    }
+
+    /// Highest ceiling across kinds (Android
+    /// `maxAnyIngestionBytes`); mesh on both tiers.
+    var maxAnyBytes: Int64 {
+        UploadAssetKind.allCases
+            .map { maxBytes(for: $0) }
+            .max() ?? 0
+    }
+}
