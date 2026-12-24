@@ -360,7 +360,7 @@ final class EepSettingsPolicyTests: XCTestCase {
 
 /// Session 1871 (Android 4bf5604c): sentinel texture
 /// ids fail closed for settings + capability assets.
-final class Session1871SentinelTests: XCTestCase {
+final class Session1871SettingsSentinelTests: XCTestCase {
     private var sentinels: [UUID] {
         [
             AvatarTextureSlots.nullId,
