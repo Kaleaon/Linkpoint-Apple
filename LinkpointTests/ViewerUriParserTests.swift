@@ -396,3 +396,76 @@ final class HopItineraryReducerTests: XCTestCase {
         XCTAssertNotEqual(imported.stops.first?.id, "x")
     }
 }
+
+final class HopItineraryPersistenceCodecTests: XCTestCase {
+    func testRoundTripPreservesSnapshotAndOmitsNulls() throws {
+        let stop = HopItineraryStop(
+            id: "s1", title: "Club", regionName: "Ahern",
+            x: 10, y: 20, z: 30, status: .visited, visitedAtMs: 99
+        )
+        let snapshot = HopItinerarySnapshot(
+            itineraries: [HopItinerary(
+                id: "t1", name: "Night", stops: [stop],
+                createdAtMs: 1, updatedAtMs: 2
+            )],
+            activeItineraryId: "t1",
+            activePaused: true
+        )
+        let encoded = try XCTUnwrap(HopItineraryPersistenceCodec.encode(snapshot))
+        XCTAssertTrue(encoded.contains("\"schemaVersion\" : 1"))
+        XCTAssertFalse(encoded.contains("landmarkAssetId"))
+        XCTAssertEqual(HopItineraryPersistenceCodec.decode(encoded), snapshot)
+    }
+
+    func testDecodeRefusesOtherSchemaAndGarbage() {
+        XCTAssertNil(HopItineraryPersistenceCodec.decode(
+            #"{"schemaVersion":2,"itineraries":[]}"#
+        ))
+        XCTAssertNil(HopItineraryPersistenceCodec.decode("not json"))
+        XCTAssertNil(HopItineraryPersistenceCodec.decode(
+            #"{"itineraries":[{"name":"No Id"}]}"#
+        ))
+    }
+
+    func testDecodeDefaultsAndRepairsLikeAndroid() throws {
+        let raw = """
+        {"futureKey":true,"activeItineraryId":"gone","activePaused":true,
+         "itineraries":[{"id":" ","name":"  ","stops":[
+           {"id":"","title":" ","regionName":" Da Boom ","status":"WEIRD"}]}]}
+        """
+        let decoded = try XCTUnwrap(HopItineraryPersistenceCodec.decode(raw))
+        XCTAssertNil(decoded.activeItineraryId)
+        XCTAssertFalse(decoded.activePaused)
+        let tour = try XCTUnwrap(decoded.itineraries.first)
+        XCTAssertFalse(tour.id.trimmingCharacters(in: .whitespaces).isEmpty)
+        XCTAssertEqual(tour.name, "Hop Tour")
+        let stop = try XCTUnwrap(tour.stops.first)
+        XCTAssertFalse(stop.id.isEmpty)
+        XCTAssertEqual(stop.title, " Da Boom ")
+        XCTAssertEqual(stop.regionName, "Da Boom")
+        XCTAssertEqual(stop.x, SlurlParser.defaultX)
+        XCTAssertEqual(stop.y, SlurlParser.defaultY)
+        XCTAssertEqual(stop.z, SlurlParser.defaultZ)
+        XCTAssertEqual(stop.status, .pending)
+        XCTAssertEqual(
+            stop.slurl,
+            HopTourShareCodec.canonicalSlurl(
+                regionName: " Da Boom ",
+                x: SlurlParser.defaultX,
+                y: SlurlParser.defaultY,
+                z: SlurlParser.defaultZ
+            )
+        )
+    }
+
+    func testDecodeKeepsValidActiveAndPause() throws {
+        let raw = """
+        {"schemaVersion":1,"activeItineraryId":"t1","activePaused":true,
+         "itineraries":[{"id":"t1","name":"Tour"}]}
+        """
+        let decoded = try XCTUnwrap(HopItineraryPersistenceCodec.decode(raw))
+        XCTAssertEqual(decoded.activeItineraryId, "t1")
+        XCTAssertTrue(decoded.activePaused)
+        XCTAssertEqual(decoded.itineraries.first?.stops.count, 0)
+    }
+}

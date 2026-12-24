@@ -1520,3 +1520,222 @@ enum HopItineraryReducer {
         )
     }
 }
+
+/// JSON persistence codec for `HopItinerarySnapshot`, mirroring
+/// Android `HopItineraryStore.encode`/`decode` (schema v1) field
+/// for field so an `itineraries.json` written on either platform
+/// reads on the other: defaults encoded, nulls omitted, unknown
+/// keys ignored, any other schema version refused. Decode repairs
+/// exactly as Android does — blank ids get fresh UUIDs, a blank
+/// tour name becomes "Hop Tour", a blank stop title falls back to
+/// the region name, an unknown status becomes pending, a blank
+/// SLURL is rebuilt canonically, and the active tour (and its
+/// pause) survive only when the id still exists. File placement
+/// (account+grid scope, legacy migration) is the store's job,
+/// not this codec's.
+enum HopItineraryPersistenceCodec {
+    static let currentSchemaVersion = 1
+    static let itinerariesFilename = "itineraries.json"
+
+    private struct StopDto: Codable {
+        let id: String
+        let title: String
+        let regionName: String
+        var x: Int = SlurlParser.defaultX
+        var y: Int = SlurlParser.defaultY
+        var z: Int = SlurlParser.defaultZ
+        var slurl: String = ""
+        var gridScope: String = ""
+        var landmarkAssetId: String?
+        var status: String = HopStopStatus.pending.rawValue
+        var visitedAtMs: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case id, title, regionName, x, y, z, slurl, gridScope
+            case landmarkAssetId, status, visitedAtMs
+        }
+
+        init(
+            id: String, title: String, regionName: String, x: Int, y: Int,
+            z: Int, slurl: String, gridScope: String,
+            landmarkAssetId: String?, status: String, visitedAtMs: Int64?
+        ) {
+            self.id = id
+            self.title = title
+            self.regionName = regionName
+            self.x = x
+            self.y = y
+            self.z = z
+            self.slurl = slurl
+            self.gridScope = gridScope
+            self.landmarkAssetId = landmarkAssetId
+            self.status = status
+            self.visitedAtMs = visitedAtMs
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            title = try c.decode(String.self, forKey: .title)
+            regionName = try c.decode(String.self, forKey: .regionName)
+            x = try c.decodeIfPresent(Int.self, forKey: .x) ?? SlurlParser.defaultX
+            y = try c.decodeIfPresent(Int.self, forKey: .y) ?? SlurlParser.defaultY
+            z = try c.decodeIfPresent(Int.self, forKey: .z) ?? SlurlParser.defaultZ
+            slurl = try c.decodeIfPresent(String.self, forKey: .slurl) ?? ""
+            gridScope = try c.decodeIfPresent(String.self, forKey: .gridScope) ?? ""
+            landmarkAssetId = try c.decodeIfPresent(String.self, forKey: .landmarkAssetId)
+            status = try c.decodeIfPresent(String.self, forKey: .status)
+                ?? HopStopStatus.pending.rawValue
+            visitedAtMs = try c.decodeIfPresent(Int64.self, forKey: .visitedAtMs)
+        }
+    }
+
+    private struct ItineraryDto: Codable {
+        let id: String
+        let name: String
+        var stops: [StopDto] = []
+        var createdAtMs: Int64 = 0
+        var updatedAtMs: Int64 = 0
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, stops, createdAtMs, updatedAtMs
+        }
+
+        init(
+            id: String, name: String, stops: [StopDto],
+            createdAtMs: Int64, updatedAtMs: Int64
+        ) {
+            self.id = id
+            self.name = name
+            self.stops = stops
+            self.createdAtMs = createdAtMs
+            self.updatedAtMs = updatedAtMs
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = try c.decode(String.self, forKey: .id)
+            name = try c.decode(String.self, forKey: .name)
+            stops = try c.decodeIfPresent([StopDto].self, forKey: .stops) ?? []
+            createdAtMs = try c.decodeIfPresent(Int64.self, forKey: .createdAtMs) ?? 0
+            updatedAtMs = try c.decodeIfPresent(Int64.self, forKey: .updatedAtMs) ?? 0
+        }
+    }
+
+    private struct SnapshotDto: Codable {
+        var schemaVersion: Int = HopItineraryPersistenceCodec.currentSchemaVersion
+        var itineraries: [ItineraryDto] = []
+        var activeItineraryId: String?
+        var activePaused: Bool = false
+
+        enum CodingKeys: String, CodingKey {
+            case schemaVersion, itineraries, activeItineraryId, activePaused
+        }
+
+        init(
+            schemaVersion: Int, itineraries: [ItineraryDto],
+            activeItineraryId: String?, activePaused: Bool
+        ) {
+            self.schemaVersion = schemaVersion
+            self.itineraries = itineraries
+            self.activeItineraryId = activeItineraryId
+            self.activePaused = activePaused
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion)
+                ?? HopItineraryPersistenceCodec.currentSchemaVersion
+            itineraries = try c.decodeIfPresent([ItineraryDto].self, forKey: .itineraries) ?? []
+            activeItineraryId = try c.decodeIfPresent(String.self, forKey: .activeItineraryId)
+            activePaused = try c.decodeIfPresent(Bool.self, forKey: .activePaused) ?? false
+        }
+    }
+
+    static func encode(_ snapshot: HopItinerarySnapshot) -> String? {
+        let dto = SnapshotDto(
+            schemaVersion: currentSchemaVersion,
+            itineraries: snapshot.itineraries.map { item in
+                ItineraryDto(
+                    id: item.id,
+                    name: item.name,
+                    stops: item.stops.map { stop in
+                        StopDto(
+                            id: stop.id,
+                            title: stop.title,
+                            regionName: stop.regionName,
+                            x: stop.x,
+                            y: stop.y,
+                            z: stop.z,
+                            slurl: stop.slurl,
+                            gridScope: stop.gridScope,
+                            landmarkAssetId: stop.landmarkAssetId,
+                            status: stop.status.rawValue,
+                            visitedAtMs: stop.visitedAtMs
+                        )
+                    },
+                    createdAtMs: item.createdAtMs,
+                    updatedAtMs: item.updatedAtMs
+                )
+            },
+            activeItineraryId: snapshot.activeItineraryId,
+            activePaused: snapshot.activePaused
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(dto) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func decode(_ raw: String) -> HopItinerarySnapshot? {
+        guard let data = raw.data(using: .utf8),
+              let dto = try? JSONDecoder().decode(SnapshotDto.self, from: data),
+              dto.schemaVersion == currentSchemaVersion
+        else { return nil }
+        let itineraries = dto.itineraries.map { item in
+            HopItinerary(
+                id: isBlank(item.id) ? UUID().uuidString.lowercased() : item.id,
+                name: trimmed(item.name).isEmpty ? "Hop Tour" : trimmed(item.name),
+                stops: item.stops.map { stop in
+                    HopItineraryStop(
+                        id: isBlank(stop.id) ? UUID().uuidString.lowercased() : stop.id,
+                        title: trimmed(stop.title).isEmpty
+                            ? stop.regionName : trimmed(stop.title),
+                        regionName: trimmed(stop.regionName),
+                        x: stop.x,
+                        y: stop.y,
+                        z: stop.z,
+                        slurl: isBlank(stop.slurl)
+                            ? HopTourShareCodec.canonicalSlurl(
+                                regionName: stop.regionName,
+                                x: stop.x, y: stop.y, z: stop.z
+                            )
+                            : stop.slurl,
+                        gridScope: stop.gridScope,
+                        landmarkAssetId: stop.landmarkAssetId,
+                        status: HopStopStatus(rawValue: stop.status) ?? .pending,
+                        visitedAtMs: stop.visitedAtMs
+                    )
+                },
+                createdAtMs: item.createdAtMs,
+                updatedAtMs: item.updatedAtMs
+            )
+        }
+        let validActiveId = dto.activeItineraryId.flatMap { id in
+            itineraries.contains(where: { $0.id == id }) ? id : nil
+        }
+        return HopItinerarySnapshot(
+            itineraries: itineraries,
+            activeItineraryId: validActiveId,
+            activePaused: validActiveId != nil && dto.activePaused
+        )
+    }
+
+    private static func trimmed(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isBlank(_ value: String) -> Bool {
+        trimmed(value).isEmpty
+    }
+}
