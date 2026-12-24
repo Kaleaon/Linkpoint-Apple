@@ -1305,3 +1305,91 @@ final class Session1893GestureMuteGateTests: XCTestCase {
         XCTAssertEqual(fetchCount, 0)
     }
 }
+
+/// Session 1895: gesture chat-step sink resolution
+/// (Android LocalChatCommandParser + canSendChat vectors).
+final class Session1895GestureChatSinkTests: XCTestCase {
+    private func resolve(
+        _ text: String, sendchatRestricted: Bool = false
+    ) -> GestureChatStepPolicy.Resolved? {
+        var store = RlvaRestrictionStore(enabled: true)
+        if sendchatRestricted {
+            _ = store.handle(
+                object: UUID(
+                    uuidString:
+                        "11111111-1111-1111-1111-111111111111")!,
+                behaviour: "sendchat", option: "", param: "n")
+        }
+        return GestureChatStepPolicy.resolveLiveChat(
+            text, canSendChat: {
+                store.canSendChat(channel: $0)
+            })
+    }
+
+    func testPlainAndEmoteAndUnknownStayChannelZero() {
+        XCTAssertEqual(
+            resolve("  Hello world  "),
+            .init(message: "Hello world", chatType: 1,
+                  channel: 0))
+        XCTAssertEqual(
+            resolve("/me waves hello"),
+            .init(message: "/me waves hello", chatType: 1,
+                  channel: 0))
+        XCTAssertEqual(
+            resolve("/unknown arg"),
+            .init(message: "/unknown arg", chatType: 1,
+                  channel: 0))
+    }
+
+    func testChannelAndRangePrefixes() {
+        XCTAssertEqual(
+            resolve("/1 dance"),
+            .init(message: "dance", chatType: 1, channel: 1))
+        XCTAssertEqual(
+            resolve("/-42   reset hud  "),
+            .init(message: "reset hud", chatType: 1,
+                  channel: -42))
+        XCTAssertEqual(
+            resolve("/SHOUT   LOUD  "),
+            .init(message: "LOUD", chatType: 2, channel: 0))
+        XCTAssertEqual(
+            resolve("/whisper secret"),
+            .init(message: "secret", chatType: 0, channel: 0))
+        XCTAssertEqual(
+            resolve("/Say normal"),
+            .init(message: "normal", chatType: 1, channel: 0))
+    }
+
+    func testBarePrefixesAndBlankResolveNil() {
+        for text in ["", "   ", "/1", "/-42", "/shout",
+                     "/whisper", "/say"] {
+            XCTAssertNil(resolve(text), text)
+        }
+    }
+
+    func testSendchatRestrictsChannelZeroOnly() {
+        XCTAssertNil(resolve("hello",
+                             sendchatRestricted: true))
+        XCTAssertNil(resolve("/shout hello",
+                             sendchatRestricted: true))
+        XCTAssertEqual(
+            resolve("/5 hello", sendchatRestricted: true),
+            .init(message: "hello", chatType: 1, channel: 5))
+        XCTAssertEqual(
+            resolve("/-1 hello", sendchatRestricted: true),
+            .init(message: "hello", chatType: 1, channel: -1))
+    }
+
+    func testLocalPreviewRendering() {
+        XCTAssertEqual(
+            GestureChatStepPolicy.localPreviewText(
+                "/shout hi there"), "hi there")
+        XCTAssertEqual(
+            GestureChatStepPolicy.localPreviewText(
+                "  plain  "), "plain")
+        XCTAssertNil(
+            GestureChatStepPolicy.localPreviewText("/1"))
+        XCTAssertNil(
+            GestureChatStepPolicy.localPreviewText("   "))
+    }
+}

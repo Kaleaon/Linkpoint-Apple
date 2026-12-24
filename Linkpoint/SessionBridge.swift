@@ -2854,6 +2854,50 @@ final class SessionBridge {
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
             session.stopAnimation(animId: uuid)
         }
+        // Session 1895: wire the s1891 gesture step sinks
+        // that were nil-dropped. Live chat resolves through
+        // GestureChatStepPolicy + RLVA canSendChat before
+        // the core sendChatLine (Android chat site). Sound
+        // steps play locally on the gesture channel at the
+        // avatar position, the same audible path
+        // onPlayGesture uses; the base exposes no public
+        // SoundTrigger send, so the wire half stays owed
+        // to a base API - not invented here. Local-preview
+        // sound shares that path; local-preview chat has
+        // no system-line UI seam yet and stays unwired.
+        commerceInventoryStore.onGestureChat = { [weak self] text in
+            guard let self, let session = self.session else {
+                return
+            }
+            let restrictions = self.commerceInventoryStore
+                .rlvaRestrictions
+            guard let resolved = GestureChatStepPolicy
+                .resolveLiveChat(text, canSendChat: {
+                    restrictions.canSendChat(channel: $0)
+                }) else { return }
+            session.sendChatLine(
+                text: resolved.message,
+                chatType: Int32(resolved.chatType),
+                channel: Int32(resolved.channel)
+            ) { _, _ in }
+        }
+        commerceInventoryStore.onGestureSoundTrigger = {
+            [weak self] soundId in
+            guard let self else { return }
+            self.inWorldAudioEngine.handleEvent(
+                .trigger(
+                    soundId: soundId,
+                    objectId: soundId,
+                    ownerId: soundId,
+                    position: self
+                        .currentInWorldAvatarPositionBinaural(),
+                    gain: 1.0,
+                    channel: .gesture
+                )
+            )
+        }
+        commerceInventoryStore.onGestureLocalSound =
+            commerceInventoryStore.onGestureSoundTrigger
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }

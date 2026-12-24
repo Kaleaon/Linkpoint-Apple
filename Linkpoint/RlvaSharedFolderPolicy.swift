@@ -460,6 +460,18 @@ struct RlvaRestrictionStore: Equatable {
             || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
     }
 
+    /// Session 1895 (Android RlvaEngine.canSendChat):
+    /// `sendchat` restricts channel 0 only; explicit
+    /// channels always send.
+    func canSendChat(channel: Int = 0) -> Bool {
+        channel == 0 ? !isRestricted("sendchat") : true
+    }
+
+    /// Session 1895 (Android RlvaEngine.canReceiveChat).
+    func canReceiveChat() -> Bool {
+        !isRestricted("recvchat")
+    }
+
     func canSendIm(targetId: UUID? = nil) -> Bool {
         !isRestricted("sendim")
             || (targetId != nil && hasException("sendim", option: targetId!.uuidString))

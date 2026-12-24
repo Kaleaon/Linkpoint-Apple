@@ -651,3 +651,62 @@ enum GestureStepExecutionHost {
         return min(Int(seconds * 1000), cap)
     }
 }
+
+/// Session 1895: gesture chat-step resolution for the
+/// session sink (Android executeGestureSteps chat site:
+/// LocalChatCommandParser.parse + rlva.canSendChat(channel)
+/// before ChatFromViewer). iOS reuses its composer trigger
+/// parser, whose vectors match Android's parser for
+/// `/<int>`, `/shout`, `/whisper`, `/say`, plain text and
+/// unknown slash lines (kept intact, channel 0); bare
+/// triggers resolve to nil and never fall back to channel
+/// 0 (Android returns null there too; bare `/me` is the
+/// one divergence - Android sends it verbatim, the iOS
+/// composer rule drops it). No macro/CmdLine/gesture-
+/// trigger expansion: a gesture step is already expanded
+/// content, exactly as Android parses it. UNVERIFIED-ON-APPLE.
+enum GestureChatStepPolicy {
+    struct Resolved: Equatable {
+        let message: String
+        let chatType: Int
+        let channel: Int
+    }
+
+    static func resolveLiveChat(
+        _ text: String,
+        canSendChat: (Int) -> Bool
+    ) -> Resolved? {
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let resolved: Resolved
+        switch LocalChatTriggerParser.parse(
+            trimmedLine: trimmed) {
+        case .triggered(let message, let chatType, let channel),
+             .passthrough(let message, let chatType, let channel):
+            resolved = Resolved(
+                message: message, chatType: chatType,
+                channel: channel)
+        case .empty, .usageError:
+            return nil
+        }
+        guard canSendChat(resolved.channel) else { return nil }
+        return resolved
+    }
+
+    /// Local-preview rendering (Android rendered =
+    /// parsed?.message ?: trimmed, empty dropped by the
+    /// host): trigger prefixes are stripped, plain and
+    /// unknown-slash text render trimmed verbatim.
+    static func localPreviewText(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        switch LocalChatTriggerParser.parse(
+            trimmedLine: trimmed) {
+        case .triggered(let message, _, _),
+             .passthrough(let message, _, _):
+            return message.isEmpty ? nil : message
+        case .empty, .usageError:
+            return nil
+        }
+    }
+}
