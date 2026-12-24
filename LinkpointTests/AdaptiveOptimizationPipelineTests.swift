@@ -1190,6 +1190,72 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             fetcher: fetcher, id: nearNull, targetMaxDimension: 32
         ))
     }
+
+    func testNullUuidPoolEntriesFailClosed996() {
+        // Cycle 996: Android SharedRenderResourcePool
+        // @d1a8b84d null-UUID fail-closed, iOS pool seam.
+        let nullId = SharedRenderPoolNullIdPolicy.nullId
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 1024 * 1024,
+            maxGeometryPoolBytes: 1024 * 1024
+        )
+        defer { pool.shutdown() }
+        let data = sampleTexture(dim: 8, fill: 0x22)
+        let candidate = pool.putTexture(
+            id: nullId, data: data,
+            metalTopDownLevel0: Data(count: 16)
+        )
+        XCTAssertEqual(candidate.id, nullId)
+        XCTAssertEqual(pool.textureCount, 0)
+        XCTAssertEqual(pool.texturePoolBytes, 0)
+        XCTAssertNil(pool.getTexture(id: nullId))
+        XCTAssertNil(pool.peekTexture(id: nullId))
+        XCTAssertEqual(pool.textureHits, 0)
+        XCTAssertEqual(pool.textureMisses, 0)
+        pool.attachMetalTopDownLevel0(
+            id: nullId, expectedData: data, slab: Data(count: 16)
+        )
+        XCTAssertEqual(pool.textureCount, 0)
+        XCTAssertNil(pool.streamState(id: nullId))
+        let nullKeys: [SharedGeometryKey] = [
+            .mesh(assetId: nullId, lod: "high", mirrorMask: 0),
+            .sculpt(assetId: nullId, type: 1, mirrorMask: 0),
+            .riggedMesh(
+                assetId: nullId, lod: "high", maxBoneIndex: 31
+            ),
+        ]
+        for key in nullKeys {
+            XCTAssertTrue(
+                SharedRenderPoolNullIdPolicy
+                    .isNullGeometryKey(key)
+            )
+            let entry = pool.putGeometry(
+                key: key, faces: [sampleTriangleFace()]
+            )
+            XCTAssertEqual(entry.faces.count, 1)
+            XCTAssertNil(pool.getGeometry(key: key))
+        }
+        XCTAssertEqual(pool.geometryCount, 0)
+        XCTAssertEqual(pool.geometryPoolBytes, 0)
+        XCTAssertEqual(pool.geometryHits, 0)
+        XCTAssertEqual(pool.geometryMisses, 0)
+        let primKey = SharedGeometryKey.prim(
+            params: PrimParams(), mirrorMask: 0
+        )
+        XCTAssertFalse(
+            SharedRenderPoolNullIdPolicy
+                .isNullGeometryKey(primKey)
+        )
+        pool.putGeometry(
+            key: primKey, faces: [sampleTriangleFace()]
+        )
+        XCTAssertNotNil(pool.getGeometry(key: primKey))
+        let nearNull = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001")!
+        pool.putTexture(id: nearNull, data: data)
+        XCTAssertNotNil(pool.getTexture(id: nearNull))
+        XCTAssertEqual(pool.textureCount, 1)
+    }
 }
 
 private extension Array {

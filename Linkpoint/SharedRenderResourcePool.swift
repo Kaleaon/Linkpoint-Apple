@@ -620,6 +620,7 @@ final class SharedRenderResourcePool {
     /// Retrieve a pooled decoded texture without re-decoding or
     /// hitting disk.
     func getTexture(id: UUID) -> SharedTextureEntry? {
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
         textureLock.lock(); defer { textureLock.unlock() }
         if let entry = textureEntries[id] {
             _textureHits += 1
@@ -633,6 +634,7 @@ final class SharedRenderResourcePool {
     /// Peek without mutating hit/miss stats (useful for preload
     /// checks). Does NOT move the entry in LRU order.
     func peekTexture(id: UUID) -> SharedTextureEntry? {
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
         textureLock.lock(); defer { textureLock.unlock() }
         return textureEntries[id]
     }
@@ -647,6 +649,12 @@ final class SharedRenderResourcePool {
         metalTopDownLevel0: Data? = nil
     ) -> SharedTextureEntry {
         let dataBytes = SharedRenderResourcePool.estimateTextureBytes(data)
+        if SharedRenderPoolNullIdPolicy.isNullId(id) {
+            return SharedTextureEntry(
+                id: id, data: data, dataBytes: dataBytes,
+                metalTopDownLevel0: metalTopDownLevel0
+            )
+        }
         textureLock.lock(); defer { textureLock.unlock() }
         if let existing = textureEntries[id],
            !existing.data.isPreviewMip && data.isPreviewMip {
@@ -695,6 +703,7 @@ final class SharedRenderResourcePool {
     func attachMetalTopDownLevel0(
         id: UUID, expectedData: PooledTextureData, slab: Data
     ) {
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return }
         textureLock.lock(); defer { textureLock.unlock() }
         guard let existing = textureEntries[id] else { return }
         guard existing.data == expectedData else { return }
@@ -718,7 +727,8 @@ final class SharedRenderResourcePool {
         prepareTopDownSlab: Bool = false,
         enqueueGpuUploadIfPooled: Bool = false
     ) -> SharedTextureEntry? {
-        textureStreamer.requestStreamAsync(
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
+        return textureStreamer.requestStreamAsync(
             fetcher: fetcher, id: id, priorityTier: priorityTier,
             distanceSq: distanceSq,
             targetMaxDimension: targetMaxDimension ?? fetcher.maxDimension,
@@ -737,7 +747,8 @@ final class SharedRenderResourcePool {
         priorityScore: Float = 0,
         prepareTopDownSlab: Bool = false
     ) -> Bool {
-        textureStreamer.prefetchMipAsync(
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return false }
+        return textureStreamer.prefetchMipAsync(
             fetcher: fetcher, id: id,
             targetMaxDimension: targetMaxDimension,
             priorityScore: priorityScore,
@@ -764,7 +775,8 @@ final class SharedRenderResourcePool {
         id: UUID, priorityTier: Int, distanceSq: Float,
         highPriority: Bool? = nil
     ) -> Bool {
-        textureStreamer.enqueueReadyForGpuIfPooled(
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return false }
+        return textureStreamer.enqueueReadyForGpuIfPooled(
             id: id, priorityTier: priorityTier, distanceSq: distanceSq,
             highPriority: highPriority
                 ?? (priorityTier <= TexturePriorityTier.otherAvatarOrHud)
@@ -772,11 +784,13 @@ final class SharedRenderResourcePool {
     }
 
     func streamState(id: UUID) -> TextureStreamState? {
-        textureStreamer.streamState(id: id)
+        if SharedRenderPoolNullIdPolicy.isNullId(id) { return nil }
+        return textureStreamer.streamState(id: id)
     }
 
     /// Look up a cached geometry entry and update LRU order.
     func getGeometry(key: SharedGeometryKey) -> SharedGeometryEntry? {
+        if SharedRenderPoolNullIdPolicy.isNullGeometryKey(key) { return nil }
         geometryLock.lock(); defer { geometryLock.unlock() }
         if let entry = geometryEntries[key] {
             _geometryHits += 1
@@ -805,6 +819,12 @@ final class SharedRenderResourcePool {
         metalPacked: [PackedMetalMeshFace]? = nil
     ) -> SharedGeometryEntry {
         let cpuBytes = SharedRenderResourcePool.estimateGeometryBytes(faces)
+        if SharedRenderPoolNullIdPolicy.isNullGeometryKey(key) {
+            return SharedGeometryEntry(
+                key: key, faces: faces, cpuBytes: cpuBytes,
+                metalPacked: metalPacked
+            )
+        }
         geometryLock.lock(); defer { geometryLock.unlock() }
         if let existing = geometryEntries[key] {
             if let metalPacked = metalPacked,
@@ -1055,5 +1075,45 @@ final class SharedRenderResourcePool {
             sum += Int64(f.skinWeights?.count ?? 0) * 4
         }
         return sum
+    }
+}
+
+// MARK: - SharedRenderResourcePool null-UUID fail-closed (cycle 996)
+//
+// Android SharedRenderResourcePool @d1a8b84d: the null UUID
+// is the "no texture / no asset" sentinel and must never
+// become a pooled entry that later no-texture faces or
+// no-asset meshes would be served. Texture gets, peeks,
+// requests, prefetches, GPU-ready enqueues, and stream
+// state fail closed (nil / false, no hit or miss counted);
+// texture and geometry puts return an unstored candidate
+// so the non-optional API keeps working without pooling
+// the sentinel; geometry keys carrying a null asset id
+// (mesh, sculpt, riggedMesh) fail closed the same way,
+// while prim keys carry no asset id and are unaffected.
+// getOrPutFaces and attachMetalPacked inherit the put
+// guard. Removal paths (consume, evict, clear, trim) stay
+// unguarded so a legacy poisoned entry can still be
+// cleaned up. Near-null ids are unaffected.
+enum SharedRenderPoolNullIdPolicy {
+    static let nullId = CapabilityAssetNullIdPolicy.nullId
+
+    static func isNullId(_ id: UUID) -> Bool {
+        CapabilityAssetNullIdPolicy.isNullId(id)
+    }
+
+    static func isNullGeometryKey(
+        _ key: SharedGeometryKey
+    ) -> Bool {
+        switch key {
+        case .prim:
+            return false
+        case let .mesh(assetId, _, _):
+            return isNullId(assetId)
+        case let .sculpt(assetId, _, _):
+            return isNullId(assetId)
+        case let .riggedMesh(assetId, _, _):
+            return isNullId(assetId)
+        }
     }
 }
