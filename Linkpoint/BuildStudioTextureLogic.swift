@@ -2369,14 +2369,17 @@ enum BuildStudioTextureLogic {
         )
     }
 
-    /// Returns the face's assigned base material UUID, or `nil` if absent or NIL UUID.
+    /// Returns the face's assigned base material UUID, or
+    /// `nil` if absent or a null/blank/invisible/BoM
+    /// sentinel (Android 3735bf31 peekBaseMaterial guard:
+    /// sentinels are never peeked or queued as materials).
     static func resolveFaceMaterialId(
         materialIds: [UUID],
         faceIndex: Int
     ) -> UUID? {
         guard materialIds.indices.contains(faceIndex) else { return nil }
         let id = materialIds[faceIndex]
-        return id == nilUuid ? nil : id
+        return BuildStudioAssetPickerPolicy.isSentinelMaterialId(id) ? nil : id
     }
 
     /// Formats a human-readable target face label (`All Faces (6 faces)` or `Face F2`).

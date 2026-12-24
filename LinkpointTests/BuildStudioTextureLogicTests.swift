@@ -95,6 +95,37 @@ final class BuildStudioTextureLogicTests: XCTestCase {
         )
     }
 
+    // Mirror cycle 1014: Android 3735bf31 sentinel material ids
+    // (BoM/invisible vectors verbatim) name no base material.
+    func testMirror1014SentinelMaterialIdsResolveToNil() {
+        let bom = UUID(uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+        let invisible = UUID(uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+        let real = UUID(uuidString: "5748decc-f629-461c-9a36-a35a221fe21f")!
+        // real above is the blank id; use a distinct assigned id.
+        let assigned = UUID(uuidString: "40000000-0000-0000-0000-000000000002")!
+        let ids = [bom, invisible, real, assigned]
+        for face in 0 ..< 3 {
+            XCTAssertNil(
+                BuildStudioTextureLogic.resolveFaceMaterialId(
+                    materialIds: ids, faceIndex: face),
+                "sentinel face \(face) must not resolve")
+        }
+        XCTAssertEqual(
+            BuildStudioTextureLogic.resolveFaceMaterialId(
+                materialIds: ids, faceIndex: 3),
+            assigned)
+        XCTAssertEqual(
+            BuildStudioTextureLogic.resolveInspectionFaceIndex(
+                faceIndex: -1, materialIds: ids, faceCount: 8),
+            3)
+        XCTAssertEqual(
+            BuildStudioTextureLogic.resolveInspectionFaceIndex(
+                faceIndex: -1,
+                materialIds: [bom, invisible],
+                faceCount: 8),
+            0)
+    }
+
     // MARK: - Strict UUID Validation
 
     func testStrictUuidValidationBlocksMalformedInputs() {

@@ -50,6 +50,13 @@ enum BuildStudioAssetPickerPolicy {
     static let modifyMaterialParamsCap = "ModifyMaterialParams"
     static let nilUuid = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
 
+    /// Sentinel material ids name no base material (Android
+    /// 3735bf31 offline-resolver guard): null/blank/
+    /// invisible/BoM, the peekBaseMaterial refusal set.
+    static func isSentinelMaterialId(_ id: UUID) -> Bool {
+        AvatarTextureSlots.isSentinelMaterialId(id)
+    }
+
     enum SculptKind: Equatable {
         case none
         case sculpt
@@ -93,7 +100,9 @@ enum BuildStudioAssetPickerPolicy {
     }
 
     /// Face to inspect for PBR state: explicit index clamped;
-    /// "All Faces" prefers the first assigned non-NIL material.
+    /// "All Faces" prefers the first assigned material,
+    /// skipping null/blank/invisible/BoM sentinels
+    /// (Android 3735bf31: sentinels name no material).
     static func resolveInspectionFaceIndex(
         faceIndex: Int,
         materialIds: [UUID],
@@ -101,7 +110,9 @@ enum BuildStudioAssetPickerPolicy {
     ) -> Int {
         let count = max(faceCount, 1)
         if faceIndex >= 0 { return min(faceIndex, count - 1) }
-        let firstAssigned = materialIds.firstIndex { $0 != nilUuid } ?? -1
+        let firstAssigned = materialIds.firstIndex {
+            !isSentinelMaterialId($0)
+        } ?? -1
         return (0 ..< count).contains(firstAssigned) ? firstAssigned : 0
     }
 
