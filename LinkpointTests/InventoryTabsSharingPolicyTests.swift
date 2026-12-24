@@ -948,4 +948,55 @@ final class InventoryUndoStateTests: XCTestCase {
             destinationFolderId: nil,
             destinationName: ""))
     }
+
+    func testUndoFeedbackPolicyAppliedStaleFailed() {
+        let id = UUID()
+        let rename = InventoryUndoCommand.rename(
+            targetId: id, isFolder: false,
+            previousName: "Old", newName: "New")
+        let move = InventoryUndoCommand.move(
+            entries: [.init(
+                id: id, isFolder: false, name: "Item",
+                previousParentId: UUID())],
+            destinationFolderId: UUID(),
+            destinationName: "Dest")
+        let trash = InventoryUndoCommand.trash(
+            entries: [.init(
+                id: id, isFolder: true, name: "Folder",
+                previousParentId: UUID())])
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .applied,
+                command: rename)?.fallbackMessage,
+            "Undid rename")
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: true, resolution: .applied,
+                command: move)?.fallbackMessage,
+            "Redid move")
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .applied,
+                command: trash)?.messageKey,
+            "inventory.undo_applied")
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .stale,
+                command: move)?.fallbackMessage,
+            "Cannot undo: item or folder "
+                + "no longer exists.")
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: true, resolution: .stale,
+                command: trash)?.messageKey,
+            "inventory.redo_target_missing")
+        XCTAssertNil(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .failed,
+                command: rename))
+        XCTAssertNil(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: true, resolution: .applied,
+                command: nil))
+    }
 }

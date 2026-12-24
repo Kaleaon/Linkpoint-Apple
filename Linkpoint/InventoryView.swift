@@ -2750,6 +2750,12 @@ private struct InventoryPaneView: View {
         else { return }
         if plan.isStale {
             undoState = undoState.resolving(plan, .stale)
+            // Cycle 989: Android StaleTarget snackbar;
+            // was a silent drop on iOS.
+            bulkSummaryMessage =
+                InventoryUndoFeedbackPolicy.feedback(
+                    redo: redo, resolution: .stale,
+                    command: plan.command)?.fallbackMessage
             return
         }
         mutationBusy = true
@@ -2768,6 +2774,16 @@ private struct InventoryPaneView: View {
                 applied > 0 ? .applied
                 : (failed > 0 ? .failed : .stale)
             undoState = undoState.resolving(plan, resolution)
+            // Cycle 989: Android Applied/StaleTarget
+            // snackbar via the bulk-summary banner host;
+            // .failed keeps the error line only.
+            if let feedback =
+                InventoryUndoFeedbackPolicy.feedback(
+                    redo: redo, resolution: resolution,
+                    command: plan.command) {
+                bulkSummaryMessage =
+                    feedback.fallbackMessage
+            }
             if resolution == .failed {
                 error = redo ? "Redo failed" : "Undo failed"
             }

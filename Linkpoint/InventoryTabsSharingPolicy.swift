@@ -1288,3 +1288,67 @@ extension InventoryUndoCommand {
         }
     }
 }
+
+// MARK: - Undo applied/missing feedback (mirror cycle 989;
+// Android InventoryScreen runUndoOrRedo snackbar:
+// inventory_undo_applied / inventory_redo_applied with
+// inventory_undo_action_* label, inventory_undo_target_
+// missing / inventory_redo_target_missing on StaleTarget,
+// Failed surfaces the error only, NothingToApply silent).
+// iOS translation: the dismissible 44pt bulk-summary banner
+// in the single window is the snackbar host (touch, safe
+// areas inherited); no shell SnackbarHost exists on iOS.
+// English fallbacks are Android values/ verbatim; catalog
+// keys below are owed in Localizable.xcstrings (11 locales
+// on Android) -- not faked here.
+
+enum InventoryUndoFeedbackPolicy {
+    struct Feedback: Equatable, Sendable {
+        let messageKey: String
+        let fallbackMessage: String
+    }
+
+    /// Android describeUndoCommandAction label.
+    static func actionLabel(
+        _ command: InventoryUndoCommand
+    ) -> String {
+        switch command {
+        case .rename: return "rename"
+        case .move: return "move"
+        case .trash: return "move to Trash"
+        }
+    }
+
+    /// Nil for .failed (error line only, as on Android)
+    /// and for no command (NothingToApply stays silent).
+    static func feedback(
+        redo: Bool,
+        resolution: InventoryUndoResolution,
+        command: InventoryUndoCommand?
+    ) -> Feedback? {
+        guard let command else { return nil }
+        switch resolution {
+        case .applied:
+            let label = actionLabel(command)
+            return Feedback(
+                messageKey: redo
+                    ? "inventory.redo_applied"
+                    : "inventory.undo_applied",
+                fallbackMessage: redo
+                    ? "Redid \(label)"
+                    : "Undid \(label)")
+        case .stale:
+            return Feedback(
+                messageKey: redo
+                    ? "inventory.redo_target_missing"
+                    : "inventory.undo_target_missing",
+                fallbackMessage: redo
+                    ? "Cannot redo: item or folder "
+                        + "no longer exists."
+                    : "Cannot undo: item or folder "
+                        + "no longer exists.")
+        case .failed:
+            return nil
+        }
+    }
+}
