@@ -1626,3 +1626,82 @@ enum LSLUnprocessedBlockCodec {
         return out
     }
 }
+
+// Mirror cycle 1011 (landing the c1010 staged policy): editor
+// adoption decision for Save & Compile, pure composition of the
+// c1008 config/result/codec semantics landed eb25d458. No protocol
+// behaviour is invented here -- the upload payload is either the
+// untouched editor source (preprocessor off) or the engine's encoded
+// output (unprocessed block + preprocessed code, Firestorm envelope
+// from c1008). The macro/include expansion engine itself is NOT in
+// this chunk and is not faked: when the preprocessor is enabled but
+// no engine result exists, the decision fails closed instead of
+// uploading raw directives the simulator cannot compile.
+//
+// iOS parameters: pure Foundation value types, no file access, no
+// window or touch behaviour. The editor sheet (single-window,
+// safe-area) presents `blocked` diagnostics in-sheet and only calls
+// its existing save/compile path on `passthrough` / `ready`; a local
+// include folder stays a caller-owned Files security-scoped
+// reference, never opened here.
+
+/// What the editor sheet may do with the current source on Save & Compile.
+enum LSLPreprocessorEditorDecision: Equatable, Sendable {
+    /// Preprocessor disabled: upload the editor source untouched.
+    case passthrough(uploadSource: String)
+    /// Preprocessor ran clean (warnings allowed): upload the encoded
+    /// output; surface any warnings without blocking.
+    case ready(uploadSource: String, warnings: [LSLPreprocessorDiagnostic])
+    /// Do not save/compile. Diagnostics are shown in-sheet; the editor
+    /// source is left exactly as the user wrote it.
+    case blocked(diagnostics: [LSLPreprocessorDiagnostic])
+}
+
+enum LSLPreprocessorEditorPolicy {
+
+    /// Decide the Save & Compile payload.
+    ///
+    /// - `config` is sanitized first (c1008 clamps), so a hand-edited
+    ///   depth/byte budget cannot widen the gate.
+    /// - Enabled with no `result` (engine not run / unavailable) blocks:
+    ///   raw `#include` / macro source must never reach the simulator.
+    /// - Any error diagnostic blocks; warnings never block.
+    /// - An over-budget result blocks even if the engine forgot the
+    ///   `OUTPUT_SIZE_LIMIT_EXCEEDED` diagnostic (defence in depth,
+    ///   using the result's own byte accounting).
+    /// - A clean result with an empty `encodedOutput` is re-encoded via
+    ///   the c1008 codec so the unprocessed source is never lost.
+    static func decision(
+        editorSource: String,
+        config: LSLPreprocessorConfig,
+        result: LSLPreprocessorResult?
+    ) -> LSLPreprocessorEditorDecision {
+        let config = config.sanitized()
+        guard config.enabled else {
+            return .passthrough(uploadSource: editorSource)
+        }
+        guard let result else {
+            return .blocked(diagnostics: [])
+        }
+        if result.hasErrors {
+            return .blocked(diagnostics: result.diagnostics)
+        }
+        let byteCap = min(result.maxOutputBytes, config.maxOutputBytes)
+        if result.outputBytes > byteCap {
+            return .blocked(diagnostics: result.diagnostics)
+        }
+        let upload = result.encodedOutput.isEmpty
+            ? LSLUnprocessedBlockCodec.encode(
+                unprocessedSource: result.unprocessedSource,
+                preprocessedCode: result.preprocessedCode)
+            : result.encodedOutput
+        return .ready(uploadSource: upload, warnings: result.warnings)
+    }
+
+    /// Source to show when reopening a saved script: the embedded
+    /// unprocessed original when a Firestorm block is present, otherwise
+    /// the stored text untouched (c1008 decode semantics verbatim).
+    static func editorSourceOnOpen(storedSource: String) -> DecodedLSLScript {
+        LSLUnprocessedBlockCodec.decode(storedSource)
+    }
+}

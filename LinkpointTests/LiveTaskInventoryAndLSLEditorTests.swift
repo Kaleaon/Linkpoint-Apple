@@ -1212,3 +1212,93 @@ final class Mirror1008LSLPreprocessorCodecTests: XCTestCase {
         )
     }
 }
+
+// Mirror cycle 1011 (c1010 staged policy tests).
+
+final class Mirror1010LSLPreprocessorEditorPolicyTests: XCTestCase {
+
+    private func result(
+        diagnostics: [LSLPreprocessorDiagnostic] = [],
+        encodedOutput: String = "encoded",
+        outputBytes: Int = 100,
+        maxOutputBytes: Int = 65_536
+    ) -> LSLPreprocessorResult {
+        LSLPreprocessorResult(
+            unprocessedSource: "#define X 1\ndefault {}\n",
+            preprocessedCode: "default {}\n",
+            encodedOutput: encodedOutput,
+            diagnostics: diagnostics,
+            resolvedIncludes: [],
+            strippedDeclarationsCount: 0,
+            outputBytes: outputBytes,
+            maxOutputBytes: maxOutputBytes)
+    }
+
+    private var enabled: LSLPreprocessorConfig {
+        var config = LSLPreprocessorConfig()
+        config.enabled = true
+        return config
+    }
+
+    func testDisabledPassesEditorSourceThroughUntouched() {
+        let decision = LSLPreprocessorEditorPolicy.decision(
+            editorSource: "#define X 1\ndefault {}\n",
+            config: LSLPreprocessorConfig(),
+            result: nil)
+        XCTAssertEqual(decision, .passthrough(uploadSource: "#define X 1\ndefault {}\n"))
+    }
+
+    func testEnabledWithoutEngineResultFailsClosed() {
+        let decision = LSLPreprocessorEditorPolicy.decision(
+            editorSource: "#include \"x.lsl\"\ndefault {}\n",
+            config: enabled,
+            result: nil)
+        XCTAssertEqual(decision, .blocked(diagnostics: []))
+    }
+
+    func testErrorDiagnosticBlocksAndWarningsDoNot() {
+        let warning = LSLPreprocessorDiagnostic(
+            severity: .warning, message: "w", code: .includeNotFound)
+        let error = LSLPreprocessorDiagnostic(
+            severity: .error, message: "e", code: .includeNotFound)
+        XCTAssertEqual(
+            LSLPreprocessorEditorPolicy.decision(
+                editorSource: "s", config: enabled, result: result(diagnostics: [warning])),
+            .ready(uploadSource: "encoded", warnings: [warning]))
+        XCTAssertEqual(
+            LSLPreprocessorEditorPolicy.decision(
+                editorSource: "s", config: enabled, result: result(diagnostics: [warning, error])),
+            .blocked(diagnostics: [warning, error]))
+    }
+
+    func testOverBudgetBlocksEvenWithoutDiagnostic() {
+        let decision = LSLPreprocessorEditorPolicy.decision(
+            editorSource: "s", config: enabled,
+            result: result(outputBytes: 65_537, maxOutputBytes: 65_536))
+        XCTAssertEqual(decision, .blocked(diagnostics: []))
+    }
+
+    func testEmptyEncodedOutputIsReEncodedLosslessly() {
+        let decision = LSLPreprocessorEditorPolicy.decision(
+            editorSource: "s", config: enabled, result: result(encodedOutput: ""))
+        guard case .ready(let upload, let warnings) = decision else {
+            return XCTFail("expected ready, got \(decision)")
+        }
+        XCTAssertTrue(warnings.isEmpty)
+        XCTAssertEqual(
+            LSLUnprocessedBlockCodec.decode(upload).unprocessedSource,
+            "#define X 1\ndefault {}\n")
+    }
+
+    func testReopenRestoresUnprocessedOriginal() {
+        let stored = LSLUnprocessedBlockCodec.encode(
+            unprocessedSource: "#define X 1\ndefault {}\n",
+            preprocessedCode: "default {}\n")
+        let decoded = LSLPreprocessorEditorPolicy.editorSourceOnOpen(storedSource: stored)
+        XCTAssertTrue(decoded.hasUnprocessedBlock)
+        XCTAssertEqual(decoded.unprocessedSource, "#define X 1\ndefault {}\n")
+        let plain = LSLPreprocessorEditorPolicy.editorSourceOnOpen(storedSource: "default {}\n")
+        XCTAssertFalse(plain.hasUnprocessedBlock)
+        XCTAssertEqual(plain.unprocessedSource, "default {}\n")
+    }
+}
