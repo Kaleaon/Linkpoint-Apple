@@ -8140,3 +8140,219 @@ struct HopItineraryHudPillView: View {
     }
 }
 #endif
+
+// MARK: - Hop HUD host wiring (s1863)
+
+extension HopHudLabels {
+    /// Per-locale labels from the s1862 catalog: every field
+    /// resolves through its typed `L10n` key in `locale`, and
+    /// a bundle miss (resolved value still the raw key, or
+    /// empty) keeps the English default, matching the
+    /// inventory undo banner's fallback (s1858). Placeholder
+    /// formats keep their `{title}`/`{count}`/`{targetGrid}`
+    /// forms; `HopHudPresentation` substitutes both those and
+    /// the Android `%` forms in the English defaults.
+    static func localized(
+        in locale: Locale,
+        bundle: Bundle = .main,
+        resolve: ((L10nKey) -> String)? = nil
+    ) -> HopHudLabels {
+        let fields: [(WritableKeyPath<HopHudLabels, String>, L10nKey)] = [
+            (\.completed, L10n.HopItinerary.hudCompleted),
+            (\.empty, L10n.HopItinerary.hudEmpty),
+            (\.retryDeferredFormat, L10n.HopItinerary.hudRetryDeferred),
+            (\.pausedBadge, L10n.HopItinerary.hudPausedBadge),
+            (\.nextStop, L10n.HopItinerary.hudNextStop),
+            (\.retryAction, L10n.HopItinerary.hudRetryAction),
+            (\.skip, L10n.HopItinerary.hudSkip),
+            (\.pause, L10n.HopItinerary.hudPause),
+            (\.resume, L10n.HopItinerary.hudResume),
+            (\.exit, L10n.HopItinerary.hudExit),
+            (\.expandCd, L10n.HopItinerary.hudExpandCd),
+            (\.collapseCd, L10n.HopItinerary.hudCollapseCd),
+            (\.collapsedState, L10n.Common.stateCollapsed),
+            (\.expandedState, L10n.Common.stateExpanded),
+            (\.deferredSummaryFormat, L10n.HopItinerary.hudDeferredSummary),
+            (\.crossGridTitle, L10n.HopItinerary.crossGridTitle),
+            (\.crossGridBodyFormat, L10n.HopItinerary.crossGridBody),
+            (\.crossGridConfirm, L10n.HopItinerary.crossGridConfirm),
+            (\.cancel, L10n.Common.cancel),
+        ]
+        var labels = HopHudLabels()
+        for (field, key) in fields {
+            let value = resolve?(key)
+                ?? key.localized(in: locale, bundle: bundle)
+            if value != key.rawValue && !value.isEmpty {
+                labels[keyPath: field] = value
+            }
+        }
+        return labels
+    }
+}
+
+/// Host-side derivation + action dispatch for the hop HUD:
+/// `HopItineraryUiState` in, pill presentation and cross-grid
+/// prompt out, taps routed to the s1860 controller verbs.
+/// Pure value type so the wiring is testable without SwiftUI;
+/// `HopHudHostView` below is the thin SwiftUI shell. iOS
+/// parameters: single-window touch shell, the pill sits in
+/// the world screen's top-center safe-area slot (host owns
+/// placement), cross-grid confirmation is a system alert.
+struct HopHudHostModel: Equatable, Sendable {
+    let presentation: HopHudPresentation?
+    let paused: Bool
+    let collapsed: Bool
+    let labels: HopHudLabels
+    let crossGridPrompt: CrossGridHopStopPrompt?
+
+    init(
+        state: HopItineraryUiState,
+        labels: HopHudLabels = HopHudLabels()
+    ) {
+        paused = state.activePaused
+        collapsed = state.hudCollapsed
+        self.labels = labels
+        crossGridPrompt = state.pendingCrossGridStop
+        presentation = state.activeItinerary.map { itinerary in
+            HopHudPresentation(
+                itinerary: itinerary,
+                paused: state.activePaused,
+                collapsed: state.hudCollapsed,
+                labels: labels)
+        }
+    }
+
+    var isVisible: Bool { presentation != nil }
+
+    var crossGridBody: String? {
+        crossGridPrompt.map { prompt in
+            HopHudPresentation.crossGridBody(
+                prompt: prompt, labels: labels)
+        }
+    }
+
+    enum Action: Equatable, Sendable {
+        case toggleCollapsed
+        case nextStop
+        case skipStop
+        case togglePause
+        case exit
+        case confirmCrossGrid
+        case dismissCrossGrid
+    }
+
+    /// Routes one HUD tap to the controller. Pause toggles on
+    /// the model's snapshot (the state the pill rendered),
+    /// never a re-read, so a double-tap cannot invert twice
+    /// off a stale read. Cross-grid dismiss is idempotent in
+    /// the controller, so the alert's own dismissal after a
+    /// confirm tap is harmless.
+    func perform(
+        _ action: Action, on controller: HopItineraryController
+    ) {
+        switch action {
+        case .toggleCollapsed:
+            controller.toggleHudCollapsed()
+        case .nextStop:
+            _ = controller.teleportToNextStop()
+        case .skipStop:
+            _ = controller.skipCurrentStop()
+        case .togglePause:
+            if paused {
+                controller.resumeActiveItinerary()
+            } else {
+                controller.pauseActiveItinerary()
+            }
+        case .exit:
+            controller.exitActiveItinerary()
+        case .confirmCrossGrid:
+            controller.confirmCrossGridStopTeleport()
+        case .dismissCrossGrid:
+            controller.dismissCrossGridStopTeleport()
+        }
+    }
+}
+
+#if canImport(SwiftUI)
+import SwiftUI
+
+/// SwiftUI host for the hop HUD pill + cross-grid alert.
+/// Owns the controller's single `onStateChange` slot while
+/// mounted (exactly one host may mount at a time; mounting
+/// is the world screen's job, owed with controller ownership
+/// and the launch/cancel seam binding). State republishes
+/// are hopped to the main queue before touching `@State`.
+struct HopHudHostView: View {
+    let controller: HopItineraryController
+
+    @Environment(\.locale) private var locale
+    @State private var uiState: HopItineraryUiState
+
+    init(controller: HopItineraryController) {
+        self.controller = controller
+        _uiState = State(initialValue: controller.currentState())
+    }
+
+    var body: some View {
+        let labels = HopHudLabels.localized(in: locale)
+        let model = HopHudHostModel(state: uiState, labels: labels)
+        Group {
+            if let presentation = model.presentation {
+                HopItineraryHudPillView(
+                    presentation: presentation,
+                    paused: model.paused,
+                    collapsed: model.collapsed,
+                    labels: labels,
+                    onToggleCollapsed: {
+                        model.perform(.toggleCollapsed, on: controller)
+                    },
+                    onNextStop: {
+                        model.perform(.nextStop, on: controller)
+                    },
+                    onSkipStop: {
+                        model.perform(.skipStop, on: controller)
+                    },
+                    onTogglePause: {
+                        model.perform(.togglePause, on: controller)
+                    },
+                    onExit: {
+                        model.perform(.exit, on: controller)
+                    })
+            }
+        }
+        .alert(
+            labels.crossGridTitle,
+            isPresented: Binding(
+                get: { model.crossGridPrompt != nil },
+                set: { presented in
+                    if !presented {
+                        model.perform(
+                            .dismissCrossGrid, on: controller)
+                    }
+                })
+        ) {
+            Button(labels.crossGridConfirm) {
+                model.perform(.confirmCrossGrid, on: controller)
+            }
+            .accessibilityIdentifier(
+                HopHudPresentation.crossGridConfirmIdentifier)
+            Button(labels.cancel, role: .cancel) {
+                model.perform(.dismissCrossGrid, on: controller)
+            }
+            .accessibilityIdentifier(
+                HopHudPresentation.crossGridCancelIdentifier)
+        } message: {
+            Text(model.crossGridBody ?? "")
+        }
+        .onAppear {
+            uiState = controller.currentState()
+            controller.onStateChange = { next in
+                DispatchQueue.main.async { uiState = next }
+            }
+        }
+        .onDisappear {
+            controller.onStateChange = nil
+        }
+    }
+}
+#endif

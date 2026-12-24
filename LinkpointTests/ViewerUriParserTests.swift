@@ -1021,3 +1021,63 @@ final class HopHudCatalogKeys1862Tests: XCTestCase {
             "common.state_expanded")
     }
 }
+
+/// s1863: hop HUD host wiring (localized labels, host model,
+/// action dispatch to the controller verbs).
+final class HopHudHost1863Tests: XCTestCase {
+    func testLocalizedLabelsResolveAndFallBack() {
+        let labels = HopHudLabels.localized(
+            in: Locale(identifier: "fr"),
+            resolve: { key in
+                key.rawValue == "hop_itinerary.hud_completed"
+                    ? "Tour termine" : key.rawValue
+            })
+        XCTAssertEqual(labels.completed, "Tour termine")
+        // Bundle miss keeps the English defaults.
+        XCTAssertEqual(labels.empty, "No stops yet")
+        XCTAssertEqual(labels.cancel, "Cancel")
+        XCTAssertEqual(labels.collapsedState, "Collapsed")
+    }
+
+    func testHostModelVisibilityAndCrossGrid() {
+        let stop = HopItineraryStop(
+            id: "s1", title: "Alpha", regionName: "Alpha")
+        let tour = HopItinerary(
+            id: "t1", name: "Tour", stops: [stop])
+        let prompt = CrossGridHopStopPrompt(
+            itineraryId: "t1", stop: stop,
+            stopGridScope: "osgrid.example",
+            activeGridScope: "agni")
+        let hidden = HopHudHostModel(state: HopItineraryUiState())
+        XCTAssertFalse(hidden.isVisible)
+        XCTAssertNil(hidden.crossGridBody)
+        let shown = HopHudHostModel(state: HopItineraryUiState(
+            itineraries: [tour], activeItineraryId: "t1",
+            activePaused: true, hudCollapsed: true,
+            pendingCrossGridStop: prompt))
+        XCTAssertTrue(shown.isVisible)
+        XCTAssertTrue(shown.paused)
+        XCTAssertTrue(shown.collapsed)
+        XCTAssertEqual(shown.presentation?.progressLabel, "0/1")
+        XCTAssertEqual(
+            shown.crossGridBody,
+            "Alpha targets osgrid.example, which differs from "
+                + "your active grid (agni). Teleport anyway?")
+    }
+
+    func testPerformDispatchesToController() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let store = HopItineraryFileStore(storageDirectory: dir)
+        let controller = HopItineraryController(store: store)
+        let model = HopHudHostModel(state: HopItineraryUiState())
+        XCTAssertFalse(controller.currentState().hudCollapsed)
+        model.perform(.toggleCollapsed, on: controller)
+        XCTAssertTrue(controller.currentState().hudCollapsed)
+        model.perform(.toggleCollapsed, on: controller)
+        XCTAssertFalse(controller.currentState().hudCollapsed)
+        // Dismiss with no prompt is a harmless no-op.
+        model.perform(.dismissCrossGrid, on: controller)
+        XCTAssertNil(controller.currentState().pendingCrossGridStop)
+    }
+}
