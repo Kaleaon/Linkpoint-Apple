@@ -859,6 +859,8 @@ final class GesturesManagerMuteGatingTests: XCTestCase {
 
 /// Session 1872 (iOS): gesture/notecard/landmark/LSL
 /// sentinel refusal (Android 691e2e19).
+/// Session 1907 (Android 103ab259): default-avatar
+/// joins both gesture sentinel lists below.
 final class Session1872SentinelTests: XCTestCase {
     private var sentinels: [UUID] {
         [
@@ -866,6 +868,7 @@ final class Session1872SentinelTests: XCTestCase {
             AvatarTextureSlots.blankId,
             AvatarTextureSlots.imgInvisible,
             AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.imgDefaultAvatar,
             AvatarTextureSlots.bomHead,
             AvatarTextureSlots.bomAux3,
         ]
@@ -935,6 +938,7 @@ final class Session1890GestureStepSentinelTests: XCTestCase {
             AvatarTextureSlots.nullId,
             AvatarTextureSlots.blankId,
             AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgDefaultAvatar,
             AvatarTextureSlots.bomHead,
             AvatarTextureSlots.bomAux3,
         ]

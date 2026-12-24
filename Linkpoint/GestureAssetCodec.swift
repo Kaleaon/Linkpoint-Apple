@@ -438,7 +438,8 @@ enum GestureListFilter {
 /// (live AgentAnimation + SoundTrigger) and its local
 /// preview sound callback previously excluded only the
 /// null UUID, so a parsed gesture naming a blank /
-/// invisible / BoM sentinel still fired for an id that
+/// invisible / default-avatar / BoM sentinel still
+/// fired for an id that
 /// names no asset; all three sites now route through
 /// isSentinelGestureId. iOS has no step-execution host
 /// yet (playGesture delegates to an unwired handler), so
@@ -447,7 +448,9 @@ enum GestureListFilter {
 /// sending, and localPreviewSoundAssetIds for the local
 /// preview callback. Chat/wait steps always execute.
 /// The sentinel set is Android's gesture set exactly -
-/// null/blank/invisible/BoM; transparent is deliberately
+/// null/blank/invisible/default-avatar/BoM
+/// (default-avatar added session 1907, Android
+/// 103ab259); transparent is deliberately
 /// NOT refused here (unlike CapabilityAssetSentinelPolicy
 /// .mayFetch), matching Android. UNVERIFIED-ON-APPLE.
 enum GestureStepExecutionPolicy {
@@ -455,6 +458,7 @@ enum GestureStepExecutionPolicy {
         assetId == AvatarTextureSlots.nullId
             || assetId == AvatarTextureSlots.blankId
             || AvatarTextureSlots.isInvisibleTexture(assetId)
+            || assetId == AvatarTextureSlots.imgDefaultAvatar
             || AvatarTextureSlots.isBomSentinel(assetId)
     }
 
