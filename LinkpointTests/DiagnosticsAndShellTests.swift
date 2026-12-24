@@ -3685,3 +3685,76 @@ final class TeleportMilestoneStateLabelsTests: XCTestCase {
         }
     }
 }
+
+/// s1898: companion alt-monitor badge policy
+/// (Android 02746f9c + 3a86f1f7).
+final class Session1898CompanionAltBadgeTests: XCTestCase {
+    func testCompactLabelAndUnreadStateSplit() {
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy
+                .visualLabel(activeCount: 2),
+            "Alts \u{00B7} 2"
+        )
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy
+                .accessibilityLabel(activeCount: 2),
+            "Alts \u{00B7} 2"
+        )
+        for count in [0, 1, 3, 0] {
+            XCTAssertEqual(
+                CompanionAltMonitorBadgePolicy
+                    .accessibilityValue(unreadCount: count),
+                "\(count) unread"
+            )
+            // Unread never expands the compact label.
+            XCTAssertEqual(
+                CompanionAltMonitorBadgePolicy
+                    .visualLabel(activeCount: 2),
+                "Alts \u{00B7} 2"
+            )
+        }
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy.openActionLabel,
+            "Open Alt Monitor"
+        )
+    }
+
+    func testVisibilityHighlightAndClamping() {
+        XCTAssertTrue(CompanionAltMonitorBadgePolicy
+            .isVisible(activeCount: 1, collapseSecondary: false))
+        XCTAssertFalse(CompanionAltMonitorBadgePolicy
+            .isVisible(activeCount: 0, collapseSecondary: false))
+        XCTAssertFalse(CompanionAltMonitorBadgePolicy
+            .isVisible(activeCount: 2, collapseSecondary: true))
+        XCTAssertTrue(CompanionAltMonitorBadgePolicy
+            .hasUnread(unreadCount: 1))
+        XCTAssertFalse(CompanionAltMonitorBadgePolicy
+            .hasUnread(unreadCount: 0))
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy
+                .accessibilityValue(unreadCount: -2),
+            "0 unread"
+        )
+    }
+
+    func testLimitMessageFromCapSingularPlural() {
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy.limitMessage(),
+            CompanionAltMonitorBadgePolicy.limitMessage(
+                limit: CompanionAltMonitorBadgePolicy
+                    .maxCompanionSessions)
+        )
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy.limitMessage(limit: 1),
+            "Up to 1 companion alt can be monitored at once."
+        )
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy.limitMessage(limit: 2),
+            "Up to 2 companion alts can be monitored at once."
+        )
+        XCTAssertEqual(
+            CompanionAltMonitorBadgePolicy.limitMessage(limit: 7),
+            "Up to 7 companion alts can be monitored at once."
+        )
+    }
+}

@@ -2388,3 +2388,74 @@ final class SessionLifecycleStore {
         state = .idle
     }
 }
+
+// MARK: - Companion Alt Monitor Badge (s1898)
+
+// Android 02746f9c + 3a86f1f7: the compact alt-monitor
+// badge keeps its visual label short ("Alts · N") and
+// reports the inbox unread count independently to
+// accessibility as state, never by expanding the badge
+// text; the open action is labelled separately. The
+// monitor cap message is formatted from the manager
+// cap with singular/plural forms, never a baked-in 2.
+// iOS has no companion session manager or badge host
+// yet (code search: no companionUnread/altMonitor), so
+// this is the policy seam the host consumes: visibility
+// (active alts present, secondary actions not collapsed),
+// compact label, accessibility label/value split,
+// unread highlight, and the cap message. Counts clamp
+// at zero. English forms match Android's default
+// resources verbatim; catalog localization of these
+// strings is owed with the host wiring.
+// UNVERIFIED-ON-APPLE.
+enum CompanionAltMonitorBadgePolicy {
+    /// Android CompanionSessionManager cap.
+    static let maxCompanionSessions = 2
+
+    static func isVisible(
+        activeCount: Int,
+        collapseSecondary: Bool
+    ) -> Bool {
+        activeCount > 0 && !collapseSecondary
+    }
+
+    /// Compact visual label; unread never expands it.
+    static func visualLabel(activeCount: Int) -> String {
+        "Alts \u{00B7} \(max(0, activeCount))"
+    }
+
+    /// Accessibility label is the compact label alone;
+    /// unread rides in `accessibilityValue` as state.
+    static func accessibilityLabel(
+        activeCount: Int
+    ) -> String {
+        visualLabel(activeCount: activeCount)
+    }
+
+    static func accessibilityValue(
+        unreadCount: Int
+    ) -> String {
+        "\(max(0, unreadCount)) unread"
+    }
+
+    static let openActionLabel = "Open Alt Monitor"
+
+    /// Unread drives the highlighted container/border.
+    static func hasUnread(unreadCount: Int) -> Bool {
+        unreadCount > 0
+    }
+
+    /// Cap message formatted from the cap itself, with
+    /// Android's singular/plural English forms.
+    static func limitMessage(
+        limit: Int = maxCompanionSessions
+    ) -> String {
+        let cap = max(0, limit)
+        if cap == 1 {
+            return "Up to 1 companion alt can be "
+                + "monitored at once."
+        }
+        return "Up to \(cap) companion alts can be "
+            + "monitored at once."
+    }
+}
