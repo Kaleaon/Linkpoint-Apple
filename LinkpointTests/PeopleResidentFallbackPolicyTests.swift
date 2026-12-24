@@ -99,3 +99,48 @@ final class PeoplePresenceAndFollowLabelsTests: XCTestCase {
         ]))
     }
 }
+
+/// Mirror cycle 1026 (Android 3d384622): null-UUID
+/// display name is never seeded, stored, or served.
+final class Mirror1026DisplayNameNullIdTests: XCTestCase {
+    private let nullId = DisplayNameCacheNullIdPolicy.nullId
+    private let realId = UUID(uuidString:
+        "00000000-0000-0000-0000-000000000309")!
+
+    func testNullIdNeverServedOrStored() {
+        XCTAssertFalse(DisplayNameCacheNullIdPolicy
+            .mayServe(agentId: nullId))
+        XCTAssertFalse(DisplayNameCacheNullIdPolicy
+            .mayStore(agentId: nullId))
+        XCTAssertTrue(DisplayNameCacheNullIdPolicy
+            .mayServe(agentId: realId))
+        XCTAssertTrue(DisplayNameCacheNullIdPolicy
+            .mayStore(agentId: realId))
+    }
+
+    func testSeedOutcomesAndBatchSkip() {
+        XCTAssertEqual(DisplayNameCacheNullIdPolicy
+            .seedOutcome(agentId: nullId),
+            .buildOnlyReturnValue)
+        XCTAssertEqual(DisplayNameCacheNullIdPolicy
+            .seedOutcome(agentId: realId), .store)
+        let batch = DisplayNameCacheNullIdPolicy
+            .batchSeedEntries(from: [
+                (agentId: nullId, value: "Ghost Resident"),
+                (agentId: realId, value: "Real Resident"),
+            ])
+        XCTAssertEqual(batch, [realId: "Real Resident"])
+    }
+
+    func testSnapshotAndPayloadDropNullId() {
+        let poisoned: [UUID: String] = [
+            nullId: "Ghost", realId: "Real",
+        ]
+        XCTAssertEqual(DisplayNameCacheNullIdPolicy
+            .storedEntries(from: poisoned),
+            [realId: "Real"])
+        XCTAssertTrue(DisplayNameCacheNullIdPolicy
+            .storedEntries(from: [nullId: "Ghost"])
+            .isEmpty)
+    }
+}

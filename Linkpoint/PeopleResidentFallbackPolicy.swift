@@ -134,3 +134,75 @@ struct PeoplePresenceAndFollowLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - DisplayNameCacheNullIdPolicy (mirror c1026)
+
+/// Mirror cycle 1026 (Android 3d384622): the null UUID
+/// names no resident, so a display name for it is never
+/// seeded, stored, served, snapshotted, or propagated
+/// in an update payload. iOS has no DisplayNameCache
+/// type yet (code search 0; name resolution lives
+/// behind the base bridge), so this is the policy seam
+/// that cache consumes when it lands -- same pattern
+/// as CapabilityAssetNullIdPolicy. Only the null UUID
+/// is refused; every real id passes, and invalidation/
+/// removal stay unguarded, exactly as Android scopes
+/// it. iOS parameters: pure Foundation policy for the
+/// single-window touch shell; no caller invented, no
+/// lifecycle/entitlement change. UNVERIFIED-ON-APPLE.
+enum DisplayNameCacheNullIdPolicy {
+    static let nullId = CapabilityAssetNullIdPolicy.nullId
+
+    static func isNullId(_ agentId: UUID) -> Bool {
+        agentId == nullId
+    }
+
+    /// get / getEvenIfExpired gate: never serve a name
+    /// for the null UUID, even from a corrupt seed
+    /// stored before this guard existed.
+    static func mayServe(agentId: UUID) -> Bool {
+        !isNullId(agentId)
+    }
+
+    /// putConfirmed gate: a confirmed name for the
+    /// null UUID is dropped, never stored.
+    static func mayStore(agentId: UUID) -> Bool {
+        !isNullId(agentId)
+    }
+
+    /// seedFromLegacyName outcome: for the null UUID
+    /// the caller still gets its built return value,
+    /// but nothing is stored or propagated; a real id
+    /// seeds normally.
+    enum SeedOutcome: Equatable {
+        case buildOnlyReturnValue
+        case store
+    }
+
+    static func seedOutcome(agentId: UUID) -> SeedOutcome {
+        isNullId(agentId) ? .buildOnlyReturnValue : .store
+    }
+
+    /// seedFromLegacyNames batch translation: null-id
+    /// entries are skipped, real entries keep their
+    /// values (later duplicates win, as a dictionary
+    /// build does).
+    static func batchSeedEntries<Value>(
+        from entries: [(agentId: UUID, value: Value)]
+    ) -> [UUID: Value] {
+        var kept: [UUID: Value] = [:]
+        for entry in entries where mayStore(agentId: entry.agentId) {
+            kept[entry.agentId] = entry.value
+        }
+        return kept
+    }
+
+    /// snapshot / onUpdated payload translation: any
+    /// poisoned null-id entry is removed before the
+    /// map reaches a consumer or callback.
+    static func storedEntries<Value>(
+        from entries: [UUID: Value]
+    ) -> [UUID: Value] {
+        entries.filter { mayServe(agentId: $0.key) }
+    }
+}
