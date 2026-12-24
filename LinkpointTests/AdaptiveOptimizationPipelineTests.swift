@@ -1472,6 +1472,7 @@ final class Mirror999SentinelTests: XCTestCase {
             AvatarTextureSlots.blankId,
             AvatarTextureSlots.imgInvisible,
             AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.imgDefaultAvatar,
             AvatarTextureSlots.bomHead,
             AvatarTextureSlots.bomAux3,
         ]
@@ -1778,14 +1779,18 @@ final class Mirror1027PrefetchSentinelTests: XCTestCase {
         }
     }
 
-    func testRealIdsPassAndMaterialPredicateUnchanged() {
+    func testRealIdsPassAndMaterialPredicateWidened() {
         let real = UUID(
             uuidString: "11111111-2222-3333-4444-555555555555")!
         XCTAssertFalse(S.isSentinelPrefetchAssetId(real))
-        // Default-avatar is prefetch-only widening; the
-        // shared material predicate keeps its old set.
-        XCTAssertFalse(
+        // Session 1904 (Android fcd9f46c): default-avatar
+        // joined the shared material predicate itself, so
+        // mesh/material/sculpt fetchers refuse it too and
+        // the prefetch set coincides with the material set.
+        XCTAssertTrue(
             S.isSentinelMaterialId(S.imgDefaultAvatar))
         XCTAssertTrue(S.isSentinelMaterialId(S.blankId))
+        XCTAssertNil(
+            S.resolveUnownedTextureId(S.imgDefaultAvatar))
     }
 }

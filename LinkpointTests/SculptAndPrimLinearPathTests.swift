@@ -176,6 +176,7 @@ final class Session1870SentinelTests: XCTestCase {
             AvatarTextureSlots.blankId,
             AvatarTextureSlots.imgInvisible,
             AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.imgDefaultAvatar,
             AvatarTextureSlots.bomHead,
             AvatarTextureSlots.bomAux3,
         ]
@@ -204,9 +205,10 @@ final class Session1870SentinelTests: XCTestCase {
         XCTAssertEqual(store.peek(id: ordinary), record)
     }
 
-    func test1870SculptPolicyRefusesInvisibleAndBoMOnly() {
+    func test1870SculptPolicyRefusesInvisibleDefaultAndBoM() {
         for id in [AvatarTextureSlots.imgInvisible,
                    AvatarTextureSlots.imgTransparent,
+                   AvatarTextureSlots.imgDefaultAvatar,
                    AvatarTextureSlots.bomHead,
                    AvatarTextureSlots.bomAux3] {
             XCTAssertTrue(SculptSentinelPolicy.isSentinelSculptId(id))
@@ -255,6 +257,7 @@ final class Session1900SnapshotSentinelTests: XCTestCase {
                    AvatarTextureSlots.blankId,
                    AvatarTextureSlots.imgInvisible,
                    AvatarTextureSlots.imgTransparent,
+                   AvatarTextureSlots.imgDefaultAvatar,
                    AvatarTextureSlots.bomHead,
                    AvatarTextureSlots.bomAux3] {
             store.noteDecoded(id: id, lod: "high_lod", record: record)
@@ -280,6 +283,7 @@ final class Session1900SnapshotSentinelTests: XCTestCase {
             AvatarTextureSlots.bomAux3: 5,
             AvatarTextureSlots.blankId: 6,
             ordinary: 7,
+            AvatarTextureSlots.imgDefaultAvatar: 8,
         ]
         XCTAssertEqual(
             SculptSentinelPolicy.loadedSculpts(from: completed),

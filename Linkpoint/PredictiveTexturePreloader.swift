@@ -219,33 +219,38 @@ enum AvatarTextureSlots {
     }
 
     /// True for ids that can never name a glTF material asset: the
-    /// null/blank UUIDs, built-in invisible textures, and Bakes on
-    /// Mesh sentinels (Android MaterialFetcher.isSentinelMaterialId,
-    /// 790bde89). A face or terrain layer carrying one in its
-    /// material slot has no material to fetch; requesting it would
-    /// enqueue a doomed capability download and a failure tombstone
-    /// for a sentinel. iOS has no MaterialFetcher type, so the
-    /// refusal lives here and at every peek/request seam.
+    /// null/blank UUIDs, built-in invisible/default-avatar
+    /// textures, and Bakes on Mesh sentinels (Android
+    /// MaterialFetcher.isSentinelMaterialId, 790bde89, widened
+    /// with `IMG_DEFAULT_AVATAR` in fcd9f46c, session 1904).
+    /// A face or terrain layer carrying one in its material
+    /// slot has no material to fetch; requesting it would
+    /// enqueue a doomed capability download and a failure
+    /// tombstone for a sentinel. iOS has no MaterialFetcher
+    /// type, so the refusal lives here and at every
+    /// peek/request seam; MeshLodStore inherits it exactly
+    /// as Android MeshFetcher widened in the same commit.
     static func isSentinelMaterialId(_ id: UUID) -> Bool {
         id == nullId || id == blankId
-            || isInvisibleTexture(id) || isBomSentinel(id)
+            || isInvisibleTexture(id)
+            || id == imgDefaultAvatar || isBomSentinel(id)
     }
 
     /// True for ids that name no fetchable avatar-prefetch
     /// asset of any kind (Android 5161f206): the material
-    /// sentinel set plus `IMG_DEFAULT_AVATAR`. One predicate
-    /// gates texture, anim, sculpt/mesh, and material
-    /// prefetch so the paths cannot drift apart; blank and
-    /// default-avatar ids previously slipped into the
-    /// non-texture paths. `isSentinelMaterialId` itself is
-    /// unchanged for its other peek/request callers.
+    /// sentinel set, which since session 1904 (Android
+    /// fcd9f46c) itself includes `IMG_DEFAULT_AVATAR`, so
+    /// the two sets now coincide. One predicate gates
+    /// texture, anim, sculpt/mesh, and material prefetch
+    /// so the paths cannot drift apart.
     static func isSentinelPrefetchAssetId(_ id: UUID) -> Bool {
         isSentinelMaterialId(id) || id == imgDefaultAvatar
     }
 
     /// Resolve a material or texture UUID with no owning avatar
     /// (terrain layers, unowned faces) for fetching/uploading:
-    /// null/blank/invisible/BoM sentinels resolve to nil so the
+    /// null/blank/invisible/default-avatar/BoM sentinels
+    /// resolve to nil so the
     /// layer keeps its fallback colour / factor-only shading
     /// instead of enqueueing a fetch for a sentinel id (Android
     /// resolveTerrainTextureId, 363989aa, via

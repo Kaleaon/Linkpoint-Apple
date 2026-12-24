@@ -183,6 +183,8 @@ final class MeshLodStore {
     // Session 1864 (Android 933d4696) refused the null
     // UUID; session 1870 (Android 38736071) widens the
     // guard to the blank/invisible/BoM texture sentinels
+    // and session 1904 (Android fcd9f46c) adds the
+    // default-avatar sentinel via the shared predicate
     // MaterialFetcher refuses: a mesh slot carrying one
     // (corrupt or hand-edited prim data) names no mesh
     // asset. This store is the iOS MeshFetcher mirror,

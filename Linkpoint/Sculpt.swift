@@ -198,11 +198,13 @@ enum Sculpt {
 }
 
 /// Session 1870 (Android 38736071): sculpt-map sentinel
-/// refusal, the SculptFetcher seam. Built-in invisible
-/// textures and Bakes on Mesh sentinels can never be a
-/// sculpt map: fetching one would decode an alpha/bake
-/// texture into garbage geometry and tombstone the
-/// failure. The blank texture stays fetchable because
+/// refusal, the SculptFetcher seam. Built-in
+/// invisible/default-avatar textures (default-avatar
+/// added session 1904, Android fcd9f46c) and Bakes on
+/// Mesh sentinels can never be a sculpt map: fetching
+/// one would decode an alpha/bake/placeholder texture
+/// into garbage geometry and tombstone the failure.
+/// The blank texture stays fetchable because
 /// it is a real texture asset; the null UUID is refused
 /// by the cache layer beneath (Android
 /// CapabilityAssetCache), folded into may* here so a
@@ -213,6 +215,7 @@ enum Sculpt {
 enum SculptSentinelPolicy {
     static func isSentinelSculptId(_ id: UUID) -> Bool {
         AvatarTextureSlots.isInvisibleTexture(id)
+            || id == AvatarTextureSlots.imgDefaultAvatar
             || AvatarTextureSlots.isBomSentinel(id)
     }
 
@@ -228,7 +231,8 @@ enum SculptSentinelPolicy {
     /// the bulk snapshot seam fails closed the same
     /// way - a legacy poisoned sentinel entry never
     /// reaches snapshot consumers. Blank stays served
-    /// (real texture asset); null/invisible/BoM do not.
+    /// (real texture asset); null/invisible/default-
+    /// avatar/BoM do not.
     static func mayServeInSnapshot(_ id: UUID) -> Bool {
         mayRequest(id)
     }
