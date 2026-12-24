@@ -998,5 +998,24 @@ final class InventoryUndoStateTests: XCTestCase {
             InventoryUndoFeedbackPolicy.feedback(
                 redo: true, resolution: .applied,
                 command: nil))
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .applied,
+                command: rename)?.actionLabelKey,
+            "inventory.undo_action_rename")
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: true, resolution: .applied,
+                command: move)?.actionLabelKey,
+            "inventory.undo_action_move")
+        XCTAssertEqual(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .applied,
+                command: trash)?.actionLabelKey,
+            "inventory.undo_action_trash")
+        XCTAssertNil(
+            InventoryUndoFeedbackPolicy.feedback(
+                redo: false, resolution: .stale,
+                command: move)?.actionLabelKey)
     }
 }

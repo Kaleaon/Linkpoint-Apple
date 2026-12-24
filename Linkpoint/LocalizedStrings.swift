@@ -260,7 +260,14 @@ public enum LocalizedStrings {
         public static let retryFetch = L10nKey(rawValue: "inventory.retry_fetch")
         public static let skeletonRebuild = L10nKey(rawValue: "inventory.skeleton_rebuild")
         public static let toggleSelection = L10nKey(rawValue: "inventory.toggle_selection")
-        public static let allKeys: [L10nKey] = [byAssetType, clearSearch, filterPlaceholder, landmarksUnknown, offerReceived, retryFetch, skeletonRebuild, toggleSelection]
+        public static let undoApplied = L10nKey(rawValue: "inventory.undo_applied")
+        public static let redoApplied = L10nKey(rawValue: "inventory.redo_applied")
+        public static let undoTargetMissing = L10nKey(rawValue: "inventory.undo_target_missing")
+        public static let redoTargetMissing = L10nKey(rawValue: "inventory.redo_target_missing")
+        public static let undoActionRename = L10nKey(rawValue: "inventory.undo_action_rename")
+        public static let undoActionMove = L10nKey(rawValue: "inventory.undo_action_move")
+        public static let undoActionTrash = L10nKey(rawValue: "inventory.undo_action_trash")
+        public static let allKeys: [L10nKey] = [byAssetType, clearSearch, filterPlaceholder, landmarksUnknown, offerReceived, retryFetch, skeletonRebuild, toggleSelection, undoApplied, redoApplied, undoTargetMissing, redoTargetMissing, undoActionRename, undoActionMove, undoActionTrash]
     }
 
     public enum Login {

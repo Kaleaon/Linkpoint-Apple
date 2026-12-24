@@ -1298,14 +1298,32 @@ extension InventoryUndoCommand {
 // iOS translation: the dismissible 44pt bulk-summary banner
 // in the single window is the snackbar host (touch, safe
 // areas inherited); no shell SnackbarHost exists on iOS.
-// English fallbacks are Android values/ verbatim; catalog
-// keys below are owed in Localizable.xcstrings (11 locales
-// on Android) -- not faked here.
+// Catalog keys landed s1858 in Localizable.xcstrings
+// (7 keys x 11 locales, Android values verbatim,
+// %1$s -> {name}); English fallbacks remain for tests
+// and bundle-miss safety.
 
 enum InventoryUndoFeedbackPolicy {
     struct Feedback: Equatable, Sendable {
         let messageKey: String
+        /// Catalog key for the {name} action label on
+        /// applied feedback; nil for stale (no label).
+        let actionLabelKey: String?
         let fallbackMessage: String
+    }
+
+    /// Android describeUndoCommandAction catalog key.
+    static func actionLabelKey(
+        _ command: InventoryUndoCommand
+    ) -> String {
+        switch command {
+        case .rename:
+            return "inventory.undo_action_rename"
+        case .move:
+            return "inventory.undo_action_move"
+        case .trash:
+            return "inventory.undo_action_trash"
+        }
     }
 
     /// Android describeUndoCommandAction label.
@@ -1334,6 +1352,7 @@ enum InventoryUndoFeedbackPolicy {
                 messageKey: redo
                     ? "inventory.redo_applied"
                     : "inventory.undo_applied",
+                actionLabelKey: actionLabelKey(command),
                 fallbackMessage: redo
                     ? "Redid \(label)"
                     : "Undid \(label)")
@@ -1342,6 +1361,7 @@ enum InventoryUndoFeedbackPolicy {
                 messageKey: redo
                     ? "inventory.redo_target_missing"
                     : "inventory.undo_target_missing",
+                actionLabelKey: nil,
                 fallbackMessage: redo
                     ? "Cannot redo: item or folder "
                         + "no longer exists."

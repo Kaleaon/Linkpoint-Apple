@@ -2742,6 +2742,28 @@ private struct InventoryPaneView: View {
     /// applied, failed when every verb errored (stacks
     /// untouched, retryable), stale when the plan had no
     /// live targets.
+    /// Session 1858: resolve undo feedback through the
+    /// catalog in the pane locale (Android getString with
+    /// the localized action label as {name}); the policy
+    /// English fallback covers a bundle miss.
+    private func undoFeedbackMessage(
+        _ feedback: InventoryUndoFeedbackPolicy.Feedback
+    ) -> String {
+        let key = L10nKey(rawValue: feedback.messageKey)
+        guard let labelKey = feedback.actionLabelKey else {
+            let resolved = key.localized(in: locale)
+            return resolved == feedback.messageKey
+                ? feedback.fallbackMessage : resolved
+        }
+        let label = L10nKey(rawValue: labelKey)
+            .localized(in: locale)
+        let resolved = key.formatted(
+            in: locale, ["name": label])
+        return resolved.contains("{name}")
+            || resolved == feedback.messageKey
+            ? feedback.fallbackMessage : resolved
+    }
+
     private func runUndoRedo(redo: Bool) {
         guard !mutationBusy, !isBulkRunning else { return }
         guard let plan = redo
@@ -2755,7 +2777,8 @@ private struct InventoryPaneView: View {
             bulkSummaryMessage =
                 InventoryUndoFeedbackPolicy.feedback(
                     redo: redo, resolution: .stale,
-                    command: plan.command)?.fallbackMessage
+                    command: plan.command)
+                .map(undoFeedbackMessage)
             return
         }
         mutationBusy = true
@@ -2782,7 +2805,7 @@ private struct InventoryPaneView: View {
                     redo: redo, resolution: resolution,
                     command: plan.command) {
                 bulkSummaryMessage =
-                    feedback.fallbackMessage
+                    undoFeedbackMessage(feedback)
             }
             if resolution == .failed {
                 error = redo ? "Redo failed" : "Undo failed"

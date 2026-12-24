@@ -31339,6 +31339,503 @@
         }
       }
     },
+      "inventory.undo_applied": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تم التراجع عن {name}"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name} rückgängig gemacht"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Undid {name}"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Se deshizo {name}"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name} annulé"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Annullato: {name}"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name}を元に戻しました"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name} 실행 취소됨"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Desfeito: {name}"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Отменено: {name}"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已撤销{name}"
+            }
+          }
+        }
+      },
+      "inventory.redo_applied": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تمت إعادة {name}"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name} wiederholt"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Redid {name}"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Se rehizo {name}"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name} rétabli"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Ripetuto: {name}"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name}をやり直しました"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "{name} 다시 실행됨"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Refeito: {name}"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Повторено: {name}"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "已重做{name}"
+            }
+          }
+        }
+      },
+      "inventory.undo_target_missing": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تعذر التراجع: العنصر أو المجلد لم يعد موجودا."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cannot undo: item or folder no longer exists."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No se puede deshacer: el elemento o la carpeta ya no existe."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Impossible d'annuler : l'élément ou le dossier n'existe plus."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Impossibile annullare: l'elemento o la cartella non esiste più."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "元に戻せません：アイテムまたはフォルダが存在しません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Não é possível desfazer: o item ou a pasta não existe mais."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Невозможно отменить: объект или папка больше не существуют."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "无法撤销：项目或文件夹已不存在。"
+            }
+          }
+        }
+      },
+      "inventory.redo_target_missing": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "تعذرت الإعادة: العنصر أو المجلد لم يعد موجودا."
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Wiederholen nicht möglich: Objekt oder Ordner existiert nicht mehr."
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Cannot redo: item or folder no longer exists."
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "No se puede rehacer: el elemento o la carpeta ya no existe."
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Impossible de rétablir : l'élément ou le dossier n'existe plus."
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Impossibile ripetere: l'elemento o la cartella non esiste più."
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "やり直せません：アイテムまたはフォルダが存在しません。"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다."
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Não é possível refazer: o item ou a pasta não existe mais."
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Невозможно повторить: объект или папка больше не существуют."
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "无法重做：项目或文件夹已不存在。"
+            }
+          }
+        }
+      },
+      "inventory.undo_action_rename": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "إعادة التسمية"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Umbenennen"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "rename"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "el cambio de nombre"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "le renommage"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "rinomina"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "名前の変更"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이름 변경"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "renomeação"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "переименование"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "重命名"
+            }
+          }
+        }
+      },
+      "inventory.undo_action_move": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "النقل"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "Verschieben"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "move"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "el movimiento"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "le déplacement"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "spostamento"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "移動"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "이동"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "movimentação"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "перемещение"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "移动"
+            }
+          }
+        }
+      },
+      "inventory.undo_action_trash": {
+        "extractionState": "manual",
+        "localizations": {
+          "ar": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "النقل إلى المهملات"
+            }
+          },
+          "de": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "In den Papierkorb verschieben"
+            }
+          },
+          "en": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "move to Trash"
+            }
+          },
+          "es": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "el envío a la Papelera"
+            }
+          },
+          "fr": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "la mise à la Corbeille"
+            }
+          },
+          "it": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "spostamento nel Cestino"
+            }
+          },
+          "ja": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "ゴミ箱への移動"
+            }
+          },
+          "ko": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "휴지통으로 이동"
+            }
+          },
+          "pt-BR": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "envio para a Lixeira"
+            }
+          },
+          "ru": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "перемещение в корзину"
+            }
+          },
+          "zh-Hans": {
+            "stringUnit": {
+              "state": "translated",
+              "value": "移至回收站"
+            }
+          }
+        }
+      },
     "inventory_asset_type_folder_link": {
       "extractionState": "manual",
       "localizations": {
