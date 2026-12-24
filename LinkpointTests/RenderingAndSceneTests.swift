@@ -1907,3 +1907,43 @@ final class TextureRefreshPolicyTests: XCTestCase {
         )
     }
 }
+
+// Session 1864 (Android 933d4696): MeshFetcher null-UUID
+// fail-closed, mirrored on MeshLodStore.
+final class MeshLodStoreNullId1864Tests: XCTestCase {
+    func testMeshLodStoreNullUuidFailsClosed() {
+        let store = MeshLodStore()
+        let nullId = UUID(
+            uuidString:
+                "00000000-0000-0000-0000-000000000000"
+        )!
+        XCTAssertFalse(store.request(id: nullId))
+        store.noteDownloaded(id: nullId)
+        store.noteDecoded(
+            id: nullId,
+            lod: "high_lod",
+            record: DecodedMeshRecord(
+                lod: "high_lod",
+                triangleCount: 1,
+                vertexCount: 3
+            )
+        )
+        store.noteFailed(
+            id: nullId,
+            error: NSError(domain: "test", code: 1)
+        )
+        XCTAssertNil(store.peek(id: nullId))
+        XCTAssertNil(
+            store.peek(id: nullId, preferredLod: "high_lod")
+        )
+        XCTAssertNil(store.failure(id: nullId))
+        XCTAssertEqual(store.downloadCount, 0)
+        XCTAssertEqual(store.decodedCount, 0)
+        XCTAssertEqual(store.failedCount, 0)
+        // A real id is unaffected.
+        let realId = UUID()
+        XCTAssertTrue(store.request(id: realId))
+        XCTAssertFalse(store.request(id: realId))
+        XCTAssertEqual(store.downloadCount, 1)
+    }
+}
