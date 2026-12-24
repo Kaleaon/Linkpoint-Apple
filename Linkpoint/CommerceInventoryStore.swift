@@ -5340,12 +5340,14 @@ final class CommerceInventoryStore {
             }
         }
 
-        let readableAssetId: UUID? = {
-            guard let assetId = item.assetId, assetId != InventoryStreaming.nullUuid else {
-                return nil
-            }
-            return assetId
-        }()
+        // Session 1875 (Android 27ad84c5): a sentinel
+        // asset id is masked, not readable -- only the
+        // null UUID was treated as unreadable here, so
+        // a blank/invisible/BoM asset id was sent to
+        // the ViewerAsset notecard fetch.
+        let readableAssetId =
+            CapabilityAssetSentinelPolicy.readableAssetId(
+                item.assetId)
 
         let resolution = NotecardEmbeddedItemsPolicy.saveResolution(
             suppliedBlock: editContext?.embeddedItemsBlock,

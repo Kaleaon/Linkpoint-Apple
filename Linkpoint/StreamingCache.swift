@@ -2198,13 +2198,16 @@ enum CapabilityAssetSentinelPolicy {
     }
 
     /// Inventory-index gate for export eligibility:
-    /// a record claiming the null UUID or a BoM
-    /// sentinel asset never indexes as a match.
+    /// a record claiming any sentinel asset (null,
+    /// blank, invisible, transparent, or BoM) never
+    /// indexes as a match. Session 1875 (Android
+    /// 27ad84c5) widened this from null/BoM only: a
+    /// poisoned inventory record claiming a sentinel
+    /// must not verify creator ownership for export.
     static func mayIndexInventoryAssetIdForExport(
         _ id: UUID
     ) -> Bool {
-        !CapabilityAssetNullIdPolicy.isNullId(id)
-            && !AvatarTextureSlots.isBomSentinel(id)
+        !isSentinelId(id)
     }
 
     /// PBR/legacy material ids to audit or resolve:
@@ -2229,5 +2232,116 @@ enum CapabilityAssetSentinelPolicy {
         return ids.filter {
             mayAuditTextureId($0) && seen.insert($0).inserted
         }
+    }
+
+    // Session 1875 (Android 27ad84c5): sentinel
+    // task-asset ids are masked and sentinel task or
+    // item ids are refused. Android's
+    // fetchTaskAssetBytes sent its task, item, owner,
+    // and asset ids unchecked, and callers choosing
+    // between a ViewerAsset fetch and the task
+    // transfer treated only the null UUID as masked,
+    // so a sentinel asset id failed the ViewerAsset
+    // fetch instead of falling back. iOS has no
+    // fetchTaskAssetBytes, BulkScriptRecompiler, or
+    // OxpExportCoordinator yet, so this is the policy
+    // seam those ports consume, gated BEFORE any
+    // TransferRequest is sent. The live iOS seam
+    // consuming it today is CommerceInventoryStore's
+    // notecard-save readable-asset check, which
+    // treated only the null UUID as unreadable.
+
+    /// A readable (ViewerAsset-fetchable) asset id:
+    /// nil for a missing id and for every sentinel,
+    /// which is masked exactly as when the simulator
+    /// masks the asset UUID to the null UUID.
+    static func readableAssetId(_ id: UUID?) -> UUID? {
+        guard let id, mayFetch(id: id) else { return nil }
+        return id
+    }
+
+    /// Task-transfer refusal, checked before
+    /// connecting: a sentinel task or item id can
+    /// never name a task prim or task-inventory item.
+    /// Messages verbatim Android; task checked first.
+    static func taskTransferRefusal(
+        taskId: UUID,
+        itemId: UUID
+    ) -> String? {
+        if isSentinelId(taskId) {
+            return "This task item has no readable task ID."
+        }
+        if isSentinelId(itemId) {
+            return "This task item has no readable item ID."
+        }
+        return nil
+    }
+
+    /// Transfer owner: a missing or sentinel owner
+    /// falls back to the agent, like a null or
+    /// masked owner.
+    static func effectiveTaskOwnerId(
+        ownerId: UUID?,
+        agentId: UUID
+    ) -> UUID {
+        readableAssetId(ownerId) ?? agentId
+    }
+
+    /// Transfer asset id: a missing or sentinel
+    /// asset id is masked to the null UUID; the
+    /// transfer is identified by task + item.
+    static func effectiveTaskAssetId(
+        assetId: UUID?
+    ) -> UUID {
+        readableAssetId(assetId)
+            ?? CapabilityAssetNullIdPolicy.nullId
+    }
+
+    /// Export bundle key for task content: the
+    /// readable asset id, or the item id when the
+    /// asset id is missing or sentinel -- never a
+    /// sentinel.
+    static func bundledContentAssetId(
+        assetId: UUID?,
+        itemId: UUID
+    ) -> UUID {
+        readableAssetId(assetId) ?? itemId
+    }
+
+    /// How task content bytes are fetched (Android
+    /// OxpExportCoordinator.fetchContentBytes).
+    enum TaskContentFetchRoute: Equatable {
+        case taskTransfer
+        case rawAsset(UUID)
+        case none
+    }
+
+    /// A masked asset id routes through the task
+    /// transfer for every content type, as do
+    /// scripts and notecards with a readable task;
+    /// a sentinel task or item id can never be
+    /// transferred, so only a readable asset id may
+    /// still be raw-fetched then. If the transfer
+    /// returns nothing, the caller falls back to
+    /// the raw fetch when the asset id is readable,
+    /// exactly as Android.
+    static func taskContentFetchRoute(
+        taskId: UUID?,
+        itemId: UUID,
+        assetId: UUID?,
+        isScript: Bool,
+        isNotecard: Bool
+    ) -> TaskContentFetchRoute {
+        let readable = readableAssetId(assetId)
+        if let taskId,
+           taskTransferRefusal(
+               taskId: taskId, itemId: itemId) == nil,
+           readable == nil || isScript || isNotecard {
+            return .taskTransfer
+        }
+        if let readable {
+            return .rawAsset(readable)
+        }
+        return .none
     }
 }

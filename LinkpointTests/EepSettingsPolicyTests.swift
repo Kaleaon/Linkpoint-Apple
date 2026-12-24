@@ -548,9 +548,10 @@ final class Session1874OxpAuditTests: XCTestCase {
                 CapabilityAssetSentinelPolicy
                     .mayAuditTextureId(id),
                 "\(id)")
-            // Blank/invisible inventory records still
-            // index as eligibility matches (Android).
-            XCTAssertTrue(
+            // Session 1875 (Android 27ad84c5): no
+            // sentinel inventory record indexes as an
+            // eligibility match any more.
+            XCTAssertFalse(
                 CapabilityAssetSentinelPolicy
                     .mayIndexInventoryAssetIdForExport(id),
                 "\(id)")
@@ -566,5 +567,150 @@ final class Session1874OxpAuditTests: XCTestCase {
                 ]),
             [AvatarTextureSlots.blankId,
              AvatarTextureSlots.imgInvisible])
+    }
+}
+
+/// Session 1875 (Android 27ad84c5): sentinel
+/// task-asset ids are masked, sentinel task/item
+/// ids refused, sentinel inventory records never
+/// index for export eligibility.
+final class Session1875TaskAssetTests: XCTestCase {
+    private let sentinels = [
+        AvatarTextureSlots.nullId,
+        AvatarTextureSlots.blankId,
+        AvatarTextureSlots.imgInvisible,
+        AvatarTextureSlots.imgTransparent,
+        AvatarTextureSlots.bomHead,
+        AvatarTextureSlots.bomAux3,
+    ]
+    private let ordinary = UUID(uuidString:
+        "00000000-0000-0000-0000-000000000175")!
+    private let agent = UUID(uuidString:
+        "00000000-0000-0000-0000-000000000176")!
+
+    func test1875TaskTransferRefusalAndMasking() {
+        for id in sentinels {
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .taskTransferRefusal(
+                        taskId: id, itemId: ordinary),
+                "This task item has no readable task ID.",
+                "\(id)")
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .taskTransferRefusal(
+                        taskId: ordinary, itemId: id),
+                "This task item has no readable item ID.",
+                "\(id)")
+            XCTAssertNil(
+                CapabilityAssetSentinelPolicy
+                    .readableAssetId(id), "\(id)")
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .effectiveTaskOwnerId(
+                        ownerId: id, agentId: agent),
+                agent, "\(id)")
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .effectiveTaskAssetId(assetId: id),
+                AvatarTextureSlots.nullId, "\(id)")
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .bundledContentAssetId(
+                        assetId: id, itemId: ordinary),
+                ordinary, "\(id)")
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayIndexInventoryAssetIdForExport(id),
+                "\(id)")
+        }
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .taskTransferRefusal(
+                    taskId: ordinary, itemId: agent))
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .readableAssetId(ordinary), ordinary)
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .readableAssetId(nil))
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .effectiveTaskOwnerId(
+                    ownerId: nil, agentId: agent), agent)
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .effectiveTaskAssetId(assetId: ordinary),
+            ordinary)
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .bundledContentAssetId(
+                    assetId: ordinary, itemId: agent),
+            ordinary)
+        XCTAssertTrue(
+            CapabilityAssetSentinelPolicy
+                .mayIndexInventoryAssetIdForExport(ordinary))
+    }
+
+    func test1875TaskContentFetchRoute() {
+        typealias Policy = CapabilityAssetSentinelPolicy
+        // Masked asset (sentinel or missing) with a
+        // readable task: task transfer, any type.
+        for id in sentinels {
+            XCTAssertEqual(
+                Policy.taskContentFetchRoute(
+                    taskId: ordinary, itemId: agent,
+                    assetId: id, isScript: false,
+                    isNotecard: false),
+                .taskTransfer, "\(id)")
+        }
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: ordinary, itemId: agent,
+                assetId: nil, isScript: false,
+                isNotecard: false),
+            .taskTransfer)
+        // Script/notecard with readable asset still
+        // task-transfers; other types raw-fetch.
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: ordinary, itemId: agent,
+                assetId: agent, isScript: true,
+                isNotecard: false),
+            .taskTransfer)
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: ordinary, itemId: agent,
+                assetId: agent, isScript: false,
+                isNotecard: true),
+            .taskTransfer)
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: ordinary, itemId: agent,
+                assetId: agent, isScript: false,
+                isNotecard: false),
+            .rawAsset(agent))
+        // Sentinel task/item: never transferred; a
+        // readable asset may still be raw-fetched, a
+        // masked one has no route.
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: AvatarTextureSlots.bomHead,
+                itemId: agent, assetId: agent,
+                isScript: true, isNotecard: false),
+            .rawAsset(agent))
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: ordinary,
+                itemId: AvatarTextureSlots.blankId,
+                assetId: AvatarTextureSlots.imgInvisible,
+                isScript: false, isNotecard: false),
+            .none)
+        XCTAssertEqual(
+            Policy.taskContentFetchRoute(
+                taskId: nil, itemId: agent,
+                assetId: nil, isScript: false,
+                isNotecard: false),
+            .none)
     }
 }
