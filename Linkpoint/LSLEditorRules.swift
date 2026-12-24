@@ -1290,3 +1290,339 @@ extension LSLEditorRules {
         }
     }
 #endif
+
+// Mirror cycle 1008 stage, landed cycle 1010 (iOS).
+//
+// Firestorm-compatible LSL preprocessor foundation: configuration, context,
+// typed diagnostics, result, and the lossless `//start_unprocessed_text`
+// round-trip codec. Translated from Android core
+// `LslPreprocessorModels.kt` + `LslUnprocessedBlockCodec.kt` @fa01a9f7.
+// The macro/include expansion engine, lazy-list and switch lowerers, and
+// editor-sheet adoption are NOT in this chunk and are not faked here;
+// the c1007 InventoryLSLIncludeResolver is the include leg they will use.
+//
+// iOS parameters: pure Foundation value types, no file access. A local
+// include folder on iOS is a caller-owned Files security-scoped reference
+// (see c1007); this layer never opens it, so no entitlement or sandbox
+// widening is implied by carrying the reference string.
+
+/// Configuration flags for the Firestorm-compatible LSL preprocessor pipeline.
+struct LSLPreprocessorConfig: Equatable, Sendable {
+    var enabled: Bool = false
+    var optimizerEnabled: Bool = false
+    var switchStatementEnabled: Bool = false
+    var lazyListsEnabled: Bool = false
+    /// Caller-owned local include folder reference; nil when unset.
+    var localIncludeFolderUri: String? = nil
+    var maxIncludeDepth: Int = LSLPreprocessorConfig.defaultMaxIncludeDepth
+    var maxOutputBytes: Int = LSLPreprocessorConfig.defaultMaxOutputBytes
+
+    static let defaultMaxIncludeDepth: Int = 16
+    /// Second Life script upload budget: 64 KiB UTF-8.
+    static let defaultMaxOutputBytes: Int = 65_536
+
+    func sanitized() -> LSLPreprocessorConfig {
+        var copy = self
+        let trimmed = localIncludeFolderUri?.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.localIncludeFolderUri = (trimmed?.isEmpty == false) ? trimmed : nil
+        copy.maxIncludeDepth = min(max(maxIncludeDepth, 1), 64)
+        copy.maxOutputBytes = max(maxOutputBytes, 1024)
+        return copy
+    }
+}
+
+/// Metadata context injected into Firestorm predefined macros (`__AGENTID__`,
+/// `__AGENTNAME__`, `__ASSETID__`, `__SHORTFILE__`, `__UNIXTIME__`,
+/// `__FILE__`, `__LINE__`).
+struct LSLPreprocessorContext: Equatable, Sendable {
+    var scriptName: String = "script.lsl"
+    var assetId: UUID? = nil
+    var agentId: UUID? = nil
+    var agentName: String? = nil
+    var unixTimeSeconds: Int64 = Int64(Date().timeIntervalSince1970)
+}
+
+enum LSLPreprocessorDiagnosticSeverity: Equatable, Sendable {
+    case warning
+    case error
+}
+
+/// Typed diagnostic code emitted by the LSL preprocessor so UI layers can
+/// localize messages while this layer stays pure. Raw values are the
+/// Android enum names verbatim.
+enum LSLPreprocessorDiagnosticCode: String, Equatable, Sendable {
+    case unterminatedConditional = "UNTERMINATED_CONDITIONAL"
+    case expectedMacroNameAfterIfdef = "EXPECTED_MACRO_NAME_AFTER_IFDEF"
+    case expectedMacroNameAfterIfndef = "EXPECTED_MACRO_NAME_AFTER_IFNDEF"
+    case unexpectedElif = "UNEXPECTED_ELIF"
+    case elifAfterElse = "ELIF_AFTER_ELSE"
+    case unexpectedElse = "UNEXPECTED_ELSE"
+    case duplicateElse = "DUPLICATE_ELSE"
+    case unexpectedEndif = "UNEXPECTED_ENDIF"
+    case expectedMacroNameAfterUndef = "EXPECTED_MACRO_NAME_AFTER_UNDEF"
+    case warningDirective = "WARNING_DIRECTIVE"
+    case errorDirective = "ERROR_DIRECTIVE"
+    case unknownDirective = "UNKNOWN_DIRECTIVE"
+    case invalidDefineDirective = "INVALID_DEFINE_DIRECTIVE"
+    case unterminatedMacroParamList = "UNTERMINATED_MACRO_PARAM_LIST"
+    case invalidMacroParam = "INVALID_MACRO_PARAM"
+    case invalidIncludeSyntax = "INVALID_INCLUDE_SYNTAX"
+    case circularInclude = "CIRCULAR_INCLUDE"
+    case maxIncludeDepthExceeded = "MAX_INCLUDE_DEPTH_EXCEEDED"
+    case includeNotFound = "INCLUDE_NOT_FOUND"
+    case includeNotFoundWithLocations = "INCLUDE_NOT_FOUND_WITH_LOCATIONS"
+    case includeLoadFailed = "INCLUDE_LOAD_FAILED"
+    case macroArgCountMismatch = "MACRO_ARG_COUNT_MISMATCH"
+    case emptyIfExpression = "EMPTY_IF_EXPRESSION"
+    case ifExprUnexpectedToken = "IF_EXPR_UNEXPECTED_TOKEN"
+    case ifExprExpectedTernaryColon = "IF_EXPR_EXPECTED_TERNARY_COLON"
+    case ifExprDivisionByZero = "IF_EXPR_DIVISION_BY_ZERO"
+    case ifExprModuloByZero = "IF_EXPR_MODULO_BY_ZERO"
+    case ifExprMissingClosingParen = "IF_EXPR_MISSING_CLOSING_PAREN"
+    case ifExprInvalidHexLiteral = "IF_EXPR_INVALID_HEX_LITERAL"
+    case ifExprInvalidIntLiteral = "IF_EXPR_INVALID_INT_LITERAL"
+    case ifExprExpectedExpression = "IF_EXPR_EXPECTED_EXPRESSION"
+    case expansionCharBudgetExceeded = "EXPANSION_CHAR_BUDGET_EXCEEDED"
+    case maxMacroExpansionsExceeded = "MAX_MACRO_EXPANSIONS_EXCEEDED"
+    case maxIncludeExpansionsExceeded = "MAX_INCLUDE_EXPANSIONS_EXCEEDED"
+    case switchUnterminatedExpression = "SWITCH_UNTERMINATED_EXPRESSION"
+    case switchExpectedOpenBrace = "SWITCH_EXPECTED_OPEN_BRACE"
+    case switchUnterminatedBlock = "SWITCH_UNTERMINATED_BLOCK"
+    case switchDuplicateDefault = "SWITCH_DUPLICATE_DEFAULT"
+    case outputSizeLimitExceeded = "OUTPUT_SIZE_LIMIT_EXCEEDED"
+}
+
+/// Diagnostic emitted during preprocessing, mapped to a 1-based source
+/// line when available.
+struct LSLPreprocessorDiagnostic: Equatable, Sendable {
+    var severity: LSLPreprocessorDiagnosticSeverity
+    var message: String
+    var line: Int? = nil
+    var col: Int? = nil
+    var file: String? = nil
+    var code: LSLPreprocessorDiagnosticCode
+    var args: [String] = []
+
+    /// Format as `(line, col) : ...` when line metadata is present so the
+    /// editor can parse and jump directly to the offending source line.
+    func formatForCompilerBanner() -> String {
+        let prefix: String
+        switch severity {
+        case .error:
+            prefix = "Preprocessor error"
+        case .warning:
+            prefix = "Preprocessor warning"
+        }
+        let fileSuffix: String
+        if let file, !file.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            fileSuffix = " [\(file)]"
+        } else {
+            fileSuffix = ""
+        }
+        if let line, line > 0 {
+            let safeCol = max(col ?? 1, 1)
+            return "(\(line), \(safeCol)) : \(prefix)\(fileSuffix): \(message)"
+        }
+        return "\(prefix)\(fileSuffix): \(message)"
+    }
+}
+
+/// Result of decoding a Firestorm `//start_unprocessed_text` wrapper.
+struct DecodedLSLScript: Equatable, Sendable {
+    var unprocessedSource: String
+    var hasUnprocessedBlock: Bool
+}
+
+/// Full output of a single preprocessor invocation.
+struct LSLPreprocessorResult: Equatable, Sendable {
+    var unprocessedSource: String
+    var preprocessedCode: String
+    var encodedOutput: String
+    var diagnostics: [LSLPreprocessorDiagnostic]
+    var resolvedIncludes: [String]
+    var strippedDeclarationsCount: Int
+    var outputBytes: Int
+    var maxOutputBytes: Int
+
+    var errors: [LSLPreprocessorDiagnostic] {
+        diagnostics.filter { $0.severity == .error }
+    }
+
+    var warnings: [LSLPreprocessorDiagnostic] {
+        diagnostics.filter { $0.severity == .warning }
+    }
+
+    var hasErrors: Bool {
+        diagnostics.contains { $0.severity == .error }
+    }
+}
+
+/// Lossless Firestorm-compatible `//start_unprocessed_text` /
+/// `//end_unprocessed_text` round-trip codec.
+///
+/// When a script is preprocessed and saved, Firestorm embeds the original
+/// unprocessed source inside a commented header block so reopening the
+/// script restores the original directives, macros, `switch()` statements,
+/// and lazy lists without loss.
+enum LSLUnprocessedBlockCodec {
+    static let startMarker = "//start_unprocessed_text"
+    static let endMarker = "//end_unprocessed_text"
+    static let versionMarker = "//nfo_preprocessor_version 0"
+    static let programStartMarker = "//program_start"
+
+    private static let commentOpen = "/*"
+    private static let commentClose = "*/"
+    private static let lineCommentPrefix = "//*"
+
+    /// Extract the embedded unprocessed source if `rawScript` starts with
+    /// or contains a Firestorm unprocessed-text block. Supports both the
+    /// block-comment format (escaped star-slash sequences) and the
+    /// per-line Firestorm format (lines prefixed with slash-slash-star).
+    /// With no complete block, the raw script is returned untouched.
+    static func decode(_ rawScript: String) -> DecodedLSLScript {
+        let normalized = normalizeNewlines(rawScript)
+        guard let startIdx = findMarkerLineIndex(normalized, marker: startMarker),
+              let afterStartLineEnd = normalized[startIdx...].firstIndex(of: "\n") else {
+            return DecodedLSLScript(unprocessedSource: rawScript, hasUnprocessedBlock: false)
+        }
+        let bodyStart = normalized.index(after: afterStartLineEnd)
+        guard let endIdx = findMarkerLineIndex(normalized, marker: endMarker, from: bodyStart) else {
+            return DecodedLSLScript(unprocessedSource: rawScript, hasUnprocessedBlock: false)
+        }
+        var rawBlock = String(normalized[bodyStart..<endIdx])
+        if rawBlock.hasSuffix("\n") {
+            rawBlock.removeLast()
+        }
+        return DecodedLSLScript(
+            unprocessedSource: decodeBlockPayload(rawBlock),
+            hasUnprocessedBlock: true
+        )
+    }
+
+    /// Wrap `unprocessedSource` and `preprocessedCode` in Firestorm's
+    /// envelope so the simulator compiles `preprocessedCode` while
+    /// preserving `unprocessedSource` inside a valid LSL block comment.
+    static func encode(unprocessedSource: String, preprocessedCode: String) -> String {
+        let normalizedSource = normalizeNewlines(unprocessedSource)
+        let normalizedCode = normalizeNewlines(preprocessedCode)
+        let escaped = escapeBlockCommentBody(normalizedSource)
+        return startMarker + "\n"
+            + commentOpen + escaped + commentClose + "\n"
+            + endMarker + "\n"
+            + versionMarker + "\n"
+            + programStartMarker + "\n"
+            + normalizedCode
+    }
+
+    /// True when `rawScript` contains both Firestorm unprocessed-text markers.
+    static func hasUnprocessedBlock(_ rawScript: String) -> Bool {
+        let normalized = normalizeNewlines(rawScript)
+        guard let startIdx = findMarkerLineIndex(normalized, marker: startMarker),
+              let afterStartLineEnd = normalized[startIdx...].firstIndex(of: "\n") else {
+            return false
+        }
+        let bodyStart = normalized.index(after: afterStartLineEnd)
+        return findMarkerLineIndex(normalized, marker: endMarker, from: bodyStart) != nil
+    }
+
+    private static func normalizeNewlines(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+    }
+
+    private static func findMarkerLineIndex(
+        _ text: String,
+        marker: String,
+        from: String.Index? = nil
+    ) -> String.Index? {
+        var idx = from ?? text.startIndex
+        while idx <= text.endIndex {
+            let lineEnd = text[idx...].firstIndex(of: "\n") ?? text.endIndex
+            var line = String(text[idx..<lineEnd])
+            while let last = line.last, last.isWhitespace {
+                line.removeLast()
+            }
+            if line == marker {
+                return idx
+            }
+            if lineEnd >= text.endIndex {
+                break
+            }
+            idx = text.index(after: lineEnd)
+        }
+        return nil
+    }
+
+    private static func decodeBlockPayload(_ rawBlock: String) -> String {
+        if rawBlock.hasPrefix(commentOpen), rawBlock.hasSuffix(commentClose), rawBlock.count >= 4 {
+            let inner = String(rawBlock.dropFirst(commentOpen.count).dropLast(commentClose.count))
+            return unescapeBlockCommentBody(inner)
+        }
+        let lines = rawBlock.components(separatedBy: "\n")
+        if lines.allSatisfy({ $0.hasPrefix(lineCommentPrefix) || $0.isEmpty }) {
+            return lines.map { line in
+                line.hasPrefix(lineCommentPrefix)
+                    ? String(line.dropFirst(lineCommentPrefix.count))
+                    : line
+            }.joined(separator: "\n")
+        }
+        return rawBlock
+    }
+
+    /// Escape block-comment close sequences reversibly: `*` followed by
+    /// `k` backslashes (`k >= 0`) and `/` becomes `*` + `k + 1`
+    /// backslashes + `/`, so no literal terminator appears in the output
+    /// while remaining lossless on decode.
+    private static func escapeBlockCommentBody(_ text: String) -> String {
+        let chars = Array(text)
+        var out = ""
+        out.reserveCapacity(chars.count)
+        var i = 0
+        while i < chars.count {
+            if chars[i] == "*" {
+                var j = i + 1
+                while j < chars.count, chars[j] == "\\" {
+                    j += 1
+                }
+                if j < chars.count, chars[j] == "/" {
+                    out.append("*")
+                    out.append(String(repeating: "\\", count: j - i))
+                    out.append("/")
+                    i = j + 1
+                    continue
+                }
+            }
+            out.append(chars[i])
+            i += 1
+        }
+        return out
+    }
+
+    /// Reverse `escapeBlockCommentBody` by removing one backslash from
+    /// star-backslash-slash sequences.
+    private static func unescapeBlockCommentBody(_ text: String) -> String {
+        let chars = Array(text)
+        var out = ""
+        out.reserveCapacity(chars.count)
+        var i = 0
+        while i < chars.count {
+            if chars[i] == "*" {
+                var j = i + 1
+                while j < chars.count, chars[j] == "\\" {
+                    j += 1
+                }
+                let slashCount = j - (i + 1)
+                if slashCount > 0, j < chars.count, chars[j] == "/" {
+                    out.append("*")
+                    out.append(String(repeating: "\\", count: slashCount - 1))
+                    out.append("/")
+                    i = j + 1
+                    continue
+                }
+            }
+            out.append(chars[i])
+            i += 1
+        }
+        return out
+    }
+}

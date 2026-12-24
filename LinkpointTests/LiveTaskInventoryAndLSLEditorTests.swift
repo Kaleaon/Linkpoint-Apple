@@ -1107,3 +1107,108 @@ final class Mirror1007LSLIncludeResolverTests: XCTestCase {
         XCTAssertEqual(box.ids, [])
     }
 }
+
+// Mirror cycle 1008 stage, landed cycle 1010 (iOS).
+
+final class Mirror1008LSLPreprocessorCodecTests: XCTestCase {
+
+    func testEncodeDecodeRoundTripIsLossless() {
+        let source = "#define ANSWER 42\ndefault { state_entry() { llSay(0, (string)ANSWER); } }\n"
+        let encoded = LSLUnprocessedBlockCodec.encode(
+            unprocessedSource: source,
+            preprocessedCode: "default { state_entry() { llSay(0, \"42\"); } }\n"
+        )
+        XCTAssertTrue(encoded.hasPrefix("//start_unprocessed_text\n/*"))
+        XCTAssertTrue(encoded.contains("\n//end_unprocessed_text\n//nfo_preprocessor_version 0\n//program_start\n"))
+        XCTAssertTrue(LSLUnprocessedBlockCodec.hasUnprocessedBlock(encoded))
+        let decoded = LSLUnprocessedBlockCodec.decode(encoded)
+        XCTAssertTrue(decoded.hasUnprocessedBlock)
+        XCTAssertEqual(decoded.unprocessedSource, source)
+    }
+
+    func testBlockCommentTerminatorsEscapeLosslessly() {
+        let source = "string a = \"*/\"; string b = \"*\\/\"; string c = \"*\\\\/\";\n"
+        let encoded = LSLUnprocessedBlockCodec.encode(
+            unprocessedSource: source,
+            preprocessedCode: "default {}\n"
+        )
+        // No literal terminator inside the embedded block: the only "*/"
+        // before the end marker is the envelope's own close.
+        let block = encoded.components(separatedBy: "\n//end_unprocessed_text").first ?? ""
+        XCTAssertEqual(block.components(separatedBy: "*/").count - 1, 1)
+        XCTAssertEqual(LSLUnprocessedBlockCodec.decode(encoded).unprocessedSource, source)
+    }
+
+    func testPerLineFirestormFormatDecodes() {
+        let raw = "//start_unprocessed_text\n//*#define X 1\n//*\n//*default {}\n//end_unprocessed_text\n//program_start\ndefault {}\n"
+        let decoded = LSLUnprocessedBlockCodec.decode(raw)
+        XCTAssertTrue(decoded.hasUnprocessedBlock)
+        XCTAssertEqual(decoded.unprocessedSource, "#define X 1\n\ndefault {}")
+    }
+
+    func testNoBlockReturnsRawUntouched() {
+        let raw = "default {\r\n    state_entry() {}\r\n}\r\n"
+        let decoded = LSLUnprocessedBlockCodec.decode(raw)
+        XCTAssertFalse(decoded.hasUnprocessedBlock)
+        XCTAssertEqual(decoded.unprocessedSource, raw)
+        XCTAssertFalse(LSLUnprocessedBlockCodec.hasUnprocessedBlock(raw))
+        let unterminated = "//start_unprocessed_text\n/*#define X 1*/\ndefault {}\n"
+        XCTAssertFalse(LSLUnprocessedBlockCodec.decode(unterminated).hasUnprocessedBlock)
+        XCTAssertEqual(LSLUnprocessedBlockCodec.decode(unterminated).unprocessedSource, unterminated)
+    }
+
+    func testConfigSanitizedClampsAndTrims() {
+        var config = LSLPreprocessorConfig()
+        config.localIncludeFolderUri = "  "
+        config.maxIncludeDepth = 0
+        config.maxOutputBytes = 12
+        let clean = config.sanitized()
+        XCTAssertNil(clean.localIncludeFolderUri)
+        XCTAssertEqual(clean.maxIncludeDepth, 1)
+        XCTAssertEqual(clean.maxOutputBytes, 1024)
+        config.localIncludeFolderUri = "  folder-ref  "
+        config.maxIncludeDepth = 999
+        XCTAssertEqual(config.sanitized().localIncludeFolderUri, "folder-ref")
+        XCTAssertEqual(config.sanitized().maxIncludeDepth, 64)
+        XCTAssertEqual(LSLPreprocessorConfig.defaultMaxIncludeDepth, 16)
+        XCTAssertEqual(LSLPreprocessorConfig.defaultMaxOutputBytes, 65_536)
+    }
+
+    func testDiagnosticBannerAndResultFilters() {
+        let error = LSLPreprocessorDiagnostic(
+            severity: .error,
+            message: "include not found",
+            line: 3,
+            col: 0,
+            file: "lib.lsl",
+            code: .includeNotFound
+        )
+        XCTAssertEqual(
+            error.formatForCompilerBanner(),
+            "(3, 1) : Preprocessor error [lib.lsl]: include not found"
+        )
+        let warning = LSLPreprocessorDiagnostic(
+            severity: .warning,
+            message: "heads up",
+            code: .warningDirective
+        )
+        XCTAssertEqual(warning.formatForCompilerBanner(), "Preprocessor warning: heads up")
+        let result = LSLPreprocessorResult(
+            unprocessedSource: "a",
+            preprocessedCode: "b",
+            encodedOutput: "c",
+            diagnostics: [warning, error],
+            resolvedIncludes: [],
+            strippedDeclarationsCount: 0,
+            outputBytes: 1,
+            maxOutputBytes: 65_536
+        )
+        XCTAssertTrue(result.hasErrors)
+        XCTAssertEqual(result.errors, [error])
+        XCTAssertEqual(result.warnings, [warning])
+        XCTAssertEqual(
+            LSLPreprocessorDiagnosticCode.outputSizeLimitExceeded.rawValue,
+            "OUTPUT_SIZE_LIMIT_EXCEEDED"
+        )
+    }
+}
