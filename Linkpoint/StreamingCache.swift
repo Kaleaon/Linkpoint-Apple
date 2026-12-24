@@ -2468,6 +2468,63 @@ enum CapabilityAssetSentinelPolicy {
         snapshotOrInsigniaId(id)
     }
 
+    // Session 1885 (Android 8b2d9b3c): the same
+    // texture rule for RegionHandshake terrain
+    // ids -- a BoM sentinel names no terrain
+    // detail texture or PBR terrain material, so
+    // it masks like the null UUID, while
+    // blank/invisible stay real. Android masks at
+    // the handshake parse (detail list entries
+    // become the null UUID; material list entries
+    // become null, i.e. legacy diffuse). The iOS
+    // handshake parse lives in linkpoint-base
+    // (base-owned, owed there) and
+    // WorldTerrainLayerPbrMetadata already fails
+    // closed stricter at render resolution
+    // (resolveUnownedTextureId); this is the
+    // model-layer guard the base-gateway terrain
+    // population passes through, so a sentinel
+    // never reaches fetch/render as a terrain id.
+
+    /// Terrain detail texture id: the null UUID
+    /// for a BoM sentinel id; every other id
+    /// (including blank/invisible and the null
+    /// UUID itself) passes through unchanged,
+    /// matching Android's non-optional detail
+    /// list.
+    static func terrainDetailTextureId(
+        _ id: UUID
+    ) -> UUID {
+        AvatarTextureSlots.isBomSentinel(id)
+            ? CapabilityAssetNullIdPolicy.nullId
+            : id
+    }
+
+    /// Terrain detail texture ids, masked per
+    /// entry in handshake order.
+    static func terrainDetailTextureIds(
+        _ ids: [UUID]
+    ) -> [UUID] {
+        ids.map(terrainDetailTextureId)
+    }
+
+    /// PBR terrain material id: nil for a
+    /// missing, null, or BoM sentinel id (legacy
+    /// diffuse); blank/invisible stay real.
+    static func terrainMaterialId(
+        _ id: UUID?
+    ) -> UUID? {
+        snapshotOrInsigniaId(id)
+    }
+
+    /// PBR terrain material ids, masked per entry
+    /// in handshake order.
+    static func terrainMaterialIds(
+        _ ids: [UUID]
+    ) -> [UUID?] {
+        ids.map { terrainMaterialId($0) }
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.

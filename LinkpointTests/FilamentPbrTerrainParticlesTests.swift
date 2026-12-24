@@ -440,3 +440,35 @@ final class FilamentPbrTerrainParticlesTests: XCTestCase {
         XCTAssertTrue(simulator.buildBatches(cameraPose: camera, budget: budget).isEmpty)
     }
 }
+
+// Session 1885 (Android 8b2d9b3c): RegionHandshake
+// terrain detail/material BoM sentinel masking,
+// Android TerrainTest vectors verbatim.
+final class Session1885TerrainSentinelTests: XCTestCase {
+    private let bomUpper = UUID(
+        uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+    private let invisible = UUID(
+        uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+    private let detail0 = UUID(
+        uuidString: "40000000-0000-0000-0000-000000000001")!
+    private let nullId = CapabilityAssetNullIdPolicy.nullId
+
+    func testBomTerrainDetailMaskedLikeNull() {
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .terrainDetailTextureIds(
+                    [detail0, bomUpper, invisible, nullId]),
+            [detail0, nullId, invisible, nullId])
+    }
+
+    func testBomTerrainMaterialMaskedToNil() {
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .terrainMaterialIds(
+                    [bomUpper, invisible, nullId, detail0]),
+            [nil, invisible, nil, detail0])
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .terrainMaterialId(nil))
+    }
+}
