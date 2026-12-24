@@ -379,3 +379,92 @@ final class AnimConstraintsTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Session 1903 shared morph buffer cache
+
+final class Session1903SharedMorphBufferCacheTests:
+    XCTestCase {
+    private final class FakeBuffer {}
+
+    func testReuseEvictSweepAndDestroyAll() {
+        let cache = SharedMorphTargetBufferCache<FakeBuffer>()
+        var createCount = 0
+        var destroyed: [FakeBuffer] = []
+        let first = cache.getOrCreate {
+            createCount += 1
+            return FakeBuffer()
+        }
+        let reused = cache.getOrCreate {
+            createCount += 1
+            return FakeBuffer()
+        }
+        XCTAssertTrue(first === reused)
+        XCTAssertEqual(createCount, 1)
+        XCTAssertTrue(cache.current === first)
+        // Evict while a live renderable references it.
+        XCTAssertTrue(cache.evict())
+        XCTAssertNil(cache.current)
+        XCTAssertEqual(cache.pendingRetirementCount, 1)
+        XCTAssertEqual(
+            cache.sweepPending(activeBuffers: [first]) {
+                destroyed.append($0)
+            }, 0)
+        XCTAssertTrue(destroyed.isEmpty)
+        // Renderable gone: sweep destroys it.
+        XCTAssertEqual(
+            cache.sweepPending(activeBuffers: []) {
+                destroyed.append($0)
+            }, 1)
+        XCTAssertEqual(destroyed.count, 1)
+        XCTAssertTrue(destroyed[0] === first)
+        XCTAssertEqual(cache.pendingRetirementCount, 0)
+        // destroyAll cleans cached + pending together.
+        let second = cache.getOrCreate {
+            createCount += 1
+            return FakeBuffer()
+        }
+        XCTAssertTrue(cache.evict())
+        let third = cache.getOrCreate {
+            createCount += 1
+            return FakeBuffer()
+        }
+        XCTAssertEqual(createCount, 3)
+        cache.destroyAll { destroyed.append($0) }
+        XCTAssertNil(cache.current)
+        XCTAssertEqual(cache.pendingRetirementCount, 0)
+        XCTAssertEqual(destroyed.count, 3)
+        XCTAssertTrue(destroyed.contains { $0 === second })
+        XCTAssertTrue(destroyed.contains { $0 === third })
+    }
+
+    func testEvictEmptyAndSweepOrderAndDedupe() {
+        let cache = SharedMorphTargetBufferCache<FakeBuffer>()
+        XCTAssertFalse(cache.evict())
+        var destroyed: [FakeBuffer] = []
+        XCTAssertEqual(
+            cache.sweepPending(activeBuffers: []) {
+                destroyed.append($0)
+            }, 0)
+        let a = cache.getOrCreate { FakeBuffer() }
+        XCTAssertTrue(cache.evict())
+        // Re-caching the same object and evicting again
+        // must not queue it twice.
+        _ = cache.getOrCreate { a }
+        XCTAssertTrue(cache.evict())
+        XCTAssertEqual(cache.pendingRetirementCount, 1)
+        let b = cache.getOrCreate { FakeBuffer() }
+        XCTAssertTrue(cache.evict())
+        XCTAssertEqual(cache.pendingRetirementCount, 2)
+        // Sweep destroys newest first (Android reverse
+        // walk); an active buffer is skipped in place.
+        XCTAssertEqual(
+            cache.sweepPending(activeBuffers: [a]) {
+                destroyed.append($0)
+            }, 1)
+        XCTAssertTrue(destroyed[0] === b)
+        XCTAssertEqual(cache.pendingRetirementCount, 1)
+        cache.destroyAll { destroyed.append($0) }
+        XCTAssertEqual(destroyed.count, 2)
+        XCTAssertTrue(destroyed[1] === a)
+    }
+}

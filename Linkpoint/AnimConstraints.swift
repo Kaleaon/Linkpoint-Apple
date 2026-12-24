@@ -781,3 +781,104 @@ enum AnimConstraints {
         return SolvedConstraints(rotations: rotations, positions: extraPositions)
     }
 }
+
+// Session 1903: shared Filament MorphTargetBuffer cache
+// (Android 1d096f19 SharedMorphTargetBufferCache.kt,
+// verified live at 0210745b). One cached GPU morph
+// target buffer for classic avatar morphs, with
+// deferred retirement: an evicted buffer is never
+// destroyed while a live renderable still references
+// it (identity-compared, Android IdentityHashMap set).
+// iOS audit at 776e730a: no SharedMorphTargetBuffer
+// Cache / gpuMorph / pendingRetirement seam (search
+// 0); Filament MorphTargetBuffer exists only as the
+// vendored framework header. The Metal renderable
+// wiring that allocates/destroys the real buffer is
+// owed; this is the lifecycle contract it lands on.
+// UNVERIFIED-ON-APPLE.
+
+/// Lifecycle of a single cached GPU morph target
+/// buffer with deferred retirement (Android
+/// `SharedMorphTargetBufferCache`, verbatim semantics).
+final class SharedMorphTargetBufferCache<Buffer: AnyObject> {
+    private var cached: Buffer?
+    private var pendingRetirement: [Buffer] = []
+
+    var current: Buffer? { cached }
+
+    var pendingRetirementCount: Int {
+        pendingRetirement.count
+    }
+
+    /// Return the cached buffer or allocate and cache
+    /// one via `create` (called at most once while a
+    /// buffer is cached).
+    func getOrCreate(_ create: () -> Buffer) -> Buffer {
+        if let existing = cached { return existing }
+        let created = create()
+        cached = created
+        return created
+    }
+
+    /// Evict the cached buffer into the deferred
+    /// retirement queue; false when nothing is cached.
+    /// Identity-deduped: the same buffer never queues
+    /// twice.
+    @discardableResult
+    func evict() -> Bool {
+        guard let existing = cached else { return false }
+        cached = nil
+        if !pendingRetirement.contains(
+            where: { $0 === existing }
+        ) {
+            pendingRetirement.append(existing)
+        }
+        return true
+    }
+
+    /// Destroy retired buffers not present (by
+    /// identity) in `activeBuffers`, newest first;
+    /// returns how many were destroyed. A buffer a
+    /// live renderable still references is kept.
+    @discardableResult
+    func sweepPending(
+        activeBuffers: [Buffer],
+        destroy: (Buffer) -> Void
+    ) -> Int {
+        if pendingRetirement.isEmpty { return 0 }
+        var destroyedCount = 0
+        var index = pendingRetirement.count - 1
+        while index >= 0 {
+            let buffer = pendingRetirement[index]
+            if !activeBuffers.contains(
+                where: { $0 === buffer }
+            ) {
+                pendingRetirement.remove(at: index)
+                destroy(buffer)
+                destroyedCount += 1
+            }
+            index -= 1
+        }
+        return destroyedCount
+    }
+
+    /// Teardown: destroy the cached buffer and every
+    /// pending retired buffer (identity-deduped, so a
+    /// buffer both cached and pending dies once), after
+    /// all referencing renderables are gone.
+    func destroyAll(destroy: (Buffer) -> Void) {
+        let currentBuffer = cached
+        cached = nil
+        if let currentBuffer {
+            destroy(currentBuffer)
+        }
+        if !pendingRetirement.isEmpty {
+            let snapshot = pendingRetirement
+            pendingRetirement.removeAll()
+            for buffer in snapshot
+            where buffer !== currentBuffer {
+                destroy(buffer)
+            }
+        }
+    }
+}
