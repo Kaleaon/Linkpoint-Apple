@@ -1187,3 +1187,64 @@ extension InventoryUndoCommand {
             previousParentId: previousParentId)])
     }
 }
+
+// MARK: - Bulk undo command factories (mirror cycle 988;
+// staged while s1856 held the Apple lock, base 31d37bce)
+//
+// Multi-select move/trash recording, the half session
+// 1853 left owed: the plan/executor already handle bulk
+// commands once recorded, so this only builds the one
+// command a completed bulk action records on success.
+// Selection order is preserved (Android records entries
+// in selection order); duplicate ids keep the first
+// occurrence only, root folders (no parent to return
+// to) are dropped, and a bulk move drops targets
+// already in the destination. Nil when nothing
+// recordable remains, matching the single factories.
+
+extension InventoryUndoCommand {
+    /// Bulk move captured before execution.
+    static func bulkMoveCommand(
+        targets: [InventoryTarget],
+        destinationFolderId: UUID, destinationName: String
+    ) -> InventoryUndoCommand? {
+        var seen: Set<UUID> = []
+        var entries: [MovedEntry] = []
+        for target in targets {
+            guard seen.insert(target.id).inserted,
+                  let previousParentId = target.parentFolderId,
+                  previousParentId != destinationFolderId
+            else { continue }
+            entries.append(.init(
+                id: target.id,
+                isFolder: target.isFolderTarget,
+                name: target.name,
+                previousParentId: previousParentId))
+        }
+        guard !entries.isEmpty else { return nil }
+        return .move(entries: entries,
+                     destinationFolderId: destinationFolderId,
+                     destinationName: destinationName)
+    }
+
+    /// Bulk move-to-Trash captured before execution.
+    /// Permanent deletion is never recorded (Android).
+    static func bulkTrashCommand(
+        targets: [InventoryTarget]
+    ) -> InventoryUndoCommand? {
+        var seen: Set<UUID> = []
+        var entries: [TrashedEntry] = []
+        for target in targets {
+            guard seen.insert(target.id).inserted,
+                  let previousParentId = target.parentFolderId
+            else { continue }
+            entries.append(.init(
+                id: target.id,
+                isFolder: target.isFolderTarget,
+                name: target.name,
+                previousParentId: previousParentId))
+        }
+        guard !entries.isEmpty else { return nil }
+        return .trash(entries: entries)
+    }
+}
