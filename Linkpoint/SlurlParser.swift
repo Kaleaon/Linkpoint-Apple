@@ -1739,3 +1739,429 @@ enum HopItineraryPersistenceCodec {
         trimmed(value).isEmpty
     }
 }
+
+/// File persistence for hop itineraries, mirroring Android
+/// `HopItineraryStore` (viewer-data) placement-for-placement:
+/// canonical account scopes (`<gridCacheKey>_<64-hex-sha256>`)
+/// land at `<storage>/<grid>/<accountHash>/itineraries.json`,
+/// non-canonical scopes under a truncated SHA-256 directory name
+/// so raw account names never reach disk, and legacy flat
+/// `itineraries_<24hex>.json` files migrate into the canonical
+/// location on first load (and are removed after a successful
+/// save). Saving an empty snapshot deletes the files instead of
+/// writing an empty document. All operations are serialized on
+/// one lock, as on Android; encoding/decoding is
+/// `HopItineraryPersistenceCodec` (schema v1, s1855). The
+/// controller/panel/deep-link wiring consumes this next.
+final class HopItineraryFileStore: @unchecked Sendable {
+    static let directoryName = "hop_itineraries"
+    static let itinerariesFilename =
+        HopItineraryPersistenceCodec.itinerariesFilename
+    private static let legacyFilePrefix = "itineraries_"
+    private static let legacyFileSuffix = ".json"
+    private static let tmpSuffix = ".tmp"
+
+    let storageDirectory: URL
+    private let fileManager: FileManager
+    private let lock = NSLock()
+
+    init(storageDirectory: URL, fileManager: FileManager = .default) {
+        self.storageDirectory = storageDirectory
+        self.fileManager = fileManager
+    }
+
+    /// Application Support/linkpoint/hop_itineraries, matching the
+    /// chat-log store's root convention.
+    convenience init(fileManager: FileManager = .default) {
+        let base = fileManager.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first ?? fileManager.temporaryDirectory
+        self.init(
+            storageDirectory: base
+                .appendingPathComponent("linkpoint", isDirectory: true)
+                .appendingPathComponent(
+                    Self.directoryName, isDirectory: true
+                ),
+            fileManager: fileManager
+        )
+    }
+
+    func load(accountScope: String) -> HopItinerarySnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let resolved = resolveFiles(accountScope: accountScope)
+        else { return HopItinerarySnapshot() }
+        if !isFile(resolved.primary), isFile(resolved.legacy) {
+            migrateLegacyFile(
+                legacy: resolved.legacy, canonical: resolved.primary
+            )
+        }
+        let readable: URL
+        if isFile(resolved.primary) {
+            readable = resolved.primary
+        } else if isFile(resolved.legacy) {
+            readable = resolved.legacy
+        } else {
+            return HopItinerarySnapshot()
+        }
+        guard let raw = try? String(
+            contentsOf: readable, encoding: .utf8
+        ) else { return HopItinerarySnapshot() }
+        return HopItineraryPersistenceCodec.decode(raw)
+            ?? HopItinerarySnapshot()
+    }
+
+    func save(accountScope: String, snapshot: HopItinerarySnapshot) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let resolved = resolveFiles(accountScope: accountScope)
+        else { return }
+        if snapshot.itineraries.isEmpty,
+           snapshot.activeItineraryId == nil {
+            if fileManager.fileExists(atPath: resolved.primary.path) {
+                try? fileManager.removeItem(at: resolved.primary)
+                pruneEmptyParents(
+                    from: resolved.primary.deletingLastPathComponent()
+                )
+            }
+            if fileManager.fileExists(atPath: resolved.legacy.path) {
+                try? fileManager.removeItem(at: resolved.legacy)
+            }
+            return
+        }
+        let parent = resolved.primary.deletingLastPathComponent()
+        guard (try? fileManager.createDirectory(
+            at: parent, withIntermediateDirectories: true
+        )) != nil,
+              let encoded = HopItineraryPersistenceCodec.encode(snapshot)
+        else { return }
+        let tmp = parent.appendingPathComponent(
+            resolved.primary.lastPathComponent + Self.tmpSuffix
+        )
+        var written = false
+        if (try? encoded.write(
+            to: tmp, atomically: false, encoding: .utf8
+        )) != nil {
+            if (try? fileManager.moveItem(
+                at: tmp, to: resolved.primary
+            )) != nil {
+                written = true
+            } else if (try? encoded.write(
+                to: resolved.primary, atomically: false, encoding: .utf8
+            )) != nil {
+                try? fileManager.removeItem(at: tmp)
+                written = true
+            }
+        }
+        if !written {
+            try? fileManager.removeItem(at: tmp)
+        } else if fileManager.fileExists(atPath: resolved.legacy.path) {
+            try? fileManager.removeItem(at: resolved.legacy)
+        }
+    }
+
+    /// Delete canonical/flat itinerary files and any legacy flat
+    /// file for `accountScope`, pruning empty parents.
+    func clearAccount(accountScope: String) {
+        guard let resolved = resolveFiles(accountScope: accountScope)
+        else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        let accountDir = resolved.primary.deletingLastPathComponent()
+        if accountDir.standardizedFileURL.path
+            != storageDirectory.standardizedFileURL.path,
+           fileManager.fileExists(atPath: accountDir.path) {
+            try? fileManager.removeItem(at: accountDir)
+            pruneEmptyParents(
+                from: accountDir.deletingLastPathComponent()
+            )
+        } else if fileManager.fileExists(atPath: resolved.primary.path) {
+            try? fileManager.removeItem(at: resolved.primary)
+        }
+        if fileManager.fileExists(atPath: resolved.legacy.path) {
+            try? fileManager.removeItem(at: resolved.legacy)
+        }
+    }
+
+    /// Delete all hop itineraries stored under
+    /// `<storage>/<safeGrid>/`. Blank grid keys are rejected so
+    /// the default namespace is never accidentally purged.
+    func clearGrid(gridCacheKey: String) {
+        if gridCacheKey.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty { return }
+        let safeGrid = GridWebDataStorePolicy.sanitize(gridCacheKey)
+        lock.lock()
+        defer { lock.unlock() }
+        let gridDir = storageDirectory.appendingPathComponent(
+            safeGrid, isDirectory: true
+        )
+        if fileManager.fileExists(atPath: gridDir.path) {
+            try? fileManager.removeItem(at: gridDir)
+        }
+    }
+
+    /// Delete all persisted hop itineraries across every grid and
+    /// legacy location.
+    func clearAllGrids() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isDirectory(storageDirectory),
+              let children = try? fileManager.contentsOfDirectory(
+                  at: storageDirectory, includingPropertiesForKeys: nil
+              )
+        else { return }
+        for child in children {
+            try? fileManager.removeItem(at: child)
+        }
+    }
+
+    /// Per-grid itinerary bytes across canonical
+    /// `<storage>/<gridCacheKey>/<accountHash>/itineraries.json`
+    /// files.
+    func perGridBytesOnDisk() -> [String: Int64] {
+        lock.lock()
+        defer { lock.unlock() }
+        return perGridBytesOnDiskLocked()
+    }
+
+    /// Bytes in unmigrated legacy flat files and non-canonical
+    /// flat-subdirectory itinerary files.
+    func sharedLegacyBytesOnDisk() -> Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return sharedLegacyBytesOnDiskLocked()
+    }
+
+    /// Total bytes across canonical and legacy locations.
+    func totalBytesOnDisk() -> Int64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return perGridBytesOnDiskLocked().values.reduce(0, +)
+            + sharedLegacyBytesOnDiskLocked()
+    }
+
+    func directoryURL(forAccountScope accountScope: String) -> URL? {
+        let normalized = accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if normalized.isEmpty { return nil }
+        if let canonical = Self.parseCanonicalAccountScope(normalized) {
+            return storageDirectory
+                .appendingPathComponent(canonical.grid, isDirectory: true)
+                .appendingPathComponent(
+                    canonical.accountHash, isDirectory: true
+                )
+        }
+        return storageDirectory.appendingPathComponent(
+            Self.accountDirectoryName(normalized), isDirectory: true
+        )
+    }
+
+    func fileURL(forAccountScope accountScope: String) -> URL? {
+        directoryURL(forAccountScope: accountScope)?
+            .appendingPathComponent(Self.itinerariesFilename)
+    }
+
+    func legacyFileURL(forAccountScope accountScope: String) -> URL {
+        var normalized = accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        if normalized.isEmpty { normalized = "default" }
+        let hex = Self.sha256HexPrefix(normalized, byteCount: 12)
+        return storageDirectory.appendingPathComponent(
+            Self.legacyFilePrefix + hex + Self.legacyFileSuffix
+        )
+    }
+
+    /// Splits a canonical `<gridCacheKey>_<64-hex-sha256>` account
+    /// scope, mirroring base `GridCacheKey.parseCanonicalAccountScope`
+    /// (the grid part is re-sanitized, as there).
+    static func parseCanonicalAccountScope(
+        _ accountScope: String
+    ) -> (grid: String, accountHash: String)? {
+        let trimmed = accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        guard let sep = trimmed.lastIndex(of: "_"),
+              sep != trimmed.startIndex
+        else { return nil }
+        let hashPart = String(trimmed[trimmed.index(after: sep)...])
+        guard hashPart.count == 64,
+              hashPart.allSatisfy({ ch in
+                  ch.isASCII
+                      && (ch.isNumber
+                          || ("a"..."f").contains(ch))
+              })
+        else { return nil }
+        let gridPart = String(trimmed[..<sep])
+        return (GridWebDataStorePolicy.sanitize(gridPart), hashPart)
+    }
+
+    /// Truncated SHA-256 hex for non-canonical account scopes so
+    /// raw names never reach disk (Android `accountDirName`:
+    /// first 16 digest bytes).
+    static func accountDirectoryName(_ accountScope: String) -> String {
+        sha256HexPrefix(
+            accountScope.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).lowercased(),
+            byteCount: 16
+        )
+    }
+
+    /// True if `accountScope` belongs to `gridCacheKey`.
+    static func matchesGrid(
+        accountScope: String, gridCacheKey: String
+    ) -> Bool {
+        if accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty
+            || gridCacheKey.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty {
+            return false
+        }
+        let safeGrid = GridWebDataStorePolicy.sanitize(gridCacheKey)
+        if let canonical = parseCanonicalAccountScope(accountScope) {
+            return canonical.grid == safeGrid
+        }
+        let trimmed = accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).lowercased()
+        return trimmed.hasPrefix(safeGrid + "_")
+            || trimmed.hasPrefix(safeGrid + ":")
+    }
+
+    private static func sha256HexPrefix(
+        _ value: String, byteCount: Int
+    ) -> String {
+        AutoBugReporter.sha256Bytes(Data(value.utf8))
+            .prefix(byteCount)
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    private func resolveFiles(
+        accountScope: String
+    ) -> (primary: URL, legacy: URL)? {
+        guard let primary = fileURL(forAccountScope: accountScope)
+        else { return nil }
+        return (primary, legacyFileURL(forAccountScope: accountScope))
+    }
+
+    private func migrateLegacyFile(legacy: URL, canonical: URL) {
+        let canonicalDir = canonical.deletingLastPathComponent()
+        guard (try? fileManager.createDirectory(
+            at: canonicalDir, withIntermediateDirectories: true
+        )) != nil else { return }
+        var moved = (try? fileManager.moveItem(
+            at: legacy, to: canonical
+        )) != nil
+        if !moved {
+            let tmp = canonicalDir.appendingPathComponent(
+                canonical.lastPathComponent + Self.tmpSuffix
+            )
+            if (try? fileManager.copyItem(at: legacy, to: tmp)) != nil,
+               (try? fileManager.moveItem(
+                   at: tmp, to: canonical
+               )) != nil {
+                try? fileManager.removeItem(at: legacy)
+                moved = true
+            } else {
+                try? fileManager.removeItem(at: tmp)
+            }
+        }
+        if moved {
+            pruneEmptyParents(from: legacy.deletingLastPathComponent())
+        }
+    }
+
+    private func perGridBytesOnDiskLocked() -> [String: Int64] {
+        guard isDirectory(storageDirectory),
+              let children = try? fileManager.contentsOfDirectory(
+                  at: storageDirectory, includingPropertiesForKeys: nil
+              )
+        else { return [:] }
+        var byGrid: [String: Int64] = [:]
+        for child in children where isDirectory(child) {
+            guard let grandChildren = try? fileManager
+                .contentsOfDirectory(
+                    at: child, includingPropertiesForKeys: nil
+                )
+            else { continue }
+            let gridKey = GridWebDataStorePolicy.sanitize(
+                child.lastPathComponent
+            )
+            var gridBytes: Int64 = 0
+            for grandChild in grandChildren where isDirectory(grandChild) {
+                let file = grandChild.appendingPathComponent(
+                    Self.itinerariesFilename
+                )
+                if isFile(file) {
+                    gridBytes += max(fileSize(file), 0)
+                }
+            }
+            if gridBytes > 0 {
+                byGrid[gridKey] = (byGrid[gridKey] ?? 0) + gridBytes
+            }
+        }
+        return byGrid
+    }
+
+    private func sharedLegacyBytesOnDiskLocked() -> Int64 {
+        guard isDirectory(storageDirectory),
+              let children = try? fileManager.contentsOfDirectory(
+                  at: storageDirectory, includingPropertiesForKeys: nil
+              )
+        else { return 0 }
+        var total: Int64 = 0
+        for child in children {
+            if isFile(child),
+               child.lastPathComponent.hasPrefix(Self.legacyFilePrefix),
+               child.lastPathComponent.hasSuffix(Self.legacyFileSuffix) {
+                total += max(fileSize(child), 0)
+            } else if isDirectory(child) {
+                let flatFile = child.appendingPathComponent(
+                    Self.itinerariesFilename
+                )
+                if isFile(flatFile) {
+                    total += max(fileSize(flatFile), 0)
+                }
+            }
+        }
+        return total
+    }
+
+    private func pruneEmptyParents(from dir: URL) {
+        var current = dir
+        while current.standardizedFileURL.path
+            != storageDirectory.standardizedFileURL.path {
+            guard let children = try? fileManager.contentsOfDirectory(
+                at: current, includingPropertiesForKeys: nil
+            ), children.isEmpty,
+                  (try? fileManager.removeItem(at: current)) != nil
+            else { break }
+            current = current.deletingLastPathComponent()
+        }
+    }
+
+    private func isFile(_ url: URL) -> Bool {
+        var isDir: ObjCBool = false
+        return fileManager.fileExists(
+            atPath: url.path, isDirectory: &isDir
+        ) && !isDir.boolValue
+    }
+
+    private func isDirectory(_ url: URL) -> Bool {
+        var isDir: ObjCBool = false
+        return fileManager.fileExists(
+            atPath: url.path, isDirectory: &isDir
+        ) && isDir.boolValue
+    }
+
+    private func fileSize(_ url: URL) -> Int64 {
+        let attrs = try? fileManager.attributesOfItem(atPath: url.path)
+        return (attrs?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+}

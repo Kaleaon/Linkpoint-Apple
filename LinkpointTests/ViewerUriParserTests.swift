@@ -469,3 +469,160 @@ final class HopItineraryPersistenceCodecTests: XCTestCase {
         XCTAssertEqual(decoded.itineraries.first?.stops.count, 0)
     }
 }
+
+final class HopItineraryFileStoreTests: XCTestCase {
+    private var root: URL!
+    private var store: HopItineraryFileStore!
+    private let hash64 = String(repeating: "a", count: 64)
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "hop-store-tests-" + UUID().uuidString, isDirectory: true
+            )
+        store = HopItineraryFileStore(storageDirectory: root)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func snapshot() -> HopItinerarySnapshot {
+        HopItinerarySnapshot(
+            itineraries: [
+                HopItinerary(
+                    id: "t1", name: "Tour",
+                    stops: [
+                        HopItineraryStop(
+                            id: "s1", title: "Da Boom",
+                            regionName: "Da Boom"
+                        )
+                    ],
+                    createdAtMs: 10, updatedAtMs: 20
+                )
+            ],
+            activeItineraryId: "t1",
+            activePaused: true
+        )
+    }
+
+    func testCanonicalScopePlacementAndRoundTrip() throws {
+        let scope = "agni_" + hash64
+        let file = try XCTUnwrap(store.fileURL(forAccountScope: scope))
+        XCTAssertEqual(
+            file.path,
+            root.appendingPathComponent("agni")
+                .appendingPathComponent(hash64)
+                .appendingPathComponent("itineraries.json").path
+        )
+        store.save(accountScope: scope, snapshot: snapshot())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(store.load(accountScope: scope), snapshot())
+        XCTAssertEqual(store.perGridBytesOnDisk().keys.sorted(), ["agni"])
+        XCTAssertGreaterThan(store.totalBytesOnDisk(), 0)
+    }
+
+    func testNonCanonicalScopeHashesDirectoryName() throws {
+        let dir = try XCTUnwrap(
+            store.directoryURL(forAccountScope: "  Joe Resident ")
+        )
+        XCTAssertEqual(dir.lastPathComponent.count, 32)
+        XCTAssertFalse(dir.lastPathComponent.contains("joe"))
+        XCTAssertNil(store.directoryURL(forAccountScope: "   "))
+        XCTAssertEqual(
+            store.load(accountScope: "   "), HopItinerarySnapshot()
+        )
+    }
+
+    func testEmptySaveDeletesFiles() throws {
+        let scope = "agni_" + hash64
+        store.save(accountScope: scope, snapshot: snapshot())
+        let file = try XCTUnwrap(store.fileURL(forAccountScope: scope))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        store.save(
+            accountScope: scope, snapshot: HopItinerarySnapshot()
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(
+            store.load(accountScope: scope), HopItinerarySnapshot()
+        )
+    }
+
+    func testLegacyFileMigratesOnLoad() throws {
+        let scope = "agni_" + hash64
+        let legacy = store.legacyFileURL(forAccountScope: scope)
+        XCTAssertTrue(
+            legacy.lastPathComponent.hasPrefix("itineraries_")
+        )
+        XCTAssertEqual(legacy.lastPathComponent.count, 24 + 12 + 5)
+        try FileManager.default.createDirectory(
+            at: root, withIntermediateDirectories: true
+        )
+        let raw = try XCTUnwrap(
+            HopItineraryPersistenceCodec.encode(snapshot())
+        )
+        try raw.write(to: legacy, atomically: false, encoding: .utf8)
+        XCTAssertGreaterThan(store.sharedLegacyBytesOnDisk(), 0)
+        XCTAssertEqual(store.load(accountScope: scope), snapshot())
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: legacy.path)
+        )
+        let file = try XCTUnwrap(store.fileURL(forAccountScope: scope))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testClearAccountGridAndAll() throws {
+        let agni = "agni_" + hash64
+        let aditi = "aditi_" + String(repeating: "b", count: 64)
+        store.save(accountScope: agni, snapshot: snapshot())
+        store.save(accountScope: aditi, snapshot: snapshot())
+        store.clearGrid(gridCacheKey: "   ")
+        XCTAssertGreaterThan(store.totalBytesOnDisk(), 0)
+        store.clearAccount(accountScope: agni)
+        XCTAssertEqual(
+            store.load(accountScope: agni), HopItinerarySnapshot()
+        )
+        XCTAssertEqual(store.load(accountScope: aditi), snapshot())
+        store.clearGrid(gridCacheKey: "aditi")
+        XCTAssertEqual(
+            store.load(accountScope: aditi), HopItinerarySnapshot()
+        )
+        store.save(accountScope: agni, snapshot: snapshot())
+        store.clearAllGrids()
+        XCTAssertEqual(store.totalBytesOnDisk(), 0)
+    }
+
+    func testMatchesGridAndCanonicalParse() {
+        XCTAssertTrue(
+            HopItineraryFileStore.matchesGrid(
+                accountScope: "agni_" + hash64, gridCacheKey: "agni"
+            )
+        )
+        XCTAssertFalse(
+            HopItineraryFileStore.matchesGrid(
+                accountScope: "agni_" + hash64, gridCacheKey: "aditi"
+            )
+        )
+        XCTAssertTrue(
+            HopItineraryFileStore.matchesGrid(
+                accountScope: "mock:joe", gridCacheKey: "local"
+            )
+        )
+        XCTAssertFalse(
+            HopItineraryFileStore.matchesGrid(
+                accountScope: "", gridCacheKey: "agni"
+            )
+        )
+        XCTAssertNil(
+            HopItineraryFileStore.parseCanonicalAccountScope(
+                "agni_short"
+            )
+        )
+        XCTAssertEqual(
+            HopItineraryFileStore.parseCanonicalAccountScope(
+                "mock_" + hash64
+            )?.grid,
+            "local"
+        )
+    }
+}
