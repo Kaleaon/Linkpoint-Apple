@@ -2165,3 +2165,651 @@ final class HopItineraryFileStore: @unchecked Sendable {
         return (attrs?[.size] as? NSNumber)?.int64Value ?? 0
     }
 }
+
+
+// MARK: - Hop itinerary controller (mirror cycle 991)
+
+/// Result of importing a shared `DecodedHopTour`, indicating whether
+/// it was staged until next login. Mirrors Android
+/// `HopTourImportResult`.
+struct HopTourImportResult: Equatable, Sendable {
+    let itinerary: HopItinerary
+    let stagedForNextLogin: Bool
+}
+
+/// Undo token capturing a deleted tour and its prior index and active
+/// state for one account scope. Mirrors Android
+/// `DeletedHopItinerary`.
+struct DeletedHopItinerary: Equatable, Sendable {
+    let accountScope: String
+    let itinerary: HopItinerary
+    let originalIndex: Int
+    let wasActive: Bool
+    let wasPaused: Bool
+}
+
+/// Undo token capturing a removed stop and its prior index within a
+/// tour for one account scope. Mirrors Android `DeletedHopStop`.
+struct DeletedHopStop: Equatable, Sendable {
+    let accountScope: String
+    let itineraryId: String
+    let itineraryName: String
+    let stop: HopItineraryStop
+    let originalIndex: Int
+}
+
+/// Confirmation prompt shown when an itinerary stop targets a
+/// different grid than the active session. Mirrors Android
+/// `CrossGridHopStopPrompt`; the cross-grid dispatch that raises it
+/// lands with the teleport slice.
+struct CrossGridHopStopPrompt: Equatable, Sendable {
+    let itineraryId: String
+    let stop: HopItineraryStop
+    let stopGridScope: String
+    let activeGridScope: String
+}
+
+/// Immutable UI state exposed by `HopItineraryController` to the
+/// Places sheet, calendar, HUD pill, and teleport banner. Mirrors
+/// Android `HopItineraryUiState`. iOS parameters: a single-window
+/// touch shell reads this value; `hudCollapsed` drives the compact
+/// safe-area HUD pill, never a desktop menu/taskbar surface.
+struct HopItineraryUiState: Equatable, Sendable {
+    let itineraries: [HopItinerary]
+    let activeItineraryId: String?
+    let activePaused: Bool
+    let hudCollapsed: Bool
+    let activeTargetStopId: String?
+    let pendingCrossGridStop: CrossGridHopStopPrompt?
+
+    init(
+        itineraries: [HopItinerary] = [],
+        activeItineraryId: String? = nil,
+        activePaused: Bool = false,
+        hudCollapsed: Bool = false,
+        activeTargetStopId: String? = nil,
+        pendingCrossGridStop: CrossGridHopStopPrompt? = nil
+    ) {
+        self.itineraries = itineraries
+        self.activeItineraryId = activeItineraryId
+        self.activePaused = activePaused
+        self.hudCollapsed = hudCollapsed
+        self.activeTargetStopId = activeTargetStopId
+        self.pendingCrossGridStop = pendingCrossGridStop
+    }
+
+    var activeItinerary: HopItinerary? {
+        guard let activeItineraryId else { return nil }
+        return itineraries.first { $0.id == activeItineraryId }
+    }
+
+    var nextActionableStop: HopItineraryStop? {
+        activeItinerary?.nextActionableStop
+    }
+
+    var isHudVisible: Bool { activeItinerary != nil }
+
+    func replacing(
+        itineraries: [HopItinerary]? = nil,
+        activeItineraryId: String?? = nil,
+        activePaused: Bool? = nil,
+        hudCollapsed: Bool? = nil,
+        activeTargetStopId: String?? = nil,
+        pendingCrossGridStop: CrossGridHopStopPrompt?? = nil
+    ) -> HopItineraryUiState {
+        HopItineraryUiState(
+            itineraries: itineraries ?? self.itineraries,
+            activeItineraryId: activeItineraryId ?? self.activeItineraryId,
+            activePaused: activePaused ?? self.activePaused,
+            hudCollapsed: hudCollapsed ?? self.hudCollapsed,
+            activeTargetStopId:
+                activeTargetStopId ?? self.activeTargetStopId,
+            pendingCrossGridStop:
+                pendingCrossGridStop ?? self.pendingCrossGridStop
+        )
+    }
+}
+
+/// Coordinates persistent multi-stop hop itineraries over
+/// `HopItineraryReducer` + `HopItineraryFileStore`, mirroring Android
+/// `HopItineraryController` transition-for-transition for the
+/// account-binding, CRUD/undo, start/pause/resume/exit, and
+/// import/staging surface. Teleport dispatch, skip-and-retry, arrival
+/// marking, and cross-grid confirmation are the next slice; no
+/// protocol behaviour is invented here. State is a value snapshot
+/// republished through `onStateChange` (the SwiftUI host wraps it in
+/// an observable object); the recursive lock mirrors Android's
+/// reentrant `synchronized(lock)`.
+final class HopItineraryController: @unchecked Sendable {
+    private let store: HopItineraryFileStore
+    private let clock: () -> Int64
+    private let lock = NSRecursiveLock()
+    private var boundAccountScope: String?
+    private var pendingPreLoginTours: [DecodedHopTour] = []
+
+    private(set) var state = HopItineraryUiState()
+    var onStateChange: ((HopItineraryUiState) -> Void)?
+
+    init(
+        store: HopItineraryFileStore = HopItineraryFileStore(),
+        clock: @escaping () -> Int64 = {
+            Int64(Date().timeIntervalSince1970 * 1000)
+        }
+    ) {
+        self.store = store
+        self.clock = clock
+    }
+
+    var isAccountBound: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return boundAccountScope != nil
+    }
+
+    func currentState() -> HopItineraryUiState {
+        lock.lock()
+        defer { lock.unlock() }
+        return state
+    }
+
+    func bindAccount(_ accountScope: String) {
+        let normalized = accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if normalized.isEmpty {
+            reset()
+            return
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        boundAccountScope = normalized
+        var snap = store.load(accountScope: normalized)
+        if !pendingPreLoginTours.isEmpty {
+            for staged in pendingPreLoginTours {
+                snap = HopItineraryReducer.importTour(
+                    snap, decoded: staged, nowMs: clock()
+                ).snapshot
+            }
+            pendingPreLoginTours.removeAll()
+            store.save(accountScope: normalized, snapshot: snap)
+        }
+        state = HopItineraryUiState(
+            itineraries: snap.itineraries,
+            activeItineraryId: snap.activeItineraryId,
+            activePaused: snap.activePaused,
+            hudCollapsed: false,
+            activeTargetStopId: nil,
+            pendingCrossGridStop: nil
+        )
+        publishLocked()
+    }
+
+    /// Clears the bound account scope and in-memory itinerary UI
+    /// state on logout or disconnect.
+    func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        resetLocked()
+    }
+
+    /// Evicts matching in-memory itinerary state if `accountScope`
+    /// is currently bound and removes all persisted hop itinerary
+    /// files for `accountScope`.
+    func clearAccount(_ accountScope: String) {
+        let normalized = accountScope.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        if normalized.isEmpty { return }
+        lock.lock()
+        defer { lock.unlock() }
+        if let current = boundAccountScope,
+           current.caseInsensitiveCompare(normalized) == .orderedSame {
+            resetLocked()
+        }
+        store.clearAccount(accountScope: normalized)
+    }
+
+    /// Evicts matching in-memory itinerary state if the bound
+    /// account belongs to `gridCacheKey` and purges all persisted
+    /// hop itinerary directories for that grid.
+    func clearGrid(_ gridCacheKey: String) {
+        if gridCacheKey.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty { return }
+        let safeGrid = GridWebDataStorePolicy.sanitize(gridCacheKey)
+        lock.lock()
+        defer { lock.unlock() }
+        if let current = boundAccountScope,
+           HopItineraryFileStore.matchesGrid(
+               accountScope: current, gridCacheKey: safeGrid
+           ) {
+            resetLocked()
+        }
+        store.clearGrid(gridCacheKey: gridCacheKey)
+    }
+
+    private func resetLocked() {
+        boundAccountScope = nil
+        state = HopItineraryUiState()
+        publishLocked()
+    }
+
+    private func publishLocked() {
+        onStateChange?(state)
+    }
+
+    @discardableResult
+    func createItinerary(name: String) -> HopItinerary {
+        var created: HopItinerary?
+        mutateSnapshot { snap in
+            let result = HopItineraryReducer.createItinerary(
+                snap, name: name, nowMs: clock()
+            )
+            created = result.created
+            return result.snapshot
+        }
+        return created ?? HopItineraryReducer.createItinerary(
+            HopItinerarySnapshot(), name: name, nowMs: clock()
+        ).created
+    }
+
+    func renameItinerary(itineraryId: String, newName: String) {
+        mutateSnapshot { snap in
+            HopItineraryReducer.renameItinerary(
+                snap, itineraryId: itineraryId, newName: newName,
+                nowMs: clock()
+            )
+        }
+    }
+
+    func moveItinerary(itineraryId: String, delta: Int) {
+        mutateSnapshot { snap in
+            HopItineraryReducer.moveItinerary(
+                snap, itineraryId: itineraryId, delta: delta
+            )
+        }
+    }
+
+    @discardableResult
+    func duplicateItinerary(
+        itineraryId: String, copySuffix: String = "(Copy)"
+    ) -> HopItinerary? {
+        var duplicated: HopItinerary?
+        mutateSnapshot { snap in
+            let result = HopItineraryReducer.duplicateItinerary(
+                snap, itineraryId: itineraryId,
+                copySuffix: copySuffix, nowMs: clock()
+            )
+            duplicated = result.duplicated
+            return result.snapshot
+        }
+        return duplicated
+    }
+
+    func deleteItinerary(itineraryId: String) {
+        mutateSnapshot { snap in
+            HopItineraryReducer.deleteItinerary(
+                snap, itineraryId: itineraryId
+            )
+        }
+    }
+
+    /// Deletes `itineraryId` and returns a `DeletedHopItinerary`
+    /// undo token capturing its original index and active/paused
+    /// state, or nil if no account is bound or the tour does not
+    /// exist.
+    func deleteItineraryWithUndo(
+        itineraryId: String
+    ) -> DeletedHopItinerary? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let scope = boundAccountScope else { return nil }
+        let currentUi = state
+        guard let originalIndex = currentUi.itineraries.firstIndex(
+            where: { $0.id == itineraryId }
+        ) else { return nil }
+        let removed = currentUi.itineraries[originalIndex]
+        let wasActive = currentUi.activeItineraryId == itineraryId
+        let wasPaused = wasActive && currentUi.activePaused
+        let nextSnap = HopItineraryReducer.deleteItinerary(
+            snapshotLocked(), itineraryId: itineraryId
+        )
+        store.save(accountScope: scope, snapshot: nextSnap)
+        state = currentUi.replacing(
+            itineraries: nextSnap.itineraries,
+            activeItineraryId: nextSnap.activeItineraryId,
+            activePaused: nextSnap.activePaused,
+            activeTargetStopId: wasActive
+                ? .some(nil) : .some(currentUi.activeTargetStopId),
+            pendingCrossGridStop:
+                currentUi.pendingCrossGridStop?.itineraryId == itineraryId
+                ? .some(nil)
+                : .some(currentUi.pendingCrossGridStop)
+        )
+        publishLocked()
+        return DeletedHopItinerary(
+            accountScope: scope,
+            itinerary: removed,
+            originalIndex: originalIndex,
+            wasActive: wasActive,
+            wasPaused: wasPaused
+        )
+    }
+
+    /// Restores a previously deleted tour captured by
+    /// `deleteItineraryWithUndo`. Returns false if the bound account
+    /// changed or logged out, or if a tour with the same ID already
+    /// exists.
+    @discardableResult
+    func restoreItinerary(_ deleted: DeletedHopItinerary) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let scope = boundAccountScope,
+              scope.caseInsensitiveCompare(deleted.accountScope)
+                  == .orderedSame
+        else { return false }
+        let currentSnap = snapshotLocked()
+        if currentSnap.itineraries.contains(
+            where: { $0.id == deleted.itinerary.id }
+        ) { return false }
+        let nextSnap = HopItineraryReducer.restoreItinerary(
+            currentSnap,
+            itinerary: deleted.itinerary,
+            index: deleted.originalIndex,
+            wasActive: deleted.wasActive,
+            wasPaused: deleted.wasPaused
+        )
+        if nextSnap == currentSnap { return false }
+        store.save(accountScope: scope, snapshot: nextSnap)
+        state = state.replacing(
+            itineraries: nextSnap.itineraries,
+            activeItineraryId: nextSnap.activeItineraryId,
+            activePaused: nextSnap.activePaused
+        )
+        publishLocked()
+        return true
+    }
+
+    @discardableResult
+    func addStop(
+        itineraryId: String?,
+        stop: HopItineraryStop,
+        defaultItineraryName: String = "My Hop Tour"
+    ) -> HopItinerary {
+        if !isAccountBound {
+            let created = HopItineraryReducer.createItinerary(
+                HopItinerarySnapshot(),
+                name: defaultItineraryName,
+                nowMs: clock()
+            )
+            return HopItineraryReducer.addStop(
+                created.snapshot, itineraryId: created.created.id,
+                stop: stop, nowMs: clock()
+            ).itineraries.first ?? created.created
+        }
+        var targetId = itineraryId
+            ?? currentState().activeItineraryId
+            ?? currentState().itineraries.first?.id
+        if targetId == nil {
+            targetId = createItinerary(name: defaultItineraryName).id
+        }
+        guard let resolvedId = targetId else {
+            return HopItinerary(
+                name: defaultItineraryName, stops: [stop],
+                createdAtMs: clock(), updatedAtMs: clock()
+            )
+        }
+        let mutated = mutateSnapshot { snap in
+            HopItineraryReducer.addStop(
+                snap, itineraryId: resolvedId, stop: stop,
+                nowMs: clock()
+            )
+        }
+        if mutated,
+           let found = currentState().itineraries.first(
+               where: { $0.id == resolvedId }
+           ) {
+            return found
+        }
+        return HopItinerary(
+            id: resolvedId, name: defaultItineraryName, stops: [stop],
+            createdAtMs: clock(), updatedAtMs: clock()
+        )
+    }
+
+    func removeStop(itineraryId: String, stopId: String) {
+        mutateSnapshot { snap in
+            HopItineraryReducer.removeStop(
+                snap, itineraryId: itineraryId, stopId: stopId,
+                nowMs: clock()
+            )
+        }
+    }
+
+    /// Removes `stopId` from `itineraryId` and returns a
+    /// `DeletedHopStop` undo token capturing its original index and
+    /// stop state, or nil if unbound or the tour/stop does not
+    /// exist.
+    func removeStopWithUndo(
+        itineraryId: String, stopId: String
+    ) -> DeletedHopStop? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let scope = boundAccountScope else { return nil }
+        let currentUi = state
+        guard let itinerary = currentUi.itineraries.first(
+            where: { $0.id == itineraryId }
+        ), let originalIndex = itinerary.stops.firstIndex(
+            where: { $0.id == stopId }
+        ) else { return nil }
+        let removed = itinerary.stops[originalIndex]
+        let nextSnap = HopItineraryReducer.removeStop(
+            snapshotLocked(), itineraryId: itineraryId,
+            stopId: stopId, nowMs: clock()
+        )
+        store.save(accountScope: scope, snapshot: nextSnap)
+        let prompt = currentUi.pendingCrossGridStop
+        state = currentUi.replacing(
+            itineraries: nextSnap.itineraries,
+            activeItineraryId: nextSnap.activeItineraryId,
+            activePaused: nextSnap.activePaused,
+            activeTargetStopId: currentUi.activeTargetStopId == stopId
+                ? .some(nil) : .some(currentUi.activeTargetStopId),
+            pendingCrossGridStop:
+                prompt?.itineraryId == itineraryId
+                    && prompt?.stop.id == stopId
+                ? .some(nil) : .some(prompt)
+        )
+        publishLocked()
+        return DeletedHopStop(
+            accountScope: scope,
+            itineraryId: itineraryId,
+            itineraryName: itinerary.name,
+            stop: removed,
+            originalIndex: originalIndex
+        )
+    }
+
+    /// Restores a previously removed stop captured by
+    /// `removeStopWithUndo`. Returns false if the bound account
+    /// changed or logged out, the tour no longer exists, or the stop
+    /// ID already exists.
+    @discardableResult
+    func restoreStop(_ deleted: DeletedHopStop) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let scope = boundAccountScope,
+              scope.caseInsensitiveCompare(deleted.accountScope)
+                  == .orderedSame
+        else { return false }
+        let currentSnap = snapshotLocked()
+        guard let target = currentSnap.itineraries.first(
+            where: { $0.id == deleted.itineraryId }
+        ), !target.stops.contains(where: { $0.id == deleted.stop.id })
+        else { return false }
+        let nextSnap = HopItineraryReducer.restoreStop(
+            currentSnap, itineraryId: deleted.itineraryId,
+            stop: deleted.stop, index: deleted.originalIndex,
+            nowMs: clock()
+        )
+        if nextSnap == currentSnap { return false }
+        store.save(accountScope: scope, snapshot: nextSnap)
+        state = state.replacing(
+            itineraries: nextSnap.itineraries,
+            activeItineraryId: nextSnap.activeItineraryId,
+            activePaused: nextSnap.activePaused
+        )
+        publishLocked()
+        return true
+    }
+
+    func moveStop(itineraryId: String, stopId: String, delta: Int) {
+        mutateSnapshot { snap in
+            HopItineraryReducer.moveStop(
+                snap, itineraryId: itineraryId, stopId: stopId,
+                delta: delta, nowMs: clock()
+            )
+        }
+    }
+
+    func toggleStopVisited(itineraryId: String, stopId: String) {
+        mutateSnapshot { snap in
+            HopItineraryReducer.toggleStopVisited(
+                snap, itineraryId: itineraryId, stopId: stopId,
+                nowMs: clock()
+            )
+        }
+    }
+
+    func startItinerary(itineraryId: String) {
+        if currentState().itineraries.allSatisfy(
+            { $0.id != itineraryId }
+        ) { return }
+        if mutateSnapshot({ snap in
+            HopItinerarySnapshot(
+                itineraries: snap.itineraries,
+                activeItineraryId: itineraryId,
+                activePaused: false
+            )
+        }) {
+            lock.lock()
+            state = state.replacing(hudCollapsed: false)
+            publishLocked()
+            lock.unlock()
+        }
+    }
+
+    func pauseActiveItinerary() {
+        mutateSnapshot { snap in
+            snap.activeItineraryId == nil ? snap : HopItinerarySnapshot(
+                itineraries: snap.itineraries,
+                activeItineraryId: snap.activeItineraryId,
+                activePaused: true
+            )
+        }
+    }
+
+    func resumeActiveItinerary() {
+        mutateSnapshot { snap in
+            snap.activeItineraryId == nil ? snap : HopItinerarySnapshot(
+                itineraries: snap.itineraries,
+                activeItineraryId: snap.activeItineraryId,
+                activePaused: false
+            )
+        }
+    }
+
+    func exitActiveItinerary() {
+        if mutateSnapshot({ snap in
+            HopItinerarySnapshot(
+                itineraries: snap.itineraries,
+                activeItineraryId: nil,
+                activePaused: false
+            )
+        }) {
+            lock.lock()
+            state = state.replacing(
+                activeTargetStopId: .some(nil),
+                pendingCrossGridStop: .some(nil)
+            )
+            publishLocked()
+            lock.unlock()
+        }
+    }
+
+    func toggleHudCollapsed() {
+        lock.lock()
+        defer { lock.unlock() }
+        state = state.replacing(hudCollapsed: !state.hudCollapsed)
+        publishLocked()
+    }
+
+    @discardableResult
+    func importTour(_ decoded: DecodedHopTour) -> HopItinerary {
+        importTourWithResult(decoded).itinerary
+    }
+
+    /// Imports `decoded` into the bound account immediately, or
+    /// stages it in memory when no account is currently bound so it
+    /// flushes on the next `bindAccount` call without writing to a
+    /// logged-out account or fallback file.
+    func importTourWithResult(
+        _ decoded: DecodedHopTour
+    ) -> HopTourImportResult {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let scope = boundAccountScope else {
+            while pendingPreLoginTours.count
+                >= HopItineraryReducer.maxItineraries {
+                pendingPreLoginTours.removeFirst()
+            }
+            pendingPreLoginTours.append(decoded)
+            let preview = HopItineraryReducer.importTour(
+                HopItinerarySnapshot(), decoded: decoded,
+                nowMs: clock()
+            ).imported
+            return HopTourImportResult(
+                itinerary: preview, stagedForNextLogin: true
+            )
+        }
+        let result = HopItineraryReducer.importTour(
+            snapshotLocked(), decoded: decoded, nowMs: clock()
+        )
+        store.save(accountScope: scope, snapshot: result.snapshot)
+        state = state.replacing(
+            itineraries: result.snapshot.itineraries,
+            activeItineraryId: result.snapshot.activeItineraryId,
+            activePaused: result.snapshot.activePaused
+        )
+        publishLocked()
+        return HopTourImportResult(
+            itinerary: result.imported, stagedForNextLogin: false
+        )
+    }
+
+    private func snapshotLocked() -> HopItinerarySnapshot {
+        HopItinerarySnapshot(
+            itineraries: state.itineraries,
+            activeItineraryId: state.activeItineraryId,
+            activePaused: state.activePaused
+        )
+    }
+
+    @discardableResult
+    private func mutateSnapshot(
+        _ transform: (HopItinerarySnapshot) -> HopItinerarySnapshot
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let scope = boundAccountScope else { return false }
+        let nextSnap = transform(snapshotLocked())
+        store.save(accountScope: scope, snapshot: nextSnap)
+        state = state.replacing(
+            itineraries: nextSnap.itineraries,
+            activeItineraryId: nextSnap.activeItineraryId,
+            activePaused: nextSnap.activePaused
+        )
+        publishLocked()
+        return true
+    }
+}

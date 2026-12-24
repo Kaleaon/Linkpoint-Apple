@@ -626,3 +626,133 @@ final class HopItineraryFileStoreTests: XCTestCase {
         )
     }
 }
+
+final class HopItineraryControllerTests: XCTestCase {
+    private func makeController() -> (
+        HopItineraryController, HopItineraryFileStore, URL
+    ) {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "hop-controller-991-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        let store = HopItineraryFileStore(storageDirectory: dir)
+        var tick: Int64 = 1_000
+        let controller = HopItineraryController(store: store) {
+            tick += 1
+            return tick
+        }
+        return (controller, store, dir)
+    }
+
+    func testBindCreateAddStartPauseExitPersists() {
+        let (controller, store, dir) = makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        XCTAssertFalse(controller.isAccountBound)
+        controller.bindAccount("  test-account-991  ")
+        XCTAssertTrue(controller.isAccountBound)
+        let tour = controller.createItinerary(name: "Gallery Hop")
+        let stop = HopItineraryStop(
+            title: "Gallery", regionName: "Ahern", x: 128, y: 64, z: 22
+        )
+        let withStop = controller.addStop(
+            itineraryId: nil, stop: stop
+        )
+        XCTAssertEqual(withStop.id, tour.id)
+        XCTAssertEqual(withStop.stops.count, 1)
+        controller.startItinerary(itineraryId: tour.id)
+        XCTAssertTrue(controller.currentState().isHudVisible)
+        XCTAssertEqual(
+            controller.currentState().nextActionableStop?.id, stop.id
+        )
+        controller.pauseActiveItinerary()
+        XCTAssertTrue(controller.currentState().activePaused)
+        controller.resumeActiveItinerary()
+        XCTAssertFalse(controller.currentState().activePaused)
+        controller.toggleHudCollapsed()
+        XCTAssertTrue(controller.currentState().hudCollapsed)
+        controller.exitActiveItinerary()
+        XCTAssertNil(controller.currentState().activeItineraryId)
+        let reloaded = HopItineraryController(store: store)
+        reloaded.bindAccount("test-account-991")
+        XCTAssertEqual(reloaded.currentState().itineraries.count, 1)
+        XCTAssertEqual(
+            reloaded.currentState().itineraries.first?.stops.count, 1
+        )
+    }
+
+    func testDeleteAndRemoveUndoRestore() {
+        let (controller, _, dir) = makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        controller.bindAccount("test-account-991")
+        let tour = controller.createItinerary(name: "Undo Hop")
+        let first = HopItineraryStop(
+            title: "One", regionName: "Ahern"
+        )
+        let second = HopItineraryStop(
+            title: "Two", regionName: "Dore"
+        )
+        controller.addStop(itineraryId: tour.id, stop: first)
+        controller.addStop(itineraryId: tour.id, stop: second)
+        controller.startItinerary(itineraryId: tour.id)
+        let removedStop = controller.removeStopWithUndo(
+            itineraryId: tour.id, stopId: first.id
+        )
+        XCTAssertEqual(removedStop?.originalIndex, 0)
+        XCTAssertEqual(
+            controller.currentState().activeItinerary?.stops.count, 1
+        )
+        XCTAssertTrue(controller.restoreStop(removedStop!))
+        XCTAssertFalse(controller.restoreStop(removedStop!))
+        let deleted = controller.deleteItineraryWithUndo(
+            itineraryId: tour.id
+        )
+        XCTAssertEqual(deleted?.wasActive, true)
+        XCTAssertTrue(controller.currentState().itineraries.isEmpty)
+        XCTAssertTrue(controller.restoreItinerary(deleted!))
+        XCTAssertFalse(controller.restoreItinerary(deleted!))
+        XCTAssertEqual(
+            controller.currentState().activeItineraryId, tour.id
+        )
+    }
+
+    func testImportStagesPreLoginThenFlushesOnBind() {
+        let (controller, _, dir) = makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let decoded = DecodedHopTour(
+            name: "Shared Hop",
+            stops: [HopItineraryStop(
+                title: "Shared", regionName: "Ahern"
+            )]
+        )
+        let staged = controller.importTourWithResult(decoded)
+        XCTAssertTrue(staged.stagedForNextLogin)
+        XCTAssertTrue(controller.currentState().itineraries.isEmpty)
+        controller.bindAccount("test-account-991")
+        XCTAssertEqual(controller.currentState().itineraries.count, 1)
+        XCTAssertEqual(
+            controller.currentState().itineraries.first?.name,
+            "Shared Hop"
+        )
+        let bound = controller.importTourWithResult(decoded)
+        XCTAssertFalse(bound.stagedForNextLogin)
+        XCTAssertEqual(controller.currentState().itineraries.count, 2)
+    }
+
+    func testClearAccountEvictsAndBlankBindResets() {
+        let (controller, _, dir) = makeController()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        controller.bindAccount("test-account-991")
+        controller.createItinerary(name: "Clear Hop")
+        XCTAssertEqual(controller.currentState().itineraries.count, 1)
+        controller.clearAccount("TEST-ACCOUNT-991")
+        XCTAssertFalse(controller.isAccountBound)
+        XCTAssertTrue(controller.currentState().itineraries.isEmpty)
+        controller.bindAccount("test-account-991")
+        XCTAssertTrue(controller.currentState().itineraries.isEmpty)
+        controller.createItinerary(name: "Again")
+        controller.bindAccount("   ")
+        XCTAssertFalse(controller.isAccountBound)
+        XCTAssertTrue(controller.currentState().itineraries.isEmpty)
+    }
+}
