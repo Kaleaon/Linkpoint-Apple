@@ -1888,3 +1888,42 @@ final class Session1882ProfileImageTests: XCTestCase {
                 .uuidString.lowercased()))
     }
 }
+
+final class MirrorCycle1009MapDialogImageTests: XCTestCase {
+    func testPolicyMasksBomAndNullKeepsBlankInvisible() {
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(AvatarTextureSlots.bomHead))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(AvatarTextureSlots.bomUpper))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(AvatarTextureSlots.bomLower))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(ResidentProfile.nilUUID))
+        XCTAssertNil(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(nil))
+        XCTAssertEqual(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(AvatarTextureSlots.blankId),
+            AvatarTextureSlots.blankId)
+        XCTAssertEqual(CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(AvatarTextureSlots.imgInvisible),
+            AvatarTextureSlots.imgInvisible)
+    }
+
+    func testMapBlockMasksBomMapImageKeepsInvisible() {
+        let masked = MapSearchTeleportPolicy.MapBlock(
+            x: 1000, y: 1000, name: "Region", access: 13,
+            waterHeight: 20, agents: 3,
+            mapImageId: AvatarTextureSlots.bomUpper)
+        XCTAssertNil(masked.mapImageId)
+        let kept = MapSearchTeleportPolicy.MapBlock(
+            x: 1000, y: 1000, name: "Region", access: 13,
+            waterHeight: 20, agents: 3,
+            mapImageId: AvatarTextureSlots.imgInvisible)
+        XCTAssertEqual(kept.mapImageId,
+                       AvatarTextureSlots.imgInvisible)
+        let unset = MapSearchTeleportPolicy.MapBlock(
+            x: 1000, y: 1000, name: "Region", access: 13,
+            waterHeight: 20, agents: 3)
+        XCTAssertNil(unset.mapImageId)
+    }
+}

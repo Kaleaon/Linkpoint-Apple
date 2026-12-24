@@ -95,10 +95,22 @@ public enum MapSearchTeleportPolicy {
         /// zero until the base gateway populates it
         /// from MapBlockReply.
         public var regionFlags: UInt64
-        public init(x: Int, y: Int, name: String, access: Int, waterHeight: Int, agents: Int, regionFlags: UInt64 = 0) {
+        /// MapBlockReply map-tile texture id
+        /// (Android MapBlockInfo.mapImageId); nil
+        /// until the base gateway populates it.
+        /// Masked at init (mirror cycle 1009,
+        /// Android 2b0c3d87): a BoM sentinel names
+        /// no map tile and masks like the null
+        /// UUID, blank/invisible stay real. A `let`
+        /// so no later assignment can reintroduce
+        /// a sentinel the gateway already masked.
+        public let mapImageId: UUID?
+        public init(x: Int, y: Int, name: String, access: Int, waterHeight: Int, agents: Int, regionFlags: UInt64 = 0, mapImageId: UUID? = nil) {
             self.x = x; self.y = y; self.name = name
             self.access = access; self.waterHeight = waterHeight; self.agents = agents
             self.regionFlags = regionFlags
+            self.mapImageId = CapabilityAssetSentinelPolicy
+                .mapOrDialogImageId(mapImageId)
         }
     }
 

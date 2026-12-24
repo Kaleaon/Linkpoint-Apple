@@ -277,7 +277,15 @@ struct ScriptDialog: Equatable, Identifiable {
         self.ownerName = ownerName
         self.message = message
         self.channel = channel
-        self.imageId = imageId
+        // Mirror cycle 1009 (Android 2b0c3d87): a
+        // BoM sentinel names no dialog texture, so
+        // it masks like the null UUID here, at the
+        // model layer every constructor funnels
+        // through; blank/invisible stay real. The
+        // base-offer path passes nil (O-SD-2) and
+        // is unaffected.
+        self.imageId = CapabilityAssetSentinelPolicy
+            .mapOrDialogImageId(imageId)
         self.buttons = buttons
         self.ownerId = ownerId
         self.receivedAt = receivedAt

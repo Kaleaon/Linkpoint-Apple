@@ -2413,6 +2413,25 @@ enum CapabilityAssetSentinelPolicy {
         snapshotOrInsigniaId(id)
     }
 
+    // Mirror cycle 1009 (Android 2b0c3d87): the
+    // same texture rule for MapBlockReply map-tile
+    // and ScriptDialog image ids -- a BoM sentinel
+    // names no region map tile or dialog texture,
+    // so it masks like the null UUID at the model
+    // layer, while blank/invisible stay real.
+    // Transfer correlation ids (ImageData /
+    // ImagePacket / rebake / cached texture) are
+    // not display textures and stay untouched,
+    // exactly as on Android.
+
+    /// Map-tile / script-dialog image texture id:
+    /// nil for a missing, null, or BoM sentinel id.
+    static func mapOrDialogImageId(
+        _ id: UUID?
+    ) -> UUID? {
+        snapshotOrInsigniaId(id)
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.
