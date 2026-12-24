@@ -7855,3 +7855,279 @@ enum StudioPlanLocalTexturePromotion {
         )
     }
 }
+
+// MARK: - Hop itinerary HUD pill (mirror cycle 992 stage, landed s1861)
+//
+// Mirrors Android `HopItineraryHudPill.kt` @ b0a7facc (blob
+// c3d9fc95) over the cycle-991 `HopItineraryUiState` /
+// `HopItineraryController` slice 1 (Apple a7e58c0e). iOS
+// parameters: single-window touch shell, safe-area top-center
+// placement owned by the host, 44pt minimum touch targets (the
+// iOS translation of Android's 48dp floor), system Reduce Motion
+// honoured, no menu-bar/taskbar/desktop surface. Teleport
+// dispatch itself is the s1860 slice (52598411); every action here is a
+// caller closure, so no protocol behaviour is invented.
+
+/// Localised copy for the hop HUD, English verbatim from Android
+/// `strings.xml` @ b0a7facc; catalog keys carried for the
+/// xcstrings landing so the host can resolve per-locale.
+struct HopHudLabels: Equatable, Sendable {
+    var completed = "Tour complete"
+    var empty = "No stops yet"
+    var retryDeferredFormat = "Retry: %1$s"
+    var pausedBadge = "Paused"
+    var nextStop = "Next Stop"
+    var retryAction = "Retry"
+    var skip = "Skip"
+    var pause = "Pause"
+    var resume = "Resume"
+    var exit = "Exit"
+    var expandCd = "Expand hop tour HUD"
+    var collapseCd = "Collapse hop tour HUD"
+    var collapsedState = "Collapsed"
+    var expandedState = "Expanded"
+    var deferredSummaryFormat = "Deferred to retry: %1$d"
+    var crossGridTitle = "Cross-Grid Stop Warning"
+    var crossGridBodyFormat =
+        "%1$s targets %2$s, which differs from your active grid (%3$s). Teleport anyway?"
+    var crossGridConfirm = "Teleport Anyway"
+    var cancel = "Cancel"
+
+    static let catalogKeys = [
+        "hop_itinerary_hud_completed", "hop_itinerary_hud_empty",
+        "hop_itinerary_hud_retry_deferred",
+        "hop_itinerary_hud_paused_badge",
+        "hop_itinerary_hud_next_stop", "hop_itinerary_hud_retry_action",
+        "hop_itinerary_hud_skip", "hop_itinerary_hud_pause",
+        "hop_itinerary_hud_resume", "hop_itinerary_hud_exit",
+        "hop_itinerary_hud_expand_cd", "hop_itinerary_hud_collapse_cd",
+        "a11y_state_collapsed", "a11y_state_expanded",
+        "hop_itinerary_hud_deferred_summary",
+        "hop_itinerary_cross_grid_title", "hop_itinerary_cross_grid_body",
+        "hop_itinerary_cross_grid_confirm", "action_cancel",
+    ]
+}
+
+/// Pure presentation decisions for the hop HUD pill, mirroring
+/// Android `HopItineraryHudPill` branch-for-branch.
+struct HopHudPresentation: Equatable, Sendable {
+    let progressLabel: String
+    let itineraryName: String
+    let showsPausedBadge: Bool
+    let stopHeadline: String
+    let isDeferredRetry: Bool
+    let nextActionLabel: String
+    let isNextEnabled: Bool
+    let isSkipEnabled: Bool
+    let pauseActionLabel: String
+    let showsDeferredSummary: Bool
+    let deferredSummary: String?
+    let collapseLabel: String
+    let collapseStateDescription: String
+
+    static let maxWidth: Double = 440
+    static let horizontalPadding: Double = 10
+    static let verticalPadding: Double = 6
+    static let minTouchTarget: Double = 44
+    static let iconSize: Double = 16
+    static let actionSpacing: Double = 6
+
+    static let pillIdentifier = "hop_itinerary_hud_pill"
+    static let collapseToggleIdentifier = "hop_hud_collapse_toggle"
+    static let progressIdentifier = "hop_hud_progress_count"
+    static let pausedBadgeIdentifier = "hop_hud_paused_badge"
+    static let currentStopIdentifier = "hop_hud_current_stop"
+    static let nextStopIdentifier = "hop_hud_next_stop"
+    static let deferredSummaryIdentifier = "hop_hud_deferred_summary"
+    static let skipIdentifier = "hop_hud_skip"
+    static let pauseIdentifier = "hop_hud_pause"
+    static let exitIdentifier = "hop_hud_exit"
+    static let crossGridDialogIdentifier = "hop_itinerary_cross_grid_dialog"
+    static let crossGridConfirmIdentifier = "hop_itinerary_cross_grid_confirm"
+    static let crossGridCancelIdentifier = "hop_itinerary_cross_grid_cancel"
+
+    init(
+        itinerary: HopItinerary,
+        paused: Bool,
+        collapsed: Bool,
+        labels: HopHudLabels = HopHudLabels()
+    ) {
+        let nextStop = itinerary.nextActionableStop
+        let deferredRetry = nextStop?.status == .deferred
+        progressLabel = "\(itinerary.visitedCount)/\(itinerary.stops.count)"
+        itineraryName = itinerary.name
+        showsPausedBadge = paused
+        if itinerary.isCompleted {
+            stopHeadline = labels.completed
+        } else if let nextStop {
+            stopHeadline = deferredRetry
+                ? labels.retryDeferredFormat
+                    .replacingOccurrences(of: "%1$s", with: nextStop.title)
+                : nextStop.title
+        } else {
+            stopHeadline = labels.empty
+        }
+        isDeferredRetry = deferredRetry
+        nextActionLabel = deferredRetry ? labels.retryAction : labels.nextStop
+        isNextEnabled = nextStop != nil
+        // Android: skip only while a pending stop remains, so a
+        // deferred-retry head cannot be skipped past itself.
+        isSkipEnabled = nextStop != nil && itinerary.pendingCount > 0
+        pauseActionLabel = paused ? labels.resume : labels.pause
+        showsDeferredSummary = !collapsed && itinerary.deferredCount > 0
+        deferredSummary = showsDeferredSummary
+            ? labels.deferredSummaryFormat.replacingOccurrences(
+                of: "%1$d", with: "\(itinerary.deferredCount)")
+            : nil
+        collapseLabel = collapsed ? labels.expandCd : labels.collapseCd
+        collapseStateDescription = collapsed
+            ? labels.collapsedState : labels.expandedState
+    }
+
+    /// Cross-grid confirmation body, Android argument order:
+    /// stop title, stop grid scope, active grid scope.
+    static func crossGridBody(
+        prompt: CrossGridHopStopPrompt,
+        labels: HopHudLabels = HopHudLabels()
+    ) -> String {
+        labels.crossGridBodyFormat
+            .replacingOccurrences(of: "%1$s", with: prompt.stop.title)
+            .replacingOccurrences(of: "%2$s", with: prompt.stopGridScope)
+            .replacingOccurrences(of: "%3$s", with: prompt.activeGridScope)
+    }
+}
+
+#if canImport(SwiftUI)
+import SwiftUI
+
+/// Collapsible hop-tour HUD pill for the world screen's
+/// top-center safe-area slot. The host owns placement, state,
+/// and every action (next/skip/pause/exit dispatch); this view
+/// only renders `HopHudPresentation` and reports taps.
+struct HopItineraryHudPillView: View {
+    let presentation: HopHudPresentation
+    let paused: Bool
+    let collapsed: Bool
+    let labels: HopHudLabels
+    let onToggleCollapsed: () -> Void
+    let onNextStop: () -> Void
+    let onSkipStop: () -> Void
+    let onTogglePause: () -> Void
+    let onExit: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Button(action: onToggleCollapsed) {
+                    Image(systemName: collapsed
+                        ? "chevron.down" : "chevron.up")
+                        .frame(
+                            minWidth: HopHudPresentation.minTouchTarget,
+                            minHeight: HopHudPresentation.minTouchTarget)
+                }
+                .accessibilityLabel(presentation.collapseLabel)
+                .accessibilityValue(
+                    presentation.collapseStateDescription)
+                .accessibilityIdentifier(
+                    HopHudPresentation.collapseToggleIdentifier)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(presentation.progressLabel)
+                            .font(.caption.bold())
+                            .accessibilityIdentifier(
+                                HopHudPresentation.progressIdentifier)
+                        Text(presentation.itineraryName)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if presentation.showsPausedBadge {
+                            Text(labels.pausedBadge)
+                                .font(.caption2.weight(.semibold))
+                                .accessibilityIdentifier(
+                                    HopHudPresentation.pausedBadgeIdentifier)
+                        }
+                    }
+                    Text(presentation.stopHeadline)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityIdentifier(
+                            HopHudPresentation.currentStopIdentifier)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button(action: onNextStop) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "safari")
+                            .font(.system(
+                                size: HopHudPresentation.iconSize))
+                        Text(presentation.nextActionLabel)
+                            .font(.caption)
+                            .lineLimit(1)
+                    }
+                    .frame(
+                        minWidth: HopHudPresentation.minTouchTarget,
+                        minHeight: HopHudPresentation.minTouchTarget)
+                }
+                .disabled(!presentation.isNextEnabled)
+                .accessibilityIdentifier(
+                    HopHudPresentation.nextStopIdentifier)
+            }
+
+            if !collapsed {
+                if let summary = presentation.deferredSummary {
+                    Text(summary)
+                        .font(.caption2)
+                        .padding(.horizontal, 6)
+                        .accessibilityIdentifier(
+                            HopHudPresentation.deferredSummaryIdentifier)
+                }
+                HStack(spacing: HopHudPresentation.actionSpacing) {
+                    Button(action: onSkipStop) {
+                        Label(labels.skip, systemImage: "forward.end")
+                            .font(.caption)
+                            .frame(
+                                minHeight:
+                                    HopHudPresentation.minTouchTarget)
+                    }
+                    .disabled(!presentation.isSkipEnabled)
+                    .accessibilityIdentifier(
+                        HopHudPresentation.skipIdentifier)
+                    Button(action: onTogglePause) {
+                        Label(
+                            presentation.pauseActionLabel,
+                            systemImage: paused ? "play" : "pause")
+                            .font(.caption)
+                            .frame(
+                                minHeight:
+                                    HopHudPresentation.minTouchTarget)
+                    }
+                    .accessibilityIdentifier(
+                        HopHudPresentation.pauseIdentifier)
+                    Button(action: onExit) {
+                        Label(labels.exit, systemImage: "xmark")
+                            .font(.caption)
+                            .frame(
+                                minHeight:
+                                    HopHudPresentation.minTouchTarget)
+                    }
+                    .accessibilityIdentifier(
+                        HopHudPresentation.exitIdentifier)
+                }
+            }
+        }
+        .padding(.horizontal, HopHudPresentation.horizontalPadding)
+        .padding(.vertical, HopHudPresentation.verticalPadding)
+        .frame(maxWidth: HopHudPresentation.maxWidth)
+        .background(.regularMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.2),
+            value: collapsed)
+        .accessibilityIdentifier(HopHudPresentation.pillIdentifier)
+    }
+}
+#endif

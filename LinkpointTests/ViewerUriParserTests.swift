@@ -910,3 +910,87 @@ final class HopItineraryControllerDispatchTests: XCTestCase {
         XCTAssertNil(controller.currentState().activeTargetStopId)
     }
 }
+
+// MARK: - Hop HUD presentation tests (mirror cycle 992 stage, landed s1861)
+
+final class HopHudPresentationTests: XCTestCase {
+    private func stop(
+        _ title: String, _ status: HopStopStatus
+    ) -> HopItineraryStop {
+        HopItineraryStop(
+            title: title, regionName: title, status: status)
+    }
+
+    func testPendingHeadlineProgressAndSkip() {
+        let tour = HopItinerary(name: "Clubs", stops: [
+            stop("A", .visited), stop("B", .pending),
+            stop("C", .deferred),
+        ])
+        let p = HopHudPresentation(
+            itinerary: tour, paused: true, collapsed: false)
+        XCTAssertEqual(p.progressLabel, "1/3")
+        XCTAssertEqual(p.stopHeadline, "B")
+        XCTAssertFalse(p.isDeferredRetry)
+        XCTAssertEqual(p.nextActionLabel, "Next Stop")
+        XCTAssertTrue(p.isNextEnabled)
+        XCTAssertTrue(p.isSkipEnabled)
+        XCTAssertTrue(p.showsPausedBadge)
+        XCTAssertEqual(p.pauseActionLabel, "Resume")
+        XCTAssertEqual(p.deferredSummary, "Deferred to retry: 1")
+        XCTAssertEqual(p.collapseLabel, "Collapse hop tour HUD")
+        XCTAssertEqual(p.collapseStateDescription, "Expanded")
+    }
+
+    func testDeferredRetryDisablesSkipAndCollapsedHidesSummary() {
+        let tour = HopItinerary(name: "Clubs", stops: [
+            stop("A", .visited), stop("B", .deferred),
+        ])
+        let p = HopHudPresentation(
+            itinerary: tour, paused: false, collapsed: true)
+        XCTAssertEqual(p.stopHeadline, "Retry: B")
+        XCTAssertTrue(p.isDeferredRetry)
+        XCTAssertEqual(p.nextActionLabel, "Retry")
+        XCTAssertTrue(p.isNextEnabled)
+        XCTAssertFalse(p.isSkipEnabled)
+        XCTAssertFalse(p.showsDeferredSummary)
+        XCTAssertNil(p.deferredSummary)
+        XCTAssertEqual(p.pauseActionLabel, "Pause")
+        XCTAssertEqual(p.collapseLabel, "Expand hop tour HUD")
+        XCTAssertEqual(p.collapseStateDescription, "Collapsed")
+    }
+
+    func testCompletedAndEmptyHeadlinesDisableNext() {
+        let done = HopItinerary(name: "Clubs", stops: [
+            stop("A", .visited),
+        ])
+        let doneP = HopHudPresentation(
+            itinerary: done, paused: false, collapsed: false)
+        XCTAssertEqual(doneP.stopHeadline, "Tour complete")
+        XCTAssertFalse(doneP.isNextEnabled)
+        XCTAssertFalse(doneP.isSkipEnabled)
+
+        let emptyP = HopHudPresentation(
+            itinerary: HopItinerary(name: "Empty"),
+            paused: false, collapsed: false)
+        XCTAssertEqual(emptyP.progressLabel, "0/0")
+        XCTAssertEqual(emptyP.stopHeadline, "No stops yet")
+        XCTAssertFalse(emptyP.isNextEnabled)
+    }
+
+    func testCrossGridBodyArgumentOrderAndIdentifiers() {
+        let prompt = CrossGridHopStopPrompt(
+            itineraryId: "t1", stop: stop("B", .pending),
+            stopGridScope: "osgrid.example",
+            activeGridScope: "agni")
+        XCTAssertEqual(
+            HopHudPresentation.crossGridBody(prompt: prompt),
+            "B targets osgrid.example, which differs from your "
+                + "active grid (agni). Teleport anyway?")
+        XCTAssertEqual(
+            HopHudPresentation.pillIdentifier,
+            "hop_itinerary_hud_pill")
+        XCTAssertEqual(
+            HopHudPresentation.nextStopIdentifier, "hop_hud_next_stop")
+        XCTAssertEqual(HopHudLabels.catalogKeys.count, 19)
+    }
+}
