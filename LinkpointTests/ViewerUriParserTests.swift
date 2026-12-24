@@ -1081,3 +1081,101 @@ final class HopHudHost1863Tests: XCTestCase {
         XCTAssertNil(controller.currentState().pendingCrossGridStop)
     }
 }
+
+// Mirror cycles 994-995 iOS: hop panel presentation + sheet.
+
+final class HopPanelPresentation995Tests: XCTestCase {
+    private func stop(
+        _ id: String, _ title: String, _ status: HopStopStatus
+    ) -> HopItineraryStop {
+        HopItineraryStop(
+            id: id, title: title, regionName: "Region \(id)",
+            x: 128, y: 64, z: 25,
+            slurl: "secondlife://Region%20\(id)/128/64/25",
+            status: status
+        )
+    }
+
+    func testEmptyStateShowsEmptyToursOnly() {
+        let panel = HopPanelPresentation(state: HopItineraryUiState())
+        XCTAssertTrue(panel.showsEmptyItineraries)
+        XCTAssertFalse(panel.showsEmptyStops)
+        XCTAssertTrue(panel.itineraryRows.isEmpty)
+        XCTAssertTrue(panel.stopRows.isEmpty)
+        XCTAssertNil(panel.selectedItineraryId)
+    }
+
+    func testActivePausedBadgesAndNextActionable() {
+        let tour = HopItinerary(
+            id: "t1", name: "Tour",
+            stops: [
+                stop("s1", "Done", .visited),
+                stop("s2", "Later", .deferred),
+                stop("s3", "Next", .pending),
+            ]
+        )
+        let state = HopItineraryUiState(
+            itineraries: [tour], activeItineraryId: "t1",
+            activePaused: true, activeTargetStopId: "s3"
+        )
+        let panel = HopPanelPresentation(state: state)
+        let row = panel.itineraryRows[0]
+        XCTAssertEqual(row.progressLabel, "1/3")
+        XCTAssertTrue(row.showsPausedBadge)
+        XCTAssertFalse(row.showsActiveBadge)
+        XCTAssertFalse(row.showsCompletedBadge)
+        XCTAssertEqual(row.nextStopTitle, "Next")
+        XCTAssertEqual(row.identifier, "hop_panel_itinerary_t1")
+        // Pending outranks deferred for next-actionable.
+        XCTAssertEqual(
+            panel.stopRows.map(\.isNextActionable),
+            [false, false, true]
+        )
+        XCTAssertEqual(
+            panel.stopRows.map(\.isActiveTarget),
+            [false, false, true]
+        )
+        XCTAssertEqual(panel.stopRows[2].subtitle, "Region s3 128, 64, 25")
+        XCTAssertEqual(panel.stopRows[1].statusLabel, "Deferred")
+    }
+
+    func testCompletedOutranksPausedAndActive() {
+        let tour = HopItinerary(
+            id: "t1", name: "Done Tour",
+            stops: [stop("s1", "Only", .visited)]
+        )
+        let state = HopItineraryUiState(
+            itineraries: [tour], activeItineraryId: "t1",
+            activePaused: true
+        )
+        let row = HopPanelPresentation(state: state).itineraryRows[0]
+        XCTAssertTrue(row.showsCompletedBadge)
+        XCTAssertFalse(row.showsPausedBadge)
+        XCTAssertFalse(row.showsActiveBadge)
+        XCTAssertNil(row.nextStopTitle)
+        XCTAssertEqual(row.accessibilityValue, "1/1, Tour complete")
+    }
+
+    func testSelectedItineraryStopsAndEmptyStops() {
+        let empty = HopItinerary(id: "t2", name: "Empty")
+        let other = HopItinerary(
+            id: "t1", name: "Other",
+            stops: [stop("s1", "A", .pending)]
+        )
+        let state = HopItineraryUiState(
+            itineraries: [other, empty], activeItineraryId: "t1"
+        )
+        let panel = HopPanelPresentation(
+            state: state, selectedItineraryId: "t2"
+        )
+        XCTAssertEqual(panel.selectedItineraryId, "t2")
+        XCTAssertTrue(panel.showsEmptyStops)
+        XCTAssertFalse(panel.showsEmptyItineraries)
+        // Unknown selection falls back to the active itinerary.
+        let fallback = HopPanelPresentation(
+            state: state, selectedItineraryId: "missing"
+        )
+        XCTAssertEqual(fallback.selectedItineraryId, "t1")
+        XCTAssertEqual(fallback.stopRows.count, 1)
+    }
+}

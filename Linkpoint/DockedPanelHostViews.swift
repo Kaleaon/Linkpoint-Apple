@@ -8356,3 +8356,259 @@ struct HopHudHostView: View {
     }
 }
 #endif
+
+// MARK: - Hop itinerary panel presentation (mirror cycles 994-995)
+//
+// iOS parity after the s1861 hop HUD + s1862 hop HUD
+// xcstrings (Apple e3622892): the Places-sheet hop panel list.
+// Pure presentation over the landed `HopItineraryUiState` /
+// `HopItinerary` / `HopItineraryStop` values (SlurlParser.swift);
+// no controller verb, teleport, persistence, or protocol
+// behaviour is claimed or invented here — the host sheet owns
+// dispatch through caller closures, exactly as the HUD pill
+// does. iOS parameters: single-window touch sheet, 44pt minimum
+// row/action targets (iOS translation of Android's 48dp floor),
+// safe-area placement owned by the host, VoiceOver value carries
+// progress + status, no menu-bar/taskbar/desktop surface, no
+// macOS parameters. Copy is host-supplied via `HopPanelLabels`
+// so per-locale resolution (s1862 catalog) stays with the host;
+// English defaults below are placeholders for that resolution,
+// not new catalog keys.
+
+/// Host-resolved copy for the hop panel. The host fills these
+/// from the s1862 xcstrings catalog per locale; defaults keep
+/// previews/tests deterministic.
+struct HopPanelLabels: Equatable, Sendable {
+    var emptyItineraries = "No hop tours yet"
+    var emptyStops = "No stops yet"
+    var pausedBadge = "Paused"
+    var completedBadge = "Tour complete"
+    var activeBadge = "Active"
+    var pendingStatus = "Pending"
+    var visitedStatus = "Visited"
+    var deferredStatus = "Deferred"
+
+    func statusLabel(_ status: HopStopStatus) -> String {
+        switch status {
+        case .pending: return pendingStatus
+        case .visited: return visitedStatus
+        case .deferred: return deferredStatus
+        }
+    }
+}
+
+/// One itinerary row in the Places-sheet hop panel.
+struct HopPanelItineraryRow: Equatable, Sendable, Identifiable {
+    let id: String
+    let name: String
+    let progressLabel: String
+    let stopCount: Int
+    let isActive: Bool
+    let showsPausedBadge: Bool
+    let showsCompletedBadge: Bool
+    let showsActiveBadge: Bool
+    let nextStopTitle: String?
+    let accessibilityValue: String
+
+    static let minRowHeight: Double = 44
+    static let identifierPrefix = "hop_panel_itinerary_"
+    var identifier: String { Self.identifierPrefix + id }
+}
+
+/// One stop row under the selected/active itinerary.
+struct HopPanelStopRow: Equatable, Sendable, Identifiable {
+    let id: String
+    let index: Int
+    let title: String
+    let subtitle: String
+    let status: HopStopStatus
+    let statusLabel: String
+    let isNextActionable: Bool
+    let isActiveTarget: Bool
+    let accessibilityValue: String
+
+    static let minRowHeight: Double = 44
+    static let identifierPrefix = "hop_panel_stop_"
+    var identifier: String { Self.identifierPrefix + id }
+}
+
+/// Pure panel decisions: itinerary rows in stored order, stop
+/// rows for the active itinerary (or an explicitly selected
+/// one), empty states, and badge precedence. Paused shows only
+/// on the active itinerary; completed outranks active/paused
+/// badges; next-actionable follows the landed pending-then-
+/// deferred rule via `HopItinerary.nextActionableStop`.
+struct HopPanelPresentation: Equatable, Sendable {
+    let itineraryRows: [HopPanelItineraryRow]
+    let stopRows: [HopPanelStopRow]
+    let showsEmptyItineraries: Bool
+    let showsEmptyStops: Bool
+    let emptyItinerariesLabel: String
+    let emptyStopsLabel: String
+    let selectedItineraryId: String?
+
+    static let panelIdentifier = "hop_itinerary_panel"
+    static let emptyItinerariesIdentifier = "hop_panel_empty_tours"
+    static let emptyStopsIdentifier = "hop_panel_empty_stops"
+
+    init(
+        state: HopItineraryUiState,
+        selectedItineraryId: String? = nil,
+        labels: HopPanelLabels = HopPanelLabels()
+    ) {
+        let selected = selectedItineraryId.flatMap { id in
+            state.itineraries.first { $0.id == id }
+        } ?? state.activeItinerary
+        self.selectedItineraryId = selected?.id
+        itineraryRows = state.itineraries.map { itinerary in
+            let isActive = itinerary.id == state.activeItineraryId
+            let completed = itinerary.isCompleted
+            let progress =
+                "\(itinerary.visitedCount)/\(itinerary.stops.count)"
+            var valueParts = [progress]
+            if completed {
+                valueParts.append(labels.completedBadge)
+            } else if isActive && state.activePaused {
+                valueParts.append(labels.pausedBadge)
+            } else if isActive {
+                valueParts.append(labels.activeBadge)
+            }
+            return HopPanelItineraryRow(
+                id: itinerary.id,
+                name: itinerary.name,
+                progressLabel: progress,
+                stopCount: itinerary.stops.count,
+                isActive: isActive,
+                showsPausedBadge:
+                    isActive && state.activePaused && !completed,
+                showsCompletedBadge: completed,
+                showsActiveBadge: isActive && !completed
+                    && !state.activePaused,
+                nextStopTitle: itinerary.nextActionableStop?.title,
+                accessibilityValue: valueParts.joined(separator: ", ")
+            )
+        }
+        let nextId = selected?.nextActionableStop?.id
+        stopRows = (selected?.stops ?? []).enumerated().map {
+            index, stop in
+            let statusLabel = labels.statusLabel(stop.status)
+            return HopPanelStopRow(
+                id: stop.id,
+                index: index,
+                title: stop.title,
+                subtitle:
+                    "\(stop.regionName) \(stop.x), \(stop.y), \(stop.z)",
+                status: stop.status,
+                statusLabel: statusLabel,
+                isNextActionable: stop.id == nextId,
+                isActiveTarget: stop.id == state.activeTargetStopId,
+                accessibilityValue: statusLabel
+            )
+        }
+        showsEmptyItineraries = state.itineraries.isEmpty
+        showsEmptyStops = selected != nil && stopRows.isEmpty
+        emptyItinerariesLabel = labels.emptyItineraries
+        emptyStopsLabel = labels.emptyStops
+    }
+}
+
+// MARK: - Hop itinerary panel sheet (mirror cycle 995)
+//
+// SwiftUI shell over `HopPanelPresentation` for the Places
+// sheet. State is host-supplied (the world screen / Places
+// host owns the controller and its single `onStateChange`
+// slot, already claimed by `HopHudHostView` while mounted),
+// so this view never steals that slot; row taps dispatch
+// through host closures to controller verbs. iOS parameters:
+// single-window touch sheet, 44pt row floor, host-owned safe
+// areas, VoiceOver value = progress + badge/status. No
+// macOS menu-bar/window surface.
+#if canImport(SwiftUI)
+import SwiftUI
+
+struct HopPanelSheetView: View {
+    let state: HopItineraryUiState
+    var labels: HopPanelLabels = HopPanelLabels()
+    var onSelectItinerary: (String) -> Void = { _ in }
+    var onSelectStop: (String) -> Void = { _ in }
+
+    @State private var selectedItineraryId: String?
+
+    var body: some View {
+        let panel = HopPanelPresentation(
+            state: state,
+            selectedItineraryId: selectedItineraryId,
+            labels: labels)
+        List {
+            if panel.showsEmptyItineraries {
+                Text(panel.emptyItinerariesLabel)
+                    .accessibilityIdentifier(
+                        HopPanelPresentation
+                            .emptyItinerariesIdentifier)
+            }
+            ForEach(panel.itineraryRows) { row in
+                Button {
+                    selectedItineraryId = row.id
+                    onSelectItinerary(row.id)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(row.name)
+                            if let next = row.nextStopTitle {
+                                Text(next)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        Spacer()
+                        Text(row.progressLabel)
+                            .foregroundStyle(.secondary)
+                        if row.showsCompletedBadge {
+                            Text(labels.completedBadge)
+                        } else if row.showsPausedBadge {
+                            Text(labels.pausedBadge)
+                        } else if row.showsActiveBadge {
+                            Text(labels.activeBadge)
+                        }
+                    }
+                    .frame(
+                        minHeight: CGFloat(
+                            HopPanelItineraryRow.minRowHeight))
+                }
+                .accessibilityIdentifier(row.identifier)
+                .accessibilityValue(row.accessibilityValue)
+            }
+            if panel.showsEmptyStops {
+                Text(panel.emptyStopsLabel)
+                    .accessibilityIdentifier(
+                        HopPanelPresentation
+                            .emptyStopsIdentifier)
+            }
+            ForEach(panel.stopRows) { row in
+                Button {
+                    onSelectStop(row.id)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(row.title)
+                            Text(row.subtitle)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(row.statusLabel)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(
+                        minHeight: CGFloat(
+                            HopPanelStopRow.minRowHeight))
+                }
+                .accessibilityIdentifier(row.identifier)
+                .accessibilityValue(row.accessibilityValue)
+            }
+        }
+        .accessibilityIdentifier(
+            HopPanelPresentation.panelIdentifier)
+    }
+}
+#endif
