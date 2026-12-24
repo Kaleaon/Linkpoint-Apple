@@ -215,3 +215,193 @@ enum WaterMaterialDriverPolicy {
     /// only the driver writes water/underwater uniforms directly.
     static let rendererWritesUniformsDirectly = false
 }
+
+// MARK: - WaterLodGridPolicy (session 1902)
+
+/// Session 1902 (Android b4ef2c13 + 55c8a51c): camera-
+/// centered concentric LOD water grid with vertex wave
+/// displacement, outer rings anchored to fixed region
+/// bounds. iOS had no WaterLod/waterGrid seam (code
+/// search 0), so this is the pure-Foundation mesh +
+/// shader-math seam the Filament-on-Metal water
+/// material consumes: local XY, z = 0, 8 rings from
+/// 0.5 m core spacing to 64 m at +/-1536 m, adjacent
+/// 2:1 rings stitched with 3 triangles on border cells
+/// sharing the exact midpoint vertex (no T-junctions).
+/// One draw call, USHORT indices. The material side
+/// (water_vertex_waves.glsl on Android) snaps the
+/// origin to the 8 m lattice, maps outer rings
+/// monotonically to 128 +/- 1536 instead of clamping,
+/// and attenuates displacement 64 m -> 256 m; those
+/// formulas are pinned here verbatim. No production
+/// caller invented; material/uniform wiring owed.
+/// UNVERIFIED-ON-APPLE.
+enum WaterLodGridPolicy {
+    static let snapStepMeters: Float = 8
+    static let maxRadiusMeters: Float = 1536
+    static let boundingBoxHalfHeight: Float = 4
+    static let maxUshortVertices = 65_535
+    static let boundsMin: Float = 128 - 1536
+    static let boundsMax: Float = 128 + 1536
+    static let attenuationStartMeters: Float = 64
+    static let attenuationEndMeters: Float = 256
+    static let swellFrequencyScale: Float = 0.05
+
+    struct RingSpec: Equatable {
+        let innerRadiusMeters: Int
+        let outerRadiusMeters: Int
+        let stepHalfMeters: Int
+        var stepMeters: Float { Float(stepHalfMeters) * 0.5 }
+    }
+
+    static let rings: [RingSpec] = [
+        RingSpec(innerRadiusMeters: 0, outerRadiusMeters: 16, stepHalfMeters: 1),
+        RingSpec(innerRadiusMeters: 16, outerRadiusMeters: 32, stepHalfMeters: 2),
+        RingSpec(innerRadiusMeters: 32, outerRadiusMeters: 64, stepHalfMeters: 4),
+        RingSpec(innerRadiusMeters: 64, outerRadiusMeters: 128, stepHalfMeters: 8),
+        RingSpec(innerRadiusMeters: 128, outerRadiusMeters: 256, stepHalfMeters: 16),
+        RingSpec(innerRadiusMeters: 256, outerRadiusMeters: 512, stepHalfMeters: 32),
+        RingSpec(innerRadiusMeters: 512, outerRadiusMeters: 1024, stepHalfMeters: 64),
+        RingSpec(innerRadiusMeters: 1024, outerRadiusMeters: 1536, stepHalfMeters: 128),
+    ]
+
+    struct Mesh: Equatable {
+        let positions: [Float]
+        let indices: [UInt16]
+        var vertexCount: Int { positions.count / 3 }
+        var indexCount: Int { indices.count }
+        var triangleCount: Int { indices.count / 3 }
+    }
+
+    /// Builds the static concentric LOD mesh in local
+    /// XY (z = 0), integer half-meter units for exact
+    /// seam deduplication, exactly as Android build().
+    static func build() -> Mesh {
+        var vertexIndexByKey: [Int64: Int] = [:]
+        vertexIndexByKey.reserveCapacity(32_768)
+        var positions: [Float] = []
+        positions.reserveCapacity(32_768 * 3)
+        var indices: [UInt16] = []
+        indices.reserveCapacity(160_000)
+
+        func vertex(_ xHalfMeters: Int, _ yHalfMeters: Int) -> UInt16 {
+            let key = (Int64(xHalfMeters) << 32)
+                | Int64(UInt32(bitPattern: Int32(yHalfMeters)))
+            if let existing = vertexIndexByKey[key] {
+                return UInt16(existing)
+            }
+            let id = positions.count / 3
+            precondition(id < maxUshortVertices,
+                         "WaterLodGrid vertex count exceeded USHORT limit")
+            vertexIndexByKey[key] = id
+            positions.append(Float(xHalfMeters) * 0.5)
+            positions.append(Float(yHalfMeters) * 0.5)
+            positions.append(0)
+            return UInt16(id)
+        }
+
+        func triangle(_ a: UInt16, _ b: UInt16, _ c: UInt16) {
+            indices.append(a)
+            indices.append(b)
+            indices.append(c)
+        }
+
+        for ring in rings {
+            let step = ring.stepHalfMeters
+            let halfStep = step / 2
+            let inner = ring.innerRadiusMeters * 2
+            let outer = ring.outerRadiusMeters * 2
+            var y0 = -outer
+            while y0 < outer {
+                let y1 = y0 + step
+                var x0 = -outer
+                while x0 < outer {
+                    let x1 = x0 + step
+                    let insideInner = inner > 0 && x0 >= -inner
+                        && x1 <= inner && y0 >= -inner && y1 <= inner
+                    if !insideInner {
+                        let bl = vertex(x0, y0)
+                        let br = vertex(x1, y0)
+                        let tr = vertex(x1, y1)
+                        let tl = vertex(x0, y1)
+                        if inner > 0 && y0 == inner
+                            && x0 >= -inner && x1 <= inner {
+                            let mid = vertex(x0 + halfStep, y0)
+                            triangle(bl, mid, tl)
+                            triangle(mid, br, tr)
+                            triangle(mid, tr, tl)
+                        } else if inner > 0 && y1 == -inner
+                            && x0 >= -inner && x1 <= inner {
+                            let mid = vertex(x0 + halfStep, y1)
+                            triangle(bl, br, mid)
+                            triangle(bl, mid, tl)
+                            triangle(br, tr, mid)
+                        } else if inner > 0 && x0 == inner
+                            && y0 >= -inner && y1 <= inner {
+                            let mid = vertex(x0, y0 + halfStep)
+                            triangle(bl, br, mid)
+                            triangle(mid, br, tr)
+                            triangle(mid, tr, tl)
+                        } else if inner > 0 && x1 == -inner
+                            && y0 >= -inner && y1 <= inner {
+                            let mid = vertex(x1, y0 + halfStep)
+                            triangle(bl, br, mid)
+                            triangle(bl, mid, tl)
+                            triangle(tl, mid, tr)
+                        } else {
+                            triangle(bl, br, tr)
+                            triangle(bl, tr, tl)
+                        }
+                    }
+                    x0 = x1
+                }
+                y0 = y1
+            }
+        }
+        return Mesh(positions: positions, indices: indices)
+    }
+
+    /// Camera-follow origin: snapped to the 8 m lattice
+    /// (every displaced ring divides it evenly, zero
+    /// vertex swimming), clamped one snap step inside
+    /// the attenuation span of the fixed bounds so
+    /// every outer interval keeps positive scale.
+    static func snappedOrigin(cameraX: Float, cameraY: Float)
+        -> (x: Float, y: Float) {
+        let margin = attenuationEndMeters + snapStepMeters
+        func axis(_ camera: Float) -> Float {
+            let snapped = (camera / snapStepMeters + 0.5)
+                .rounded(.down) * snapStepMeters
+            return min(max(snapped, boundsMin + margin),
+                       boundsMax - margin)
+        }
+        return (axis(cameraX), axis(cameraY))
+    }
+
+    /// Outer-ring axis mapping: inner lattice rides the
+    /// snapped origin; beyond +/-256 m the axis maps
+    /// monotonically onto the fixed region perimeter
+    /// (never clamped, which would collapse triangles).
+    static func mapAxis(localCoord: Float, origin: Float) -> Float {
+        if localCoord < -attenuationEndMeters {
+            let t = (localCoord + maxRadiusMeters)
+                / (maxRadiusMeters - attenuationEndMeters)
+            return boundsMin + (origin - attenuationEndMeters - boundsMin) * t
+        }
+        if localCoord > attenuationEndMeters {
+            let t = (localCoord - attenuationEndMeters)
+                / (maxRadiusMeters - attenuationEndMeters)
+            return (origin + attenuationEndMeters)
+                + (boundsMax - origin - attenuationEndMeters) * t
+        }
+        return localCoord + origin
+    }
+
+    /// Wave-displacement attenuation: full to 64 m,
+    /// smoothstep to zero at 256 m from the camera.
+    static func displacementAttenuation(distanceMeters: Float) -> Float {
+        let t = min(max((distanceMeters - attenuationStartMeters)
+            / (attenuationEndMeters - attenuationStartMeters), 0), 1)
+        return 1 - t * t * (3 - 2 * t)
+    }
+}
