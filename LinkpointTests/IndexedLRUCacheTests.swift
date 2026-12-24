@@ -506,3 +506,48 @@ final class IndexedLRUCacheTests: XCTestCase {
         XCTAssertEqual(flushes, 1)
     }
 }
+
+/// Mirror cycle 1021 (Android 859c4e17): BoM sentinel
+/// ids must not be LRU-touched or admitted by the GPU
+/// texture store; blank/invisible stay resident.
+final class Mirror1021BomGpuStoreTests: XCTestCase {
+    func testBomAndNullNeverAdmittedOrProtected() {
+        let store = GpuTextureStore()
+        store.budgetBytes = 1000
+        XCTAssertEqual(
+            store.noteUpload(
+                id: AvatarTextureSlots.bomHead,
+                levelSizes: [100]
+            ), []
+        )
+        XCTAssertEqual(
+            store.noteUpload(
+                id: AvatarTextureSlots.nullId,
+                levelSizes: [100]
+            ), []
+        )
+        XCTAssertEqual(store.textureCount, 0)
+        XCTAssertEqual(store.textureBytesUsed, 0)
+        // Blank/invisible are real fetchable textures.
+        _ = store.noteUpload(
+            id: AvatarTextureSlots.blankId,
+            levelSizes: [100]
+        )
+        _ = store.noteUpload(
+            id: AvatarTextureSlots.imgInvisible,
+            levelSizes: [100]
+        )
+        XCTAssertEqual(store.textureCount, 2)
+        // Ordinary markUsed still protects this frame;
+        // BoM/null markUsed protects nothing.
+        store.beginFrame()
+        store.markUsed(id: AvatarTextureSlots.bomHead)
+        store.markUsed(id: AvatarTextureSlots.nullId)
+        store.markUsed(id: AvatarTextureSlots.blankId)
+        XCTAssertEqual(
+            store.evictAllUnusedThisFrame(),
+            [AvatarTextureSlots.imgInvisible]
+        )
+        XCTAssertEqual(store.textureCount, 1)
+    }
+}

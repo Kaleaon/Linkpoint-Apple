@@ -185,6 +185,16 @@ final class GpuTextureStore {
     /// Mark a texture used this frame — called when it is bound
     /// for a draw. A texture used this frame is never evicted.
     func markUsed(id: UUID) {
+        // Mirror cycle 1021 (Android 859c4e17): unbinding
+        // a surface showing a BoM slot must not LRU-touch
+        // or used-this-frame-protect a stale sentinel
+        // entry, or it evades eviction indefinitely even
+        // though get/peek refuse it. Null id likewise.
+        // iOS keys no media textures through this store,
+        // so no media exception applies; blank/invisible
+        // stay resident; removal paths stay unguarded.
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return }
         guard bytes[id] != nil else { return }
         lru.touch(id)
         usedThisFrame.insert(id)
@@ -201,6 +211,12 @@ final class GpuTextureStore {
     /// everything else eligible.
     @discardableResult
     func noteUpload(id: UUID, levelSizes: [Int]) -> [UUID] {
+        // Mirror cycle 1021 (Android 859c4e17): a BoM/null
+        // id never names a fetchable asset, so it is never
+        // admitted to GPU residency accounting (no LRU
+        // insert/touch, no used-this-frame protection).
+        if SharedRenderPoolNullIdPolicy
+            .isNonFetchableTextureId(id) { return [] }
         let incoming = TextureEviction.gpuBytes(levelSizes: levelSizes)
         let evicted = evictFor(incomingBytes: incoming)
         if let previousBytes = bytes.updateValue(incoming, forKey: id) {
