@@ -639,7 +639,18 @@ struct WorldParticleEmitterSpec: Equatable {
     var burstPartCount: Int
     var angularVelocity: SIMD3<Float>
     var partAcceleration: SIMD3<Float>
-    var textureId: UUID?
+    /// Particle texture, masked on every write:
+    /// a BoM sentinel (or the null UUID) names no
+    /// particle texture, so it can never key a
+    /// sprite batch or reach fetch/bind however
+    /// the spec was built or later mutated
+    /// (Android 3ef44567). Blank/invisible stay
+    /// real textures.
+    var textureId: UUID? {
+        didSet {
+            textureId = Self.maskedParticleTextureId(textureId)
+        }
+    }
     var targetId: UUID?
     var dataFlags: UInt32
     var partMaxAge: Float
@@ -651,6 +662,19 @@ struct WorldParticleEmitterSpec: Equatable {
     var endScaleY: Float
     var startGlow: Float
     var endGlow: Float
+
+    /// Particle texture id: nil for a missing,
+    /// null, or BoM sentinel id; blank/invisible
+    /// and every other id pass through unchanged
+    /// (Android 3ef44567 texture rule).
+    static func maskedParticleTextureId(
+        _ id: UUID?
+    ) -> UUID? {
+        guard let id, id != FaceAppearance.nullId,
+              !AvatarTextureSlots.isBomSentinel(id)
+        else { return nil }
+        return id
+    }
 
     var interpColor: Bool { (dataFlags & Self.dataFlagInterpColor) != 0 }
     var interpScale: Bool { (dataFlags & Self.dataFlagInterpScale) != 0 }
@@ -705,7 +729,7 @@ struct WorldParticleEmitterSpec: Equatable {
         self.burstPartCount = burstPartCount
         self.angularVelocity = angularVelocity
         self.partAcceleration = partAcceleration
-        self.textureId = textureId
+        self.textureId = Self.maskedParticleTextureId(textureId)
         self.targetId = targetId
         self.dataFlags = dataFlags
         self.partMaxAge = partMaxAge
@@ -763,7 +787,7 @@ struct WorldParticleEmitterSpec: Equatable {
             }
             return value
         }
-        func readUuid() -> UUID? {
+        func readUuid(blankIsNil: Bool = true) -> UUID? {
             guard cursor + 16 <= size else { return nil }
             let base = data.startIndex + cursor
             cursor += 16
@@ -773,7 +797,8 @@ struct WorldParticleEmitterSpec: Equatable {
                 data[base + 8], data[base + 9], data[base + 10], data[base + 11],
                 data[base + 12], data[base + 13], data[base + 14], data[base + 15]
             ))
-            if uuid == FaceAppearance.nullId || uuid == FaceAppearance.blankId {
+            if uuid == FaceAppearance.nullId
+                || (blankIsNil && uuid == FaceAppearance.blankId) {
                 return nil
             }
             return uuid
@@ -802,7 +827,11 @@ struct WorldParticleEmitterSpec: Equatable {
               let accZ = readFixed(signed: true, intBits: 8, fracBits: 7) else {
             return nil
         }
-        let texId = readUuid()
+        // Blank/invisible particle textures stay real
+        // (Android 3ef44567); a BoM sentinel masks to
+        // nil in the spec init above. Target keeps
+        // the existing null/blank-to-nil reading.
+        let texId = readUuid(blankIsNil: false)
         let targetId = readUuid()
         if size > legacyBlockSize {
             guard readU32() != nil else { return nil }

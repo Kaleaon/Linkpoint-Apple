@@ -472,3 +472,92 @@ final class Session1885TerrainSentinelTests: XCTestCase {
                 .terrainMaterialId(nil))
     }
 }
+
+// Mirror cycle 1013 (Android 3ef44567): BoM sentinel
+// particle texture masking, Android MeshAndSceneTest
+// vectors verbatim (bomUpper masked, invisible kept),
+// plus blank-kept and mutation re-masking.
+final class Mirror1013ParticleTextureSentinelTests: XCTestCase {
+    private let bomUpper = UUID(
+        uuidString: "ae2de45c-d252-50b8-5c6e-19f39ce79317")!
+    private let invisible = UUID(
+        uuidString: "38b86f85-2575-52a9-a531-23108d8da837")!
+    private let blank = UUID(
+        uuidString: "5748decc-f629-461c-9a36-a35a221fe21f")!
+
+    private func legacyBlock(texture: UUID) -> Data {
+        var block = Data()
+        func appendU8(_ v: UInt8) { block.append(v) }
+        func appendU16(_ v: UInt16) {
+            block.append(UInt8(v & 0xFF))
+            block.append(UInt8((v >> 8) & 0xFF))
+        }
+        func appendU32(_ v: UInt32) {
+            appendU16(UInt16(v & 0xFFFF))
+            appendU16(UInt16((v >> 16) & 0xFFFF))
+        }
+        appendU32(0) // crc
+        appendU32(0) // partFlags
+        appendU8(UInt8(WorldParticleEmitterSpec.patternExplode))
+        appendU16(0) // maxAge
+        appendU16(0) // startAge
+        appendU8(0) // innerAngle
+        appendU8(16) // outerAngle
+        appendU16(26) // burstRate
+        appendU16(0) // burstRadius
+        appendU16(256) // burstSpeedMin
+        appendU16(512) // burstSpeedMax
+        appendU8(3) // burstPartCount
+        appendU16(32768) // angularVelocity x/y/z
+        appendU16(32768)
+        appendU16(32768)
+        appendU16(32768) // acceleration x/y/z
+        appendU16(32768)
+        appendU16(32768)
+        withUnsafeBytes(of: texture.uuid) {
+            block.append(contentsOf: $0)
+        }
+        block.append(contentsOf: [UInt8](repeating: 0, count: 16))
+        appendU32(0) // dataFlags
+        appendU16(512) // partMaxAge
+        for _ in 0 ..< 8 { appendU8(255) } // start/end color
+        appendU8(32) // start/end scale x/y
+        appendU8(32)
+        appendU8(32)
+        appendU8(32)
+        return block
+    }
+
+    private func parsedTexture(_ texture: UUID) -> UUID? {
+        let block = legacyBlock(texture: texture)
+        XCTAssertEqual(
+            block.count, WorldParticleEmitterSpec.legacyBlockSize)
+        return WorldParticleEmitterSpec.parse(
+            psBlock: block,
+            localId: 42,
+            origin: .zero,
+            rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
+        )?.textureId
+    }
+
+    func testBomParticleTextureMasksLikeNilOnParse() {
+        XCTAssertNil(parsedTexture(bomUpper))
+    }
+
+    func testInvisibleAndBlankParticleTexturesStayReal() {
+        XCTAssertEqual(parsedTexture(invisible), invisible)
+        XCTAssertEqual(parsedTexture(blank), blank)
+    }
+
+    func testInitAndMutationRemaskSentinel() {
+        var spec = WorldParticleEmitterSpec(
+            localId: 1, textureId: bomUpper)
+        XCTAssertNil(spec.textureId)
+        spec.textureId = invisible
+        XCTAssertEqual(spec.textureId, invisible)
+        spec.textureId = bomUpper
+        XCTAssertNil(spec.textureId)
+        spec.textureId = blank
+        XCTAssertEqual(spec.textureId, blank)
+    }
+}
