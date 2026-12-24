@@ -258,6 +258,28 @@ final class RenderingSettingsStore: MovementDispatchFeed, MovementSessionSink {
         return selfAvatarComplexity
     }
 
+    /// Diagnostics ARC summary for the bug-reports sheet
+    /// (session 1876, caller feed for the cycle-1003 host
+    /// mount): computed from the latest published scene
+    /// snapshot plus the resolved self report and the
+    /// resident's complexity ceiling, exactly as cycle
+    /// 1003 prescribed. Call on sheet presentation or an
+    /// explicit refresh tap only — it is O(prims). No
+    /// snapshot yet, or a disconnected snapshot, yields
+    /// nil so the section shows unavailable rather than
+    /// fabricated zeroes.
+    func diagnosticsArcSummary() -> AvatarComplexitySummary? {
+        guard let snapshot = latestLiveSceneSnapshot
+        else { return nil }
+        return DiagnosticsArcHostSnapshot.summary(
+            isConnected: snapshot.isConnected,
+            prims: snapshot.prims,
+            selfAvatarLocalId: snapshot.selfAvatarLocalId,
+            selfReport: resolvedSelfAvatarComplexity,
+            maxComplexityLimit: effectiveMaxAvatarComplexity
+        )
+    }
+
     /// Re-fetches the latest live scene snapshot (when connected) and refreshes the self ARC
     /// report immediately — ensuring detach actions update Outfits and Avatar Health even while
     /// the 3D viewport is paused or unmounted.

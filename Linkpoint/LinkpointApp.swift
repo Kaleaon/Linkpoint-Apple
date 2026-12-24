@@ -3919,7 +3919,13 @@ struct UnifiedSettingsHubView: View {
                 embeddedInNavigationStack: true
             )
         case .bugReports:
-            BugReportsView(embeddedInNavigationStack: true)
+            BugReportsView(
+                embeddedInNavigationStack: true,
+                arcSummaryProvider: {
+                    renderingSettingsStore
+                        .diagnosticsArcSummary()
+                }
+            )
         case .helpAndAbout:
             HelpAndAboutView(
                 regionName: session.regionName ?? "",
@@ -4336,7 +4342,12 @@ private struct SessionToolSheetDestinationView: View {
         case .omnifilter:
             OmnifilterSettingsView()
         case .bugReports:
-            BugReportsView()
+            BugReportsView(
+                arcSummaryProvider: {
+                    renderingSettingsStore
+                        .diagnosticsArcSummary()
+                }
+            )
         case .diagnostics:
             DiagnosticsSummaryView(regionName: session.regionName ?? "")
         case .helpAndAbout:

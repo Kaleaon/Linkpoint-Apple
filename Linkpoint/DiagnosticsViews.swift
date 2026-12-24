@@ -29,6 +29,18 @@ struct BugReportsView: View {
     /// cannot crash on this mount.
     var arcSummary: AvatarComplexitySummary? = nil
     var onArcRefresh: (() -> Void)? = nil
+    /// Live-scene ARC feed (session 1876): hosts holding
+    /// RenderingSettingsStore pass a provider instead of a
+    /// precomputed value, so the O(prims) snapshot runs
+    /// once when this sheet appears and again only on the
+    /// explicit refresh tap — never in `body`, never
+    /// polled. Nil (the login host) keeps the unavailable
+    /// row; no environment object is assumed here.
+    var arcSummaryProvider:
+        (() -> AvatarComplexitySummary?)? = nil
+    @State private var displayedArcSummary:
+        AvatarComplexitySummary?
+    @State private var hasLoadedArcSummary = false
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
@@ -42,6 +54,13 @@ struct BugReportsView: View {
     @State private var detailCrashReport: BugReport?
     @State private var showingClearAllConfirmation = false
     @State private var githubNotice: String?
+
+    private var arcRefreshAction: (() -> Void)? {
+        guard arcSummaryProvider != nil
+            || onArcRefresh != nil
+        else { return nil }
+        return { refreshArcSummary() }
+    }
 
     private var noticeLabels: BugReportNoticeLabels {
         BugReportNoticeLabels.localized(in: locale)
@@ -119,8 +138,10 @@ struct BugReportsView: View {
             }
             Section {
                 DiagnosticsArcHostSectionView(
-                    summary: arcSummary,
-                    onRefresh: onArcRefresh
+                    summary: hasLoadedArcSummary
+                        ? displayedArcSummary
+                        : arcSummary,
+                    onRefresh: arcRefreshAction
                 )
             }
             Section(L10n.Shell.Diagnostics.automaticSending.key) {
@@ -345,6 +366,10 @@ struct BugReportsView: View {
         .linkpointFont(.body)
         .onAppear {
             lifecycleStore.refreshDiagnosticsState()
+            if arcSummaryProvider != nil
+                && !hasLoadedArcSummary {
+                refreshArcSummary()
+            }
         }
         .sheet(item: $detailCrashReport) { report in
             CrashDetectedDialog(report: report) { detailCrashReport = nil }
@@ -370,6 +395,20 @@ struct BugReportsView: View {
             title: L10n.Shell.Connected.bugReports,
             embeddedInNavigationStack: embeddedInNavigationStack
         )
+    }
+
+    /// Recompute the ARC snapshot from the host provider
+    /// (session 1876). A nil result is kept as loaded so
+    /// the section shows its unavailable row until the
+    /// resident taps refresh; it never falls back to a
+    /// stale precomputed summary.
+    private func refreshArcSummary() {
+        if let arcSummaryProvider {
+            displayedArcSummary = arcSummaryProvider()
+            hasLoadedArcSummary = true
+        } else {
+            onArcRefresh?()
+        }
     }
 
     private func copyReportMarkdown(_ report: BugReport) {
@@ -691,6 +730,29 @@ enum DiagnosticsArcHostSnapshot {
         }
         return AvatarComplexitySummary.fromReports(
             nearbyReports: byAvatarId,
+            selfReport: selfReport,
+            maxComplexityLimit: maxComplexityLimit
+        )
+    }
+
+    /// Connected-gated prim-scene summary (session 1876):
+    /// a disconnected snapshot yields nil — the section's
+    /// unavailable row — even when a stale self report is
+    /// still cached, matching `resolvedSelfAvatarComplexity`
+    /// returning nil while disconnected. Connected input
+    /// delegates to the prim-scene summary below.
+    static func summary(
+        isConnected: Bool,
+        prims: [WorldRenderPrim],
+        selfAvatarLocalId: Int64?,
+        selfReport: AvatarComplexityReport?,
+        maxComplexityLimit: Int =
+            AvatarComplexityCalculator.defaultMaxComplexity
+    ) -> AvatarComplexitySummary? {
+        guard isConnected else { return nil }
+        return summary(
+            prims: prims,
+            selfAvatarLocalId: selfAvatarLocalId,
             selfReport: selfReport,
             maxComplexityLimit: maxComplexityLimit
         )

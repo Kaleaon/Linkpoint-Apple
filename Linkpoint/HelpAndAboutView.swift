@@ -305,8 +305,13 @@ struct HelpAndAboutView: View {
                 .linkpointScreenSurface()
         }
         .sheet(isPresented: $showingBugReportsSheet) {
-            BugReportsView()
-                .linkpointScreenSurface()
+            BugReportsView(
+                arcSummaryProvider: {
+                    renderingSettingsStore
+                        .diagnosticsArcSummary()
+                }
+            )
+            .linkpointScreenSurface()
         }
         .sheet(isPresented: $showingReportAbuseSheet) {
             let snapshot = teleportStore.minimapSnapshot

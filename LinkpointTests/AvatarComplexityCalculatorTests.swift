@@ -708,3 +708,55 @@ final class Mirror1002DiagnosticsArcHostTests: XCTestCase {
         XCTAssertEqual(pres.rows[1].value, "2,500")
     }
 }
+
+final class Session1876DiagnosticsArcFeedTests: XCTestCase {
+    private func selfReport(
+        score: Int
+    ) -> AvatarComplexityReport {
+        AvatarComplexityReport(
+            avatarId: UUID(),
+            localId: 1,
+            score: score,
+            attachmentCount: 0,
+            triangleEstimate: 0,
+            isJellyDoll: false
+        )
+    }
+
+    func test1876DisconnectedYieldsNilDespiteSelfReport() {
+        XCTAssertNil(
+            DiagnosticsArcHostSnapshot.summary(
+                isConnected: false,
+                prims: [],
+                selfAvatarLocalId: 1,
+                selfReport: selfReport(score: 5_000),
+                maxComplexityLimit: 100_000
+            )
+        )
+    }
+
+    func test1876ConnectedEmptySceneKeepsSelfReport() {
+        let summary = DiagnosticsArcHostSnapshot.summary(
+            isConnected: true,
+            prims: [],
+            selfAvatarLocalId: 1,
+            selfReport: selfReport(score: 5_000),
+            maxComplexityLimit: 100_000
+        )
+        XCTAssertEqual(summary?.selfArc, 5_000)
+        XCTAssertEqual(summary?.nearbyAvatarCount, 0)
+        XCTAssertEqual(summary?.maxComplexityLimit, 100_000)
+    }
+
+    func test1876ConnectedNoDataYieldsNil() {
+        XCTAssertNil(
+            DiagnosticsArcHostSnapshot.summary(
+                isConnected: true,
+                prims: [],
+                selfAvatarLocalId: nil,
+                selfReport: nil,
+                maxComplexityLimit: 100_000
+            )
+        )
+    }
+}
