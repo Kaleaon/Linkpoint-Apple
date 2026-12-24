@@ -347,3 +347,54 @@ final class CapabilityAssetNullIdPolicyTests: XCTestCase {
             .mayServeFailure(id: id))
     }
 }
+
+/// Mirror cycle 1025 (Android ee0d0f0f): bulk cache
+/// snapshots never serve the null UUID.
+final class Mirror1025NullSnapshotTests: XCTestCase {
+    func testCompletedEntriesDropsOnlyNullId() {
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000001025")!
+        let completed: [UUID: Int] = [
+            CapabilityAssetNullIdPolicy.nullId: 1,
+            AvatarTextureSlots.blankId: 2,
+            AvatarTextureSlots.imgInvisible: 3,
+            AvatarTextureSlots.bomHead: 4,
+            ordinary: 5,
+        ]
+        XCTAssertEqual(
+            CapabilityAssetNullIdPolicy
+                .completedEntries(from: completed),
+            [AvatarTextureSlots.blankId: 2,
+             AvatarTextureSlots.imgInvisible: 3,
+             AvatarTextureSlots.bomHead: 4,
+             ordinary: 5])
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .completedEntries(from: [
+                CapabilityAssetNullIdPolicy.nullId: 1
+            ]).isEmpty)
+        XCTAssertFalse(CapabilityAssetNullIdPolicy
+            .mayServeInSnapshot(
+                id: CapabilityAssetNullIdPolicy.nullId))
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .mayServeInSnapshot(id: ordinary))
+    }
+
+    func testCompletedRamIdsUnionDropsNullId() {
+        let a = UUID(uuidString:
+            "00000000-0000-0000-0000-000000001026")!
+        let b = UUID(uuidString:
+            "00000000-0000-0000-0000-000000001027")!
+        XCTAssertEqual(
+            CapabilityAssetNullIdPolicy.completedRamIds(
+                headerIds: [
+                    CapabilityAssetNullIdPolicy.nullId, a],
+                opaqueIds: [
+                    CapabilityAssetNullIdPolicy.nullId, a, b]),
+            [a, b])
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .completedRamIds(
+                headerIds: [
+                    CapabilityAssetNullIdPolicy.nullId],
+                opaqueIds: []).isEmpty)
+    }
+}

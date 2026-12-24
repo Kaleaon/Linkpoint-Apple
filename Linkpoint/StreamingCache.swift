@@ -2061,6 +2061,47 @@ enum CapabilityAssetNullIdPolicy {
     static func mayServeFailure(id: UUID) -> Bool {
         !isNullId(id)
     }
+
+    // Mirror cycle 1025 (Android ee0d0f0f): bulk
+    // snapshots fail closed for the null UUID.
+    // Per-id request/peek/failure already refuse it
+    // and the fetcher layer filters texture
+    // sentinels, but the generic bulk snapshots
+    // underneath served a poisoned null-id entry to
+    // snapshot consumers. Only the null UUID is
+    // dropped here -- blank/invisible/BoM filtering
+    // stays at the fetcher layer that knows those
+    // ids, exactly as Android scopes it.
+
+    /// Snapshot gate: a poisoned null-id entry is
+    /// never served in a bulk snapshot either.
+    static func mayServeInSnapshot(id: UUID) -> Bool {
+        !isNullId(id)
+    }
+
+    /// CapabilityAssetCache.completedEntries()
+    /// translation: completed entries with any
+    /// null-id entry removed; every other id,
+    /// sentinel textures included, passes through
+    /// for the fetcher layer to judge.
+    static func completedEntries<Value>(
+        from completed: [UUID: Value]
+    ) -> [UUID: Value] {
+        completed.filter { mayServeInSnapshot(id: $0.key) }
+    }
+
+    /// MeshSliceDownloader.completedRamIds()
+    /// translation: union of RAM header and opaque
+    /// mesh ids, null UUID removed so no snapshot
+    /// consumer receives a mesh id every per-id
+    /// path refuses. Removal/clear stay unguarded.
+    static func completedRamIds(
+        headerIds: Set<UUID>,
+        opaqueIds: Set<UUID>
+    ) -> Set<UUID> {
+        headerIds.union(opaqueIds)
+            .filter { mayServeInSnapshot(id: $0) }
+    }
 }
 
 // Session 1871 (Android 4bf5604c): sentinel texture
