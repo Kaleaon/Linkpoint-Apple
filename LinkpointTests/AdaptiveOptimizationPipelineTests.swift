@@ -1377,3 +1377,52 @@ private extension Array {
         count == 1 ? first : nil
     }
 }
+
+/// Mirror cycle 999 (iOS): terrain + material sentinel refusal
+/// (Android 363989aa terrain, 790bde89 MaterialFetcher).
+final class Mirror999SentinelTests: XCTestCase {
+    private var sentinels: [UUID] {
+        [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+    }
+
+    func test999SentinelMaterialIdsRefused() {
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000007")!
+        for id in sentinels {
+            XCTAssertTrue(
+                AvatarTextureSlots.isSentinelMaterialId(id), "\(id)")
+            XCTAssertNil(
+                AvatarTextureSlots.resolveUnownedTextureId(id), "\(id)")
+        }
+        XCTAssertNil(AvatarTextureSlots.resolveUnownedTextureId(nil))
+        XCTAssertFalse(AvatarTextureSlots.isSentinelMaterialId(ordinary))
+        XCTAssertEqual(
+            AvatarTextureSlots.resolveUnownedTextureId(ordinary), ordinary)
+    }
+
+    func test999TerrainLayerSentinelsFailClosed() {
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000385")!
+        let sentinelLayer = WorldTerrainLayerPbrMetadata(
+            diffuseTextureId: AvatarTextureSlots.bomHead,
+            normalTextureId: AvatarTextureSlots.imgInvisible,
+            metallicRoughnessTextureId: AvatarTextureSlots.blankId)
+        XCTAssertNil(sentinelLayer.diffuseTextureId)
+        XCTAssertNil(sentinelLayer.normalTextureId)
+        XCTAssertNil(sentinelLayer.metallicRoughnessTextureId)
+        let ordinaryLayer = WorldTerrainLayerPbrMetadata(
+            diffuseTextureId: ordinary,
+            normalTextureId: ordinary,
+            metallicRoughnessTextureId: ordinary)
+        XCTAssertEqual(ordinaryLayer.diffuseTextureId, ordinary)
+        XCTAssertEqual(ordinaryLayer.normalTextureId, ordinary)
+        XCTAssertEqual(ordinaryLayer.metallicRoughnessTextureId, ordinary)
+    }
+}

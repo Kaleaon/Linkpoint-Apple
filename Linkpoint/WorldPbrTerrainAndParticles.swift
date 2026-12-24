@@ -251,9 +251,16 @@ struct WorldTerrainLayerPbrMetadata: Equatable, Hashable {
         normalTransform: WorldPbrTextureTransform = .identity,
         mrTransform: WorldPbrTextureTransform = .identity
     ) {
-        self.diffuseTextureId = diffuseTextureId
-        self.normalTextureId = normalTextureId
-        self.metallicRoughnessTextureId = metallicRoughnessTextureId
+        // Terrain has no owning avatar: null/blank/invisible/BoM
+        // ids fail closed to nil (fallback colour, no fetch or
+        // slice upload for a sentinel; Android 363989aa).
+        self.diffuseTextureId =
+            AvatarTextureSlots.resolveUnownedTextureId(diffuseTextureId)
+        self.normalTextureId =
+            AvatarTextureSlots.resolveUnownedTextureId(normalTextureId)
+        self.metallicRoughnessTextureId =
+            AvatarTextureSlots.resolveUnownedTextureId(
+                metallicRoughnessTextureId)
         self.roughnessFactor = Float(GltfPbrShadowPolicy.clampRoughness(Double(roughnessFactor)))
         self.metallicFactor = Float(GltfPbrShadowPolicy.clampMetallic(Double(metallicFactor)))
         self.baseTransform = baseTransform

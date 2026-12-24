@@ -464,7 +464,8 @@ final class BackgroundAssetCacheEngine {
                 }
 
                 for matId in att.materialIds {
-                    if matId == nullId { continue }
+                    // Sentinel material ids never fetch/peek (790bde89).
+                    if AvatarTextureSlots.isSentinelMaterialId(matId) { continue }
                     if seenMaterials.insert(matId).inserted { hooks.requestMaterial(matId) }
                     if let mat = hooks.peekMaterial(matId) {
                         for texId in mat.values { warmTexture(texId) }
