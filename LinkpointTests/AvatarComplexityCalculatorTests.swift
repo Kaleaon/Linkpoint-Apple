@@ -613,3 +613,98 @@ final class Mirror1000DiagnosticsArcTests: XCTestCase {
         XCTAssertTrue(pres.topRows.isEmpty)
     }
 }
+
+final class Mirror1002DiagnosticsArcHostTests: XCTestCase {
+    private func report(
+        _ id: UUID,
+        score: Int,
+        triangles: Int = 0,
+        jelly: Bool = false
+    ) -> AvatarComplexityReport {
+        AvatarComplexityReport(
+            avatarId: id,
+            localId: 1,
+            score: score,
+            attachmentCount: 0,
+            triangleEstimate: triangles,
+            isJellyDoll: jelly
+        )
+    }
+
+    func test1002EmptyReportsYieldNilSummary() {
+        XCTAssertNil(
+            DiagnosticsArcHostSnapshot.summary(
+                nearbyReports: [],
+                selfReport: nil
+            )
+        )
+    }
+
+    func test1002DuplicateAvatarKeepsHighestScore() {
+        let id = UUID()
+        let summary = DiagnosticsArcHostSnapshot.summary(
+            nearbyReports: [
+                report(id, score: 10_000, triangles: 500),
+                report(id, score: 40_000, triangles: 100),
+                report(id, score: 40_000, triangles: 900),
+            ],
+            selfReport: nil,
+            maxComplexityLimit: 30_000
+        )
+        XCTAssertEqual(summary?.nearbyAvatarCount, 1)
+        XCTAssertEqual(summary?.totalNearbyArc, 40_000)
+        XCTAssertEqual(summary?.overLimitCount, 1)
+        XCTAssertEqual(
+            summary?.topHeaviestAvatars.first?
+                .triangleEstimate,
+            900
+        )
+        XCTAssertNil(summary?.selfArc)
+    }
+
+    func test1002SelfReportAndLimitPassThrough() {
+        let selfId = UUID()
+        let otherId = UUID()
+        let summary = DiagnosticsArcHostSnapshot.summary(
+            nearbyReports: [
+                report(selfId, score: 5_000),
+                report(otherId, score: 7_000, jelly: true),
+            ],
+            selfReport: report(selfId, score: 5_000),
+            maxComplexityLimit: 0
+        )
+        XCTAssertEqual(summary?.nearbyAvatarCount, 2)
+        XCTAssertEqual(summary?.totalNearbyArc, 12_000)
+        XCTAssertEqual(summary?.selfArc, 5_000)
+        XCTAssertEqual(summary?.jellyDollCount, 1)
+        XCTAssertEqual(summary?.maxComplexityLimit, 0)
+        XCTAssertEqual(
+            summary?.topHeaviestAvatars.last?.isSelf,
+            true
+        )
+    }
+
+    func test1002HostSummaryFeedsPresentationRows() {
+        let summary = DiagnosticsArcHostSnapshot.summary(
+            nearbyReports: [report(UUID(), score: 2_500)],
+            selfReport: nil,
+            maxComplexityLimit: 100_000
+        )
+        let pres = DiagnosticsArcPresentation.make(
+            summary: summary,
+            locale: Locale(identifier: "en_US")
+        )
+        XCTAssertNil(pres.unavailableText)
+        XCTAssertEqual(
+            pres.rows.map(\.identifier),
+            [
+                "diagnostics_arc_nearby_row",
+                "diagnostics_arc_total_row",
+                "diagnostics_arc_jelly_row",
+                "diagnostics_arc_over_row",
+                "diagnostics_arc_limit_row",
+            ]
+        )
+        XCTAssertEqual(pres.rows[1].value, "2,500")
+    }
+}

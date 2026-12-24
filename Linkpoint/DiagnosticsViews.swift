@@ -20,6 +20,15 @@ import SwiftUI
 struct BugReportsView: View {
     @Environment(\.locale) private var locale
     var embeddedInNavigationStack: Bool = false
+    /// Diagnostics ARC snapshot fed by the host that owns
+    /// the live scene (mirror cycle 1003, landing the
+    /// cycle-1002 stage). Nil — the login-host default —
+    /// shows the section's unavailable row rather than
+    /// fabricated zeroes; no environment object is assumed
+    /// here, so hosts without RenderingSettingsStore
+    /// cannot crash on this mount.
+    var arcSummary: AvatarComplexitySummary? = nil
+    var onArcRefresh: (() -> Void)? = nil
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.openURL) private var openURL
     @State private var manualTitle = ""
@@ -107,6 +116,12 @@ struct BugReportsView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                DiagnosticsArcHostSectionView(
+                    summary: arcSummary,
+                    onRefresh: onArcRefresh
+                )
             }
             Section(L10n.Shell.Diagnostics.automaticSending.key) {
                 // Mirror cycle 90 (PR #12): the trunk's bug-
@@ -621,5 +636,152 @@ struct DiagnosticsArcSectionView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("diagnostics_arc_section")
+    }
+}
+
+// Mirror cycle 1003 (iOS): diagnostics ARC host wiring,
+// landing the cycle-1002 stage over the cycle-1000/1001
+// DiagnosticsArcSectionView, which landed unmounted.
+// Callers holding RenderingSettingsStore pass
+// DiagnosticsArcHostSnapshot.summary(prims: snapshot.prims,
+// selfAvatarLocalId: snapshot.selfAvatarLocalId,
+// selfReport: store.resolvedSelfAvatarComplexity,
+// maxComplexityLimit: store.effectiveMaxAvatarComplexity)
+// computed when the sheet is presented — never per frame,
+// never polled, no background work. iOS parameters:
+// single-window sheet, 44pt touch rows via the landed
+// section view, host owns safe areas/detents, refresh is
+// an explicit tap only. No localization keys invented;
+// labels stay host-fed. UNVERIFIED-ON-APPLE.
+
+/// Builds the diagnostics ARC summary snapshot the host
+/// feeds to `DiagnosticsArcSectionView`. Pure value math
+/// over already-evaluated reports, plus one prim-scene
+/// convenience that reuses the landed calculator exactly
+/// as `evaluateSelf` does (same attachment grouping, same
+/// default triangle estimates unless the host supplies a
+/// mesh-aware lookup).
+enum DiagnosticsArcHostSnapshot {
+    /// Deduplicates nearby reports by avatarId — a scene
+    /// snapshot can briefly carry two prims for one avatar
+    /// during a region crossing — keeping the highest
+    /// score, then the highest triangle estimate, then the
+    /// first report seen. Returns nil when there is no
+    /// nearby report and no self report, matching
+    /// `AvatarComplexitySummary.fromReports`.
+    static func summary(
+        nearbyReports: [AvatarComplexityReport],
+        selfReport: AvatarComplexityReport?,
+        maxComplexityLimit: Int =
+            AvatarComplexityCalculator.defaultMaxComplexity
+    ) -> AvatarComplexitySummary? {
+        var byAvatarId: [UUID: AvatarComplexityReport] = [:]
+        for report in nearbyReports {
+            guard let existing = byAvatarId[report.avatarId]
+            else {
+                byAvatarId[report.avatarId] = report
+                continue
+            }
+            if report.score > existing.score
+                || (report.score == existing.score
+                    && report.triangleEstimate
+                        > existing.triangleEstimate) {
+                byAvatarId[report.avatarId] = report
+            }
+        }
+        return AvatarComplexitySummary.fromReports(
+            nearbyReports: byAvatarId,
+            selfReport: selfReport,
+            maxComplexityLimit: maxComplexityLimit
+        )
+    }
+
+    /// Evaluates every avatar prim in a live-scene snapshot
+    /// (self included, so the top-heaviest list can badge
+    /// the resident, matching Android's nearby map) and
+    /// summarises the result. When the host has no fresher
+    /// self report, the evaluated self prim's report stands
+    /// in so the self row is not lost. Call this when the
+    /// diagnostics sheet appears or on an explicit refresh
+    /// tap — it is O(prims) and must not run per frame.
+    static func summary(
+        prims: [WorldRenderPrim],
+        selfAvatarLocalId: Int64?,
+        selfReport: AvatarComplexityReport?,
+        maxComplexityLimit: Int =
+            AvatarComplexityCalculator.defaultMaxComplexity,
+        triangleLookup: ((WorldRenderPrim) -> Int)? = nil
+    ) -> AvatarComplexitySummary? {
+        let grouped =
+            AvatarComplexityCalculator.bodyAttachmentsByOwner(
+                in: prims
+            )
+        var reports: [AvatarComplexityReport] = []
+        var evaluatedSelf: AvatarComplexityReport?
+        for prim in prims where prim.isAvatar {
+            let isSelf = prim.isSelfAvatar
+                || (selfAvatarLocalId != nil
+                    && prim.localId == selfAvatarLocalId)
+            let report = AvatarComplexityCalculator.evaluate(
+                avatar: prim,
+                bodyAttachments: grouped[prim.localId] ?? [],
+                triangleLookup: triangleLookup ?? { candidate in
+                    AvatarComplexityCalculator
+                        .defaultTriangleEstimate(for: candidate)
+                },
+                maxComplexity: maxComplexityLimit,
+                isSelf: isSelf
+            )
+            reports.append(report)
+            if isSelf, evaluatedSelf == nil {
+                evaluatedSelf = report
+            }
+        }
+        return summary(
+            nearbyReports: reports,
+            selfReport: selfReport ?? evaluatedSelf,
+            maxComplexityLimit: maxComplexityLimit
+        )
+    }
+}
+
+/// Host mount for the diagnostics ARC section: resolves the
+/// presentation in the sheet's locale and offers an
+/// explicit refresh tap only when the host supplies one.
+/// No polling, no lifecycle observers — a backgrounded app
+/// does no ARC work for a sheet nobody is looking at.
+struct DiagnosticsArcHostSectionView: View {
+    let summary: AvatarComplexitySummary?
+    var labels = DiagnosticsArcLabels()
+    var refreshLabel = "Refresh"
+    var onRefresh: (() -> Void)?
+
+    @Environment(\.locale) private var locale
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            DiagnosticsArcSectionView(
+                presentation: DiagnosticsArcPresentation.make(
+                    summary: summary,
+                    labels: labels,
+                    locale: locale
+                )
+            )
+            if let onRefresh {
+                Button {
+                    onRefresh()
+                } label: {
+                    Label(
+                        refreshLabel,
+                        systemImage: "arrow.clockwise"
+                    )
+                    .frame(minHeight: 44, alignment: .leading)
+                }
+                .accessibilityIdentifier(
+                    "diagnostics_arc_refresh"
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
