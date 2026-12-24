@@ -2016,3 +2016,49 @@ enum CapabilityAssetDecodePolicy {
         }
     }
 }
+
+// Mirror cycle 993 (Android 11e281be): null-UUID
+// fail-closed policy for capability assets. The null
+// UUID names no asset; callers pass it as "no asset",
+// so a capability cache must never fetch, cache, or
+// record a failure for it, and must never serve a
+// poisoned null-id entry through peek/failure.
+// Android enforces this inside CapabilityAssetCache
+// (requestWithOutcome, forceRetry included, plus
+// peek/failure); iOS still has no CapabilityAssetCache
+// production caller, so -- like the retry (s1827) and
+// decode (s1829) policies above -- this is the policy
+// seam that caller consumes. forceRetry never
+// overrides the refusal.
+enum CapabilityAssetNullIdPolicy {
+    static let nullId = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000000"
+    )!
+
+    static func isNullId(_ id: UUID) -> Bool {
+        id == nullId
+    }
+
+    /// Request gate: false for the null id, so no
+    /// fetch is issued and no cache/failure entry is
+    /// created. forceRetry does not reopen it.
+    static func mayRequest(
+        id: UUID,
+        forceRetry: Bool = false
+    ) -> Bool {
+        _ = forceRetry
+        return !isNullId(id)
+    }
+
+    /// Peek gate: a poisoned null-id entry is never
+    /// served, even if one somehow exists.
+    static func mayServePeek(id: UUID) -> Bool {
+        !isNullId(id)
+    }
+
+    /// Failure gate: no recorded failure is served
+    /// for the null id.
+    static func mayServeFailure(id: UUID) -> Bool {
+        !isNullId(id)
+    }
+}

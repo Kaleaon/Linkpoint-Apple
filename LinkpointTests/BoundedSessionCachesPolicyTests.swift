@@ -317,3 +317,33 @@ final class CapabilityAssetRetryPolicyTests: XCTestCase {
         XCTAssertEqual(cache.entryCount(), 1)
     }
 }
+
+final class CapabilityAssetNullIdPolicyTests: XCTestCase {
+    func testNullIdFailsClosedOnEveryAccess() {
+        let nullId = CapabilityAssetNullIdPolicy.nullId
+        XCTAssertTrue(
+            CapabilityAssetNullIdPolicy.isNullId(nullId))
+        XCTAssertFalse(CapabilityAssetNullIdPolicy
+            .mayRequest(id: nullId))
+        XCTAssertFalse(CapabilityAssetNullIdPolicy
+            .mayRequest(id: nullId, forceRetry: true))
+        XCTAssertFalse(CapabilityAssetNullIdPolicy
+            .mayServePeek(id: nullId))
+        XCTAssertFalse(CapabilityAssetNullIdPolicy
+            .mayServeFailure(id: nullId))
+    }
+
+    func testRealIdPassesEveryAccess() {
+        let id = UUID()
+        XCTAssertFalse(
+            CapabilityAssetNullIdPolicy.isNullId(id))
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .mayRequest(id: id))
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .mayRequest(id: id, forceRetry: true))
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .mayServePeek(id: id))
+        XCTAssertTrue(CapabilityAssetNullIdPolicy
+            .mayServeFailure(id: id))
+    }
+}
