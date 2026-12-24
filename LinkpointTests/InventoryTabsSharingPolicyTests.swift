@@ -890,4 +890,62 @@ final class InventoryUndoStateTests: XCTestCase {
             folderIds: [folderB], itemIds: [itemId])])
         XCTAssertEqual(plan?.plannedCount, 2)
     }
+
+    // Session 1857: bulk recording keeps exactly the
+    // succeeded targets, in selection order; other
+    // bulk actions and a destination-less move record
+    // nothing.
+    func testBulkCommandRecordsSucceededOnly() {
+        let item = InventoryItemInfo(
+            id: itemId, parentId: folderA, name: "Thing",
+            assetType: 6, description: "", assetId: nil)
+        let itemTarget = InventoryTarget.item(item)
+        let folderTarget = InventoryTarget.folder(
+            folder(folderB, parent: root, "B"))
+        XCTAssertEqual(
+            InventoryUndoCommand.bulkCommand(
+                action: .move,
+                targets: [itemTarget, folderTarget],
+                succeededIds: [folderB],
+                destinationFolderId: folderA,
+                destinationName: "A"),
+            .move(entries: [.init(
+                id: folderB, isFolder: true, name: "B",
+                previousParentId: root)],
+                destinationFolderId: folderA,
+                destinationName: "A"))
+        XCTAssertEqual(
+            InventoryUndoCommand.bulkCommand(
+                action: .deleteToTrash,
+                targets: [itemTarget, folderTarget],
+                succeededIds: [folderB, itemId],
+                destinationFolderId: nil,
+                destinationName: ""),
+            .trash(entries: [
+                .init(id: itemId, isFolder: false,
+                      name: "Thing",
+                      previousParentId: folderA),
+                .init(id: folderB, isFolder: true,
+                      name: "B", previousParentId: root),
+            ]))
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .move, targets: [itemTarget],
+            succeededIds: [], destinationFolderId: folderB,
+            destinationName: "B"))
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .move, targets: [itemTarget],
+            succeededIds: [itemId],
+            destinationFolderId: nil,
+            destinationName: ""))
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .share, targets: [itemTarget],
+            succeededIds: [itemId],
+            destinationFolderId: nil,
+            destinationName: ""))
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .wearOrAdd, targets: [itemTarget],
+            succeededIds: [itemId],
+            destinationFolderId: nil,
+            destinationName: ""))
+    }
 }

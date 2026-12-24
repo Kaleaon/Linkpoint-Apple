@@ -188,7 +188,8 @@ private struct InventoryPaneView: View {
     // undo/redo, per pane, memory only -- cleared on
     // disconnect / account switch, pruned on revision.
     // Single-target rename/move/trash record on success;
-    // bulk recording remains owed.
+    // bulk move/trash record succeeded targets only
+    // (session 1857).
     @State private var undoState = InventoryUndoState()
     @State private var filterQuery = ""
     @State private var filterState = InventoryFilterState()
@@ -3089,6 +3090,7 @@ private struct InventoryPaneView: View {
 
         bulkTask = Task { @MainActor in
             var result = InventoryBulkResult()
+            var succeededIds: [UUID] = []
             var done = 0
 
             for step in plan.steps {
@@ -3134,6 +3136,7 @@ private struct InventoryPaneView: View {
                     result.errors.append(stepError)
                 } else {
                     result.succeeded += 1
+                    succeededIds.append(step.id)
                 }
                 done += 1
                 bulkProgressText = plan.progressText(done: done)
@@ -3143,6 +3146,25 @@ private struct InventoryPaneView: View {
             bulkTask = nil
             bulkProgressText = nil
             mutationBusy = false
+
+            // Session 1857: record exactly the bulk
+            // targets that succeeded (even when the
+            // task was cancelled part-way -- those
+            // changes really happened), captured from
+            // the pre-execution targets so previous
+            // parents are the return addresses.
+            if let command = InventoryUndoCommand
+                .bulkCommand(
+                    action: action,
+                    targets: targets,
+                    succeededIds: succeededIds,
+                    destinationFolderId: destinationId,
+                    destinationName: destinationId
+                        .flatMap {
+                            snapshot.folders[$0]?.name
+                        } ?? "") {
+                undoState = undoState.record(command)
+            }
 
             if wasCancelled {
                 return

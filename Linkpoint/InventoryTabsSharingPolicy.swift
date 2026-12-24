@@ -1248,3 +1248,43 @@ extension InventoryUndoCommand {
         return .trash(entries: entries)
     }
 }
+
+// MARK: - Bulk undo recording (session 1857)
+//
+// Host wiring for the c988 factories: a completed
+// bulk move/trash records exactly the targets whose
+// step succeeded, in selection order -- failed,
+// blocked, and never-attempted targets are not
+// recorded, so undo never tries to reverse a change
+// that did not happen. Other bulk actions (wear,
+// detach, share) record nothing. A bulk move without
+// a destination records nothing.
+
+extension InventoryUndoCommand {
+    static func bulkCommand(
+        action: InventoryBulkAction,
+        targets: [InventoryTarget],
+        succeededIds: [UUID],
+        destinationFolderId: UUID?,
+        destinationName: String
+    ) -> InventoryUndoCommand? {
+        let succeeded = Set(succeededIds)
+        let done = targets.filter {
+            succeeded.contains($0.id)
+        }
+        switch action {
+        case .move:
+            guard let destinationFolderId else {
+                return nil
+            }
+            return bulkMoveCommand(
+                targets: done,
+                destinationFolderId: destinationFolderId,
+                destinationName: destinationName)
+        case .deleteToTrash:
+            return bulkTrashCommand(targets: done)
+        case .wearOrAdd, .detach, .share:
+            return nil
+        }
+    }
+}
