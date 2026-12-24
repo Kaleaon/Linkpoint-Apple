@@ -119,3 +119,48 @@ final class SignerGateTests: XCTestCase {
         XCTAssertFalse(SignerGate.selfInstallPathExists)
     }
 }
+
+// Session 1879: ask before installing (Android
+// f64ce4e9). A found update waits in `.available`
+// (the iOS ReadyToInstall analogue); only an
+// explicit install tap may open the App Store
+// hand-off. Checks never confirm an install.
+final class Session1879AskBeforeInstallTests: XCTestCase {
+    private var available: AppUpdateState {
+        .available(
+            release: AppStoreRelease(
+                version: "2.0.1",
+                name: "Linkpoint",
+                appStoreURL: URL(
+                    string: "https://apps.apple.com/app/id1")!
+            ),
+            currentVersion: "2.0.0"
+        )
+    }
+
+    func testAvailableWaitsForExplicitInstallTap() {
+        XCTAssertFalse(
+            AppUpdateController.mayOpenAppStore(
+                state: available,
+                userConfirmedInstall: false))
+        XCTAssertTrue(
+            AppUpdateController.mayOpenAppStore(
+                state: available,
+                userConfirmedInstall: true))
+    }
+
+    func testNoOtherStateOpensEvenWhenConfirmed() {
+        for state in [AppUpdateState.idle, .checking,
+                      .upToDate(version: "2.0.0"),
+                      .failed(message: "x", release: nil)] {
+            XCTAssertFalse(
+                AppUpdateController.mayOpenAppStore(
+                    state: state,
+                    userConfirmedInstall: true))
+            XCTAssertFalse(
+                AppUpdateController.mayOpenAppStore(
+                    state: state,
+                    userConfirmedInstall: false))
+        }
+    }
+}

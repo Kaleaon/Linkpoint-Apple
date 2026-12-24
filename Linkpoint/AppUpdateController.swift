@@ -159,12 +159,39 @@ final class AppUpdateController {
         }
     }
 
+    /// Ask-before-install gate (Android f64ce4e9, session
+    /// 1879): a found update waits in `.available` -- the
+    /// iOS analogue of Android's `ReadyToInstall` -- and
+    /// only an explicit user tap may open the installer
+    /// hand-off. Joe's self-update order is check, show,
+    /// download, verify signature, ask, install; on iOS
+    /// the App Store owns download + signature verify, so
+    /// the ask is the gate alert's "Update now" tap or the
+    /// Settings sheet's "Open App Store" tap. Automatic
+    /// and manual checks only ever reach `.available`;
+    /// they never confirm an install.
+    nonisolated static func mayOpenAppStore(
+        state: AppUpdateState,
+        userConfirmedInstall: Bool
+    ) -> Bool {
+        guard userConfirmedInstall,
+              case .available = state else { return false }
+        return true
+    }
+
     /// Open the release's App Store page in the App Store app.
     /// This is the whole install step on iOS: the App Store
     /// downloads and installs the update; Linkpoint never touches
-    /// the package itself.
-    func openAppStore() {
-        guard case .available(let release, _) = state else { return }
+    /// the package itself. Fails closed unless the caller is
+    /// an explicit install tap (`userConfirmedInstall`), so a
+    /// future automatic caller cannot launch the hand-off
+    /// the moment a check succeeds.
+    func openAppStore(userConfirmedInstall: Bool = false) {
+        guard Self.mayOpenAppStore(
+                  state: state,
+                  userConfirmedInstall: userConfirmedInstall),
+              case .available(let release, _) = state
+        else { return }
         PlatformBridge.openExternalURL(release.appStoreURL)
     }
 

@@ -74,7 +74,7 @@ struct AppUpdateGateModifier: ViewModifier {
                 presenting: availableRelease
             ) { release in
                 Button(L10n.Shell.Updates.updateNow.key) {
-                    controller.openAppStore()
+                    controller.openAppStore(userConfirmedInstall: true)
                 }
                 .accessibilityIdentifier("update_now_button")
                 Button(L10n.Shell.Updates.skipThisVersion.key) {
@@ -228,7 +228,7 @@ struct UpdateSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Button(L10n.Shell.Updates.openAppStore.key) {
-                        controller.openAppStore()
+                        controller.openAppStore(userConfirmedInstall: true)
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
