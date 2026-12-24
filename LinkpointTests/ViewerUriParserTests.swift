@@ -1179,3 +1179,42 @@ final class HopPanelPresentation995Tests: XCTestCase {
         XCTAssertEqual(fallback.stopRows.count, 1)
     }
 }
+
+// Session 1866: hop panel host wiring.
+final class HopPanelHost1866Tests: XCTestCase {
+    func testPerformDispatchesPanelVerbs() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let controller = HopItineraryController(
+            store: HopItineraryFileStore(storageDirectory: dir))
+        let tour = controller.createItinerary(name: "Tour")
+        let model = HopPanelHostModel(
+            state: controller.currentState())
+        XCTAssertEqual(model.presentation.itineraryRows.count, 1)
+        XCTAssertTrue(model.perform(
+            .startItinerary(tour.id), on: controller))
+        XCTAssertEqual(
+            controller.currentState().activeItineraryId, tour.id)
+        XCTAssertFalse(model.perform(
+            .startItinerary("missing"), on: controller))
+        XCTAssertFalse(model.perform(
+            .selectStop("missing"), on: controller))
+        XCTAssertFalse(model.perform(
+            .toggleStopVisited(
+                itineraryId: tour.id, stopId: "missing"),
+            on: controller))
+        XCTAssertTrue(model.perform(.exitItinerary, on: controller))
+        XCTAssertNil(controller.currentState().activeItineraryId)
+    }
+
+    func testSelectStopWithoutSelectionIsNoOp() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        let controller = HopItineraryController(
+            store: HopItineraryFileStore(storageDirectory: dir))
+        let model = HopPanelHostModel(state: HopItineraryUiState())
+        XCTAssertNil(model.presentation.selectedItineraryId)
+        XCTAssertFalse(model.perform(
+            .selectStop("s1"), on: controller))
+    }
+}

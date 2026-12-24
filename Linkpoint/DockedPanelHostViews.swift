@@ -8612,3 +8612,116 @@ struct HopPanelSheetView: View {
     }
 }
 #endif
+
+// MARK: - Hop panel host wiring (session 1866)
+//
+// Android PlacesDrawer wires HopItineraryPanel straight to
+// the controller: onStartItinerary, onExitItinerary,
+// onToggleStopVisited, and onTeleportToStop (dismissing the
+// drawer only when the teleport launched). iOS parity: this
+// pure host model is that wiring for HopPanelSheetView. It
+// never claims the controller single onStateChange slot
+// (HopHudHostView owns it while mounted); the world/Places
+// host supplies the live state snapshot, exactly as the
+// sheet already requires. Selecting a tour starts it
+// (active, unpaused, HUD expanded by the controller), so
+// the sheet local selection and the model selected
+// itinerary agree on the stop rows that follow.
+struct HopPanelHostModel: Equatable, Sendable {
+    let presentation: HopPanelPresentation
+
+    init(
+        state: HopItineraryUiState,
+        selectedItineraryId: String? = nil,
+        labels: HopPanelLabels = HopPanelLabels()
+    ) {
+        presentation = HopPanelPresentation(
+            state: state,
+            selectedItineraryId: selectedItineraryId,
+            labels: labels)
+    }
+
+    enum Action: Equatable, Sendable {
+        case startItinerary(String)
+        case exitItinerary
+        case toggleStopVisited(itineraryId: String, stopId: String)
+        case teleportToStop(itineraryId: String, stopId: String)
+        /// Stop-row tap in the sheet: teleports within the
+        /// model selected (or active) itinerary.
+        case selectStop(String)
+    }
+
+    /// Routes one panel tap to the controller. Returns true
+    /// when the verb applied; for teleport actions that is
+    /// the controller launched verdict, which is what the
+    /// host uses to dismiss the sheet (Android parity:
+    /// dismiss only when launched).
+    @discardableResult
+    func perform(
+        _ action: Action, on controller: HopItineraryController
+    ) -> Bool {
+        switch action {
+        case .startItinerary(let itineraryId):
+            guard controller.currentState().itineraries
+                .contains(where: { $0.id == itineraryId })
+            else { return false }
+            controller.startItinerary(itineraryId: itineraryId)
+            return controller.currentState()
+                .activeItineraryId == itineraryId
+        case .exitItinerary:
+            controller.exitActiveItinerary()
+            return controller.currentState()
+                .activeItineraryId == nil
+        case .toggleStopVisited(let itineraryId, let stopId):
+            guard let itinerary = controller.currentState()
+                .itineraries.first(where: { $0.id == itineraryId }),
+                itinerary.stops.contains(where: { $0.id == stopId })
+            else { return false }
+            controller.toggleStopVisited(
+                itineraryId: itineraryId, stopId: stopId)
+            return true
+        case .teleportToStop(let itineraryId, let stopId):
+            return controller.teleportToStop(
+                itineraryId: itineraryId, stopId: stopId)
+        case .selectStop(let stopId):
+            guard let itineraryId = presentation
+                .selectedItineraryId else { return false }
+            return controller.teleportToStop(
+                itineraryId: itineraryId, stopId: stopId)
+        }
+    }
+}
+
+#if canImport(SwiftUI)
+import SwiftUI
+
+/// SwiftUI host for the Places-sheet hop panel. State is
+/// supplied by the world/Places host that owns the
+/// controller (and its onStateChange slot via
+/// HopHudHostView); this view only dispatches sheet taps
+/// through HopPanelHostModel and reports a launched
+/// teleport so the host can dismiss the sheet.
+struct HopPanelHostView: View {
+    let controller: HopItineraryController
+    let state: HopItineraryUiState
+    var labels: HopPanelLabels = HopPanelLabels()
+    var onTeleportLaunched: () -> Void = {}
+
+    var body: some View {
+        let model = HopPanelHostModel(state: state, labels: labels)
+        HopPanelSheetView(
+            state: state,
+            labels: labels,
+            onSelectItinerary: { itineraryId in
+                model.perform(
+                    .startItinerary(itineraryId), on: controller)
+            },
+            onSelectStop: { stopId in
+                if model.perform(
+                    .selectStop(stopId), on: controller) {
+                    onTeleportLaunched()
+                }
+            })
+    }
+}
+#endif
