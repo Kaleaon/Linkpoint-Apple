@@ -428,3 +428,91 @@ final class AlwaysShowFriends1800Tests: XCTestCase {
         XCTAssertTrue(base(.doNotRender))
     }
 }
+
+// Mirror cycle 998 ARC summary (session 1869).
+final class AvatarComplexitySummary998Tests: XCTestCase {
+    private func report(
+        _ id: String,
+        score: Int,
+        jelly: Bool = false,
+        crasher: Bool = false
+    ) -> AvatarComplexityReport {
+        AvatarComplexityReport(
+            avatarId: UUID(uuidString: id)!,
+            localId: 1,
+            score: score,
+            attachmentCount: 2,
+            triangleEstimate: 300,
+            isJellyDoll: jelly,
+            isCrasherSpike: crasher
+        )
+    }
+
+    func testSummary998NilWhenNoReports() {
+        XCTAssertNil(
+            AvatarComplexitySummary.fromReports(
+                nearbyReports: [:],
+                selfReport: nil
+            )
+        )
+    }
+
+    func testSummary998TotalsCountsAndOrdering() {
+        let a = report(
+            "00000000-0000-0000-0000-00000000000A",
+            score: 130_000,
+            jelly: true
+        )
+        let b = report(
+            "00000000-0000-0000-0000-00000000000B",
+            score: 130_000
+        )
+        let c = report(
+            "00000000-0000-0000-0000-00000000000C",
+            score: -5,
+            crasher: true
+        )
+        let summary = AvatarComplexitySummary.fromReports(
+            nearbyReports: [
+                a.avatarId: a, b.avatarId: b, c.avatarId: c,
+            ],
+            selfReport: b,
+            topLimit: 2
+        )
+        XCTAssertEqual(summary?.nearbyAvatarCount, 3)
+        XCTAssertEqual(summary?.totalNearbyArc, 260_000)
+        XCTAssertEqual(summary?.selfArc, 130_000)
+        XCTAssertEqual(summary?.jellyDollCount, 1)
+        XCTAssertEqual(summary?.overLimitCount, 3)
+        XCTAssertEqual(
+            summary?.topHeaviestAvatars.map(\.avatarId),
+            [a.avatarId, b.avatarId]
+        )
+        XCTAssertEqual(
+            summary?.topHeaviestAvatars.map(\.isSelf),
+            [false, true]
+        )
+        XCTAssertTrue(summary?.hasAnyData == true)
+    }
+
+    func testSummary998ZeroTopLimitAndUnlimitedHeavy() {
+        let a = report(
+            "00000000-0000-0000-0000-00000000000A",
+            score: 999_999
+        )
+        let summary = AvatarComplexitySummary.fromReports(
+            nearbyReports: [a.avatarId: a],
+            selfReport: nil,
+            maxComplexityLimit: 0,
+            topLimit: 0
+        )
+        XCTAssertEqual(summary?.topHeaviestAvatars.count, 0)
+        XCTAssertEqual(summary?.overLimitCount, 0)
+        XCTAssertFalse(
+            AvatarComplexityCalculator.isHeavy(
+                report: a,
+                maxComplexity: 0
+            )
+        )
+    }
+}

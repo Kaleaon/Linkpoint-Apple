@@ -393,3 +393,175 @@ enum AvatarComplexityCalculator {
         return UUID(uuid: bytes)
     }
 }
+
+// Mirror cycle 998 (iOS), landed session 1869, for
+// Linkpoint/AvatarComplexityCalculator.swift — Android
+// 5763cf99..95b6e7de telemetry ARC summary
+// (SceneDiagnostics.kt AvatarComplexitySummary.fromReports,
+// AvatarComplexity.isHeavy). Audit @30323f76: iOS has
+// AvatarComplexityReport + calculator constants but no
+// summary aggregate, no report-level isHeavy, no
+// top-heaviest ordering. Append-only; no pbxproj change.
+// iOS parameters: pure value types for the single-window
+// diagnostics sheet; no touch/safe-area/lifecycle surface
+// invented here — the sheet caller owns presentation.
+// UNVERIFIED-ON-APPLE (no Xcode on this VM).
+
+/// Immutable summary entry for one heavy avatar in
+/// `AvatarComplexitySummary`.
+struct AvatarComplexityEntry: Equatable, Sendable {
+    let avatarId: UUID
+    let score: Int
+    let attachmentCount: Int
+    let triangleEstimate: Int
+    let isJellyDoll: Bool
+    let isOverLimit: Bool
+    let isCrasherSpike: Bool
+    let isSelf: Bool
+
+    init(
+        avatarId: UUID,
+        score: Int,
+        attachmentCount: Int,
+        triangleEstimate: Int,
+        isJellyDoll: Bool,
+        isOverLimit: Bool,
+        isCrasherSpike: Bool = false,
+        isSelf: Bool = false
+    ) {
+        self.avatarId = avatarId
+        self.score = score
+        self.attachmentCount = attachmentCount
+        self.triangleEstimate = triangleEstimate
+        self.isJellyDoll = isJellyDoll
+        self.isOverLimit = isOverLimit
+        self.isCrasherSpike = isCrasherSpike
+        self.isSelf = isSelf
+    }
+}
+
+/// Immutable snapshot of nearby and self Avatar Rendering
+/// Cost (ARC) telemetry, including capped/JellyDoll counts
+/// and a bounded list of the heaviest avatars.
+struct AvatarComplexitySummary: Equatable, Sendable {
+    static let defaultTopHeaviestLimit: Int = 5
+
+    let nearbyAvatarCount: Int
+    let totalNearbyArc: Int64
+    let selfArc: Int?
+    let jellyDollCount: Int
+    let overLimitCount: Int
+    let maxComplexityLimit: Int
+    let topHeaviestAvatars: [AvatarComplexityEntry]
+
+    var hasAnyData: Bool {
+        nearbyAvatarCount > 0 || selfArc != nil
+            || !topHeaviestAvatars.isEmpty
+    }
+
+    init(
+        nearbyAvatarCount: Int = 0,
+        totalNearbyArc: Int64 = 0,
+        selfArc: Int? = nil,
+        jellyDollCount: Int = 0,
+        overLimitCount: Int = 0,
+        maxComplexityLimit: Int =
+            AvatarComplexityCalculator.defaultMaxComplexity,
+        topHeaviestAvatars: [AvatarComplexityEntry] = []
+    ) {
+        self.nearbyAvatarCount = nearbyAvatarCount
+        self.totalNearbyArc = totalNearbyArc
+        self.selfArc = selfArc
+        self.jellyDollCount = jellyDollCount
+        self.overLimitCount = overLimitCount
+        self.maxComplexityLimit = maxComplexityLimit
+        self.topHeaviestAvatars = topHeaviestAvatars
+    }
+
+    /// Builds a summary from evaluated nearby reports and an
+    /// optional self report. Returns nil when neither exists.
+    /// Ordering and clamps mirror Android verbatim: total
+    /// sums non-negative scores only, top-heaviest sorts by
+    /// score descending then avatarId string ascending,
+    /// a non-positive top limit yields an empty list.
+    static func fromReports(
+        nearbyReports: [UUID: AvatarComplexityReport],
+        selfReport: AvatarComplexityReport?,
+        maxComplexityLimit: Int =
+            AvatarComplexityCalculator.defaultMaxComplexity,
+        topLimit: Int = defaultTopHeaviestLimit
+    ) -> AvatarComplexitySummary? {
+        if nearbyReports.isEmpty && selfReport == nil {
+            return nil
+        }
+        var totalNearbyArc: Int64 = 0
+        var jellyDollCount = 0
+        var overLimitCount = 0
+        for report in nearbyReports.values {
+            totalNearbyArc += Int64(max(report.score, 0))
+            if report.isJellyDoll { jellyDollCount += 1 }
+            if AvatarComplexityCalculator.isHeavy(
+                report: report,
+                maxComplexity: maxComplexityLimit
+            ) {
+                overLimitCount += 1
+            }
+        }
+        let safeLimit = max(topLimit, 0)
+        let topHeaviest: [AvatarComplexityEntry]
+        if safeLimit == 0 || nearbyReports.isEmpty {
+            topHeaviest = []
+        } else {
+            topHeaviest = nearbyReports.values
+                .sorted { lhs, rhs in
+                    if lhs.score != rhs.score {
+                        return lhs.score > rhs.score
+                    }
+                    return lhs.avatarId.uuidString
+                        < rhs.avatarId.uuidString
+                }
+                .prefix(safeLimit)
+                .map { report in
+                    AvatarComplexityEntry(
+                        avatarId: report.avatarId,
+                        score: report.score,
+                        attachmentCount: report.attachmentCount,
+                        triangleEstimate: report.triangleEstimate,
+                        isJellyDoll: report.isJellyDoll,
+                        isOverLimit:
+                            AvatarComplexityCalculator.isHeavy(
+                                report: report,
+                                maxComplexity: maxComplexityLimit
+                            ),
+                        isCrasherSpike: report.isCrasherSpike,
+                        isSelf: selfReport != nil
+                            && report.avatarId
+                                == selfReport?.avatarId
+                    )
+                }
+        }
+        return AvatarComplexitySummary(
+            nearbyAvatarCount: nearbyReports.count,
+            totalNearbyArc: totalNearbyArc,
+            selfArc: selfReport?.score,
+            jellyDollCount: jellyDollCount,
+            overLimitCount: overLimitCount,
+            maxComplexityLimit: maxComplexityLimit,
+            topHeaviestAvatars: topHeaviest
+        )
+    }
+}
+
+extension AvatarComplexityCalculator {
+    /// True when the report exceeds `maxComplexity` (when
+    /// positive) or triggers a crasher spike, matching
+    /// Android `AvatarComplexity.isHeavy` / Nearby Radar
+    /// HEAVY criteria. Distinct from `isHeavyAttachment`.
+    static func isHeavy(
+        report: AvatarComplexityReport,
+        maxComplexity: Int = defaultMaxComplexity
+    ) -> Bool {
+        report.isCrasherSpike
+            || (maxComplexity > 0 && report.score > maxComplexity)
+    }
+}
