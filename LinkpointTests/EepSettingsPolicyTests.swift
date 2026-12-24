@@ -811,3 +811,38 @@ final class Mirror1004ScriptAssetSentinelTests: XCTestCase {
             .missingAssetError)
     }
 }
+
+/// Session 1877 (Android 60efefd2): sentinel
+/// `new_asset` ids from script/notecard saves
+/// are masked exactly like the null UUID.
+final class Session1877NewTextAssetIdTests: XCTestCase {
+    private let sentinels = [
+        AvatarTextureSlots.nullId,
+        AvatarTextureSlots.blankId,
+        AvatarTextureSlots.imgInvisible,
+        AvatarTextureSlots.imgTransparent,
+        AvatarTextureSlots.bomHead,
+        AvatarTextureSlots.bomAux3,
+    ]
+    private let ordinary = UUID(uuidString:
+        "00000000-0000-0000-0000-000000000187")!
+
+    func test1877SentinelNewAssetMasked() {
+        for id in sentinels {
+            XCTAssertNil(
+                CapabilityAssetSentinelPolicy
+                    .newTextAssetIdAfterSave(id),
+                "\(id)")
+        }
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .newTextAssetIdAfterSave(nil))
+    }
+
+    func test1877OrdinaryNewAssetKept() {
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .newTextAssetIdAfterSave(ordinary),
+            ordinary)
+    }
+}

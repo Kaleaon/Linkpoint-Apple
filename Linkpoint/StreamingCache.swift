@@ -2260,6 +2260,23 @@ enum CapabilityAssetSentinelPolicy {
         return id
     }
 
+    /// Session 1877 (Android 60efefd2): the
+    /// `new_asset` id from a script/notecard save,
+    /// masked exactly like the null UUID when it is
+    /// a blank/invisible/transparent/BoM sentinel.
+    /// A sentinel names no readable text asset, so
+    /// it must never be cached under a sentinel
+    /// script/notecard key, stamped onto the
+    /// inventory/task item, or handed back as the
+    /// new asset id; callers fall back to refresh.
+    /// Texture uploads do not use this: blank and
+    /// invisible are real texture assets there.
+    static func newTextAssetIdAfterSave(
+        _ id: UUID?
+    ) -> UUID? {
+        readableAssetId(id)
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.

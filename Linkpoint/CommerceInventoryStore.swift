@@ -4848,6 +4848,12 @@ final class CommerceInventoryStore {
         guard hasActiveSession else {
             throw InventoryBridgeError.noSession
         }
+        // Session 1877 (Android 60efefd2): a
+        // sentinel new_asset from a script save is
+        // masked like the null UUID -- never
+        // stamped or matched on; refresh instead.
+        let readableAssetId = CapabilityAssetSentinelPolicy
+            .newTextAssetIdAfterSave(completion.assetId)
         if let itemId = completion.inventoryItemId {
             let created = InventoryItemInfo(
                 id: itemId,
@@ -4855,7 +4861,8 @@ final class CommerceInventoryStore {
                 name: cleanedName,
                 assetType: InventoryActionLogic.assetScript,
                 description: cleanedDescription,
-                assetId: completion.assetId,
+                assetId: readableAssetId
+                    ?? InventoryStreaming.nullUuid,
                 invType: InventoryActionLogic.assetScript
             )
             upsertLocalInventoryItem(created)
@@ -4863,8 +4870,9 @@ final class CommerceInventoryStore {
             return created
         }
         await refreshFolderBestEffort(folderId)
-        if let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
-            $0.assetType == InventoryActionLogic.assetScript && $0.assetId == completion.assetId
+        if let readableAssetId,
+           let matched = (inventorySnapshot.items[folderId] ?? []).first(where: {
+            $0.assetType == InventoryActionLogic.assetScript && $0.assetId == readableAssetId
         }) {
             return matched
         }
@@ -4874,7 +4882,8 @@ final class CommerceInventoryStore {
             name: cleanedName,
             assetType: InventoryActionLogic.assetScript,
             description: cleanedDescription,
-            assetId: completion.assetId,
+            assetId: readableAssetId
+                ?? InventoryStreaming.nullUuid,
             invType: InventoryActionLogic.assetScript
         )
         upsertLocalInventoryItem(fallback)
@@ -5242,9 +5251,14 @@ final class CommerceInventoryStore {
         }
 
         if let handler = onSaveNotecardText {
-            let newAssetId = try await handler(item.id, body, resolvedBlock)
+            let savedAssetId = try await handler(item.id, body, resolvedBlock)
             guard hasActiveSession else { throw InventoryBridgeError.noSession }
-            if let newAssetId, newAssetId != InventoryStreaming.nullUuid {
+            // Session 1877 (Android 60efefd2): a
+            // sentinel new_asset is masked like the
+            // null UUID -- never stamped onto the
+            // item, whose existing asset id stands.
+            if let newAssetId = CapabilityAssetSentinelPolicy
+                .newTextAssetIdAfterSave(savedAssetId) {
                 let updated = InventoryItemInfo(
                     id: item.id,
                     parentId: item.parentId,
@@ -5282,11 +5296,15 @@ final class CommerceInventoryStore {
         await refreshFolderBestEffort(item.parentId)
     }
 
+    /// Returns the readable new asset id, or nil
+    /// when the simulator masked `new_asset` to a
+    /// sentinel (Android 60efefd2); the caller
+    /// refreshes instead of stamping a sentinel.
     func uploadNotecardUpdateViaCapability(
         itemId: UUID,
         body: String,
         embeddedItemsBlock: [UInt8]?
-    ) async throws -> UUID {
+    ) async throws -> UUID? {
         guard let capUrl = updateNotecardAgentInventoryCapUrl else {
             throw InventoryBridgeError.noUpdateNotecardCap
         }
@@ -5309,7 +5327,8 @@ final class CommerceInventoryStore {
                 encodedNotecardData: encodedPayload,
                 endpointPolicy: endpointSecurityPolicy
             )
-            return completion.assetId
+            return CapabilityAssetSentinelPolicy
+                .newTextAssetIdAfterSave(completion.assetId)
         } catch let error as AssetUploadBridgeError {
             throw InventoryBridgeError.notecardUploadFailed(error.localizedDescription)
         }
