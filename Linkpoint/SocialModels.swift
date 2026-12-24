@@ -694,8 +694,11 @@ public struct ResidentProfileDetails: Equatable, Sendable {
         self.bornOn = bornOn
         self.partnerId = partnerId
         self.profileUrl = profileUrl
-        self.imageId = imageId
-        self.firstLifeImageId = firstLifeImageId
+        self.imageId =
+            CapabilityAssetSentinelPolicy.profileImageId(imageId)
+        self.firstLifeImageId =
+            CapabilityAssetSentinelPolicy
+                .profileImageId(firstLifeImageId)
         self.picks = picks
         self.classifieds = classifieds
         self.picksLoadState = picksLoadState ?? (picks.isEmpty ? .empty(message: nil) : .loaded(picks))
@@ -727,8 +730,11 @@ public struct ResidentProfileEditDraft: Equatable, Sendable {
         self.about = about
         self.firstLifeAbout = firstLifeAbout
         self.allowPublish = allowPublish
-        self.imageId = imageId == ResidentProfile.nilUUID ? nil : imageId
-        self.firstLifeImageId = firstLifeImageId == ResidentProfile.nilUUID ? nil : firstLifeImageId
+        self.imageId =
+            CapabilityAssetSentinelPolicy.profileImageId(imageId)
+        self.firstLifeImageId =
+            CapabilityAssetSentinelPolicy
+                .profileImageId(firstLifeImageId)
         self.profileUrl = profileUrl
     }
 }
@@ -770,8 +776,15 @@ public enum AgentProfileUpdateCodec {
         let escapedAbout = LlsdXmlCodec.xmlEscape(draft.about)
         let escapedFirstLife = LlsdXmlCodec.xmlEscape(draft.firstLifeAbout)
         let publishTag = draft.allowPublish ? "<boolean>1</boolean>" : "<boolean>0</boolean>"
-        let slImageId = (draft.imageId ?? ResidentProfile.nilUUID).uuidString.lowercased()
-        let flImageId = (draft.firstLifeImageId ?? ResidentProfile.nilUUID).uuidString.lowercased()
+        // Re-mask at encode: draft image ids are
+        // mutable vars, so a BoM sentinel assigned
+        // after init must still never go outbound.
+        let slImageId = (CapabilityAssetSentinelPolicy
+            .profileImageId(draft.imageId)
+            ?? ResidentProfile.nilUUID).uuidString.lowercased()
+        let flImageId = (CapabilityAssetSentinelPolicy
+            .profileImageId(draft.firstLifeImageId)
+            ?? ResidentProfile.nilUUID).uuidString.lowercased()
         let safeUrl = normalizedProfileUrl(draft.profileUrl) ?? ""
         let escapedUrl = LlsdXmlCodec.xmlEscape(safeUrl)
         return """
@@ -1312,8 +1325,11 @@ public struct ResidentProfile: Identifiable, Equatable, Sendable {
         self.bornOn = bornOn
         self.partnerId = partnerId
         self.profileUrl = profileUrl
-        self.imageId = imageId == Self.nilUUID ? nil : imageId
-        self.firstLifeImageId = firstLifeImageId == Self.nilUUID ? nil : firstLifeImageId
+        self.imageId =
+            CapabilityAssetSentinelPolicy.profileImageId(imageId)
+        self.firstLifeImageId =
+            CapabilityAssetSentinelPolicy
+                .profileImageId(firstLifeImageId)
         self.picks = picks
         self.classifieds = classifieds
         self.groups = groups

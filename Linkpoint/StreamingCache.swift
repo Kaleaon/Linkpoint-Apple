@@ -2397,6 +2397,22 @@ enum CapabilityAssetSentinelPolicy {
         uploadCompletionAssetId(id, assetType: "texture")
     }
 
+    // Session 1882 (Android c033b24f): the same
+    // texture rule for profile / First Life image
+    // ids -- a BoM sentinel names no profile photo,
+    // so it masks like the null UUID inbound
+    // (AvatarPropertiesReply-shaped details) and
+    // outbound (profile update encode), while
+    // blank/invisible stay real.
+
+    /// Profile/FL image texture id: nil for a
+    /// missing, null, or BoM sentinel id.
+    static func profileImageId(
+        _ id: UUID?
+    ) -> UUID? {
+        snapshotOrInsigniaId(id)
+    }
+
     /// Task-transfer refusal, checked before
     /// connecting: a sentinel task or item id can
     /// never name a task prim or task-inventory item.

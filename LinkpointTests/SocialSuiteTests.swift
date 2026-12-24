@@ -1841,3 +1841,50 @@ final class Session1881SnapshotInsigniaTests: XCTestCase {
                        AvatarTextureSlots.imgInvisible)
     }
 }
+
+final class Session1882ProfileImageTests: XCTestCase {
+    func testDetailsAndProfileMaskBomKeepInvisible() {
+        let details = ResidentProfileDetails(
+            imageId: AvatarTextureSlots.bomUpper,
+            firstLifeImageId: AvatarTextureSlots.bomHead)
+        XCTAssertNil(details.imageId)
+        XCTAssertNil(details.firstLifeImageId)
+        let kept = ResidentProfileDetails(
+            imageId: AvatarTextureSlots.imgInvisible,
+            firstLifeImageId: AvatarTextureSlots.imgInvisible)
+        XCTAssertEqual(kept.imageId,
+                       AvatarTextureSlots.imgInvisible)
+        XCTAssertEqual(kept.firstLifeImageId,
+                       AvatarTextureSlots.imgInvisible)
+        let profile = ResidentProfile(
+            id: UUID(), displayName: "Resident",
+            isFriend: false, isOnline: nil,
+            distanceMeters: nil, sharedGroups: [],
+            imageId: AvatarTextureSlots.bomLower,
+            firstLifeImageId: ResidentProfile.nilUUID)
+        XCTAssertNil(profile.imageId)
+        XCTAssertNil(profile.firstLifeImageId)
+    }
+
+    func testDraftInitAndEncodeMaskBom() {
+        var draft = ResidentProfileEditDraft(
+            about: "hi",
+            imageId: AvatarTextureSlots.bomUpper,
+            firstLifeImageId: AvatarTextureSlots.imgInvisible)
+        XCTAssertNil(draft.imageId)
+        XCTAssertEqual(draft.firstLifeImageId,
+                       AvatarTextureSlots.imgInvisible)
+        // Post-init assignment is re-masked at encode.
+        draft.imageId = AvatarTextureSlots.bomHead
+        let xml = AgentProfileUpdateCodec.encodeLlsdXml(draft)
+        XCTAssertTrue(xml.contains(
+            "<key>sl_image_id</key><uuid>"
+                + "00000000-0000-0000-0000-000000000000</uuid>"))
+        XCTAssertTrue(xml.contains(
+            AvatarTextureSlots.imgInvisible
+                .uuidString.lowercased()))
+        XCTAssertFalse(xml.contains(
+            AvatarTextureSlots.bomHead
+                .uuidString.lowercased()))
+    }
+}
