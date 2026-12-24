@@ -116,6 +116,38 @@ final class InventoryThumbnailSyncTests: XCTestCase {
         XCTAssertFalse(clearZeroXml.contains("asset_id"))
     }
 
+    // Session 1880: BoM sentinel thumbnail ids mask like
+    // the null UUID (Android fd4dbea4); blank/invisible
+    // stay real thumbnail textures.
+    func testThumbnailBoMSentinelMasksLikeNilUuid() {
+        XCTAssertNil(LlsdXmlCodec.normalizeThumbnailId(
+            AvatarTextureSlots.bomHead))
+        XCTAssertNil(LlsdXmlCodec.normalizeThumbnailId(
+            AvatarTextureSlots.bomUpper))
+        XCTAssertNil(LlsdXmlCodec.parseThumbnailId(
+            fromRawValue: ["asset_id":
+                AvatarTextureSlots.bomHead.uuidString]))
+        XCTAssertNil(LlsdXmlCodec.parseThumbnailId(
+            fromRawValue: AvatarTextureSlots.bomUpper))
+        XCTAssertEqual(
+            LlsdXmlCodec.parseThumbnailId(
+                fromRawValue: ["asset_id":
+                    AvatarTextureSlots.blankId.uuidString]),
+            AvatarTextureSlots.blankId)
+        XCTAssertEqual(
+            LlsdXmlCodec.parseThumbnailId(
+                fromRawValue: ["asset_id":
+                    AvatarTextureSlots.imgInvisible.uuidString]),
+            AvatarTextureSlots.imgInvisible)
+        let clearBomXml = String(
+            data: LlsdXmlCodec.encodeThumbnailPatch(
+                thumbnailId: AvatarTextureSlots.bomHead),
+            encoding: .utf8) ?? ""
+        XCTAssertTrue(
+            clearBomXml.contains("<key>thumbnail</key><map></map>"))
+        XCTAssertFalse(clearBomXml.contains("asset_id"))
+    }
+
     // MARK: - AISv3 GET Category Thumbnail Parsing
 
     func testParseAisCategoryThumbnailsXmlEmbedded() {

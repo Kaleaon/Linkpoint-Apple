@@ -265,14 +265,25 @@ enum LlsdXmlCodec {
         let itemThumbnails: [UUID: UUID?]
     }
 
-    /// Normalizes a thumbnail UUID, mapping `nil` and `nilUuid` to `nil`.
+    /// Normalizes a thumbnail UUID, mapping `nil`, `nilUuid`,
+    /// and BoM sentinels (`IMG_USE_BAKED_*`) to `nil`
+    /// (session 1880, Android fd4dbea4): a BoM sentinel
+    /// names no thumbnail texture, so it clears like the
+    /// null UUID at every layer this choke point feeds --
+    /// inbound AIS parsing, folder/item thumbnail PATCH
+    /// encoding, overlay application, and lookbook sync.
+    /// Blank/invisible stay real thumbnail textures, as on
+    /// texture uploads.
     static func normalizeThumbnailId(_ uuid: UUID?) -> UUID? {
-        guard let uuid, uuid != nilUuid else { return nil }
+        guard let uuid, uuid != nilUuid,
+              !AvatarTextureSlots.isBomSentinel(uuid)
+        else { return nil }
         return uuid
     }
 
     /// Parses an AISv3 / LLSD inventory `thumbnail` value into a non-nil `UUID`,
-    /// or `nil` when absent, empty, malformed, or equal to `nilUuid`.
+    /// or `nil` when absent, empty, malformed, equal to `nilUuid`, or a BoM
+    /// sentinel (blank/invisible stay real thumbnail textures).
     ///
     /// Official Second Life Viewer encodes thumbnails as a map
     /// `{"asset_id": <uuid>}` (or an empty map `{}` when cleared). Direct
@@ -303,7 +314,7 @@ enum LlsdXmlCodec {
     /// Encodes an AISv3 `PATCH /category/{id}` or `PATCH /item/{id}` thumbnail
     /// payload as LLSD XML:
     /// - non-nil UUID: `{"thumbnail": {"asset_id": <uuid>}}`
-    /// - nil or nil UUID: `{"thumbnail": {}}`
+    /// - nil, nil UUID, or BoM sentinel: `{"thumbnail": {}}`
     static func encodeThumbnailPatch(thumbnailId: UUID?) -> Data {
         let xml: String
         if let effective = normalizeThumbnailId(thumbnailId) {
