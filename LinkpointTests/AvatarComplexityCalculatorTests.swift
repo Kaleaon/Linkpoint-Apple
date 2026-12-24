@@ -516,3 +516,100 @@ final class AvatarComplexitySummary998Tests: XCTestCase {
         )
     }
 }
+
+// Mirror cycle 1000 stage tests, landed cycle 1001.
+// Appended to AvatarComplexityCalculatorTests.swift
+// (already imports the app module; no pbxproj change).
+
+
+final class Mirror1000DiagnosticsArcTests: XCTestCase {
+    private let en = Locale(identifier: "en_US")
+
+    func test1000UnavailableForNilAndEmptySummary() {
+        let nilCase = DiagnosticsArcPresentation.make(
+            summary: nil, locale: en
+        )
+        XCTAssertNotNil(nilCase.unavailableText)
+        XCTAssertTrue(nilCase.rows.isEmpty)
+        XCTAssertTrue(nilCase.topRows.isEmpty)
+        XCTAssertNil(nilCase.topTitle)
+
+        let empty = DiagnosticsArcPresentation.make(
+            summary: AvatarComplexitySummary(), locale: en
+        )
+        XCTAssertNotNil(empty.unavailableText)
+        XCTAssertTrue(empty.rows.isEmpty)
+    }
+
+    func test1000RowsSelfLimitAndTopBadges() {
+        let heavyId = UUID(
+            uuidString: "00000000-0000-0000-0000-0000000000AA"
+        )!
+        let summary = AvatarComplexitySummary(
+            nearbyAvatarCount: 3,
+            totalNearbyArc: 1_234_567,
+            selfArc: 42_000,
+            jellyDollCount: 1,
+            overLimitCount: 2,
+            maxComplexityLimit: 100_000,
+            topHeaviestAvatars: [
+                AvatarComplexityEntry(
+                    avatarId: heavyId,
+                    score: 900_000,
+                    attachmentCount: 12,
+                    triangleEstimate: 345_678,
+                    isJellyDoll: true,
+                    isOverLimit: true,
+                    isCrasherSpike: true,
+                    isSelf: true
+                )
+            ]
+        )
+        let pres = DiagnosticsArcPresentation.make(
+            summary: summary, locale: en
+        )
+        XCTAssertNil(pres.unavailableText)
+        XCTAssertEqual(
+            pres.rows.map(\.identifier),
+            [
+                "diagnostics_arc_nearby_row",
+                "diagnostics_arc_total_row",
+                "diagnostics_arc_self_row",
+                "diagnostics_arc_jelly_row",
+                "diagnostics_arc_over_row",
+                "diagnostics_arc_limit_row",
+            ]
+        )
+        XCTAssertEqual(pres.rows[1].value, "1,234,567")
+        XCTAssertEqual(pres.rows[5].value, "100,000")
+        XCTAssertEqual(pres.topRows.count, 1)
+        XCTAssertEqual(pres.topRows[0].scoreText, "900,000")
+        XCTAssertEqual(
+            pres.topRows[0].badges,
+            ["You", "JellyDoll", "Over limit", "Crasher spike"]
+        )
+        XCTAssertTrue(
+            pres.topRows[0].identifier.hasSuffix(heavyId.uuidString)
+        )
+    }
+
+    func test1000NoSelfRowAndUnlimitedLimit() {
+        let summary = AvatarComplexitySummary(
+            nearbyAvatarCount: 1,
+            totalNearbyArc: 10,
+            selfArc: nil,
+            maxComplexityLimit: 0
+        )
+        let pres = DiagnosticsArcPresentation.make(
+            summary: summary, locale: en
+        )
+        XCTAssertFalse(
+            pres.rows.contains {
+                $0.identifier == "diagnostics_arc_self_row"
+            }
+        )
+        XCTAssertEqual(pres.rows.last?.value, "Unlimited")
+        XCTAssertNil(pres.topTitle)
+        XCTAssertTrue(pres.topRows.isEmpty)
+    }
+}

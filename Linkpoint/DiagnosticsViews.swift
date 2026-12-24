@@ -14,6 +14,7 @@
 // pins: the sheet renders, the toggle + field persist, the manual
 // composer sends, the list refreshes after a flush.
 
+import Foundation
 import SwiftUI
 
 struct BugReportsView: View {
@@ -411,5 +412,214 @@ struct BugReportsView: View {
     private static func dateString(epochMs: Int64) -> String {
         let date = Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000)
         return date.formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+// Mirror cycle 1000 stage, landed cycle 1001 (iOS): diagnostics-sheet ARC caller
+// presentation over AvatarComplexitySummary (s1869, 6d6acbdd).
+// Appended to Linkpoint/DiagnosticsViews.swift
+// (already in pbxproj; no new file). The diagnostics host owns
+// sheet presentation, safe areas, and supplying a fresh summary
+// snapshot; this section never polls, never claims a controller
+// slot, and invents no localization keys — labels are host-fed
+// so per-locale resolution stays with the catalog owner.
+
+
+/// Host-supplied labels for the diagnostics ARC section.
+/// English defaults only; no new catalog keys are invented.
+struct DiagnosticsArcLabels {
+    var title = "Avatar Rendering Cost"
+    var unavailable = "No avatar complexity data yet"
+    var nearbyAvatars = "Nearby avatars"
+    var totalNearbyArc = "Total nearby ARC"
+    var selfArc = "Your ARC"
+    var jellyDolls = "JellyDolls"
+    var overLimit = "Over limit"
+    var complexityLimit = "Complexity limit"
+    var unlimited = "Unlimited"
+    var topHeaviest = "Heaviest nearby"
+    var selfBadge = "You"
+    var jellyBadge = "JellyDoll"
+    var overBadge = "Over limit"
+    var crasherBadge = "Crasher spike"
+    var attachments = "attachments"
+    var triangles = "tris"
+}
+
+/// One label/value row of the diagnostics ARC section.
+struct DiagnosticsArcRow: Equatable, Sendable {
+    let identifier: String
+    let label: String
+    let value: String
+}
+
+/// One top-heaviest avatar row, badges in fixed order:
+/// self, JellyDoll, over-limit, crasher spike.
+struct DiagnosticsArcTopRow: Equatable, Sendable {
+    let identifier: String
+    let avatarId: UUID
+    let scoreText: String
+    let detailText: String
+    let badges: [String]
+}
+
+/// Pure presentation for the diagnostics ARC section.
+/// A nil summary, or one with no data, yields only the
+/// unavailable state — never fabricated zeroes presented
+/// as measured telemetry.
+struct DiagnosticsArcPresentation: Equatable, Sendable {
+    let title: String
+    let unavailableText: String?
+    let rows: [DiagnosticsArcRow]
+    let topTitle: String?
+    let topRows: [DiagnosticsArcTopRow]
+
+    static func make(
+        summary: AvatarComplexitySummary?,
+        labels: DiagnosticsArcLabels = DiagnosticsArcLabels(),
+        locale: Locale = .current
+    ) -> DiagnosticsArcPresentation {
+        guard let summary, summary.hasAnyData else {
+            return DiagnosticsArcPresentation(
+                title: labels.title,
+                unavailableText: labels.unavailable,
+                rows: [],
+                topTitle: nil,
+                topRows: []
+            )
+        }
+        var rows: [DiagnosticsArcRow] = [
+            DiagnosticsArcRow(
+                identifier: "diagnostics_arc_nearby_row",
+                label: labels.nearbyAvatars,
+                value: format(Int64(summary.nearbyAvatarCount), locale)
+            ),
+            DiagnosticsArcRow(
+                identifier: "diagnostics_arc_total_row",
+                label: labels.totalNearbyArc,
+                value: format(summary.totalNearbyArc, locale)
+            ),
+        ]
+        if let selfArc = summary.selfArc {
+            rows.append(DiagnosticsArcRow(
+                identifier: "diagnostics_arc_self_row",
+                label: labels.selfArc,
+                value: format(Int64(selfArc), locale)
+            ))
+        }
+        rows.append(DiagnosticsArcRow(
+            identifier: "diagnostics_arc_jelly_row",
+            label: labels.jellyDolls,
+            value: format(Int64(summary.jellyDollCount), locale)
+        ))
+        rows.append(DiagnosticsArcRow(
+            identifier: "diagnostics_arc_over_row",
+            label: labels.overLimit,
+            value: format(Int64(summary.overLimitCount), locale)
+        ))
+        rows.append(DiagnosticsArcRow(
+            identifier: "diagnostics_arc_limit_row",
+            label: labels.complexityLimit,
+            value: summary.maxComplexityLimit > 0
+                ? format(Int64(summary.maxComplexityLimit), locale)
+                : labels.unlimited
+        ))
+        let topRows = summary.topHeaviestAvatars.map { entry in
+            var badges: [String] = []
+            if entry.isSelf { badges.append(labels.selfBadge) }
+            if entry.isJellyDoll { badges.append(labels.jellyBadge) }
+            if entry.isOverLimit { badges.append(labels.overBadge) }
+            if entry.isCrasherSpike {
+                badges.append(labels.crasherBadge)
+            }
+            return DiagnosticsArcTopRow(
+                identifier:
+                    "diagnostics_arc_top_\(entry.avatarId.uuidString)",
+                avatarId: entry.avatarId,
+                scoreText: format(Int64(entry.score), locale),
+                detailText:
+                    "\(format(Int64(entry.attachmentCount), locale)) "
+                    + "\(labels.attachments) · "
+                    + "\(format(Int64(entry.triangleEstimate), locale)) "
+                    + labels.triangles,
+                badges: badges
+            )
+        }
+        return DiagnosticsArcPresentation(
+            title: labels.title,
+            unavailableText: nil,
+            rows: rows,
+            topTitle: topRows.isEmpty ? nil : labels.topHeaviest,
+            topRows: topRows
+        )
+    }
+
+    private static func format(_ value: Int64, _ locale: Locale) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = locale
+        return formatter.string(from: NSNumber(value: value))
+            ?? "\(value)"
+    }
+}
+
+/// Diagnostics-sheet ARC section. Single-window iOS sheet
+/// parameters: 44pt minimum row height for touch targets,
+/// host owns safe-area insets and sheet detents, no polling
+/// or background work — the host feeds each fresh snapshot.
+struct DiagnosticsArcSectionView: View {
+    let presentation: DiagnosticsArcPresentation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(presentation.title)
+                .font(.headline)
+                .accessibilityIdentifier("diagnostics_arc_title")
+            if let unavailableText = presentation.unavailableText {
+                Text(unavailableText)
+                    .font(.caption)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .accessibilityIdentifier(
+                        "diagnostics_arc_unavailable"
+                    )
+            }
+            ForEach(presentation.rows, id: \.identifier) { row in
+                HStack {
+                    Text(row.label)
+                    Spacer(minLength: 8)
+                    Text(row.value).monospacedDigit()
+                }
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(row.identifier)
+            }
+            if let topTitle = presentation.topTitle {
+                Text(topTitle)
+                    .font(.subheadline)
+                    .accessibilityIdentifier("diagnostics_arc_top_title")
+            }
+            ForEach(presentation.topRows, id: \.identifier) { row in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack {
+                        Text(row.scoreText)
+                            .font(.body.bold())
+                            .monospacedDigit()
+                        Spacer(minLength: 8)
+                        Text(row.detailText)
+                            .font(.caption)
+                            .monospacedDigit()
+                    }
+                    if !row.badges.isEmpty {
+                        Text(row.badges.joined(separator: " · "))
+                            .font(.caption2)
+                    }
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(row.identifier)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("diagnostics_arc_section")
     }
 }
