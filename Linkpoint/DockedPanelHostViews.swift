@@ -7893,18 +7893,21 @@ struct HopHudLabels: Equatable, Sendable {
     var crossGridConfirm = "Teleport Anyway"
     var cancel = "Cancel"
 
+    /// Dotted catalog keys in field order (s1862): the 16
+    /// hop_itinerary.* keys + common.state_* + common.cancel
+    /// (Android action_cancel, already catalogued verbatim).
     static let catalogKeys = [
-        "hop_itinerary_hud_completed", "hop_itinerary_hud_empty",
-        "hop_itinerary_hud_retry_deferred",
-        "hop_itinerary_hud_paused_badge",
-        "hop_itinerary_hud_next_stop", "hop_itinerary_hud_retry_action",
-        "hop_itinerary_hud_skip", "hop_itinerary_hud_pause",
-        "hop_itinerary_hud_resume", "hop_itinerary_hud_exit",
-        "hop_itinerary_hud_expand_cd", "hop_itinerary_hud_collapse_cd",
-        "a11y_state_collapsed", "a11y_state_expanded",
-        "hop_itinerary_hud_deferred_summary",
-        "hop_itinerary_cross_grid_title", "hop_itinerary_cross_grid_body",
-        "hop_itinerary_cross_grid_confirm", "action_cancel",
+        "hop_itinerary.hud_completed", "hop_itinerary.hud_empty",
+        "hop_itinerary.hud_retry_deferred",
+        "hop_itinerary.hud_paused_badge",
+        "hop_itinerary.hud_next_stop", "hop_itinerary.hud_retry_action",
+        "hop_itinerary.hud_skip", "hop_itinerary.hud_pause",
+        "hop_itinerary.hud_resume", "hop_itinerary.hud_exit",
+        "hop_itinerary.hud_expand_cd", "hop_itinerary.hud_collapse_cd",
+        "common.state_collapsed", "common.state_expanded",
+        "hop_itinerary.hud_deferred_summary",
+        "hop_itinerary.cross_grid_title", "hop_itinerary.cross_grid_body",
+        "hop_itinerary.cross_grid_confirm", "common.cancel",
     ]
 }
 
@@ -7963,6 +7966,7 @@ struct HopHudPresentation: Equatable, Sendable {
             stopHeadline = deferredRetry
                 ? labels.retryDeferredFormat
                     .replacingOccurrences(of: "%1$s", with: nextStop.title)
+                    .replacingOccurrences(of: "{title}", with: nextStop.title)
                 : nextStop.title
         } else {
             stopHeadline = labels.empty
@@ -7978,6 +7982,8 @@ struct HopHudPresentation: Equatable, Sendable {
         deferredSummary = showsDeferredSummary
             ? labels.deferredSummaryFormat.replacingOccurrences(
                 of: "%1$d", with: "\(itinerary.deferredCount)")
+                .replacingOccurrences(
+                    of: "{count}", with: "\(itinerary.deferredCount)")
             : nil
         collapseLabel = collapsed ? labels.expandCd : labels.collapseCd
         collapseStateDescription = collapsed
@@ -7994,6 +8000,9 @@ struct HopHudPresentation: Equatable, Sendable {
             .replacingOccurrences(of: "%1$s", with: prompt.stop.title)
             .replacingOccurrences(of: "%2$s", with: prompt.stopGridScope)
             .replacingOccurrences(of: "%3$s", with: prompt.activeGridScope)
+            .replacingOccurrences(of: "{title}", with: prompt.stop.title)
+            .replacingOccurrences(of: "{targetGrid}", with: prompt.stopGridScope)
+            .replacingOccurrences(of: "{activeGrid}", with: prompt.activeGridScope)
     }
 }
 

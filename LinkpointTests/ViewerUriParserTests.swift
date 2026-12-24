@@ -994,3 +994,30 @@ final class HopHudPresentationTests: XCTestCase {
         XCTAssertEqual(HopHudLabels.catalogKeys.count, 19)
     }
 }
+
+/// s1862: hop HUD catalog keys landed in Localizable.xcstrings
+/// (18 new keys; common.cancel reused for Android action_cancel).
+final class HopHudCatalogKeys1862Tests: XCTestCase {
+    func testCatalogKeysAreDottedAndComplete() {
+        XCTAssertEqual(HopHudLabels.catalogKeys.count, 19)
+        XCTAssertEqual(HopHudLabels.catalogKeys.first, "hop_itinerary.hud_completed")
+        XCTAssertEqual(HopHudLabels.catalogKeys.last, "common.cancel")
+        XCTAssertTrue(HopHudLabels.catalogKeys.contains("common.state_collapsed"))
+        XCTAssertTrue(HopHudLabels.catalogKeys.contains("hop_itinerary.cross_grid_body"))
+        XCTAssertEqual(Set(HopHudLabels.catalogKeys).count, 19)
+    }
+
+    func testTypedHopKeysMatchCatalogKeys() {
+        let typed = LocalizedStrings.HopItinerary.allKeys.map(\.rawValue)
+        XCTAssertEqual(typed.count, 16)
+        for key in typed {
+            XCTAssertTrue(HopHudLabels.catalogKeys.contains(key), key)
+        }
+        XCTAssertEqual(
+            LocalizedStrings.Common.stateCollapsed.rawValue,
+            "common.state_collapsed")
+        XCTAssertEqual(
+            LocalizedStrings.Common.stateExpanded.rawValue,
+            "common.state_expanded")
+    }
+}

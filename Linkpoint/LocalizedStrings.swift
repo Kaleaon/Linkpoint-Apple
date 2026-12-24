@@ -187,7 +187,9 @@ public enum LocalizedStrings {
         public static let send = L10nKey(rawValue: "common.send")
         public static let undo = L10nKey(rawValue: "common.undo")
         public static let view = L10nKey(rawValue: "common.view")
-        public static let allKeys: [L10nKey] = [accept, back, cancel, clear, close, decline, dismiss, forward, goBack, loading, minimize, moreOptions, off, on, redo, retry, save, search, send, undo]
+        public static let stateCollapsed = L10nKey(rawValue: "common.state_collapsed")
+        public static let stateExpanded = L10nKey(rawValue: "common.state_expanded")
+        public static let allKeys: [L10nKey] = [accept, back, cancel, clear, close, decline, dismiss, forward, goBack, loading, minimize, moreOptions, off, on, redo, retry, save, search, send, undo, stateCollapsed, stateExpanded]
     }
 
     public enum Diagnostics {
@@ -268,6 +270,26 @@ public enum LocalizedStrings {
         public static let undoActionMove = L10nKey(rawValue: "inventory.undo_action_move")
         public static let undoActionTrash = L10nKey(rawValue: "inventory.undo_action_trash")
         public static let allKeys: [L10nKey] = [byAssetType, clearSearch, filterPlaceholder, landmarksUnknown, offerReceived, retryFetch, skeletonRebuild, toggleSelection, undoApplied, redoApplied, undoTargetMissing, redoTargetMissing, undoActionRename, undoActionMove, undoActionTrash]
+    }
+
+    public enum HopItinerary {
+        public static let hudCompleted = L10nKey(rawValue: "hop_itinerary.hud_completed")
+        public static let hudEmpty = L10nKey(rawValue: "hop_itinerary.hud_empty")
+        public static let hudRetryDeferred = L10nKey(rawValue: "hop_itinerary.hud_retry_deferred")
+        public static let hudPausedBadge = L10nKey(rawValue: "hop_itinerary.hud_paused_badge")
+        public static let hudNextStop = L10nKey(rawValue: "hop_itinerary.hud_next_stop")
+        public static let hudRetryAction = L10nKey(rawValue: "hop_itinerary.hud_retry_action")
+        public static let hudSkip = L10nKey(rawValue: "hop_itinerary.hud_skip")
+        public static let hudPause = L10nKey(rawValue: "hop_itinerary.hud_pause")
+        public static let hudResume = L10nKey(rawValue: "hop_itinerary.hud_resume")
+        public static let hudExit = L10nKey(rawValue: "hop_itinerary.hud_exit")
+        public static let hudExpandCd = L10nKey(rawValue: "hop_itinerary.hud_expand_cd")
+        public static let hudCollapseCd = L10nKey(rawValue: "hop_itinerary.hud_collapse_cd")
+        public static let hudDeferredSummary = L10nKey(rawValue: "hop_itinerary.hud_deferred_summary")
+        public static let crossGridTitle = L10nKey(rawValue: "hop_itinerary.cross_grid_title")
+        public static let crossGridBody = L10nKey(rawValue: "hop_itinerary.cross_grid_body")
+        public static let crossGridConfirm = L10nKey(rawValue: "hop_itinerary.cross_grid_confirm")
+        public static let allKeys: [L10nKey] = [hudCompleted, hudEmpty, hudRetryDeferred, hudPausedBadge, hudNextStop, hudRetryAction, hudSkip, hudPause, hudResume, hudExit, hudExpandCd, hudCollapseCd, hudDeferredSummary, crossGridTitle, crossGridBody, crossGridConfirm]
     }
 
     public enum Login {
@@ -954,7 +976,7 @@ public enum LocalizedStrings {
     public enum Shell {}
 
     /// All 395 core keys from `Localizable.xcstrings`.
-    public static var coreKeys: [L10nKey] { [Camera.allKeys, Chat.allKeys, Chrome.allKeys, Common.allKeys, Diagnostics.allKeys, Friends.allKeys, Gesture.allKeys, GridConsole.allKeys, Group.allKeys, Groups.allKeys, Inventory.allKeys, Login.allKeys, Map.allKeys, MuteList.allKeys, Notices.allKeys, Objects.allKeys, OfflineGrid.allKeys, Outfits.allKeys, Parcel.allKeys, Profile.allKeys, Screen.allKeys, Search.allKeys, Session.allKeys, Settings.allKeys, Teleport.allKeys, Transactions.allKeys, World.allKeys].flatMap { $0 } }
+    public static var coreKeys: [L10nKey] { [Camera.allKeys, Chat.allKeys, Chrome.allKeys, Common.allKeys, Diagnostics.allKeys, Friends.allKeys, Gesture.allKeys, GridConsole.allKeys, Group.allKeys, Groups.allKeys, Inventory.allKeys, HopItinerary.allKeys, Login.allKeys, Map.allKeys, MuteList.allKeys, Notices.allKeys, Objects.allKeys, OfflineGrid.allKeys, Outfits.allKeys, Parcel.allKeys, Profile.allKeys, Screen.allKeys, Search.allKeys, Session.allKeys, Settings.allKeys, Teleport.allKeys, Transactions.allKeys, World.allKeys].flatMap { $0 } }
 
     /// All shell-owned `shell.*` keys from `Localizable.xcstrings`.
     public static var shellKeys: [L10nKey] { Shell.allKeys }
