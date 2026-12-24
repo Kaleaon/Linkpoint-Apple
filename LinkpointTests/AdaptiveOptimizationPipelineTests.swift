@@ -1760,3 +1760,32 @@ final class Session1899BomLoadQueueTests: XCTestCase {
             id: AvatarTextureSlots.bomUpper))
     }
 }
+
+// MARK: - Mirror cycle 1027 prefetch sentinels
+
+final class Mirror1027PrefetchSentinelTests: XCTestCase {
+    private typealias S = AvatarTextureSlots
+
+    func testFullSentinelSetRefusedForEveryKind() {
+        let sentinels: [UUID] = [
+            S.nullId, S.blankId, S.imgInvisible,
+            S.imgTransparent, S.imgDefaultAvatar,
+        ] + Array(S.bomUUIDToSlot.keys)
+        XCTAssertEqual(S.bomUUIDToSlot.count, 11)
+        for id in sentinels {
+            XCTAssertTrue(
+                S.isSentinelPrefetchAssetId(id), "\(id)")
+        }
+    }
+
+    func testRealIdsPassAndMaterialPredicateUnchanged() {
+        let real = UUID(
+            uuidString: "11111111-2222-3333-4444-555555555555")!
+        XCTAssertFalse(S.isSentinelPrefetchAssetId(real))
+        // Default-avatar is prefetch-only widening; the
+        // shared material predicate keeps its old set.
+        XCTAssertFalse(
+            S.isSentinelMaterialId(S.imgDefaultAvatar))
+        XCTAssertTrue(S.isSentinelMaterialId(S.blankId))
+    }
+}

@@ -427,10 +427,13 @@ final class BackgroundAssetCacheEngine {
         var seenTextures = Set<UUID>()
         var seenSculpts = Set<UUID>()
         var seenAnims = Set<UUID>()
-        let nullId = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
-
         func warmTexture(_ id: UUID?) {
-            guard let id, !seenTextures.contains(id) else { return }
+            // Texture sentinels name no fetchable asset of
+            // any kind (Android 5161f206): the same set
+            // gates every prefetch path below.
+            guard let id,
+                  !AvatarTextureSlots.isSentinelPrefetchAssetId(id),
+                  !seenTextures.contains(id) else { return }
             seenTextures.insert(id)
             // Avatar prefetch warms at the reduced mip (mirror
             // cycle 136, trunk AVATAR_PRELOAD_MIP_DIM = 128) —
@@ -448,27 +451,23 @@ final class BackgroundAssetCacheEngine {
 
             // 2. Active `.anim` tracks driving this avatar's posture.
             if let appearance {
-                // Sentinel anim ids name no .anim asset
-                // (Android 38c528d0): skip null/invisible/
-                // BoM like warmTexture; blank/real kept.
+                // Sentinel anim ids name no .anim asset:
+                // full prefetch set incl. blank/default
+                // (Android 5161f206, widening 38c528d0).
                 for animId in appearance.animations
-                where animId != nullId
-                    && !AvatarTextureSlots.isInvisibleTexture(animId)
-                    && !AvatarTextureSlots.isBomSentinel(animId) {
+                where !AvatarTextureSlots
+                    .isSentinelPrefetchAssetId(animId) {
                     if seenAnims.insert(animId).inserted { hooks.requestAnim(animId) }
                 }
             }
 
             // 3. Body attachments: rigged meshes, sculpts, glTF PBR materials, face textures.
             for att in bodyAttachments[avatar.localId] ?? [] {
-                // Same sentinel guard for attachment
-                // sculpt/mesh ids (Android 38c528d0);
-                // material ids below already refuse the
-                // wider isSentinelMaterialId set.
+                // Same full sentinel guard for attachment
+                // sculpt/mesh ids (Android 5161f206).
                 if let sculptId = att.sculptAssetId,
-                   sculptId != nullId,
-                   !AvatarTextureSlots.isInvisibleTexture(sculptId),
-                   !AvatarTextureSlots.isBomSentinel(sculptId) {
+                   !AvatarTextureSlots
+                       .isSentinelPrefetchAssetId(sculptId) {
                     if att.sculptIsMesh {
                         if seenMeshes.insert(sculptId).inserted { hooks.requestMesh(sculptId) }
                     } else {
@@ -477,8 +476,13 @@ final class BackgroundAssetCacheEngine {
                 }
 
                 for matId in att.materialIds {
-                    // Sentinel material ids never fetch/peek (790bde89).
-                    if AvatarTextureSlots.isSentinelMaterialId(matId) { continue }
+                    // Sentinel material ids never fetch/peek;
+                    // prefetch set adds default-avatar
+                    // (Android 5161f206 over 790bde89).
+                    if AvatarTextureSlots
+                        .isSentinelPrefetchAssetId(matId) {
+                        continue
+                    }
                     if seenMaterials.insert(matId).inserted { hooks.requestMaterial(matId) }
                     if let mat = hooks.peekMaterial(matId) {
                         for texId in mat.values { warmTexture(texId) }

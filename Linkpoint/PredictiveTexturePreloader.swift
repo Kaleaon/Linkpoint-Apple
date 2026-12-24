@@ -231,6 +231,18 @@ enum AvatarTextureSlots {
             || isInvisibleTexture(id) || isBomSentinel(id)
     }
 
+    /// True for ids that name no fetchable avatar-prefetch
+    /// asset of any kind (Android 5161f206): the material
+    /// sentinel set plus `IMG_DEFAULT_AVATAR`. One predicate
+    /// gates texture, anim, sculpt/mesh, and material
+    /// prefetch so the paths cannot drift apart; blank and
+    /// default-avatar ids previously slipped into the
+    /// non-texture paths. `isSentinelMaterialId` itself is
+    /// unchanged for its other peek/request callers.
+    static func isSentinelPrefetchAssetId(_ id: UUID) -> Bool {
+        isSentinelMaterialId(id) || id == imgDefaultAvatar
+    }
+
     /// Resolve a material or texture UUID with no owning avatar
     /// (terrain layers, unowned faces) for fetching/uploading:
     /// null/blank/invisible/BoM sentinels resolve to nil so the
