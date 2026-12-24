@@ -714,3 +714,100 @@ final class Session1875TaskAssetTests: XCTestCase {
             .none)
     }
 }
+
+/// Mirror cycle 1004 (Android 4e1a8ef9): sentinel
+/// script asset ids are masked in the editor load
+/// mode and refused by the LSL include resolver.
+/// Append to LinkpointTests/EepSettingsPolicyTests.swift
+/// beside Session1875TaskAssetTests at landing.
+final class Mirror1004ScriptAssetSentinelTests: XCTestCase {
+    private let sentinels: [UUID?] = [
+        nil,
+        UUID(uuidString:
+            "00000000-0000-0000-0000-000000000000")!,
+        // Blank, invisible, transparent, BoM head:
+        // Android 4e1a8ef9 test list verbatim.
+        UUID(uuidString:
+            "5748decc-f629-461c-9a36-a35a221fe21f")!,
+        UUID(uuidString:
+            "38b86f85-2575-52a9-a531-23108d8da837")!,
+        UUID(uuidString:
+            "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903")!,
+        UUID(uuidString:
+            "5a9f4a74-30f2-821c-b88d-70499d3e7183")!,
+    ]
+    private let concrete = UUID(uuidString:
+        "11111111-2222-3333-4444-555555555555")!
+
+    func testSentinelScriptAssetIdsAreMasked() {
+        for sentinel in sentinels {
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .isMaskedOrMissingScriptAssetId(sentinel))
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .scriptEditorLoadMode(
+                        isTaskScript: true,
+                        assetId: sentinel),
+                .taskTransfer)
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .scriptEditorLoadMode(
+                        isTaskScript: false,
+                        assetId: sentinel),
+                .missingAssetError)
+            XCTAssertEqual(
+                CapabilityAssetSentinelPolicy
+                    .lslIncludeRefusal(
+                        itemName: "masked.lsl",
+                        assetId: sentinel),
+                "Inventory script \"masked.lsl\""
+                    + " has no readable asset ID")
+        }
+        XCTAssertFalse(
+            CapabilityAssetSentinelPolicy
+                .isMaskedOrMissingScriptAssetId(concrete))
+        XCTAssertNil(
+            CapabilityAssetSentinelPolicy
+                .lslIncludeRefusal(
+                    itemName: "door_config.lsl",
+                    assetId: concrete))
+    }
+
+    func testLoadModePrecedence() {
+        typealias Policy = CapabilityAssetSentinelPolicy
+        XCTAssertEqual(
+            Policy.scriptEditorLoadMode(
+                isTaskScript: false,
+                assetId: concrete),
+            .viewerAsset(concrete))
+        XCTAssertEqual(
+            Policy.scriptEditorLoadMode(
+                isTaskScript: true,
+                assetId: concrete),
+            .viewerAsset(concrete))
+        // New-script template beats a masked id, but
+        // not read-only; read-only task restriction
+        // beats a readable id (Android precedence).
+        XCTAssertEqual(
+            Policy.scriptEditorLoadMode(
+                isTaskScript: false,
+                assetId: nil,
+                isNewScript: true),
+            .newScriptTemplate)
+        XCTAssertEqual(
+            Policy.scriptEditorLoadMode(
+                isTaskScript: true,
+                assetId: concrete,
+                isNewScript: true,
+                readOnly: true),
+            .taskRestrictedReadOnly)
+        XCTAssertEqual(
+            Policy.scriptEditorLoadMode(
+                isTaskScript: false,
+                assetId: nil,
+                isNewScript: true,
+                readOnly: true),
+            .missingAssetError)
+    }
+}

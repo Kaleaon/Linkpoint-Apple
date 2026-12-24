@@ -2344,4 +2344,108 @@ enum CapabilityAssetSentinelPolicy {
         }
         return .none
     }
+
+    // Mirror cycle 1004 iOS leg (Android 4e1a8ef9):
+    // sentinel script asset ids refused in the editor
+    // load mode and the LSL include resolver. Android
+    // widened LslScriptEditorLogic.isMaskedOrMissingAssetId
+    // from null-only to null/blank/invisible/transparent/
+    // BoM, so a sentinel task script loads via task
+    // transfer and a sentinel inventory script fails
+    // closed instead of ViewerAsset-fetching a texture
+    // sentinel; InventoryLslIncludeResolver likewise
+    // refuses a sentinel asset id without fetching or
+    // caching under the sentinel key. iOS has no LSL
+    // script editor or include resolver yet, so this is
+    // the policy seam those ports consume, beside the
+    // s1875 task-asset seam in CapabilityAssetSentinelPolicy
+    // (Linkpoint/StreamingCache.swift): append the members
+    // below inside that enum, before its closing brace.
+    // iOS parameters: the future editor is a single-window
+    // touch sheet; resolve the load mode once at sheet
+    // presentation (no polling, no background fetch under
+    // iOS lifecycle limits), keep the sheet inside the
+    // safe area, and surface missingAssetError / the
+    // include refusal in-sheet -- never a ViewerAsset
+    // fetch of a sentinel, never boilerplate injected
+    // over a masked existing script.
+
+
+    /// Android isMaskedOrMissingAssetId: nil, the null
+    /// UUID, blank, built-in invisible/transparent, and
+    /// BoM sentinels name no readable script asset.
+    /// Exactly readableAssetId == nil (s1875), so the
+    /// editor, include resolver, and task-transfer
+    /// seams can never disagree on the sentinel set.
+    static func isMaskedOrMissingScriptAssetId(
+        _ assetId: UUID?
+    ) -> Bool {
+        readableAssetId(assetId) == nil
+    }
+
+    /// How the script editor loads source (Android
+    /// LslScriptLoadMode). viewerAsset carries the
+    /// readable id, so a sentinel can never reach a
+    /// ViewerAsset fetch through this seam.
+    enum ScriptEditorLoadMode: Equatable {
+        /// Explicitly created brand-new script item;
+        /// seed with the default LSL source.
+        case newScriptTemplate
+        /// Non-modifiable task script; do not fetch
+        /// source or inject boilerplate.
+        case taskRestrictedReadOnly
+        /// Existing script with a readable asset id;
+        /// fetch via ViewerAsset.
+        case viewerAsset(UUID)
+        /// Existing modifiable task script with a
+        /// masked asset id; fetch via task transfer.
+        case taskTransfer
+        /// Existing non-task script whose asset id is
+        /// missing/masked; fail closed, no boilerplate.
+        case missingAssetError
+    }
+
+    /// Android resolveLoadMode, precedence verbatim:
+    /// new-script template first, then read-only task
+    /// restriction, then a readable asset id, then
+    /// task transfer for a masked task script, else
+    /// fail closed.
+    static func scriptEditorLoadMode(
+        isTaskScript: Bool,
+        assetId: UUID?,
+        isNewScript: Bool = false,
+        readOnly: Bool = false
+    ) -> ScriptEditorLoadMode {
+        if isNewScript && !readOnly {
+            return .newScriptTemplate
+        }
+        if isTaskScript && readOnly {
+            return .taskRestrictedReadOnly
+        }
+        if let readable = readableAssetId(assetId) {
+            return .viewerAsset(readable)
+        }
+        if isTaskScript {
+            return .taskTransfer
+        }
+        return .missingAssetError
+    }
+
+    /// LSL include refusal (Android
+    /// InventoryLslIncludeResolver): a matched
+    /// inventory script whose asset id is missing or
+    /// sentinel fails closed with Android's verbatim
+    /// message; the caller must not fetch it and must
+    /// not cache anything under the sentinel key.
+    /// Nil when the asset id is readable and the
+    /// include may be fetched (and cached by that id).
+    static func lslIncludeRefusal(
+        itemName: String,
+        assetId: UUID?
+    ) -> String? {
+        guard isMaskedOrMissingScriptAssetId(assetId)
+        else { return nil }
+        return "Inventory script \"\(itemName)\""
+            + " has no readable asset ID"
+    }
 }
