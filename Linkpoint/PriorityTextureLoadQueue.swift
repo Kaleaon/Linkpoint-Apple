@@ -93,6 +93,12 @@ final class PriorityTextureLoadQueue {
         targetMaxDimension: Int,
         highPriority: Bool? = nil
     ) {
+        // Session 1899 (Android c0700d21): the queue itself
+        // refuses null/BoM sentinel ids, not just its
+        // guarded callers, so no direct enqueue can count,
+        // merge, or drain one. Blank/invisible stay queued.
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return }
         let safeDistSq: Float =
             distanceSq.isFinite && distanceSq >= 0 ? distanceSq : 0
         let high = highPriority
@@ -203,6 +209,15 @@ final class PriorityTextureLoadQueue {
             let current = latestById[head.id]
             if current == nil || current?.generation != head.generation {
                 _ = heapPop()
+                continue
+            }
+            // Legacy poisoned entry: drop it before the
+            // tier gate so it cannot head-of-line block,
+            // and never hand it to a consumer.
+            if TextureFetcherNullIdPolicy
+                .isNonFetchableTextureId(head.id) {
+                _ = heapPop()
+                latestById.removeValue(forKey: head.id)
                 continue
             }
             if head.priorityTier > maxPriorityTier { return nil }

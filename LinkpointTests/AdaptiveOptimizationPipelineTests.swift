@@ -1727,3 +1727,36 @@ final class Mirror1023BomStreamerQueueTests: XCTestCase {
         XCTAssertEqual(streamer.readyForGpuBytes, 0)
     }
 }
+
+/// Session 1899: the load queue itself refuses sentinel
+/// ids (Android c0700d21), not just its guarded callers.
+final class Session1899BomLoadQueueTests: XCTestCase {
+    func testQueueRefusesSentinelIdsRealIdStillQueues() {
+        let queue = PriorityTextureLoadQueue()
+        for sentinel in [AvatarTextureSlots.bomUpper,
+                         TextureFetcherNullIdPolicy.nullId] {
+            queue.enqueue(
+                id: sentinel,
+                priorityTier: TexturePriorityTier.worldNear,
+                distanceSq: 1, targetMaxDimension: 128
+            )
+        }
+        XCTAssertEqual(queue.pendingCount, 0)
+        XCTAssertNil(queue.pollNext())
+        // Android's real-id vector still queues and polls.
+        let realId = UUID(
+            uuidString: "11111111-2222-3333-4444-555555555555")!
+        queue.enqueue(
+            id: realId,
+            priorityTier: TexturePriorityTier.worldNear,
+            distanceSq: 1, targetMaxDimension: 128
+        )
+        XCTAssertEqual(queue.pendingCount, 1)
+        XCTAssertEqual(queue.pollNext()?.id, realId)
+        XCTAssertEqual(queue.pendingCount, 0)
+        // Removal paths stay unguarded: a sentinel remove
+        // is a harmless no-op, never a trap.
+        XCTAssertNil(queue.remove(
+            id: AvatarTextureSlots.bomUpper))
+    }
+}
