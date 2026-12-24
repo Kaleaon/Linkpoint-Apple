@@ -2157,4 +2157,77 @@ enum CapabilityAssetSentinelPolicy {
         }
         return mayFetch(id: id)
     }
+
+    // Session 1874 (Android 1a6b296c): .oxp export
+    // audit collection. Android's OxpExportCoordinator
+    // filtered only the null UUID when collecting PBR
+    // material ids, legacy Blinn-Phong material ids,
+    // embedded material textures, and referenced
+    // face/light/sculpt textures, so a blank/invisible/
+    // BoM sentinel in a material slot was audited (and
+    // could be prefetched or sent to RenderMaterials)
+    // as a real material, and a BoM sentinel in a
+    // texture slot audited as a missing/blocked texture
+    // though it names no asset. iOS has no
+    // OxpExportCoordinator yet, so this is the policy
+    // seam that coordinator consumes, beside the
+    // raw-export fetch gates above (s1873): material
+    // slots refuse the full sentinel set at
+    // collection/audit/prefetch/legacy resolution,
+    // texture slots refuse null/BoM while blank,
+    // built-in invisible, and transparent stay
+    // auditable and bundled, and an inventory record
+    // claiming a BoM sentinel (or the null UUID) never
+    // indexes as an eligibility match -- blank and
+    // invisible inventory records still index, exactly
+    // as Android's inventoryByAssetId.
+
+    /// Material-slot audit gate: false for the full
+    /// sentinel set (null/blank/invisible/transparent/
+    /// BoM), so no sentinel material is collected,
+    /// audited, prefetched, or legacy-resolved.
+    static func mayAuditMaterialId(_ id: UUID) -> Bool {
+        !isSentinelId(id)
+    }
+
+    /// Texture-slot audit gate: false only for the
+    /// null UUID and BoM sentinels; blank, invisible,
+    /// and transparent textures stay auditable.
+    static func mayAuditTextureId(_ id: UUID) -> Bool {
+        mayFetchRawTextureForExport(id: id)
+    }
+
+    /// Inventory-index gate for export eligibility:
+    /// a record claiming the null UUID or a BoM
+    /// sentinel asset never indexes as a match.
+    static func mayIndexInventoryAssetIdForExport(
+        _ id: UUID
+    ) -> Bool {
+        !CapabilityAssetNullIdPolicy.isNullId(id)
+            && !AvatarTextureSlots.isBomSentinel(id)
+    }
+
+    /// PBR/legacy material ids to audit or resolve:
+    /// sentinel-filtered, de-duplicated, first-seen
+    /// order preserved (Android distinct()).
+    static func auditableMaterialIds(
+        _ ids: [UUID]
+    ) -> [UUID] {
+        var seen = Set<UUID>()
+        return ids.filter {
+            mayAuditMaterialId($0) && seen.insert($0).inserted
+        }
+    }
+
+    /// Referenced/embedded texture ids to audit and
+    /// bundle: null/BoM filtered, de-duplicated,
+    /// first-seen order preserved.
+    static func auditableTextureIds(
+        _ ids: [UUID]
+    ) -> [UUID] {
+        var seen = Set<UUID>()
+        return ids.filter {
+            mayAuditTextureId($0) && seen.insert($0).inserted
+        }
+    }
 }

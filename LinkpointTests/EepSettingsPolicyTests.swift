@@ -489,3 +489,82 @@ final class Session1873RawExportTests: XCTestCase {
         }
     }
 }
+
+/// Session 1874 (Android 1a6b296c): .oxp export audit
+/// ignores sentinel material and BoM texture ids but
+/// keeps blank/invisible/transparent textures.
+final class Session1874OxpAuditTests: XCTestCase {
+    func test1874MaterialAuditRefusesFullSentinelSet() {
+        for id in [AvatarTextureSlots.nullId,
+                   AvatarTextureSlots.blankId,
+                   AvatarTextureSlots.imgInvisible,
+                   AvatarTextureSlots.imgTransparent,
+                   AvatarTextureSlots.bomHead,
+                   AvatarTextureSlots.bomAux3] {
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayAuditMaterialId(id),
+                "\(id)")
+        }
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000174")!
+        XCTAssertTrue(
+            CapabilityAssetSentinelPolicy
+                .mayAuditMaterialId(ordinary))
+        // Collection: sentinels dropped, duplicates
+        // collapsed, first-seen order kept.
+        let other = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000175")!
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .auditableMaterialIds([
+                    AvatarTextureSlots.bomHead,
+                    ordinary,
+                    AvatarTextureSlots.blankId,
+                    other,
+                    ordinary,
+                    AvatarTextureSlots.nullId,
+                ]),
+            [ordinary, other])
+    }
+
+    func test1874TextureAuditKeepsRealTextures() {
+        for id in [AvatarTextureSlots.nullId,
+                   AvatarTextureSlots.bomHead,
+                   AvatarTextureSlots.bomAux3] {
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayAuditTextureId(id),
+                "\(id)")
+            XCTAssertFalse(
+                CapabilityAssetSentinelPolicy
+                    .mayIndexInventoryAssetIdForExport(id),
+                "\(id)")
+        }
+        for id in [AvatarTextureSlots.blankId,
+                   AvatarTextureSlots.imgInvisible,
+                   AvatarTextureSlots.imgTransparent] {
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .mayAuditTextureId(id),
+                "\(id)")
+            // Blank/invisible inventory records still
+            // index as eligibility matches (Android).
+            XCTAssertTrue(
+                CapabilityAssetSentinelPolicy
+                    .mayIndexInventoryAssetIdForExport(id),
+                "\(id)")
+        }
+        XCTAssertEqual(
+            CapabilityAssetSentinelPolicy
+                .auditableTextureIds([
+                    AvatarTextureSlots.blankId,
+                    AvatarTextureSlots.bomHead,
+                    AvatarTextureSlots.imgInvisible,
+                    AvatarTextureSlots.blankId,
+                    AvatarTextureSlots.nullId,
+                ]),
+            [AvatarTextureSlots.blankId,
+             AvatarTextureSlots.imgInvisible])
+    }
+}
