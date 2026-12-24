@@ -2459,3 +2459,60 @@ enum CompanionAltMonitorBadgePolicy {
             + "monitored at once."
     }
 }
+
+// MARK: - Companion Start Gate (mirror cycle 1024)
+
+// Android CompanionSessionManager.startCompanion guard
+// order, as the policy seam for the owed iOS companion
+// host: primary-account match (case-insensitive scope)
+// first, then terms acceptance and saved-password
+// presence for non-local grids only, then already-
+// monitored, then the session cap over every tracked
+// companion (connected or not). The host passes only
+// whether a non-blank saved password exists in the
+// Keychain - the secret itself never enters policy or
+// companion state, matching Android's ephemeral pass.
+// Local grids skip terms/password, as on Android.
+// Background-execution limits for headless companions
+// stay with the host wiring. UNVERIFIED-ON-APPLE.
+enum CompanionStartGatePolicy {
+    enum Decision: Equatable {
+        case started(accountScope: String)
+        case alreadyActive(accountScope: String)
+        case matchesPrimaryAccount
+        case limitReached
+        case missingSavedPassword
+        case termsNotAccepted
+    }
+
+    static func evaluate(
+        accountScope: String,
+        primaryAccountScope: String,
+        isLocalGrid: Bool,
+        termsAccepted: Bool,
+        hasSavedPassword: Bool,
+        isAlreadyMonitored: Bool,
+        monitoredCount: Int,
+        limit: Int = CompanionAltMonitorBadgePolicy
+            .maxCompanionSessions
+    ) -> Decision {
+        if accountScope.caseInsensitiveCompare(
+            primaryAccountScope) == .orderedSame {
+            return .matchesPrimaryAccount
+        }
+        if !isLocalGrid && !termsAccepted {
+            return .termsNotAccepted
+        }
+        if !isLocalGrid && !hasSavedPassword {
+            return .missingSavedPassword
+        }
+        if isAlreadyMonitored {
+            return .alreadyActive(
+                accountScope: accountScope)
+        }
+        if max(0, monitoredCount) >= max(0, limit) {
+            return .limitReached
+        }
+        return .started(accountScope: accountScope)
+    }
+}

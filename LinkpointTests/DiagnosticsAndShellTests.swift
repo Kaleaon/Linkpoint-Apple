@@ -3758,3 +3758,66 @@ final class Session1898CompanionAltBadgeTests: XCTestCase {
         )
     }
 }
+
+/// Mirror cycle 1024: companion start-gate guard order
+/// (Android CompanionSessionManager.startCompanion).
+final class Mirror1024CompanionStartGateTests: XCTestCase {
+    private func decide(
+        scope: String = "alt@example",
+        primary: String = "main@example",
+        local: Bool = false,
+        terms: Bool = true,
+        password: Bool = true,
+        monitored: Bool = false,
+        count: Int = 0
+    ) -> CompanionStartGatePolicy.Decision {
+        CompanionStartGatePolicy.evaluate(
+            accountScope: scope,
+            primaryAccountScope: primary,
+            isLocalGrid: local,
+            termsAccepted: terms,
+            hasSavedPassword: password,
+            isAlreadyMonitored: monitored,
+            monitoredCount: count
+        )
+    }
+
+    func testGuardPrecedenceMatchesAndroid() {
+        // Primary match wins over every later guard, and
+        // the scope comparison ignores case.
+        XCTAssertEqual(
+            decide(scope: "Main@Example", terms: false,
+                   password: false, monitored: true,
+                   count: 9),
+            .matchesPrimaryAccount
+        )
+        XCTAssertEqual(
+            decide(terms: false, password: false),
+            .termsNotAccepted
+        )
+        XCTAssertEqual(
+            decide(password: false, monitored: true),
+            .missingSavedPassword
+        )
+    }
+
+    func testLocalGridSkipsTermsAndPassword() {
+        XCTAssertEqual(
+            decide(local: true, terms: false,
+                   password: false),
+            .started(accountScope: "alt@example")
+        )
+    }
+
+    func testAlreadyActiveBeforeCapThenStarted() {
+        XCTAssertEqual(
+            decide(monitored: true, count: 2),
+            .alreadyActive(accountScope: "alt@example")
+        )
+        XCTAssertEqual(decide(count: 2), .limitReached)
+        XCTAssertEqual(
+            decide(count: 1),
+            .started(accountScope: "alt@example")
+        )
+    }
+}
