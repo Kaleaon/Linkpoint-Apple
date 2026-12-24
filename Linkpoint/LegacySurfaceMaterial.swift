@@ -90,8 +90,11 @@ enum LegacySurfaceMaterial {
     /// Bakes on Mesh sentinel, and the built-in invisible
     /// textures (IMG_INVISIBLE / IMG_TRANSPARENT, widened
     /// session 1868 to Android isInvisibleTexture) are
-    /// disallowed. Procedural presets 3..17 never
-    /// consult the diffuse id and are unaffected.
+    /// disallowed. Blank and default-avatar are real
+    /// fetchable textures, so their luminance bump stays
+    /// allowed (Android 23aeefa6 pin, session 1910).
+    /// Procedural presets 3..17 never consult the
+    /// diffuse id and are unaffected.
     static func isDisallowedLuminanceBumpDiffuseId(
         _ diffuseTextureId: UUID
     ) -> Bool {

@@ -1361,6 +1361,19 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             uuidString: "00000000-0000-0000-0000-000000000001")!
         XCTAssertFalse(LegacySurfaceMaterial
             .isDisallowedLuminanceBumpDiffuseId(nearNull))
+        // Session 1910 (Android 23aeefa6): transparent
+        // joins the disallowed set; blank and
+        // default-avatar are real fetchable textures,
+        // so their luminance bump stays allowed.
+        XCTAssertTrue(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                AvatarTextureSlots.imgTransparent))
+        XCTAssertFalse(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                FaceAppearance.blankId))
+        XCTAssertFalse(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                AvatarTextureSlots.imgDefaultAvatar))
 
         final class BumpBox {}
         var lookups: [UUID] = []
@@ -1378,7 +1391,8 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         )
         for sentinel in [AvatarTextureSlots.nullId,
                          AvatarTextureSlots.bomHead,
-                         AvatarTextureSlots.imgInvisible] {
+                         AvatarTextureSlots.imgInvisible,
+                         AvatarTextureSlots.imgTransparent] {
             XCTAssertNil(cache.getOrCreate(
                 bumpiness: LegacySurfaceMaterial.bumpBrightness,
                 diffuseTextureId: sentinel))
@@ -1394,6 +1408,20 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
             diffuseTextureId: nearNull))
         XCTAssertEqual(lookups, [nearNull])
         XCTAssertEqual(cache.luminanceCount, 1)
+        // Blank / default-avatar diffuse ids resolve
+        // and cache like ordinary textures (1910).
+        for allowed in [FaceAppearance.blankId,
+                        AvatarTextureSlots.imgDefaultAvatar] {
+            XCTAssertNotNil(cache.getOrCreate(
+                bumpiness: LegacySurfaceMaterial.bumpBrightness,
+                diffuseTextureId: allowed))
+        }
+        XCTAssertEqual(lookups, [
+            nearNull,
+            FaceAppearance.blankId,
+            AvatarTextureSlots.imgDefaultAvatar,
+        ])
+        XCTAssertEqual(cache.luminanceCount, 3)
         // Procedural presets never consult the diffuse id.
         XCTAssertNotNil(cache.getOrCreate(
             bumpiness: LegacySurfaceMaterial.bumpBricks,
