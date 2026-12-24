@@ -1598,3 +1598,54 @@ final class Session1888PrefetchSentinelTests: XCTestCase {
         XCTAssertEqual(anims, [scene.realAnim])
     }
 }
+
+/// Mirror cycle 1020 (iOS): BoM sentinel ids refused in
+/// coordinator asset paths (Android a471e4b1), translated
+/// to the iOS streamer ready-for-GPU queue seams.
+final class Mirror1020BomCoordinatorTests: XCTestCase {
+    func testBomSentinelRefusedInReadyQueueAndVisibleTrack() {
+        let pool = SharedRenderResourcePool(
+            maxTexturePoolBytes: 256 * 1024,
+            maxGeometryPoolBytes: 256 * 1024
+        )
+        defer { pool.shutdown() }
+        let streamer = pool.textureStreamer
+        for bomId in [AvatarTextureSlots.bomHead,
+                      AvatarTextureSlots.bomUpper,
+                      TextureFetcherNullIdPolicy.nullId] {
+            streamer.enqueueReadyForGpuBounded(
+                id: bomId,
+                priorityTier: TexturePriorityTier.worldNear,
+                distanceSq: 1, targetMaxDimension: 128,
+                highPriority: false, entryBytes: 1024
+            )
+            streamer.requeueReadyForGpu(
+                PriorityTextureLoadQueue.Request(
+                    id: bomId,
+                    priorityTier: TexturePriorityTier.worldNear,
+                    distanceSq: 1, targetMaxDimension: 128,
+                    highPriority: false, generation: 1
+                )
+            )
+            XCTAssertFalse(streamer.isVisibleTrack(id: bomId))
+            XCTAssertNil(streamer.peekReadyEntry(id: bomId))
+        }
+        XCTAssertEqual(streamer.stats().readyForGpuCount, 0)
+        // Ordinary ids still queue (Android rule).
+        let ordinary = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000007")!
+        streamer.enqueueReadyForGpuBounded(
+            id: ordinary,
+            priorityTier: TexturePriorityTier.worldNear,
+            distanceSq: 1, targetMaxDimension: 128,
+            highPriority: false, entryBytes: 1024
+        )
+        XCTAssertEqual(streamer.stats().readyForGpuCount, 1)
+        // Blank/invisible stay fetchable.
+        for kept in [AvatarTextureSlots.blankId,
+                     AvatarTextureSlots.imgInvisible] {
+            XCTAssertTrue(
+                TextureFetcherNullIdPolicy.mayRequest(id: kept))
+        }
+    }
+}

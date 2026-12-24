@@ -561,6 +561,16 @@ final class SharedTextureStreamer {
         highPriority: Bool,
         entryBytes: Int64
     ) {
+        // Mirror cycle 1020 (Android a471e4b1): the
+        // coordinator ready/failed-event and residency
+        // paths refuse BoM sentinel ids; iOS has no
+        // cache-coordinator type, so its ready-for-GPU
+        // queue entry refuses null/BoM here, covering
+        // completion-path and requeue callers alike.
+        // Media textures are not keyed through this
+        // queue, so no media exception is needed.
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return }
         readyForGpuQueue.enqueue(
             id: id,
             priorityTier: priorityTier,
@@ -672,6 +682,8 @@ final class SharedTextureStreamer {
     }
 
     func requeueReadyForGpu(_ req: PriorityTextureLoadQueue.Request) {
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(req.id) { return }
         let entryBytes = pool.peekTexture(id: req.id)?.totalBytes ?? 0
         enqueueReadyForGpuBounded(
             id: req.id, priorityTier: req.priorityTier,
@@ -683,6 +695,10 @@ final class SharedTextureStreamer {
     }
 
     func isVisibleTrack(id: UUID) -> Bool {
+        // Mirror cycle 1020: a legacy BoM/null track
+        // never reports as a live visible residency.
+        if TextureFetcherNullIdPolicy
+            .isNonFetchableTextureId(id) { return false }
         stateLock.lock(); defer { stateLock.unlock() }
         return tracks[id].map { !$0.isPrefetchOnly } ?? false
     }
