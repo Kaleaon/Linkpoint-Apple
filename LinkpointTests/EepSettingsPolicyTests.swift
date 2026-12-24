@@ -731,7 +731,9 @@ final class Mirror1004ScriptAssetSentinelTests: XCTestCase {
         UUID(uuidString:
             "00000000-0000-0000-0000-000000000000")!,
         // Blank, invisible, transparent, BoM head:
-        // Android 4e1a8ef9 test list verbatim.
+        // Android 4e1a8ef9 test list verbatim, plus
+        // default-avatar (session 1908, Android
+        // d4599db8 editor/include test lists).
         UUID(uuidString:
             "5748decc-f629-461c-9a36-a35a221fe21f")!,
         UUID(uuidString:
@@ -740,6 +742,8 @@ final class Mirror1004ScriptAssetSentinelTests: XCTestCase {
             "8dcd4a48-2d37-4909-9f78-f7a9eb4ef903")!,
         UUID(uuidString:
             "5a9f4a74-30f2-821c-b88d-70499d3e7183")!,
+        UUID(uuidString:
+            "c228d1cf-4b5d-4ba8-84f4-899a0796aa97")!,
     ]
     private let concrete = UUID(uuidString:
         "11111111-2222-3333-4444-555555555555")!

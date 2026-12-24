@@ -2700,7 +2700,8 @@ enum CapabilityAssetSentinelPolicy {
     // load mode and the LSL include resolver. Android
     // widened LslScriptEditorLogic.isMaskedOrMissingAssetId
     // from null-only to null/blank/invisible/transparent/
-    // BoM, so a sentinel task script loads via task
+    // BoM (session 1908: default-avatar too, Android
+    // d4599db8), so a sentinel task script loads via task
     // transfer and a sentinel inventory script fails
     // closed instead of ViewerAsset-fetching a texture
     // sentinel; InventoryLslIncludeResolver likewise
@@ -2722,11 +2723,18 @@ enum CapabilityAssetSentinelPolicy {
 
 
     /// Android isMaskedOrMissingAssetId: nil, the null
-    /// UUID, blank, built-in invisible/transparent, and
-    /// BoM sentinels name no readable script asset.
+    /// UUID, blank, built-in invisible/transparent,
+    /// default-avatar, and BoM sentinels name no
+    /// readable script asset (Android d4599db8 added
+    /// default-avatar to the editor, bulk-recompiler,
+    /// and include-resolver gates; here it arrives via
+    /// readableAssetId -> isSentinelId ->
+    /// isSentinelMaterialId, widened in session 1904).
     /// Exactly readableAssetId == nil (s1875), so the
-    /// editor, include resolver, and task-transfer
-    /// seams can never disagree on the sentinel set.
+    /// editor, include resolver, bulk recompiler, and
+    /// task-transfer seams can never disagree on the
+    /// sentinel set. Texture/thumbnail paths keep
+    /// default-avatar as a real texture.
     static func isMaskedOrMissingScriptAssetId(
         _ assetId: UUID?
     ) -> Bool {
