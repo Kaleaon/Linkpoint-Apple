@@ -913,3 +913,82 @@ final class ShoppingTaskItemLocalizedTypeLabelTests: XCTestCase {
         )
     }
 }
+
+final class Mirror1006ScriptEditorLoadModeConsumerTests: XCTestCase {
+    private let readable = UUID(
+        uuidString: "11111111-2222-3333-4444-555555555555"
+    )!
+
+    func test1006ObjectScriptMapping() {
+        // Modifiable object script, readable asset:
+        // ViewerAsset fetch of the readable id.
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: true,
+                assetId: readable,
+                isModifiable: true
+            ),
+            .viewerAsset(readable)
+        )
+        // Read-only object script: restricted even with
+        // a readable asset (Android precedence).
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: true,
+                assetId: readable,
+                isModifiable: false
+            ),
+            .taskRestrictedReadOnly
+        )
+        // Modifiable object script, masked/missing
+        // asset: task transfer only, never ViewerAsset
+        // of a sentinel and never boilerplate.
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: true,
+                assetId: nil,
+                isModifiable: true
+            ),
+            .taskTransfer
+        )
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: true,
+                assetId: nil,
+                isModifiable: false
+            ),
+            .taskRestrictedReadOnly
+        )
+    }
+
+    func test1006InventoryScriptMapping() {
+        // Read-only inventory script with a readable
+        // asset still loads for viewing.
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: false,
+                assetId: readable,
+                isModifiable: false
+            ),
+            .viewerAsset(readable)
+        )
+        // Missing/masked inventory asset fails closed
+        // regardless of modifiability.
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: false,
+                assetId: nil,
+                isModifiable: true
+            ),
+            .missingAssetError
+        )
+        XCTAssertEqual(
+            LSLEditorRules.loadMode(
+                isObjectScript: false,
+                assetId: nil,
+                isModifiable: false
+            ),
+            .missingAssetError
+        )
+    }
+}

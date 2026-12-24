@@ -4220,38 +4220,66 @@ final class CommerceInventoryStore {
 
     /// Downloads LSL script source for either an inventory script or an object-contained script.
     func fetchScriptSource(target: LSLEditorTarget) async throws -> String {
-        // Session 1872 (Android 691e2e19): sentinel texture
-        // ids name no LSL text asset; refuse before session,
-        // handler, capability, or disk use.
-        if let assetId = target.assetId,
-           !CapabilityAssetSentinelPolicy.mayFetch(id: assetId) {
+        // Mirror cycle 1006: route through the cycle-1004
+        // load-mode policy (Android resolveLoadMode,
+        // precedence verbatim) instead of a bare sentinel
+        // pre-check. Resolved once here, at sheet
+        // presentation -- no polling, no background fetch
+        // under iOS lifecycle limits; the sheet surfaces
+        // the refusal in-sheet via loadError.
+        // - taskRestrictedReadOnly / missingAssetError:
+        //   fail closed before session, handler,
+        //   capability, or disk use; never boilerplate
+        //   over a masked existing script.
+        // - taskTransfer: a modifiable object script with
+        //   a masked/missing asset id may only load via
+        //   the handler (task-transfer) seam; with no
+        //   handler it fails closed rather than issuing
+        //   a ViewerAsset fetch of a sentinel.
+        // - viewerAsset: fetch only the readable id the
+        //   policy carried through.
+        // newScriptTemplate is unreachable here (creation
+        // seeds LSLEditorRules.defaultNewScriptSource
+        // before an editor target exists); it returns
+        // that template only to stay exhaustive.
+        let loadMode = LSLEditorRules.loadMode(for: target)
+        switch loadMode {
+        case .taskRestrictedReadOnly, .missingAssetError:
             throw InventoryBridgeError.unsupportedVerb
-        }
-        guard hasActiveSession else {
-            throw InventoryBridgeError.noSession
-        }
-        if let handler = onFetchScriptSource {
+        case .newScriptTemplate:
+            return LSLEditorRules.defaultNewScriptSource
+        case .viewerAsset(let readableAssetId):
+            guard hasActiveSession else {
+                throw InventoryBridgeError.noSession
+            }
+            if let handler = onFetchScriptSource {
+                return try await handler(target, notecardSessionHolder.currentSession)
+            }
+            // Session 1833: no production assignment
+            // exists for the handler seam, so the
+            // default path downloads via the existing
+            // bounded pinned `ViewerAsset?lsltext_id=`
+            // fetcher (like fetchNotecard /
+            // fetchLandmarkAsset) instead of always
+            // throwing unsupportedVerb and leaving the
+            // LSL editor unable to open any script live.
+            guard let capUrl = viewerAssetCapUrl else {
+                throw InventoryBridgeError.noViewerAssetCap
+            }
+            return try await NotecardFetchSession.fetchScriptSource(
+                assetId: readableAssetId,
+                viewerAssetCapUrl: capUrl,
+                policy: endpointSecurityPolicy
+            )
+        case .taskTransfer:
+            guard hasActiveSession else {
+                throw InventoryBridgeError.noSession
+            }
+            guard let handler = onFetchScriptSource else {
+                throw InventoryBridgeError.unsupportedVerb
+            }
             return try await handler(target, notecardSessionHolder.currentSession)
         }
-        // Session 1833: no production assignment exists
-        // for the handler seam, so the default path
-        // downloads via the existing bounded pinned
-        // `ViewerAsset?lsltext_id=` fetcher (like
-        // fetchNotecard / fetchLandmarkAsset) instead of
-        // always throwing unsupportedVerb and leaving
-        // the LSL editor unable to open any script live.
-        // A target with no asset id still fails closed.
-        guard let assetId = target.assetId else {
-            throw InventoryBridgeError.unsupportedVerb
-        }
-        guard let capUrl = viewerAssetCapUrl else {
-            throw InventoryBridgeError.noViewerAssetCap
-        }
-        return try await NotecardFetchSession.fetchScriptSource(
-            assetId: assetId,
-            viewerAssetCapUrl: capUrl,
-            policy: endpointSecurityPolicy
-        )
     }
 
     /// Saves and compiles an LSL script on the simulator.

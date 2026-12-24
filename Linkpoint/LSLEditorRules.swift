@@ -284,6 +284,38 @@ enum LSLEditorRules {
         isForegroundActive ? .active : .background
     }
 
+    /// Mirror cycle 1006 editor-sheet consumer mapping
+    /// for the cycle-1004 load-mode policy: an object
+    /// (task) script is read-only exactly when it is not
+    /// modifiable, so the Android precedence (new
+    /// template, read-only task restriction, readable
+    /// ViewerAsset id, task transfer, missing-asset
+    /// error) is applied with the sheet target's own
+    /// parameters. Inventory scripts are never task
+    /// scripts, so a read-only inventory script with a
+    /// readable asset still loads for viewing.
+    static func loadMode(
+        isObjectScript: Bool,
+        assetId: UUID?,
+        isModifiable: Bool
+    ) -> CapabilityAssetSentinelPolicy.ScriptEditorLoadMode {
+        CapabilityAssetSentinelPolicy.scriptEditorLoadMode(
+            isTaskScript: isObjectScript,
+            assetId: assetId,
+            readOnly: !isModifiable
+        )
+    }
+
+    static func loadMode(
+        for target: LSLEditorTarget
+    ) -> CapabilityAssetSentinelPolicy.ScriptEditorLoadMode {
+        loadMode(
+            isObjectScript: target.isObjectScript,
+            assetId: target.assetId,
+            isModifiable: target.isModifiable
+        )
+    }
+
     static func capabilityNotice(
         isObjectScript: Bool,
         supportsScriptCompile: Bool,
