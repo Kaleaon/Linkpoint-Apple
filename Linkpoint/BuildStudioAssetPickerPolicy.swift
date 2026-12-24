@@ -413,14 +413,18 @@ enum BuildStudioAssetPickerPolicy {
     }
 
     /// Real asset UUID for an item, unwrapping loaded AT_LINK
-    /// items; nil for unresolved links / NIL asset ids.
+    /// items; nil for unresolved links / NIL asset ids /
+    /// BoM sentinel asset ids (Android 6fcd3031; blank
+    /// and invisible ids are kept, as on Android).
     static func resolvePickerAssetId(
         in snapshot: InventorySnapshot,
         item: InventoryItemInfo
     ) -> UUID? {
         let resolved = snapshot.resolveLinkedItem(item)
         if resolved.assetType == assetLink { return nil }
-        guard let assetId = resolved.assetId, assetId != nilUuid else { return nil }
+        guard let assetId = resolved.assetId, assetId != nilUuid,
+              !AvatarTextureSlots.isBomSentinel(assetId)
+        else { return nil }
         return assetId
     }
 
@@ -510,7 +514,9 @@ enum BuildStudioAssetPickerPolicy {
         in snapshot: InventorySnapshot,
         assetId: UUID?
     ) -> String? {
-        guard let assetId, assetId != nilUuid else { return nil }
+        guard let assetId, assetId != nilUuid,
+              !AvatarTextureSlots.isBomSentinel(assetId)
+        else { return nil }
         if assetId == TextureEntry.blankId { return "Blank Texture" }
         for list in snapshot.items.values {
             for item in list

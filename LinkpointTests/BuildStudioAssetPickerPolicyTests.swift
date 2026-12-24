@@ -426,4 +426,70 @@ final class BuildStudioAssetPickerPolicyTests: XCTestCase {
         XCTAssertTrue(Policy.ResolvedAssetsSummary(
             meshesResolved: 1).anyResolved)
     }
+
+    // Session 1892: Android 6fcd3031 refuses BoM sentinel
+    // asset ids in inventory texture pickers (picker
+    // resolve, picker entries, display name); blank and
+    // real ids are kept.
+    func testBoMSentinelTextureRefusedInPickerAndDisplayName() {
+        let root = UUID()
+        let textures = UUID()
+        let folders = [
+            root: InventoryFolderInfo(
+                id: root, parentId: nil, name: "My Inventory",
+                typeDefault: -1, version: 1
+            ),
+            textures: InventoryFolderInfo(
+                id: textures, parentId: root, name: "Textures",
+                typeDefault: Policy.assetTexture, version: 1
+            ),
+        ]
+        let realAsset = UUID()
+        let bomItem = InventoryItemInfo(
+            id: UUID(), parentId: textures,
+            name: "BoM Sentinel Texture",
+            assetType: Policy.assetTexture, description: "",
+            assetId: AvatarTextureSlots.bomHead
+        )
+        let blankItem = InventoryItemInfo(
+            id: UUID(), parentId: textures, name: "Blank One",
+            assetType: Policy.assetTexture, description: "",
+            assetId: TextureEntry.blankId
+        )
+        let realItem = InventoryItemInfo(
+            id: UUID(), parentId: textures, name: "Real One",
+            assetType: Policy.assetTexture, description: "",
+            assetId: realAsset
+        )
+        let snapshot = InventorySnapshot(
+            rootId: root, folders: folders,
+            items: [textures: [bomItem, blankItem, realItem]],
+            loaded: [root, textures]
+        )
+        XCTAssertNil(
+            Policy.resolvePickerAssetId(in: snapshot, item: bomItem)
+        )
+        XCTAssertEqual(
+            Policy.resolvePickerAssetId(in: snapshot, item: blankItem),
+            TextureEntry.blankId
+        )
+        XCTAssertEqual(
+            Policy.resolvePickerAssetId(in: snapshot, item: realItem),
+            realAsset
+        )
+        let entries = Policy.filterPickerEntries(
+            in: snapshot, currentFolderId: textures,
+            assetType: Policy.assetTexture, query: ""
+        )
+        XCTAssertEqual(entries.items, [blankItem, realItem])
+        XCTAssertNil(
+            Policy.resolveAssetDisplayName(
+                in: snapshot, assetId: AvatarTextureSlots.bomHead)
+        )
+        XCTAssertEqual(
+            Policy.resolveAssetDisplayName(
+                in: snapshot, assetId: TextureEntry.blankId),
+            "Blank Texture"
+        )
+    }
 }
