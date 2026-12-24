@@ -431,3 +431,63 @@ enum GestureListFilter {
         }
     }
 }
+
+/// Session 1890 (Android a830c4a5): sentinel animation /
+/// sound steps are skipped at execution, not just at
+/// gesture fetch/activate. Android executeGestureSteps
+/// (live AgentAnimation + SoundTrigger) and its local
+/// preview sound callback previously excluded only the
+/// null UUID, so a parsed gesture naming a blank /
+/// invisible / BoM sentinel still fired for an id that
+/// names no asset; all three sites now route through
+/// isSentinelGestureId. iOS has no step-execution host
+/// yet (playGesture delegates to an unwired handler), so
+/// this is the pure execution-plan seam that host must
+/// consume: filter steps through executableSteps before
+/// sending, and localPreviewSoundAssetIds for the local
+/// preview callback. Chat/wait steps always execute.
+/// The sentinel set is Android's gesture set exactly -
+/// null/blank/invisible/BoM; transparent is deliberately
+/// NOT refused here (unlike CapabilityAssetSentinelPolicy
+/// .mayFetch), matching Android. UNVERIFIED-ON-APPLE.
+enum GestureStepExecutionPolicy {
+    static func isSentinelStepAssetId(_ assetId: UUID) -> Bool {
+        assetId == AvatarTextureSlots.nullId
+            || assetId == AvatarTextureSlots.blankId
+            || AvatarTextureSlots.isInvisibleTexture(assetId)
+            || AvatarTextureSlots.isBomSentinel(assetId)
+    }
+
+    static func mayExecute(_ step: GestureStep) -> Bool {
+        switch step.kind {
+        case .animation(_, let assetId, _),
+             .sound(_, let assetId, _):
+            return !isSentinelStepAssetId(assetId)
+        case .chat, .wait:
+            return true
+        }
+    }
+
+    /// Steps the host may execute, order preserved:
+    /// sentinel animation/sound steps dropped, real
+    /// animation/sound and every chat/wait kept.
+    static func executableSteps(
+        _ steps: [GestureStep]
+    ) -> [GestureStep] {
+        steps.filter { mayExecute($0) }
+    }
+
+    /// Sound ids the local preview may invoke, in step
+    /// order (Android localOnly onLocalSound site).
+    static func localPreviewSoundAssetIds(
+        _ steps: [GestureStep]
+    ) -> [UUID] {
+        steps.compactMap { step in
+            guard case .sound(_, let assetId, _) = step.kind,
+                  !isSentinelStepAssetId(assetId) else {
+                return nil
+            }
+            return assetId
+        }
+    }
+}

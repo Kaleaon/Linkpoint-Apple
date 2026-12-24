@@ -924,3 +924,57 @@ final class Session1872SentinelTests: XCTestCase {
                 .contains("no readable asset ID"))
     }
 }
+
+/// Session 1890 (Android a830c4a5): sentinel animation /
+/// sound steps skipped at execution (live + local
+/// preview), real steps still fire.
+final class Session1890GestureStepSentinelTests: XCTestCase {
+    func testSentinelAnimAndSoundStepsSkippedRealKept() {
+        // Android GesturePlaybackSessionTest vectors.
+        let sentinels = [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+        let realAnim = UUID()
+        let realSound = UUID()
+        var steps: [GestureStep] = []
+        for sentinel in sentinels {
+            steps.append(GestureStep(kind: .animation(
+                name: "sentinel-anim", assetId: sentinel,
+                stop: false)))
+            steps.append(GestureStep(kind: .sound(
+                name: "sentinel-sound", assetId: sentinel,
+                flags: 0)))
+        }
+        steps.append(GestureStep(kind: .animation(
+            name: "wave", assetId: realAnim, stop: false)))
+        steps.append(GestureStep(kind: .sound(
+            name: "chime", assetId: realSound, flags: 0)))
+        steps.append(GestureStep(kind: .chat(
+            text: "hi", flags: 0)))
+        steps.append(GestureStep(kind: .wait(
+            seconds: 1, waitForTime: true,
+            waitForAnimations: false)))
+
+        let executable =
+            GestureStepExecutionPolicy.executableSteps(steps)
+        XCTAssertEqual(executable.count, 4)
+        XCTAssertEqual(
+            GestureStepExecutionPolicy
+                .localPreviewSoundAssetIds(steps),
+            [realSound])
+        for sentinel in sentinels {
+            XCTAssertTrue(GestureStepExecutionPolicy
+                .isSentinelStepAssetId(sentinel), "\(sentinel)")
+        }
+        XCTAssertFalse(GestureStepExecutionPolicy
+            .isSentinelStepAssetId(realAnim))
+        // Transparent is not in Android's gesture set.
+        XCTAssertFalse(GestureStepExecutionPolicy
+            .isSentinelStepAssetId(
+                AvatarTextureSlots.imgTransparent))
+    }
+}
