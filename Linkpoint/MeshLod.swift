@@ -180,21 +180,21 @@ struct MeshLodKey: Hashable {
 /// The store is per-session state: cleared on logout, never doing
 /// background work.
 final class MeshLodStore {
-    // Session 1864 (Android 933d4696): the null UUID
-    // names no mesh. MeshFetcher fails closed on it --
-    // request returns no job (forceRetry included) and
-    // peek/peekCached/peekNonBlocking/metadata/failure
-    // never serve a poisoned null-id entry. This store
-    // is the iOS MeshFetcher mirror, so every id entry
-    // point refuses it: request starts no download,
-    // peek/failure serve nothing, and the feed points
-    // (noteDownloaded/noteDecoded/noteFailed) cache no
-    // download/decode/failure entry for it.
-    private static func isNullId(_ id: UUID) -> Bool {
-        id == UUID(
-            uuidString:
-                "00000000-0000-0000-0000-000000000000"
-        )
+    // Session 1864 (Android 933d4696) refused the null
+    // UUID; session 1870 (Android 38736071) widens the
+    // guard to the blank/invisible/BoM texture sentinels
+    // MaterialFetcher refuses: a mesh slot carrying one
+    // (corrupt or hand-edited prim data) names no mesh
+    // asset. This store is the iOS MeshFetcher mirror,
+    // so every id entry point refuses the whole set:
+    // request starts no download, peek/failure serve
+    // nothing, and the feed points (noteDownloaded /
+    // noteDecoded / noteFailed) cache no download /
+    // decode / failure entry for a sentinel. The
+    // transient-capability eviction stays unguarded so
+    // a poisoned entry can still be cleaned up.
+    private static func isSentinelId(_ id: UUID) -> Bool {
+        AvatarTextureSlots.isSentinelMaterialId(id)
     }
 
     /// Raw assets whose download has landed (one download per id,
@@ -213,7 +213,7 @@ final class MeshLodStore {
     /// available for that id, mirroring `LlMesh.decode`'s
     /// preferred-first order.
     func peek(id: UUID, preferredLod: String? = nil) -> DecodedMeshRecord? {
-        if Self.isNullId(id) { return nil }
+        if Self.isSentinelId(id) { return nil }
         if let lod = preferredLod {
             if let exact = decoded[MeshLodKey(assetId: id, lod: lod)] { return exact }
             // Preferred-first fallback: the highest decoded LOD we
@@ -236,7 +236,7 @@ final class MeshLodStore {
     /// it through `peek`).
     @discardableResult
     func request(id: UUID) -> Bool {
-        if Self.isNullId(id) { return false }
+        if Self.isSentinelId(id) { return false }
         if downloads.contains(id) { return false }
         downloads.insert(id)
         return true
@@ -245,7 +245,7 @@ final class MeshLodStore {
     /// Record that the raw asset bytes for an id have landed (one
     /// download per id, however many LODs are decoded from it).
     func noteDownloaded(id: UUID) {
-        if Self.isNullId(id) { return }
+        if Self.isSentinelId(id) { return }
         downloads.insert(id)
     }
 
@@ -253,7 +253,7 @@ final class MeshLodStore {
     /// with the base's decode result). Clears any recorded failure
     /// for that (id, LOD).
     func noteDecoded(id: UUID, lod: String, record: DecodedMeshRecord) {
-        if Self.isNullId(id) { return }
+        if Self.isSentinelId(id) { return }
         decoded[MeshLodKey(assetId: id, lod: lod)] = record
         failures.removeValue(forKey: MeshLodKey(assetId: id, lod: lod))
     }
@@ -262,7 +262,7 @@ final class MeshLodStore {
     /// `lod: nil`, recorded under the default-decode key) or a
     /// per-LOD decode failure (pass the LOD that failed).
     func noteFailed(id: UUID, lod: String? = nil, error: Error) {
-        if Self.isNullId(id) { return }
+        if Self.isSentinelId(id) { return }
         failures[MeshLodKey(assetId: id, lod: lod ?? MeshLod.lodNames[3])] = error
     }
 
@@ -289,7 +289,7 @@ final class MeshLodStore {
     /// when nothing for this id has failed yet. Mirrors the trunk's
     /// `failure(id)`, which checks decoded jobs before the download.
     func failure(id: UUID) -> Error? {
-        if Self.isNullId(id) { return nil }
+        if Self.isSentinelId(id) { return nil }
         for name in MeshLod.lodNames {
             if let error = failures[MeshLodKey(assetId: id, lod: name)] { return error }
         }

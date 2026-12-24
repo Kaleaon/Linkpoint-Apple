@@ -166,3 +166,80 @@ final class SculptAndPrimLinearPathTests: XCTestCase {
         XCTAssertNil(supply.peek(assetId: assetId))
     }
 }
+
+/// Session 1870 (Android 38736071): mesh + sculpt
+/// sentinel texture ids fail closed.
+final class Session1870SentinelTests: XCTestCase {
+    private var meshSentinels: [UUID] {
+        [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgInvisible,
+            AvatarTextureSlots.imgTransparent,
+            AvatarTextureSlots.bomHead,
+            AvatarTextureSlots.bomAux3,
+        ]
+    }
+
+    func test1870MeshStoreRefusesSentinelIds() {
+        let store = MeshLodStore()
+        let record = DecodedMeshRecord(
+            lod: "high_lod", triangleCount: 1, vertexCount: 3)
+        for id in meshSentinels {
+            XCTAssertFalse(store.request(id: id))
+            store.noteDownloaded(id: id)
+            store.noteDecoded(id: id, lod: "high_lod", record: record)
+            store.noteFailed(
+                id: id, error: NSError(domain: "t", code: 1))
+            XCTAssertNil(store.peek(id: id))
+            XCTAssertNil(store.failure(id: id))
+        }
+        XCTAssertEqual(store.downloadCount, 0)
+        XCTAssertEqual(store.decodedCount, 0)
+        XCTAssertEqual(store.failedCount, 0)
+        let ordinary = UUID(uuidString:
+            "00000000-0000-0000-0000-000000000387")!
+        XCTAssertTrue(store.request(id: ordinary))
+        store.noteDecoded(id: ordinary, lod: "high_lod", record: record)
+        XCTAssertEqual(store.peek(id: ordinary), record)
+    }
+
+    func test1870SculptPolicyRefusesInvisibleAndBoMOnly() {
+        for id in [AvatarTextureSlots.imgInvisible,
+                   AvatarTextureSlots.imgTransparent,
+                   AvatarTextureSlots.bomHead,
+                   AvatarTextureSlots.bomAux3] {
+            XCTAssertTrue(SculptSentinelPolicy.isSentinelSculptId(id))
+            XCTAssertFalse(SculptSentinelPolicy.mayRequest(id))
+            XCTAssertFalse(SculptSentinelPolicy.mayServePeek(id))
+            XCTAssertFalse(SculptSentinelPolicy.mayServeFailure(id))
+        }
+        // Blank is a real texture asset: fetchable sculpt.
+        XCTAssertFalse(SculptSentinelPolicy.isSentinelSculptId(
+            AvatarTextureSlots.blankId))
+        XCTAssertTrue(SculptSentinelPolicy.mayRequest(
+            AvatarTextureSlots.blankId))
+        XCTAssertFalse(SculptSentinelPolicy.mayRequest(
+            AvatarTextureSlots.nullId))
+    }
+
+    func test1870WaterSupplyRefusesCommonSentinels() {
+        let supply = WaterPrimMeshSupply()
+        for id in meshSentinels where id != AvatarTextureSlots.blankId {
+            XCTAssertFalse(supply.request(assetId: id))
+            supply.noteSupplied(assetId: id, mesh: PrimMesh(faces: []))
+            supply.noteFailed(assetId: id)
+            XCTAssertNil(supply.peek(assetId: id))
+            XCTAssertNil(supply.peekTriangulated(assetId: id))
+            XCTAssertNil(supply.revision(for: id))
+            XCTAssertFalse(supply.hasFailed(assetId: id))
+            XCTAssertFalse(supply.hasRequested(assetId: id))
+        }
+        XCTAssertEqual(supply.suppliedCount, 0)
+        XCTAssertEqual(supply.failedCount, 0)
+        XCTAssertEqual(supply.requestedCount, 0)
+        // Blank stays requestable as a sculpt map.
+        XCTAssertTrue(supply.request(
+            assetId: AvatarTextureSlots.blankId))
+    }
+}

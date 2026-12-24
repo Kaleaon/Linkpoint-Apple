@@ -196,3 +196,31 @@ enum Sculpt {
         return true
     }
 }
+
+/// Session 1870 (Android 38736071): sculpt-map sentinel
+/// refusal, the SculptFetcher seam. Built-in invisible
+/// textures and Bakes on Mesh sentinels can never be a
+/// sculpt map: fetching one would decode an alpha/bake
+/// texture into garbage geometry and tombstone the
+/// failure. The blank texture stays fetchable because
+/// it is a real texture asset; the null UUID is refused
+/// by the cache layer beneath (Android
+/// CapabilityAssetCache), folded into may* here so a
+/// future iOS SculptFetcher conformer refuses at its
+/// own boundary. iOS has no SculptFetcher type yet --
+/// WaterPrimMeshSupply is the live supply seam and
+/// consumes this policy.
+enum SculptSentinelPolicy {
+    static func isSentinelSculptId(_ id: UUID) -> Bool {
+        AvatarTextureSlots.isInvisibleTexture(id)
+            || AvatarTextureSlots.isBomSentinel(id)
+    }
+
+    static func mayRequest(_ id: UUID) -> Bool {
+        id != AvatarTextureSlots.nullId && !isSentinelSculptId(id)
+    }
+
+    static func mayServePeek(_ id: UUID) -> Bool { mayRequest(id) }
+
+    static func mayServeFailure(_ id: UUID) -> Bool { mayRequest(id) }
+}

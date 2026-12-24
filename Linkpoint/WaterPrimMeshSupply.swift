@@ -90,6 +90,17 @@ final class WaterPrimMeshSupply {
     /// Asset ids whose fetch or decode failed.
     private var failed: Set<UUID> = []
 
+    // Session 1870 (Android 38736071): this supply serves
+    // mesh and sculpt prims from one id space, so it
+    // refuses the set both fetchers refuse -- null,
+    // invisible, BoM (SculptSentinelPolicy). The blank
+    // texture stays allowed here because it is a real
+    // sculpt map; a blank mesh id is refused upstream
+    // by MeshLodStore, which knows it is a mesh.
+    private static func isRefusedId(_ assetId: UUID) -> Bool {
+        !SculptSentinelPolicy.mayRequest(assetId)
+    }
+
     /// Number of times `PrimMesh.triangulated()` was executed for cache
     /// misses since the last `clear()`.
     private(set) var triangulationBuildCount: Int = 0
@@ -101,6 +112,7 @@ final class WaterPrimMeshSupply {
     /// arrived, or the id already failed.
     @discardableResult
     func request(assetId: UUID) -> Bool {
+        if Self.isRefusedId(assetId) { return false }
         if requested.contains(assetId) { return false }
         requested.insert(assetId)
         return true
@@ -113,6 +125,7 @@ final class WaterPrimMeshSupply {
     /// Clears any recorded failure and invalidates any cached triangulated
     /// mesh and local bounds for that id.
     func noteSupplied(assetId: UUID, mesh: PrimMesh, skin: MeshSkin? = nil) {
+        if Self.isRefusedId(assetId) { return }
         let resolvedSkin = skin ?? mesh.skin
         let storedMesh: PrimMesh
         if resolvedSkin != mesh.skin {
@@ -144,6 +157,9 @@ final class WaterPrimMeshSupply {
         textureData: PooledTextureData,
         sculptType: Int = 1
     ) -> Bool {
+        // Sentinel sculpt ids decode nothing and record
+        // no failure tombstone (Android 38736071).
+        if Self.isRefusedId(assetId) { return false }
         guard textureData.width > 0,
               textureData.height > 0,
               let level0 = textureData.levels.first,
@@ -179,6 +195,7 @@ final class WaterPrimMeshSupply {
     /// `peek` stays nil, so a failed sculpt never blocks the sync loop.
     /// Invalidates any cached triangulated mesh and bounds for that id.
     func noteFailed(assetId: UUID) {
+        if Self.isRefusedId(assetId) { return }
         failed.insert(assetId)
         suppliedSkins.removeValue(forKey: assetId)
         triangulatedCache.removeValue(forKey: assetId)
@@ -189,14 +206,14 @@ final class WaterPrimMeshSupply {
     /// preserved) for an asset id if they have arrived, nil while
     /// pending, failed or unavailable.
     func peek(assetId: UUID) -> PrimMesh? {
-        if failed.contains(assetId) { return nil }
+        if Self.isRefusedId(assetId) || failed.contains(assetId) { return nil }
         return supplied[assetId]
     }
 
     /// The decoded `MeshSkin` for a rigged LLMesh asset id, or nil when
     /// the asset is unrigged, pending, or failed.
     func peekSkin(assetId: UUID) -> MeshSkin? {
-        if failed.contains(assetId) { return nil }
+        if Self.isRefusedId(assetId) || failed.contains(assetId) { return nil }
         return suppliedSkins[assetId] ?? supplied[assetId]?.skin
     }
 
@@ -211,7 +228,7 @@ final class WaterPrimMeshSupply {
     /// fresh sequential triangle ids, not SL face numbers).
     /// Memoized per asset id so repeated steady-state reads are O(1).
     func peekTriangulated(assetId: UUID) -> PrimMesh? {
-        if failed.contains(assetId) { return nil }
+        if Self.isRefusedId(assetId) || failed.contains(assetId) { return nil }
         if let cached = triangulatedCache[assetId] { return cached }
         guard let raw = supplied[assetId] else { return nil }
         let tri = raw.triangulated()
@@ -224,7 +241,7 @@ final class WaterPrimMeshSupply {
     /// Precomputed local-space AABB `[minX, minY, minZ, maxX, maxY, maxZ]`
     /// for a supplied asset id, or nil while pending, failed, or empty.
     func peekLocalBounds(assetId: UUID) -> [Float]? {
-        if failed.contains(assetId) { return nil }
+        if Self.isRefusedId(assetId) || failed.contains(assetId) { return nil }
         if let cached = boundsCache[assetId] { return cached }
         guard let tri = peekTriangulated(assetId: assetId) else { return nil }
         if let cached = boundsCache[assetId] { return cached }
@@ -236,7 +253,7 @@ final class WaterPrimMeshSupply {
     /// Current monotonic revision for a supplied asset id, or nil while
     /// pending, failed, or unavailable.
     func revision(for assetId: UUID) -> UInt64? {
-        if failed.contains(assetId) { return nil }
+        if Self.isRefusedId(assetId) || failed.contains(assetId) { return nil }
         return revisions[assetId]
     }
 
@@ -248,7 +265,7 @@ final class WaterPrimMeshSupply {
 
     /// True when an asset id has failed.
     func hasFailed(assetId: UUID) -> Bool {
-        failed.contains(assetId)
+        !Self.isRefusedId(assetId) && failed.contains(assetId)
     }
 
     /// Number of asset ids with supplied faces.
