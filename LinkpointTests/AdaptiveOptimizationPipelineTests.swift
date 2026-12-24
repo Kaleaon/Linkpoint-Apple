@@ -1256,6 +1256,65 @@ final class AdaptiveOptimizationPipelineTests: XCTestCase {
         XCTAssertNotNil(pool.getTexture(id: nearNull))
         XCTAssertEqual(pool.textureCount, 1)
     }
+
+    func testLuminanceBumpRefusesNullBomInvisible997() {
+        // Cycle 997: Android efc36121 refuses null / BoM /
+        // invisible diffuse ids for legacy luminance bumps.
+        XCTAssertTrue(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                AvatarTextureSlots.nullId))
+        XCTAssertTrue(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                AvatarTextureSlots.bomHead))
+        XCTAssertTrue(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                AvatarTextureSlots.bomAux3))
+        XCTAssertTrue(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(
+                AvatarTextureSlots.imgInvisible))
+        let nearNull = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001")!
+        XCTAssertFalse(LegacySurfaceMaterial
+            .isDisallowedLuminanceBumpDiffuseId(nearNull))
+
+        final class BumpBox {}
+        var lookups: [UUID] = []
+        let rgba = Data(count: 16 * 16 * 4)
+        let cache = LegacyBumpCacheCore<BumpBox>(
+            maxLuminanceEntries: 4,
+            lookupDiffuse: { id in
+                lookups.append(id)
+                return (width: 16, height: 16,
+                        rgbaBytes: rgba, isTopDown: true)
+            },
+            uploadNormal: { _ in BumpBox() },
+            retireLive: { _ in },
+            destroyImmediately: { _ in }
+        )
+        for sentinel in [AvatarTextureSlots.nullId,
+                         AvatarTextureSlots.bomHead,
+                         AvatarTextureSlots.imgInvisible] {
+            XCTAssertNil(cache.getOrCreate(
+                bumpiness: LegacySurfaceMaterial.bumpBrightness,
+                diffuseTextureId: sentinel))
+            XCTAssertNil(cache.getOrCreate(
+                bumpiness: LegacySurfaceMaterial.bumpDarkness,
+                diffuseTextureId: sentinel))
+        }
+        XCTAssertTrue(lookups.isEmpty)
+        XCTAssertEqual(cache.luminanceCount, 0)
+        // An ordinary diffuse id still resolves and caches.
+        XCTAssertNotNil(cache.getOrCreate(
+            bumpiness: LegacySurfaceMaterial.bumpBrightness,
+            diffuseTextureId: nearNull))
+        XCTAssertEqual(lookups, [nearNull])
+        XCTAssertEqual(cache.luminanceCount, 1)
+        // Procedural presets never consult the diffuse id.
+        XCTAssertNotNil(cache.getOrCreate(
+            bumpiness: LegacySurfaceMaterial.bumpBricks,
+            diffuseTextureId: AvatarTextureSlots.nullId))
+        XCTAssertEqual(cache.proceduralCount, 1)
+    }
 }
 
 private extension Array {

@@ -82,6 +82,22 @@ enum LegacySurfaceMaterial {
         return masked >= bumpBrightness && masked <= bumpWeave
     }
 
+    /// Android efc36121 (cycle 997): a luminance bump
+    /// derives its normal map from the diffuse texture,
+    /// so a diffuse id that names no real texture must
+    /// fail closed instead of keying a cache entry by
+    /// the sentinel: the null UUID (no texture), any
+    /// Bakes on Mesh sentinel, and IMG_INVISIBLE are
+    /// disallowed. Procedural presets 3..17 never
+    /// consult the diffuse id and are unaffected.
+    static func isDisallowedLuminanceBumpDiffuseId(
+        _ diffuseTextureId: UUID
+    ) -> Bool {
+        diffuseTextureId == AvatarTextureSlots.nullId
+            || AvatarTextureSlots.bomUUIDToSlot[diffuseTextureId] != nil
+            || diffuseTextureId == AvatarTextureSlots.imgInvisible
+    }
+
     /// Maps legacy `shiny` (`0..3`) to a bounded dielectric roughness in `[0.15, 0.85]`.
     static func roughnessForShininess(_ shininess: Int) -> Float {
         switch normalizedShininess(shininess) {
@@ -479,7 +495,9 @@ final class LegacyBumpCacheCore<T: AnyObject> {
             procedural[masked] = uploaded
             return uploaded
         }
-        if LegacySurfaceMaterial.isLuminanceBump(masked), let diffuseId = diffuseTextureId {
+        if LegacySurfaceMaterial.isLuminanceBump(masked),
+           let diffuseId = diffuseTextureId,
+           !LegacySurfaceMaterial.isDisallowedLuminanceBumpDiffuseId(diffuseId) {
             let key = LuminanceKey(diffuseId: diffuseId, bumpiness: masked)
             if let cached = luminanceEntries[key] {
                 touchLuminanceKey(key)

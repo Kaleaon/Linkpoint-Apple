@@ -43,6 +43,7 @@
             }
             if LegacySurfaceMaterial.isLuminanceBump(normalized),
                let texId = diffuseTextureId,
+               !LegacySurfaceMaterial.isDisallowedLuminanceBumpDiffuseId(texId),
                let source = diffuseSource {
                 return core.luminanceTexture(
                     textureId: texId,
