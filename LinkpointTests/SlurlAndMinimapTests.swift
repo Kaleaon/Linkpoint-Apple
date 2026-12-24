@@ -1602,3 +1602,70 @@ final class MinimapPrivacyShield935Tests: XCTestCase {
         XCTAssertTrue(gated.emergencyControlsAvailable)
     }
 }
+
+final class MapMiniReadoutPolicyTests: XCTestCase {
+    private func readout(
+        hide: Bool = false
+    ) -> MapMiniReadoutPolicy.Readout {
+        MapMiniReadoutPolicy.readout(
+            regionName: "Ahern",
+            agentPosition: (x: 128.5, y: 64.4, z: 22.6),
+            headingDegrees: 370,
+            compassLabel: "E",
+            drawDistanceMeters: 96.5,
+            hideLocation: hide,
+            labels: (
+                region: "Region", position: "Position",
+                heading: "Heading", draw: "Draw"),
+            locale: Locale(identifier: "en_US"))
+    }
+
+    func testCellsVerbatim() {
+        let r = readout()
+        XCTAssertEqual(
+            r.cells.map(\.identifier),
+            ["map_mini_region", "map_mini_position",
+             "map_mini_heading", "map_mini_draw"])
+        XCTAssertEqual(
+            r.cells.map(\.label),
+            ["REGION", "POSITION", "HEADING", "DRAW"])
+        XCTAssertEqual(
+            r.cells.map(\.value),
+            ["Ahern", "129, 64, 23", "10° E", "97 m"])
+        XCTAssertEqual(r.drawMeters, 97)
+        XCTAssertEqual(
+            MapMiniReadoutPolicy.footerLabelKey,
+            "shell.minimap.mini_footer")
+    }
+
+    func testRlvaRedactsLocationOnly() {
+        let r = readout(hide: true)
+        XCTAssertEqual(
+            r.cells.map(\.value),
+            ["—", "—", "10° E", "97 m"])
+    }
+
+    func testUnavailableAndBlank() {
+        let r = MapMiniReadoutPolicy.readout(
+            regionName: "  ",
+            agentPosition: nil,
+            headingDegrees: nil,
+            compassLabel: " ",
+            drawDistanceMeters: .nan,
+            hideLocation: false,
+            labels: (
+                region: "Region", position: "Position",
+                heading: "Heading", draw: "Draw"),
+            locale: Locale(identifier: "en_US"))
+        XCTAssertEqual(
+            r.cells.map(\.value), ["—", "—", "—", "0 m"])
+        XCTAssertEqual(
+            MapMiniReadoutPolicy.headingText(
+                headingDegrees: -90, compassLabel: nil),
+            "270°")
+        XCTAssertEqual(
+            MapMiniReadoutPolicy.headingText(
+                headingDegrees: 0, compassLabel: " "),
+            "0°")
+    }
+}

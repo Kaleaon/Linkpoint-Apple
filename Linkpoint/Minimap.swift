@@ -1643,3 +1643,119 @@ struct MinimapSnapshot: Equatable {
         return rows
     }
 }
+
+// MARK: - Map MINI readout (session 1859, c990 stage landed)
+
+/// Shared 4-field Map MINI telemetry (Android MapMiniReadout.kt):
+/// REGION / POSITION / HEADING / DRAW cells plus a north-up
+/// draw-distance footer. Pure values + accessibility identifiers;
+/// the SwiftUI card in MinimapView is the touch/safe-area host.
+/// Caller supplies localized labels (uppercased here with the
+/// caller's locale, as Android does), the compass label, and
+/// formats the footer from `drawMeters` with
+/// `shell.minimap.mini_footer`. RLVa hideLocation redacts only
+/// REGION/POSITION; HEADING/DRAW stay visible (Android verbatim).
+enum MapMiniReadoutPolicy {
+    static let containerIdentifier = "map_mini_readout"
+    static let footerIdentifier = "map_mini_footer"
+    static let footerLabelKey = "shell.minimap.mini_footer"
+    // Android layout: card padding 10x8, metric label/value
+    // gap 1, two rows of two equal cells, divider, footer.
+    static let horizontalPadding: CGFloat = 10
+    static let verticalPadding: CGFloat = 8
+    static let metricGap: CGFloat = 1
+
+    struct Cell: Equatable {
+        let labelKey: String
+        let label: String
+        let value: String
+        let identifier: String
+    }
+
+    struct Readout: Equatable {
+        let cells: [Cell]
+        let drawMeters: Int
+    }
+
+    static func headingText(
+        headingDegrees: Int?, compassLabel: String?
+    ) -> String {
+        guard let headingDegrees else { return "—" }
+        let normalized = ((headingDegrees % 360) + 360) % 360
+        guard let compassLabel,
+              !compassLabel
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty
+        else { return "\(normalized)°" }
+        return "\(normalized)° \(compassLabel)"
+    }
+
+    // Kotlin roundToInt: nearest, ties toward +infinity.
+    static func rounded(_ value: Double) -> Int {
+        Int((value + 0.5).rounded(.down))
+    }
+
+    static func readout(
+        regionName: String?,
+        agentPosition: (x: Double, y: Double, z: Double)?,
+        headingDegrees: Int?,
+        compassLabel: String?,
+        drawDistanceMeters: Float,
+        hideLocation: Bool,
+        labels: (
+            region: String, position: String,
+            heading: String, draw: String
+        ),
+        locale: Locale
+    ) -> Readout {
+        let regionText: String
+        if hideLocation {
+            regionText = "—"
+        } else if let regionName,
+                  !regionName
+                    .trimmingCharacters(
+                        in: .whitespacesAndNewlines)
+                    .isEmpty {
+            regionText = regionName
+        } else {
+            regionText = "—"
+        }
+        let positionText: String
+        if hideLocation {
+            positionText = "—"
+        } else if let agentPosition {
+            positionText = "\(rounded(agentPosition.x)), "
+                + "\(rounded(agentPosition.y)), "
+                + "\(rounded(agentPosition.z))"
+        } else {
+            positionText = "—"
+        }
+        let drawMeters = drawDistanceMeters.isFinite
+            ? rounded(Double(drawDistanceMeters)) : 0
+        let cells = [
+            Cell(
+                labelKey: "shell.minimap.mini_region_label",
+                label: labels.region.uppercased(with: locale),
+                value: regionText,
+                identifier: "map_mini_region"),
+            Cell(
+                labelKey: "shell.minimap.mini_position_label",
+                label: labels.position.uppercased(with: locale),
+                value: positionText,
+                identifier: "map_mini_position"),
+            Cell(
+                labelKey: "shell.minimap.mini_heading_label",
+                label: labels.heading.uppercased(with: locale),
+                value: headingText(
+                    headingDegrees: headingDegrees,
+                    compassLabel: compassLabel),
+                identifier: "map_mini_heading"),
+            Cell(
+                labelKey: "shell.minimap.mini_draw_label",
+                label: labels.draw.uppercased(with: locale),
+                value: "\(drawMeters) m",
+                identifier: "map_mini_draw"),
+        ]
+        return Readout(cells: cells, drawMeters: drawMeters)
+    }
+}

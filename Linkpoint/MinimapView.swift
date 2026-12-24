@@ -228,6 +228,7 @@ struct MinimapView: View {
                     let hasTile = tileImage != nil
                     zoomRow(snapshot: snapshot)
                     minimapCanvas(snapshot: snapshot, tileImage: tileImage)
+                    miniReadoutCard(snapshot: snapshot)
                     waypointRow(snapshot: snapshot)
                     slurlDestinationRow
                     let status = snapshot.statusLine(
@@ -325,6 +326,102 @@ struct MinimapView: View {
     }
 
     // MARK: - Zoom + rotate (§4.2/§4.3)
+
+
+    /// Session 1859: Map MINI telemetry card (Android
+    /// MapMiniReadout) under the canvas in the strip. Heading
+    /// comes from the verified camera yaw when present, never
+    /// guessed; draw distance is the live rendering setting;
+    /// RLVa/privacy-shield hideLocation redacts region+position.
+    private func miniReadoutCard(
+        snapshot: MinimapSnapshot
+    ) -> some View {
+        let heading = snapshot.cameraYawRadians.map {
+            Int(MinimapGeometry
+                .cameraBearingDegrees(yawRadians: $0)
+                .rounded())
+        }
+        let readout = MapMiniReadoutPolicy.readout(
+            regionName: snapshot.regionName,
+            agentPosition: snapshot.selfPosition,
+            headingDegrees: heading,
+            compassLabel: heading.map {
+                MinimapGeometry.directionWord(
+                    bearingDegrees: Double($0))
+            },
+            drawDistanceMeters: Float(
+                renderingSettingsStore.drawDistance),
+            hideLocation: hideLocation,
+            labels: (
+                region: L10n.Shell.Minimap.miniRegionLabel
+                    .localized(in: locale),
+                position: L10n.Shell.Minimap.miniPositionLabel
+                    .localized(in: locale),
+                heading: L10n.Shell.Minimap.miniHeadingLabel
+                    .localized(in: locale),
+                draw: L10n.Shell.Minimap.miniDrawLabel
+                    .localized(in: locale)),
+            locale: locale)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 12) {
+                miniReadoutCell(readout.cells[0])
+                miniReadoutCell(readout.cells[1])
+            }
+            HStack(alignment: .top, spacing: 12) {
+                miniReadoutCell(readout.cells[2])
+                miniReadoutCell(readout.cells[3])
+            }
+            Divider()
+            Text(L10n.Shell.Minimap.miniFooter.formatted(
+                in: locale,
+                values: ["draw": "\(readout.drawMeters)"]))
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityIdentifier(
+                    MapMiniReadoutPolicy.footerIdentifier)
+        }
+        .padding(
+            .horizontal,
+            MapMiniReadoutPolicy.horizontalPadding)
+        .padding(
+            .vertical,
+            MapMiniReadoutPolicy.verticalPadding)
+        .background(
+            .thinMaterial,
+            in: RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(
+                    theme.scheme.outlineVariant.color,
+                    lineWidth: 1))
+        .accessibilityIdentifier(
+            MapMiniReadoutPolicy.containerIdentifier)
+    }
+
+    private func miniReadoutCell(
+        _ cell: MapMiniReadoutPolicy.Cell
+    ) -> some View {
+        VStack(
+            alignment: .leading,
+            spacing: MapMiniReadoutPolicy.metricGap
+        ) {
+            Text(cell.label)
+                .linkpointFont(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text(cell.value)
+                .linkpointFont(.body)
+                .fontWeight(.medium)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(cell.identifier)
+    }
 
     private func zoomRow(snapshot: MinimapSnapshot) -> some View {
         let hasHeading = snapshot.cameraYawRadians != nil
