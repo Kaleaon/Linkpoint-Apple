@@ -336,3 +336,49 @@ enum RadarChromeContrastPolicy {
                 highContrast: highContrast))
     }
 }
+
+// Mirror cycle 1059 (Android 9ceb8180 wave31):
+// the sound-radar overlay's outer inset is a
+// FIXED 8 pt plus the caller's extra HUD pad,
+// with the trailing side widened to the drawer
+// clearance when that is larger. It must not be
+// derived from a density-varying button-interior
+// padding token, or the radar footprint changes
+// with the density pack. iOS parameters:
+// leading/trailing (RTL-safe, single window,
+// touch HUD); the host still owns safe-area
+// insets -- extraHudPad is only the additional
+// HUD pad the host already resolved, and the
+// drawer clearance only ever widens, never
+// shrinks, the trailing inset. Garbage inputs
+// (nil, non-finite, negative) count as zero.
+// UNVERIFIED-ON-APPLE.
+enum SoundRadarOuterInsetPolicy {
+    static let fixedBasePt: Double = 8
+
+    struct Decision: Equatable {
+        let leadingInsetPt: Double
+        let trailingInsetPt: Double
+    }
+
+    static func decision(
+        extraHudPadPt: Double?,
+        trailingDrawerClearancePt: Double?
+    ) -> Decision {
+        let leading = fixedBasePt
+            + sanitised(extraHudPadPt)
+        return Decision(
+            leadingInsetPt: leading,
+            trailingInsetPt: max(
+                leading,
+                sanitised(trailingDrawerClearancePt)))
+    }
+
+    private static func sanitised(
+        _ value: Double?
+    ) -> Double {
+        guard let value, value.isFinite, value > 0
+        else { return 0 }
+        return value
+    }
+}

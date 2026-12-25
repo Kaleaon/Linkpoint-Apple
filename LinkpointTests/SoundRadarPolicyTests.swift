@@ -262,4 +262,52 @@ final class RadarChromeContrast1933Tests:
                 halo, .white),
             ColorContrast.wcagAAText)
     }
+
+    func testSoundRadarOuterInset1059() {
+        typealias P = SoundRadarOuterInsetPolicy
+        // Fixed base only: pack-invariant 8 pt.
+        XCTAssertEqual(
+            P.decision(
+                extraHudPadPt: nil,
+                trailingDrawerClearancePt: nil),
+            P.Decision(
+                leadingInsetPt: 8, trailingInsetPt: 8))
+        // Extra HUD pad adds to both sides.
+        XCTAssertEqual(
+            P.decision(
+                extraHudPadPt: 4,
+                trailingDrawerClearancePt: nil),
+            P.Decision(
+                leadingInsetPt: 12, trailingInsetPt: 12))
+        // Drawer clearance widens trailing only.
+        XCTAssertEqual(
+            P.decision(
+                extraHudPadPt: 4,
+                trailingDrawerClearancePt: 20),
+            P.Decision(
+                leadingInsetPt: 12, trailingInsetPt: 20))
+        // Smaller clearance never shrinks trailing.
+        XCTAssertEqual(
+            P.decision(
+                extraHudPadPt: 4,
+                trailingDrawerClearancePt: 10)
+                .trailingInsetPt,
+            12)
+        XCTAssertEqual(
+            P.decision(
+                extraHudPadPt: nil,
+                trailingDrawerClearancePt: 30)
+                .trailingInsetPt,
+            30)
+        // Garbage inputs count as zero.
+        for bad in [Double.nan, .infinity, -5] {
+            XCTAssertEqual(
+                P.decision(
+                    extraHudPadPt: bad,
+                    trailingDrawerClearancePt: bad),
+                P.Decision(
+                    leadingInsetPt: 8,
+                    trailingInsetPt: 8))
+        }
+    }
 }
