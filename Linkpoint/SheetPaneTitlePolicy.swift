@@ -1460,3 +1460,110 @@ enum RoutinesStudioLayoutPolicy {
             * formWidthFraction(twoColumn: true)
     }
 }
+
+// MARK: - Shared-media canvas width (s1966)
+//
+// Android 4555a03e: SharedMediaSheet is
+// CREATIVE_STUDIO, so at studio widths (>=840dp)
+// the resolved adaptive sheet spec is two-column,
+// but its 16:9 media canvas stretched full width
+// and ballooned in height with it (the stretch
+// shape invariant 18 exists to catch; the file sat
+// on its single-column allowlist). The sheet now
+// reads the spec and caps the canvas at 75% of
+// the sheet content width, centered, when
+// two-column; single-column presentations are
+// unchanged, and the allowlist entry is retired.
+// The iOS host (SharedMediaSheetView) has no
+// canvas seam yet -- the web view fills the sheet
+// (frame maxWidth/maxHeight infinity) with no
+// 16:9 canvas or spec read -- so this lands the
+// pure width contract: touch, single-window; host
+// wiring (spec read + centered capped canvas
+// frame, never a macOS window copy) stays owed,
+// never faked here. Android 538294b4's routine
+// form ordering (cap before fill) is likewise a
+// host-modifier-order obligation on the s1965
+// cap, recorded in docs/SESSION-1966.md.
+enum SharedMediaCanvasLayoutPolicy {
+    /// Canvas width as a fraction of the sheet
+    /// content width: capped at studio widths,
+    /// full width single-column (Android
+    /// sharedMediaCanvasWidthFraction, exact).
+    static func canvasWidthFraction(
+        twoColumn: Bool
+    ) -> CGFloat {
+        twoColumn ? 0.75 : 1.0
+    }
+
+    /// The canvas is centered horizontally in
+    /// both presentations (Android
+    /// align(CenterHorizontally) is unconditional;
+    /// single-column full width makes it a no-op,
+    /// two-column it splits the leftover 25%
+    /// evenly instead of hugging the leading edge).
+    static func isCenteredHorizontally(
+        twoColumn: Bool
+    ) -> Bool {
+        _ = twoColumn
+        return true
+    }
+
+    /// Canvas width in points for a measured
+    /// sheet content width, or nil when the
+    /// content width is unusable (non-finite or
+    /// non-positive): the host keeps its current
+    /// fill rather than inventing a canvas size
+    /// from garbage.
+    static func canvasWidthPt(
+        contentWidthPt: CGFloat, twoColumn: Bool
+    ) -> CGFloat? {
+        guard contentWidthPt.isFinite,
+              contentWidthPt > 0
+        else { return nil }
+        return contentWidthPt
+            * canvasWidthFraction(twoColumn: twoColumn)
+    }
+
+    /// Spec-reading overload for the host: the
+    /// two-column decision comes from the
+    /// resolved adaptive sheet spec, the width
+    /// from the measured content (Android
+    /// fillMaxWidth(fraction) is a fraction of
+    /// the actual content width, not of the
+    /// spec max width).
+    static func canvasWidthPt(
+        contentWidthPt: CGFloat,
+        spec: AdaptiveSheetArchetypePolicy.Spec
+    ) -> CGFloat? {
+        canvasWidthPt(
+            contentWidthPt: contentWidthPt,
+            twoColumn: spec.twoColumn)
+    }
+
+    /// 16:9 canvas height for a canvas width
+    /// (Android aspectRatio(16f / 9f)), or nil
+    /// for a garbage width.
+    static func canvasHeightPt(
+        canvasWidthPt: CGFloat
+    ) -> CGFloat? {
+        guard canvasWidthPt.isFinite,
+              canvasWidthPt > 0
+        else { return nil }
+        return canvasWidthPt * 9 / 16
+    }
+
+    /// Full canvas size for a measured content
+    /// width, or nil when unusable.
+    static func canvasSizePt(
+        contentWidthPt: CGFloat, twoColumn: Bool
+    ) -> CGSize? {
+        guard let width = canvasWidthPt(
+            contentWidthPt: contentWidthPt,
+            twoColumn: twoColumn),
+              let height = canvasHeightPt(
+                canvasWidthPt: width)
+        else { return nil }
+        return CGSize(width: width, height: height)
+    }
+}

@@ -959,4 +959,53 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
             windowWidthPt: 390)
         XCTAssertNil(P.formMaxWidthPt(spec: phone))
     }
+
+    func testSharedMediaCanvasLayout1966() {
+        typealias P = SharedMediaCanvasLayoutPolicy
+        // Android sharedMediaCanvasWidthFraction.
+        XCTAssertEqual(
+            P.canvasWidthFraction(twoColumn: true), 0.75)
+        XCTAssertEqual(
+            P.canvasWidthFraction(twoColumn: false), 1.0)
+        // Centered in both presentations.
+        XCTAssertTrue(
+            P.isCenteredHorizontally(twoColumn: true))
+        XCTAssertTrue(
+            P.isCenteredHorizontally(twoColumn: false))
+        // Two-column cap is 75% of content width;
+        // single-column keeps the full width.
+        XCTAssertEqual(P.canvasWidthPt(
+            contentWidthPt: 860, twoColumn: true), 645)
+        XCTAssertEqual(P.canvasWidthPt(
+            contentWidthPt: 390, twoColumn: false), 390)
+        // Garbage content widths invent no canvas.
+        for bad in [CGFloat(0), -10, .nan, .infinity] {
+            XCTAssertNil(P.canvasWidthPt(
+                contentWidthPt: bad, twoColumn: true))
+            XCTAssertNil(P.canvasSizePt(
+                contentWidthPt: bad, twoColumn: false))
+        }
+        // 16:9 height follows the capped width.
+        XCTAssertEqual(
+            P.canvasHeightPt(canvasWidthPt: 640), 360)
+        XCTAssertNil(P.canvasHeightPt(canvasWidthPt: 0))
+        XCTAssertNil(
+            P.canvasHeightPt(canvasWidthPt: .nan))
+        let size = P.canvasSizePt(
+            contentWidthPt: 800, twoColumn: true)
+        XCTAssertEqual(size?.width, 600)
+        XCTAssertEqual(size?.height, 337.5)
+        // End to end through the resolved spec:
+        // studio width caps, phone does not.
+        let studio = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 1024)
+        XCTAssertEqual(P.canvasWidthPt(
+            contentWidthPt: 800, spec: studio), 600)
+        let phone = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 390)
+        XCTAssertEqual(P.canvasWidthPt(
+            contentWidthPt: 390, spec: phone), 390)
+    }
 }
