@@ -879,3 +879,99 @@ enum EntityHeaderTrailingStackPolicy {
             trailingFullWidthRow: stacked)
     }
 }
+
+// Session 1949 (Android f4a66a98): phototools
+// chrome must unpin before its tab body crushes.
+// The default 72pt compact min body measures the
+// whole body slot, but phototools spends that
+// slot on the segmented tab bar plus spacing and
+// body padding, so a ~77pt slot cleared 72 while
+// the tab-body scroll viewport was 0pt in a
+// 360pt-tall landscape viewport (53 clipped
+// nodes). Phototools therefore requests a 160pt
+// compact min body: 48pt tab bar + spacing/body
+// padding + a usable 72pt tab viewport (the
+// shared compactMinBodyHeight). Segmented tab
+// items also meet a 48pt touch-height floor in
+// every style, not only Pip-Boy: a density token
+// can be 45pt, below the layout-invariant floor.
+// Origin defect not copied: Android's explicit-
+// minimum branch can still land under 48 when
+// both density and explicit values do; here 48
+// is a floor under every input. Garbage body /
+// height inputs never unpin chrome on their own
+// (unknown body keeps the existing compact-
+// height decision, it does not invent a crush).
+// UNVERIFIED-ON-APPLE.
+enum PhototoolsCompactBodyPolicy {
+    /// Segmented tab bar height inside the body.
+    static let tabBarHeightPt: Double = 48
+    /// Spacing + body padding inside the slot
+    /// (160 - 48 tab bar - 72 usable viewport).
+    static let bodyOverheadPt: Double = 40
+    /// Usable tab viewport: the shared floor.
+    static let usableTabViewportPt: Double =
+        CompactHeightSheetScrollPolicy
+            .compactMinBodyHeight
+    /// Compact min body phototools requests.
+    static let compactMinBodyHeightPt: Double =
+        tabBarHeightPt + bodyOverheadPt
+        + usableTabViewportPt
+    /// Segmented tab touch-height floor, all styles.
+    static let segmentedTabMinTouchHeightPt:
+        Double = 48
+
+    private static func sanitised(
+        _ value: Double?
+    ) -> Double? {
+        guard let value, value.isFinite, value >= 0
+        else { return nil }
+        return value
+    }
+
+    /// Tab-body scroll viewport left inside a
+    /// measured body slot; garbage plans for 0.
+    static func tabViewportHeightPt(
+        bodySlotHeightPt: Double?
+    ) -> Double {
+        guard let body = sanitised(bodySlotHeightPt)
+        else { return 0 }
+        return max(
+            0,
+            body - tabBarHeightPt - bodyOverheadPt)
+    }
+
+    /// Unpin header/footer into the unified scroll
+    /// when a compact-height sheet's phototools
+    /// body slot cannot hold tab bar + overhead +
+    /// usable viewport. Non-compact, opted-out, or
+    /// unmeasured hosts keep pinned chrome here;
+    /// the general compact-height policy still
+    /// governs bodies without a tab bar.
+    static func shouldUnpinChrome(
+        adaptive: Bool,
+        boundedHeightPt: Double?,
+        bodySlotHeightPt: Double?
+    ) -> Bool {
+        guard adaptive,
+              let bounded = sanitised(boundedHeightPt),
+              bounded < CompactHeightSheetScrollPolicy
+                  .compactHeightThreshold,
+              let body = sanitised(bodySlotHeightPt)
+        else { return false }
+        return body < compactMinBodyHeightPt
+    }
+
+    /// Segmented tab item touch height: density
+    /// token and any explicit minimum may raise
+    /// it, never drop it under 48pt.
+    static func segmentedTabTouchHeightPt(
+        densityMinTouchPt: Double?,
+        explicitMinTouchPt: Double? = nil
+    ) -> Double {
+        max(
+            segmentedTabMinTouchHeightPt,
+            sanitised(densityMinTouchPt) ?? 0,
+            sanitised(explicitMinTouchPt) ?? 0)
+    }
+}

@@ -242,4 +242,64 @@ final class SheetPaneTitlePolicyTests: XCTestCase {
                 availableHeight: 300, requested: 400),
             300)
     }
+
+    func testPhototoolsCompactBody1949() {
+        typealias P = PhototoolsCompactBodyPolicy
+        XCTAssertEqual(P.compactMinBodyHeightPt, 160)
+        XCTAssertEqual(P.usableTabViewportPt, 72)
+        // The Android crush: 77pt slot, 0pt viewport,
+        // yet it cleared the old 72pt default.
+        XCTAssertEqual(
+            P.tabViewportHeightPt(bodySlotHeightPt: 77),
+            0)
+        XCTAssertEqual(
+            P.tabViewportHeightPt(bodySlotHeightPt: 160),
+            72)
+        XCTAssertEqual(
+            P.tabViewportHeightPt(bodySlotHeightPt: 200),
+            112)
+        XCTAssertEqual(
+            P.tabViewportHeightPt(bodySlotHeightPt: .nan),
+            0)
+        // Compact + crushed slot unpins chrome;
+        // exactly 160 does not need to.
+        XCTAssertTrue(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: 360,
+            bodySlotHeightPt: 77))
+        XCTAssertTrue(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: 360,
+            bodySlotHeightPt: 159))
+        XCTAssertFalse(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: 360,
+            bodySlotHeightPt: 160))
+        // Non-compact / opted-out / unmeasured: no.
+        XCTAssertFalse(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: 480,
+            bodySlotHeightPt: 77))
+        XCTAssertFalse(P.shouldUnpinChrome(
+            adaptive: false, boundedHeightPt: 360,
+            bodySlotHeightPt: 77))
+        XCTAssertFalse(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: nil,
+            bodySlotHeightPt: 77))
+        XCTAssertFalse(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: 360,
+            bodySlotHeightPt: nil))
+        // Segmented tabs: 48pt floor in every style,
+        // even under a 45pt density token or a low
+        // explicit minimum; larger values raise it.
+        XCTAssertEqual(
+            P.segmentedTabTouchHeightPt(
+                densityMinTouchPt: 45), 48)
+        XCTAssertEqual(
+            P.segmentedTabTouchHeightPt(
+                densityMinTouchPt: 45,
+                explicitMinTouchPt: 40), 48)
+        XCTAssertEqual(
+            P.segmentedTabTouchHeightPt(
+                densityMinTouchPt: 52), 52)
+        XCTAssertEqual(
+            P.segmentedTabTouchHeightPt(
+                densityMinTouchPt: .nan), 48)
+    }
 }
