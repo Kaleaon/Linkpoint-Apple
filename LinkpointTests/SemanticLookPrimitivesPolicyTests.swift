@@ -2620,11 +2620,12 @@ final class TabIndicatorSuppression1923Tests: XCTestCase {
             .usesRetroBevelChrome(forLayoutKey: "winamp"))
     }
 
-    func testSkeuomorphAndOthersKeepIndicator() {
-        // Tactile bevel is not retro bevel chrome.
+    func testOthersKeepIndicator() {
+        // Tactile bevel is not retro bevel chrome;
+        // skeuomorph suppression is s1935 below.
         XCTAssertFalse(SurfaceChromePolicy
             .usesRetroBevelChrome(forLayoutKey: "skeuomorph"))
-        for key in ["skeuomorph", "terminal", "pipboy",
+        for key in ["terminal", "pipboy",
                     "metro", "liquid_glass", "orbital",
                     "compact", "m3_expressive", "lcars"] {
             XCTAssertEqual(
@@ -2762,5 +2763,39 @@ final class FloaterElbowGate1925Tests: XCTestCase {
         XCTAssertTrue(plan.isSweepDesk)
         XCTAssertFalse(plan.showElbowBar)
         XCTAssertFalse(plan.elbowBadgeVisible)
+    }
+}
+
+// Session 1935: Skeuomorph tab indicator suppression
+// (Android 5c1ff298). The recessed tactile bevel alone
+// marks the active tab; the Material-style indicator
+// would double-mark it, as with retro/aqua/gloss.
+final class SkeuomorphTabIndicator1935Tests: XCTestCase {
+    func testSkeuomorphHidesIndicator() {
+        XCTAssertTrue(SurfaceChromePolicy
+            .usesSkeuomorphTactileBevel(
+                forLayoutKey: "skeuomorph"))
+        XCTAssertEqual(
+            SurfaceChromePolicy.showTabIndicator(
+                forLayoutKey: "skeuomorph"), false)
+    }
+
+    func testTactileIsOnlySkeuomorph() {
+        for key in ["win95", "winamp", "terminal",
+                    "pipboy", "mac_aqua",
+                    "frutiger_aero", "no_such_pack"] {
+            XCTAssertFalse(SurfaceChromePolicy
+                .usesSkeuomorphTactileBevel(
+                    forLayoutKey: key), key)
+        }
+        XCTAssertFalse(SurfaceChromePolicy
+            .usesSkeuomorphTactileBevel(forLayoutKey: nil))
+        // Retro/aqua/gloss suppression unchanged.
+        for key in ["win95", "winamp", "mac_aqua",
+                    "frutiger_aero"] {
+            XCTAssertEqual(
+                SurfaceChromePolicy.showTabIndicator(
+                    forLayoutKey: key), false, key)
+        }
     }
 }
