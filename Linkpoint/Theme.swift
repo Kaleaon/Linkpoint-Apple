@@ -1974,14 +1974,18 @@ struct ThemedControlStateTokens: Equatable {
     static let pressedOverlayAlpha = 0.16
     static let draggedOverlayAlpha = 0.20
 
-    /// The five surfaces Android 4c747669 rerouted;
-    /// iOS host wiring owes the same five.
+    /// The five surfaces Android 4c747669 rerouted,
+    /// plus the two default-token surfaces Android
+    /// dd9c3b1a fixed (mirror cycle 1048); iOS host
+    /// wiring owes all seven.
     enum Surface: String, CaseIterable, Equatable {
         case switchIndicator
         case checkboxIndicator
         case radioIndicator
         case slider
         case cachePurgeActionRow
+        case radialPieSlice
+        case hairlineChipTab
     }
 
     let highContrast: Bool
@@ -2026,5 +2030,62 @@ struct ThemedControlStateTokens: Equatable {
     /// enabled controls are never dimmed.
     func opacity(enabled: Bool) -> Double {
         enabled ? 1.0 : disabledAlpha
+    }
+}
+
+// MARK: - Radial / hairline default state tokens
+// (mirror cycle 1048)
+
+// Android dd9c3b1a: resolveRadialPieSliceColors and
+// resolveHairlineChipTabTokens built their default
+// ThemedControlStateTokens without the high-contrast
+// flag, so a caller relying on the default silently
+// got standard disabled alpha and contrast floors in
+// high-contrast mode. Android added a highContrast
+// parameter feeding the default-token resolver; an
+// explicitly passed token set still wins. iOS has no
+// radial pie menu or hairline chip tab surface yet
+// (tree audit at c2f1458f: no such files), so this is
+// the seam those hosts must call: the default-token
+// rule itself, Android-exact, with named entry points
+// for both surfaces. Hosts must pass the effective
+// flag (theme OR linkpointHighContrast environment,
+// per s1931); omitting it is the standard-mode
+// default, never a high-contrast shortcut. Note the
+// Android commit adds the parameter but updates no
+// caller, so its hosts still owe the flag pass.
+// UNVERIFIED-ON-APPLE.
+
+extension ThemedControlStateTokens {
+    /// Android dd9c3b1a default-token rule: explicit
+    /// tokens win; otherwise resolve honouring the
+    /// caller's high-contrast flag.
+    static func defaultTokens(
+        highContrast: Bool = false,
+        explicit: ThemedControlStateTokens? = nil
+    ) -> ThemedControlStateTokens {
+        explicit ?? resolve(highContrast: highContrast)
+    }
+
+    /// Radial pie slice colours' default tokens.
+    static func radialPieSliceTokens(
+        highContrast: Bool = false,
+        explicit: ThemedControlStateTokens? = nil
+    ) -> ThemedControlStateTokens {
+        defaultTokens(
+            highContrast: highContrast,
+            explicit: explicit
+        )
+    }
+
+    /// Hairline chip tab tokens' default tokens.
+    static func hairlineChipTabTokens(
+        highContrast: Bool = false,
+        explicit: ThemedControlStateTokens? = nil
+    ) -> ThemedControlStateTokens {
+        defaultTokens(
+            highContrast: highContrast,
+            explicit: explicit
+        )
     }
 }

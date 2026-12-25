@@ -791,10 +791,79 @@ final class ThemedControlStateTokens1931Tests: XCTestCase {
             ).highContrast
         )
         XCTAssertEqual(
-            ThemedControlStateTokens.Surface.allCases.count, 5
+            ThemedControlStateTokens.Surface.allCases.count, 7
         )
         XCTAssertEqual(ThemedControlStateTokens.hoverOverlayAlpha, 0.10, accuracy: 0.0001)
         XCTAssertEqual(ThemedControlStateTokens.pressedOverlayAlpha, 0.16, accuracy: 0.0001)
         XCTAssertEqual(ThemedControlStateTokens.draggedOverlayAlpha, 0.20, accuracy: 0.0001)
+    }
+}
+
+final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
+    func testRadialDefaultHonoursHighContrast() {
+        XCTAssertEqual(
+            ThemedControlStateTokens.radialPieSliceTokens(
+                highContrast: true
+            ),
+            ThemedControlStateTokens.resolve(highContrast: true)
+        )
+        XCTAssertEqual(
+            ThemedControlStateTokens.radialPieSliceTokens(),
+            ThemedControlStateTokens.resolve(highContrast: false)
+        )
+        XCTAssertNotEqual(
+            ThemedControlStateTokens.radialPieSliceTokens(
+                highContrast: true
+            ),
+            ThemedControlStateTokens.radialPieSliceTokens()
+        )
+    }
+
+    func testHairlineDefaultHonoursHighContrast() {
+        XCTAssertEqual(
+            ThemedControlStateTokens.hairlineChipTabTokens(
+                highContrast: true
+            ),
+            ThemedControlStateTokens.resolve(highContrast: true)
+        )
+        XCTAssertEqual(
+            ThemedControlStateTokens.hairlineChipTabTokens(),
+            ThemedControlStateTokens.resolve(highContrast: false)
+        )
+        XCTAssertEqual(
+            ThemedControlStateTokens.hairlineChipTabTokens(
+                highContrast: true
+            ).disabledAlpha,
+            0.65,
+            accuracy: 0.0001
+        )
+    }
+
+    func testExplicitTokensWinOverDefault() {
+        let explicit = ThemedControlStateTokens.resolve(
+            highContrast: false
+        )
+        XCTAssertEqual(
+            ThemedControlStateTokens.radialPieSliceTokens(
+                highContrast: true,
+                explicit: explicit
+            ),
+            explicit
+        )
+        XCTAssertEqual(
+            ThemedControlStateTokens.hairlineChipTabTokens(
+                highContrast: true,
+                explicit: explicit
+            ),
+            explicit
+        )
+        XCTAssertTrue(
+            ThemedControlStateTokens.Surface.allCases
+                .contains(.radialPieSlice)
+        )
+        XCTAssertTrue(
+            ThemedControlStateTokens.Surface.allCases
+                .contains(.hairlineChipTab)
+        )
     }
 }
