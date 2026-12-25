@@ -1124,4 +1124,120 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
             )
         }
     }
+
+    func testRadialPieTokenCarriedHighContrast1940() {
+        // Android 8be52dca: effective flag is the bare
+        // flag OR the tokens' carried flag, for every
+        // pie branch, so HC tokens alone never drop
+        // the floors to AA.
+        let hcTokens = ThemedControlStateTokens.resolve(
+            highContrast: true
+        )
+        let standardTokens = ThemedControlStateTokens
+            .resolve(highContrast: false)
+        for (flag, tokens, expected) in [
+            (false, standardTokens, false),
+            (false, hcTokens, true),
+            (true, standardTokens, true),
+            (true, hcTokens, true),
+        ] {
+            XCTAssertEqual(
+                FrostedRadialPieContrastPolicy
+                    .effectiveHighContrast(
+                        highContrast: flag,
+                        stateTokens: tokens
+                    ),
+                expected
+            )
+            XCTAssertEqual(
+                FrostedRadialPieContrastPolicy.textFloor(
+                    highContrast: flag, stateTokens: tokens
+                ),
+                expected
+                    ? ColorContrast.wcagAAAText
+                    : ColorContrast.wcagAAText
+            )
+            XCTAssertEqual(
+                GlossPipBoyRadialPieContrastPolicy
+                    .chromeFloor(
+                        highContrast: flag,
+                        stateTokens: tokens
+                    ),
+                expected
+                    ? ColorContrast.wcagHighContrastChrome
+                    : ColorContrast.wcagAAChrome
+            )
+            XCTAssertEqual(
+                FrostedRadialPieContrastPolicy
+                    .tintMinTextContrast(
+                        highContrast: flag,
+                        stateTokens: tokens
+                    ),
+                FrostedRadialPieContrastPolicy.textFloor(
+                    highContrast: flag, stateTokens: tokens
+                )
+            )
+        }
+        // HC tokens with the bare flag omitted resolve
+        // frosted inactive colours at the HC floors.
+        let envelope = [
+            LinkpointRGB(hex: 0xFF101418),
+            LinkpointRGB(hex: 0xFF1A2027),
+        ]
+        let inactive = FrostedRadialPieContrastPolicy
+            .resolveInactive(
+                envelope: envelope,
+                rimBorder: LinkpointRGB(hex: 0xFF808080),
+                foreground: LinkpointRGB(hex: 0xFF9A9A9A),
+                onSurface: LinkpointRGB(hex: 0xFFE8E8E8),
+                glassEnabled: true,
+                highContrast: false,
+                stateTokens: hcTokens
+            )
+        for bg in envelope {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(
+                    inactive.stroke, bg
+                ),
+                ColorContrast.wcagHighContrastChrome - 0.01
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(
+                    inactive.text, bg
+                ),
+                ColorContrast.wcagAAAText - 0.01
+            )
+        }
+        // Same for Pip-Boy strokes via HC tokens only.
+        let backdrops = [
+            LinkpointRGB(hex: 0xFF0A140A),
+            LinkpointRGB.black,
+            LinkpointRGB(hex: 0xFF1A2A1A),
+            LinkpointRGB(hex: 0xFF123012),
+            LinkpointRGB(hex: 0xFF0A200A),
+            LinkpointRGB(hex: 0xFF1E3A1E),
+        ]
+        let pip = GlossPipBoyRadialPieContrastPolicy
+            .resolvePipBoy(
+                backdrops: backdrops,
+                activeStroke: LinkpointRGB(hex: 0xFF3A7A3A),
+                inactiveStroke: LinkpointRGB(
+                    hex: 0xFF2E5E2E
+                ),
+                activeText: LinkpointRGB(hex: 0xFF7AB87A),
+                inactiveText: LinkpointRGB(
+                    hex: 0xFF6AA86A
+                ),
+                highContrast: false,
+                stateTokens: hcTokens
+            )
+        for bg in backdrops {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(
+                    pip.activeStroke, bg
+                ),
+                ColorContrast.wcagHighContrastChrome - 0.01
+            )
+        }
+    }
 }

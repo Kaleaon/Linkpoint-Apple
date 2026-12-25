@@ -2360,3 +2360,156 @@ enum GlossPipBoyRadialPieContrastPolicy {
         )
     }
 }
+
+// MARK: - Radial pie token-carried high contrast
+// (session 1940, Android 8be52dca)
+
+// Android wave-24b (8be52dca) closed the silent-drop
+// hole in resolveRadialPieSliceColors: callers may
+// pass pre-resolved high-contrast
+// ThemedControlStateTokens without repeating the
+// flag, so the slice floors now use
+// effectiveHighContrast = highContrast ||
+// stateTokens.highContrast (text 7.0 / chrome 4.5
+// when either is set, AA 4.5 / 3.0 otherwise), and
+// the tokens type itself gained the carried flag.
+// iOS tokens already carry highContrast (s1931), but
+// the frosted (c1050) and gloss/Pip-Boy (s1937) pie
+// policies took the bare flag only -- a pie host
+// passing HC tokens while omitting the flag would
+// silently drop to AA floors, the exact Android bug
+// class. These token-taking overloads are the seam
+// that host must call; the bare-flag forms remain
+// for hosts with no token set. Note Android's live
+// caller now also passes the flag (remember keys
+// include highContrast), so the c1051 caller-omission
+// defect is fixed upstream, not copied here.
+// UNVERIFIED-ON-APPLE.
+
+extension FrostedRadialPieContrastPolicy {
+    /// Android 8be52dca: the flag OR the tokens'
+    /// carried flag; neither may silently drop.
+    static func effectiveHighContrast(
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> Bool {
+        highContrast || stateTokens.highContrast
+    }
+
+    static func textFloor(
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> Double {
+        textFloor(highContrast: effectiveHighContrast(
+            highContrast: highContrast,
+            stateTokens: stateTokens
+        ))
+    }
+
+    static func chromeFloor(
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> Double {
+        chromeFloor(highContrast: effectiveHighContrast(
+            highContrast: highContrast,
+            stateTokens: stateTokens
+        ))
+    }
+
+    /// Envelope deepening follows the effective flag
+    /// too: HC tokens deepen at the HC text floor
+    /// even when the bare flag is omitted.
+    static func tintMinTextContrast(
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> Double {
+        textFloor(
+            highContrast: highContrast,
+            stateTokens: stateTokens
+        )
+    }
+
+    static func resolveInactive(
+        envelope: [LinkpointRGB],
+        rimBorder: LinkpointRGB,
+        foreground: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        glassEnabled: Bool,
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> InactiveColors {
+        resolveInactive(
+            envelope: envelope,
+            rimBorder: rimBorder,
+            foreground: foreground,
+            onSurface: onSurface,
+            glassEnabled: glassEnabled,
+            highContrast: effectiveHighContrast(
+                highContrast: highContrast,
+                stateTokens: stateTokens
+            )
+        )
+    }
+}
+
+extension GlossPipBoyRadialPieContrastPolicy {
+    static func textFloor(
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> Double {
+        FrostedRadialPieContrastPolicy.textFloor(
+            highContrast: highContrast,
+            stateTokens: stateTokens
+        )
+    }
+
+    static func chromeFloor(
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> Double {
+        FrostedRadialPieContrastPolicy.chromeFloor(
+            highContrast: highContrast,
+            stateTokens: stateTokens
+        )
+    }
+
+    static func resolveGlossText(
+        base: LinkpointRGB, highlight: LinkpointRGB,
+        preferred: LinkpointRGB, alternate: LinkpointRGB?,
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> LinkpointRGB {
+        resolveGlossText(
+            base: base, highlight: highlight,
+            preferred: preferred, alternate: alternate,
+            highContrast: FrostedRadialPieContrastPolicy
+                .effectiveHighContrast(
+                    highContrast: highContrast,
+                    stateTokens: stateTokens
+                )
+        )
+    }
+
+    static func resolvePipBoy(
+        backdrops: [LinkpointRGB],
+        activeStroke: LinkpointRGB,
+        inactiveStroke: LinkpointRGB,
+        activeText: LinkpointRGB,
+        inactiveText: LinkpointRGB,
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> PipBoyColors {
+        resolvePipBoy(
+            backdrops: backdrops,
+            activeStroke: activeStroke,
+            inactiveStroke: inactiveStroke,
+            activeText: activeText,
+            inactiveText: inactiveText,
+            highContrast: FrostedRadialPieContrastPolicy
+                .effectiveHighContrast(
+                    highContrast: highContrast,
+                    stateTokens: stateTokens
+                )
+        )
+    }
+}
