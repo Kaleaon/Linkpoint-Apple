@@ -1018,4 +1018,30 @@ final class InventoryUndoStateTests: XCTestCase {
                 redo: false, resolution: .stale,
                 command: move)?.actionLabelKey)
     }
+
+    func testObjectPermissionWireTable1039() {
+        // Android bf3a37fb llpermissionsflags golden.
+        XCTAssertEqual(ObjectPermissionWirePolicy.permExport, 1 << 11)
+        XCTAssertEqual(ObjectPermissionWirePolicy.permTransfer, 1 << 13)
+        XCTAssertEqual(ObjectPermissionWirePolicy.permModify, 1 << 14)
+        XCTAssertEqual(ObjectPermissionWirePolicy.permCopy, 1 << 15)
+        XCTAssertEqual(ObjectPermissionWirePolicy.permMove, 1 << 19)
+        XCTAssertEqual(
+            Set(ObjectPermissionWirePolicy.permissionBitsInOrder).count, 5)
+        XCTAssertEqual(ObjectPermissionWirePolicy.permAll, 0x7FFF_FFFF)
+        XCTAssertEqual(
+            ObjectPermissionWirePolicy.permFullModCopyTrans, 0x0000_E000)
+        XCTAssertEqual(ObjectPermissionWirePolicy.lockMask, 0x0008_4000)
+        XCTAssertEqual(
+            ObjectPermissionWirePolicy.groupShareMask, 0x0008_C000)
+        XCTAssertEqual(ObjectPermissionWirePolicy.fieldBase, 1 << 0)
+        XCTAssertEqual(ObjectPermissionWirePolicy.fieldOwner, 1 << 1)
+        XCTAssertEqual(ObjectPermissionWirePolicy.fieldGroup, 1 << 2)
+        XCTAssertEqual(ObjectPermissionWirePolicy.fieldEveryone, 1 << 3)
+        XCTAssertEqual(ObjectPermissionWirePolicy.fieldNextOwner, 1 << 4)
+        XCTAssertEqual(
+            Set(ObjectPermissionWirePolicy.fieldSelectorsInOrder).count, 5)
+        XCTAssertEqual(ObjectPermissionWirePolicy.allFieldsMask, 0x1F)
+    }
+
 }

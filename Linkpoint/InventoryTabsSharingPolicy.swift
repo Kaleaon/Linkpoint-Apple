@@ -1372,3 +1372,44 @@ enum InventoryUndoFeedbackPolicy {
         }
     }
 }
+
+// MARK: - Object permission wire table (mirror cycle 1039)
+
+// Android bf3a37fb pins the llpermissionsflags U32 permission
+// bits and the U8 ObjectPermissions field selectors that every
+// consumer previously referenced only symbolically. iOS already
+// carried transfer/modify/copy/move/all in InventoryPermissions
+// above; this table adds the missing export bit, the derived
+// full/lock/group-share masks, and the field selectors, in iOS
+// parameters: pure value policy for the touch inventory/object
+// sheets, no packet send and no host wiring claimed here.
+// UNVERIFIED-ON-APPLE (no Xcode here).
+enum ObjectPermissionWirePolicy {
+    static let permExport: UInt32 = 1 << 11
+    static let permTransfer: UInt32 = InventoryPermissions.permTransfer
+    static let permModify: UInt32 = InventoryPermissions.permModify
+    static let permCopy: UInt32 = InventoryPermissions.permCopy
+    static let permMove: UInt32 = InventoryPermissions.permMove
+    static let permAll: UInt32 = InventoryPermissions.permAll
+    static let permFullModCopyTrans: UInt32 =
+        permModify | permCopy | permTransfer
+    static let lockMask: UInt32 = permMove | permModify
+    static let groupShareMask: UInt32 = permMove | permCopy | permModify
+
+    static let fieldBase: UInt8 = 1 << 0
+    static let fieldOwner: UInt8 = 1 << 1
+    static let fieldGroup: UInt8 = 1 << 2
+    static let fieldEveryone: UInt8 = 1 << 3
+    static let fieldNextOwner: UInt8 = 1 << 4
+    static let allFieldsMask: UInt8 =
+        fieldBase | fieldOwner | fieldGroup | fieldEveryone
+        | fieldNextOwner
+
+    static let permissionBitsInOrder: [UInt32] = [
+        permExport, permTransfer, permModify, permCopy, permMove,
+    ]
+    static let fieldSelectorsInOrder: [UInt8] = [
+        fieldBase, fieldOwner, fieldGroup, fieldEveryone,
+        fieldNextOwner,
+    ]
+}
