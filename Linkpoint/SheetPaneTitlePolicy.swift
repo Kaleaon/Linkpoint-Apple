@@ -975,3 +975,124 @@ enum PhototoolsCompactBodyPolicy {
             sanitised(explicitMinTouchPt) ?? 0)
     }
 }
+
+// MARK: - Panel content width policy (session 1952)
+
+// Android 3ea46a8c (in 5ed1153d..4b275535) introduced a
+// shared PanelContentWidthPolicy so wide workspaces stop
+// inheriting the single-column reading measure by
+// accident: READING keeps the look measure (Press 520)
+// and the 760 cap, WIDE_GRID bypasses the measure for
+// multi-column grids/tile views (an explicit cap still
+// applies), FULL_WORKSPACE bypasses both. Call sites:
+// area-search/controller/grid-search/parcel-admin full,
+// Places wide-tile at >=600, offline hub per tab.
+//
+// iOS had the pieces apart -- contentColumn measure in
+// SemanticLookPrimitivesPolicy and the content-reader
+// archetype clamp above -- but no shared policy, so a
+// wide iPad panel host had nothing to consult except
+// the reading clamp. This is that consult. Hosts apply
+// the resolved cap as frame(maxWidth:) and centre;
+// nil means no cap. Garbage (non-finite/non-positive)
+// widths sanitise to nil rather than collapsing a
+// panel to zero, matching contentColumn.
+enum PanelContentWidthPolicy: Equatable {
+    case reading
+    case wideGrid
+    case fullWorkspace
+
+    /// Default screen cap; nil = unspecified.
+    var defaultMaxWidthPt: Double? {
+        switch self {
+        case .reading: return 760
+        case .wideGrid, .fullWorkspace: return nil
+        }
+    }
+
+    var respectLookMeasure: Bool {
+        self == .reading
+    }
+
+    private static func sanitised(
+        _ value: Double?
+    ) -> Double? {
+        guard let value, value.isFinite, value > 0
+        else { return nil }
+        return value
+    }
+
+    /// Effective reading-measure cap for a tool panel:
+    /// the look measure only when the host applies it
+    /// AND the policy respects it.
+    static func resolvePanelReadingMeasurePt(
+        lookMeasurePt: Double?,
+        applyReadingMeasure: Bool = true,
+        policy: PanelContentWidthPolicy = .reading
+    ) -> Double? {
+        guard applyReadingMeasure,
+              policy.respectLookMeasure
+        else { return nil }
+        return sanitised(lookMeasurePt)
+    }
+
+    /// Effective maximum content width: FULL_WORKSPACE
+    /// drops even an explicit cap; WIDE_GRID (or
+    /// respectLookMeasure false) keeps the explicit
+    /// cap unclamped; READING takes the smaller of
+    /// cap and look measure when both are present.
+    static func effectiveResponsiveMaxWidthPt(
+        maxWidthPt: Double? = 760,
+        lookMeasurePt: Double?,
+        respectLookMeasure: Bool = true,
+        policy: PanelContentWidthPolicy = .reading
+    ) -> Double? {
+        if policy == .fullWorkspace { return nil }
+        let cap = sanitised(maxWidthPt)
+        let measure = sanitised(lookMeasurePt)
+        let respect = respectLookMeasure
+            && policy.respectLookMeasure
+        guard respect else { return cap }
+        switch (cap, measure) {
+        case let (cap?, measure?):
+            return min(cap, measure)
+        case (nil, let measure?):
+            return measure
+        case (let cap?, nil):
+            return cap
+        case (nil, nil):
+            return nil
+        }
+    }
+
+    /// Places drawer: full-width wins, then wide tile
+    /// view at >=600pt window, else reading. A garbage
+    /// window width never promotes to wide grid.
+    static func placesPanelWidthPolicy(
+        windowWidthPt: Double?,
+        isFullWidth: Bool,
+        isTileViewActive: Bool
+    ) -> PanelContentWidthPolicy {
+        if isFullWidth { return .fullWorkspace }
+        if isTileViewActive,
+           let width = sanitised(windowWidthPt),
+           width >= 600 {
+            return .wideGrid
+        }
+        return .reading
+    }
+
+    /// Places drawer cap paired with the policy above:
+    /// 720pt wide tile, 420pt otherwise.
+    static func placesDrawerMaxWidthPt(
+        windowWidthPt: Double?,
+        isTileViewActive: Bool
+    ) -> Double {
+        if isTileViewActive,
+           let width = sanitised(windowWidthPt),
+           width >= 600 {
+            return 720
+        }
+        return 420
+    }
+}

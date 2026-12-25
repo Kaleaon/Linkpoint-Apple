@@ -302,4 +302,81 @@ final class SheetPaneTitlePolicyTests: XCTestCase {
             P.segmentedTabTouchHeightPt(
                 densityMinTouchPt: .nan), 48)
     }
+
+    func testPanelContentWidthPolicy1952() {
+        typealias P = PanelContentWidthPolicy
+        XCTAssertEqual(P.reading.defaultMaxWidthPt, 760)
+        XCTAssertNil(P.wideGrid.defaultMaxWidthPt)
+        XCTAssertNil(P.fullWorkspace.defaultMaxWidthPt)
+        XCTAssertTrue(P.reading.respectLookMeasure)
+        XCTAssertFalse(P.wideGrid.respectLookMeasure)
+        XCTAssertFalse(P.fullWorkspace.respectLookMeasure)
+        // Panel reading measure: reading only.
+        XCTAssertEqual(
+            P.resolvePanelReadingMeasurePt(
+                lookMeasurePt: 520), 520)
+        XCTAssertNil(P.resolvePanelReadingMeasurePt(
+            lookMeasurePt: 520, policy: .wideGrid))
+        XCTAssertNil(P.resolvePanelReadingMeasurePt(
+            lookMeasurePt: 520, policy: .fullWorkspace))
+        XCTAssertNil(P.resolvePanelReadingMeasurePt(
+            lookMeasurePt: 520,
+            applyReadingMeasure: false))
+        XCTAssertNil(P.resolvePanelReadingMeasurePt(
+            lookMeasurePt: .nan))
+        // Effective cap: reading clamps to Press 520,
+        // wide keeps explicit 720, full drops even that.
+        XCTAssertEqual(
+            P.effectiveResponsiveMaxWidthPt(
+                lookMeasurePt: 520), 520)
+        XCTAssertEqual(
+            P.effectiveResponsiveMaxWidthPt(
+                maxWidthPt: 720, lookMeasurePt: 520,
+                policy: .wideGrid), 720)
+        XCTAssertNil(P.effectiveResponsiveMaxWidthPt(
+            maxWidthPt: 720, lookMeasurePt: 520,
+            policy: .fullWorkspace))
+        XCTAssertEqual(
+            P.effectiveResponsiveMaxWidthPt(
+                maxWidthPt: nil, lookMeasurePt: 520),
+            520)
+        XCTAssertEqual(
+            P.effectiveResponsiveMaxWidthPt(
+                lookMeasurePt: nil), 760)
+        XCTAssertEqual(
+            P.effectiveResponsiveMaxWidthPt(
+                lookMeasurePt: 520,
+                respectLookMeasure: false), 760)
+        XCTAssertNil(P.effectiveResponsiveMaxWidthPt(
+            maxWidthPt: .infinity, lookMeasurePt: nil))
+        // Places: full > wide tile >=600 > reading.
+        XCTAssertEqual(
+            P.placesPanelWidthPolicy(
+                windowWidthPt: 390, isFullWidth: true,
+                isTileViewActive: false),
+            .fullWorkspace)
+        XCTAssertEqual(
+            P.placesPanelWidthPolicy(
+                windowWidthPt: 600, isFullWidth: false,
+                isTileViewActive: true),
+            .wideGrid)
+        XCTAssertEqual(
+            P.placesPanelWidthPolicy(
+                windowWidthPt: 599, isFullWidth: false,
+                isTileViewActive: true),
+            .reading)
+        XCTAssertEqual(
+            P.placesPanelWidthPolicy(
+                windowWidthPt: .nan, isFullWidth: false,
+                isTileViewActive: true),
+            .reading)
+        XCTAssertEqual(
+            P.placesDrawerMaxWidthPt(
+                windowWidthPt: 1024,
+                isTileViewActive: true), 720)
+        XCTAssertEqual(
+            P.placesDrawerMaxWidthPt(
+                windowWidthPt: 1024,
+                isTileViewActive: false), 420)
+    }
 }
