@@ -211,3 +211,67 @@ enum AgentWearablesCofSyncPolicy {
         return (true, wornName.isEmpty ? slotLabel : wornName, false)
     }
 }
+
+// Mirror cycle 1045: wearable layer-order mutation
+// release (Android 1fb1cd49 hypergrid COF fix).
+// Android guards COF layer reconciliation with a
+// pending-token set: reconcileWornWearablesWithCof
+// is skipped while any token is pending, and
+// releaseWearableLayerOrderMutation reconciles only
+// when its token was present and the set becomes
+// empty. The hypergrid suitcase remediation path
+// bare-removed its token in finally, skipping the
+// deferred reconciliation; it now releases like
+// the saved-copy path. iOS has no pending-token set
+// or hypergrid remediation host yet (search 0), so
+// this pins the pure decision contract for the
+// session host to adopt; token storage, COF fetch
+// and the planner stay host-owned. UNVERIFIED-ON-APPLE.
+
+enum LayerOrderMutationReleasePolicy {
+    /// Which paths hold a pending token during their
+    /// COF sync: hypergrid remediation always; the
+    /// saved-copy equip only for multi-layer slots.
+    enum MutationPath: Equatable {
+        case hypergridRemediation
+        case savedCopyEquip(allowsMultipleLayers: Bool)
+    }
+
+    static func holdsPendingToken(_ path: MutationPath) -> Bool {
+        switch path {
+        case .hypergridRemediation:
+            return true
+        case .savedCopyEquip(let allowsMultipleLayers):
+            return allowsMultipleLayers
+        }
+    }
+
+    /// Reconciliation is deferred while any layer-order
+    /// mutation is pending (Android shouldSkip).
+    static func shouldSkipReconcile(pendingCount: Int) -> Bool {
+        pendingCount > 0
+    }
+
+    /// Release decision: reconcile exactly when the
+    /// released token was pending and no tokens remain.
+    /// Unknown/double release and non-final release
+    /// never reconcile; a bare token removal without
+    /// this check is the 1fb1cd49 bug.
+    static func shouldReconcileOnRelease(
+        tokenWasPending: Bool,
+        remainingPendingCount: Int
+    ) -> Bool {
+        tokenWasPending && remainingPendingCount <= 0
+    }
+
+    /// Reconcile guards once released: no COF, an
+    /// unloaded COF, or an empty COF leaves worn
+    /// wearables untouched (Android returns null).
+    static func canReconcile(
+        cofKnown: Bool,
+        cofLoaded: Bool,
+        cofItemCount: Int
+    ) -> Bool {
+        cofKnown && cofLoaded && cofItemCount > 0
+    }
+}

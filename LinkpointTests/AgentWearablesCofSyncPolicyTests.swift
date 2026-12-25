@@ -117,3 +117,43 @@ final class AgentWearablesCofSyncPolicyTests: XCTestCase {
         XCTAssertFalse(s.countsTowardSent)
     }
 }
+
+// Mirror cycle 1045: layer-order mutation release
+// (Android 1fb1cd49 hypergrid COF reconciliation).
+final class LayerOrderMutationRelease1045Tests: XCTestCase {
+    private typealias P = LayerOrderMutationReleasePolicy
+
+    func testTokenIssuanceByPath() {
+        XCTAssertTrue(P.holdsPendingToken(.hypergridRemediation))
+        XCTAssertTrue(P.holdsPendingToken(
+            .savedCopyEquip(allowsMultipleLayers: true)))
+        XCTAssertFalse(P.holdsPendingToken(
+            .savedCopyEquip(allowsMultipleLayers: false)))
+    }
+
+    func testReconcileDeferredWhilePending() {
+        XCTAssertTrue(P.shouldSkipReconcile(pendingCount: 1))
+        XCTAssertTrue(P.shouldSkipReconcile(pendingCount: 3))
+        XCTAssertFalse(P.shouldSkipReconcile(pendingCount: 0))
+    }
+
+    func testReleaseReconcilesOnlyOnFinalKnownToken() {
+        XCTAssertTrue(P.shouldReconcileOnRelease(
+            tokenWasPending: true, remainingPendingCount: 0))
+        XCTAssertFalse(P.shouldReconcileOnRelease(
+            tokenWasPending: true, remainingPendingCount: 1))
+        XCTAssertFalse(P.shouldReconcileOnRelease(
+            tokenWasPending: false, remainingPendingCount: 0))
+    }
+
+    func testReconcileGuards() {
+        XCTAssertTrue(P.canReconcile(
+            cofKnown: true, cofLoaded: true, cofItemCount: 2))
+        XCTAssertFalse(P.canReconcile(
+            cofKnown: false, cofLoaded: true, cofItemCount: 2))
+        XCTAssertFalse(P.canReconcile(
+            cofKnown: true, cofLoaded: false, cofItemCount: 2))
+        XCTAssertFalse(P.canReconcile(
+            cofKnown: true, cofLoaded: true, cofItemCount: 0))
+    }
+}
