@@ -914,4 +914,49 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
             windowWidthPt: 390)
         XCTAssertEqual(P.columnCount(spec: phone), 1)
     }
+
+    func testRoutinesStudioLayout1965() {
+        typealias P = RoutinesStudioLayoutPolicy
+        typealias Spec = AdaptiveSheetArchetypePolicy.Spec
+        // Android routinesStudioFormWidthFraction.
+        XCTAssertEqual(
+            P.formWidthFraction(twoColumn: true), 0.75)
+        XCTAssertEqual(
+            P.formWidthFraction(twoColumn: false), 1.0)
+        // Two-column cap is 75% of the sheet max.
+        XCTAssertEqual(P.formMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: 860, twoColumn: true)), 645)
+        XCTAssertEqual(P.formMaxWidthPt(spec: Spec(
+            presentation: .trailingSideSheet,
+            maxWidthPt: 680, twoColumn: true)), 510)
+        // Single-column keeps the sheet width: no
+        // cap, whatever the max width says.
+        XCTAssertNil(P.formMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: 640, twoColumn: false)))
+        XCTAssertNil(P.formMaxWidthPt(spec: Spec(
+            presentation: .bottomSheet,
+            maxWidthPt: nil, twoColumn: false)))
+        // Garbage two-column max widths invent no
+        // cap.
+        for bad in [CGFloat(0), -10, .nan, .infinity] {
+            XCTAssertNil(P.formMaxWidthPt(spec: Spec(
+                presentation: .centeredModal,
+                maxWidthPt: bad, twoColumn: true)))
+        }
+        XCTAssertNil(P.formMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: nil, twoColumn: true)))
+        // End to end through the resolved spec:
+        // studio width caps, phone does not.
+        let studio = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 1024)
+        XCTAssertEqual(P.formMaxWidthPt(spec: studio), 645)
+        let phone = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 390)
+        XCTAssertNil(P.formMaxWidthPt(spec: phone))
+    }
 }

@@ -1407,3 +1407,56 @@ enum LinkManagerLayoutPolicy {
         return rows
     }
 }
+
+// MARK: - Routine/rule studio form width (s1965)
+//
+// Android 6062776a: RoutineBuilderSheet and
+// AutomationRuleEditorSheet are CREATIVE_STUDIO, so
+// at studio widths (>=840dp) the resolved adaptive
+// sheet spec is two-column, but their form columns
+// stretched full width (the stretch shape invariant
+// 18 exists to catch; the file sat on its
+// single-column allowlist). Both sheets now read
+// the spec and cap the form column at 75% of the
+// resolved sheet max width when two-column -- the
+// Persona Studio editor pattern (s1963) -- while
+// single-column presentations are unchanged, and
+// the allowlist entry is retired. The iOS hosts
+// (RoutineBuilderSheet / RuleEditorSheet in
+// RoutinesAndRulesView) are plain Forms with
+// linkpointSheetChrome and no spec seam yet, so
+// this lands the pure width contract for both
+// sheets: touch, single-window; host wiring (spec
+// read + frame(maxWidth:) on each Form, never a
+// macOS window copy) stays owed, never faked here.
+enum RoutinesStudioLayoutPolicy {
+    /// Form width as a fraction of the resolved
+    /// sheet max width: capped at studio widths,
+    /// full width single-column (Android
+    /// routinesStudioFormWidthFraction, exact).
+    static func formWidthFraction(
+        twoColumn: Bool
+    ) -> CGFloat {
+        twoColumn ? 0.75 : 1.0
+    }
+
+    /// Form max width in points, or nil when the
+    /// form keeps the sheet's own width:
+    /// single-column (fraction 1.0, no cap beyond
+    /// the sheet itself), or a two-column spec
+    /// with no usable max width (Android's spec
+    /// max width is always present; the iOS
+    /// optional must not invent a cap from
+    /// garbage). Both the routine builder and
+    /// the rule editor consult this same cap.
+    static func formMaxWidthPt(
+        spec: AdaptiveSheetArchetypePolicy.Spec
+    ) -> CGFloat? {
+        guard spec.twoColumn,
+              let maxWidthPt = spec.maxWidthPt,
+              maxWidthPt.isFinite, maxWidthPt > 0
+        else { return nil }
+        return maxWidthPt
+            * formWidthFraction(twoColumn: true)
+    }
+}
