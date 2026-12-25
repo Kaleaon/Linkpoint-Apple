@@ -266,7 +266,10 @@ struct ResidentSocialActionsSection: View {
                 summary: "Allow \(resolvedName) to see when you are online.",
                 enabled: isConnected,
                 accessibilityLabelOverride: "Allow \(resolvedName) to see online status",
-                accessibilityIdentifier: "social_perm_online_\(residentId.uuidString)"
+                accessibilityIdentifier: GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: "social_perm_online",
+                        personId: residentId.uuidString) ?? ""
             )
 
             AccessibleSwitchRow(
@@ -275,7 +278,10 @@ struct ResidentSocialActionsSection: View {
                 summary: "Allow \(resolvedName) to locate you on the world map.",
                 enabled: isConnected,
                 accessibilityLabelOverride: "Allow \(resolvedName) to see you on the map",
-                accessibilityIdentifier: "social_perm_map_\(residentId.uuidString)"
+                accessibilityIdentifier: GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: "social_perm_map",
+                        personId: residentId.uuidString) ?? ""
             )
 
             AccessibleSwitchRow(
@@ -284,7 +290,10 @@ struct ResidentSocialActionsSection: View {
                 summary: "Allow \(resolvedName) to edit, delete, or take your objects.",
                 enabled: isConnected,
                 accessibilityLabelOverride: "Allow \(resolvedName) to modify your objects",
-                accessibilityIdentifier: "social_perm_modify_\(residentId.uuidString)"
+                accessibilityIdentifier: GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: "social_perm_modify",
+                        personId: residentId.uuidString) ?? ""
             )
 
             Divider()
@@ -452,7 +461,10 @@ struct ResidentSocialQuickMenu: View {
                         Image(systemName: "person.badge.key.fill")
                     }
                 }
-                .accessibilityIdentifier("resident_social_menu_permissions_\(residentId.uuidString)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.personIdentifier(
+                        prefix: "resident_social_menu_permissions",
+                        personId: residentId.uuidString) ?? "")
 
                 Button(role: .destructive) {
                     pendingDestructive = .removeFriend(id: residentId, name: resolvedName)
@@ -516,7 +528,10 @@ struct ResidentSocialQuickMenu: View {
         }
         .buttonStyle(.bordered)
         .accessibilityLabel(L10n.Shell.Ui.socialActionsFor.formatted(in: locale, ["v1": "\(resolvedName)"]))
-        .accessibilityIdentifier("resident_social_menu_\(residentId.uuidString)")
+        .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.personIdentifier(
+                        prefix: "resident_social_menu",
+                        personId: residentId.uuidString) ?? "")
         .linkpointPoliteStatus(lastAnnouncement)
         .sheet(isPresented: $showingPermissionsSheet) {
             ResidentFriendPermissionsSheet(
@@ -643,7 +658,10 @@ private struct ResidentFriendPermissionsSheet: View {
                         summary: "Allow \(residentName) to see when you are online.",
                         enabled: isConnected,
                         accessibilityLabelOverride: "Allow \(residentName) to see online status",
-                        accessibilityIdentifier: "quick_perm_online_\(residentId.uuidString)"
+                        accessibilityIdentifier: GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: "quick_perm_online",
+                        personId: residentId.uuidString) ?? ""
                     )
 
                     AccessibleSwitchRow(
@@ -652,7 +670,10 @@ private struct ResidentFriendPermissionsSheet: View {
                         summary: "Allow \(residentName) to locate you on the world map.",
                         enabled: isConnected,
                         accessibilityLabelOverride: "Allow \(residentName) to see you on the map",
-                        accessibilityIdentifier: "quick_perm_map_\(residentId.uuidString)"
+                        accessibilityIdentifier: GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: "quick_perm_map",
+                        personId: residentId.uuidString) ?? ""
                     )
 
                     AccessibleSwitchRow(
@@ -661,7 +682,10 @@ private struct ResidentFriendPermissionsSheet: View {
                         summary: "Allow \(residentName) to edit, delete, or take your objects.",
                         enabled: isConnected,
                         accessibilityLabelOverride: "Allow \(residentName) to modify your objects",
-                        accessibilityIdentifier: "quick_perm_modify_\(residentId.uuidString)"
+                        accessibilityIdentifier: GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: "quick_perm_modify",
+                        personId: residentId.uuidString) ?? ""
                     )
 
                     Divider()

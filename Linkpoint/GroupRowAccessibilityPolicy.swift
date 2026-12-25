@@ -43,6 +43,17 @@ import Foundation
 // Hosts pass an empty identifier, never a shared
 // fallback. Real person ids keep their exact
 // previous identifiers.
+// Mirror cycle 1071 (iOS): resident social
+// actions (permission switches, social menu
+// and its permissions entry, quick permission
+// switches) route their resident-id
+// identifiers through personIdentifier() too --
+// a nil-UUID resident has no identity to tag
+// on any of those surfaces (Android 71cc31be
+// principle, s1958). Hosts pass an empty
+// identifier, never a shared fallback; real
+// resident ids keep their exact previous
+// identifiers, uppercase uuidString included.
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
 

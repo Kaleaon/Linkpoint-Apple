@@ -233,4 +233,51 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                 entityId: "abc-123"),
             "experience_row_abc-123")
     }
+
+    func testResidentSocialIdentifierNilUuid1071() {
+        let nilId =
+            "00000000-0000-0000-0000-000000000000"
+        // Resident social actions: permission
+        // switches, social menu + permissions
+        // entry, quick permission switches.
+        // uuidString is uppercase on iOS.
+        for prefix in [
+            "social_perm_online", "social_perm_map",
+            "social_perm_modify",
+            "resident_social_menu_permissions",
+            "resident_social_menu",
+            "quick_perm_online", "quick_perm_map",
+            "quick_perm_modify",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: prefix,
+                        personId: nilId.uppercased()),
+                prefix)
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: prefix,
+                        personId: nilId), prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: prefix,
+                        personId: "ABC-123"),
+                "\(prefix)_ABC-123", prefix)
+        }
+        // Partially-zero resident ids are real.
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "resident_social_menu",
+                personId:
+                    "00000000-0000-0000-0000-000000000001"),
+            "resident_social_menu_"
+                + "00000000-0000-0000-0000-000000000001")
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "resident_social_menu",
+                personId: "  "))
+    }
 }
