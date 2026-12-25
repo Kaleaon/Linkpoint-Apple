@@ -2863,5 +2863,101 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
             C.count(visible: 3, totalClusters: 0),
             C.Count(visible: 0, total: 0))
     }
+
+    func testDesktopCameraHudHost1951() {
+        typealias H = DesktopCameraHudHostPolicy
+        // Standard pack: spacing passes through,
+        // fixed 200 width, density header pads.
+        let standard = H.decision(
+            baseGridSpacingPt: 12,
+            menuItemVerticalPaddingPt: 6)
+        XCTAssertEqual(standard.gridSpacingPt, 12,
+                       accuracy: 0.001)
+        XCTAssertEqual(standard.buttonMinSizePt, 48,
+                       accuracy: 0.001)
+        XCTAssertEqual(standard.boundedMinWidthPt,
+                       200, accuracy: 0.001)
+        XCTAssertEqual(
+            standard.effectiveMaxWidthPt ?? -1, 320,
+            accuracy: 0.001)
+        XCTAssertFalse(standard.usesIntrinsicMaxWidth)
+        XCTAssertEqual(standard.fixedWidthPt ?? -1,
+                       200, accuracy: 0.001)
+        XCTAssertEqual(standard.headerStartPaddingPt,
+                       8, accuracy: 0.001)
+        XCTAssertEqual(standard.headerTopPaddingPt, 6,
+                       accuracy: 0.001)
+        XCTAssertEqual(standard.headerBottomPaddingPt,
+                       0, accuracy: 0.001)
+        // Spacing clamps at max(14, base): 12 at
+        // 1.4x stops at 14, 20 keeps its base cap.
+        XCTAssertEqual(H.gridSpacingPt(
+            baseGridSpacingPt: 12, hudScale: 1.4),
+            14, accuracy: 0.001)
+        XCTAssertEqual(H.gridSpacingPt(
+            baseGridSpacingPt: 20, hudScale: 1.4),
+            20, accuracy: 0.001)
+        XCTAssertEqual(H.gridSpacingPt(
+            baseGridSpacingPt: 2, hudScale: 1),
+            4, accuracy: 0.001)
+        // Mac-aqua asymmetry: header start 4,
+        // minimum still reserves padding twice.
+        let aqua = H.decision(
+            baseGridSpacingPt: 12,
+            horizontalPaddingPt: 20,
+            menuItemVerticalPaddingPt: 6,
+            isMacAqua: true)
+        XCTAssertEqual(aqua.headerStartPaddingPt, 4,
+                       accuracy: 0.001)
+        XCTAssertEqual(aqua.headerEndPaddingPt, 20,
+                       accuracy: 0.001)
+        XCTAssertEqual(aqua.headerBottomPaddingPt, 4,
+                       accuracy: 0.001)
+        XCTAssertEqual(aqua.boundedMinWidthPt, 208,
+                       accuracy: 0.001)
+        // Font scale > 1: intrinsic width mode,
+        // no fixed width; preview count live.
+        let largeText = H.decision(
+            baseGridSpacingPt: 12,
+            menuItemVerticalPaddingPt: 6,
+            fontScale: 1.3,
+            previewVisible: 6,
+            previewTotalClusters: 10)
+        XCTAssertTrue(largeText.usesIntrinsicMaxWidth)
+        XCTAssertNil(largeText.fixedWidthPt)
+        XCTAssertEqual(largeText.previewCount.visible,
+                       6)
+        XCTAssertEqual(largeText.previewCount.total,
+                       10)
+        // Garbage inputs sanitise, never crash
+        // or widen: scale 1, spacing floor 4,
+        // pads 0, fixed width, count clamped.
+        let garbage = H.decision(
+            baseGridSpacingPt: .nan,
+            hudScale: .nan,
+            horizontalPaddingPt: -8,
+            menuItemVerticalPaddingPt: -1,
+            fontScale: .nan,
+            previewVisible: 99,
+            previewTotalClusters: 10)
+        XCTAssertEqual(garbage.clampedScale, 1,
+                       accuracy: 0.001)
+        XCTAssertEqual(garbage.gridSpacingPt, 4,
+                       accuracy: 0.001)
+        XCTAssertEqual(garbage.headerStartPaddingPt,
+                       0, accuracy: 0.001)
+        XCTAssertEqual(garbage.fixedWidthPt ?? -1,
+                       200, accuracy: 0.001)
+        XCTAssertEqual(garbage.previewCount.visible,
+                       10)
+        // Unspecified max stays nil end to end.
+        let uncapped = H.decision(
+            baseGridSpacingPt: 12,
+            menuItemVerticalPaddingPt: 6,
+            maxWidthPt: nil)
+        XCTAssertNil(uncapped.effectiveMaxWidthPt)
+        XCTAssertEqual(uncapped.boundedMinWidthPt,
+                       200, accuracy: 0.001)
+    }
 }
 

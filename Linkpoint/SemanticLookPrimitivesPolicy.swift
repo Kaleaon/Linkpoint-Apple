@@ -3138,3 +3138,121 @@ enum HudLayoutPreviewCountPolicy {
     }
 }
 
+/// Single host consult for the desktop
+/// camera-HUD panel (Android DesktopCameraHud
+/// host, lines 243-314 at 1578824f): clamped
+/// scale, scaled grid spacing, button floor,
+/// bounded/effective widths, font-scale width
+/// mode, header padding, preview count. The
+/// host renders from this decision only, so
+/// the s1950 width/preview policies cannot
+/// drift from the panel that applies them.
+enum DesktopCameraHudHostPolicy {
+    struct Decision: Equatable {
+        var clampedScale: Double
+        var gridSpacingPt: Double
+        var buttonMinSizePt: Double
+        var boundedMinWidthPt: Double
+        var effectiveMaxWidthPt: Double?
+        /// Font scale > 1: Android switches to
+        /// widthIn(min:max) + IntrinsicSize.Max;
+        /// otherwise the panel width is fixed.
+        var usesIntrinsicMaxWidth: Bool
+        var fixedWidthPt: Double?
+        var headerStartPaddingPt: Double
+        var headerTopPaddingPt: Double
+        var headerEndPaddingPt: Double
+        var headerBottomPaddingPt: Double
+        var previewCount:
+            HudLayoutPreviewCountPolicy.Count
+    }
+
+    private static func sanitised(
+        _ value: Double
+    ) -> Double {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    /// Android computeScaledHudSpacingDp with
+    /// the host maxSpacing override:
+    /// clamp(base * scale, 4, max(14, base)).
+    static func gridSpacingPt(
+        baseGridSpacingPt: Double,
+        hudScale: Double
+    ) -> Double {
+        let base = sanitised(baseGridSpacingPt)
+        let scaled = base
+            * DesktopCameraHudWidthPolicy
+                .clampClusterScale(hudScale)
+        return min(max(14, base), max(4, scaled))
+    }
+
+    static func decision(
+        baseGridSpacingPt: Double,
+        hudScale: Double = 1,
+        horizontalPaddingPt: Double =
+            DesktopCameraHudWidthPolicy
+                .defaultHorizontalPaddingPt,
+        menuItemVerticalPaddingPt: Double,
+        isMacAqua: Bool = false,
+        maxWidthPt: Double? =
+            DesktopCameraHudWidthPolicy.maxWidthPt,
+        fontScale: Double = 1,
+        previewVisible: Int = 0,
+        previewTotalClusters: Int = 0
+    ) -> Decision {
+        let scale = DesktopCameraHudWidthPolicy
+            .clampClusterScale(hudScale)
+        let spacing = gridSpacingPt(
+            baseGridSpacingPt: baseGridSpacingPt,
+            hudScale: scale)
+        let bounded = DesktopCameraHudWidthPolicy
+            .boundedMinWidthPt(
+                gridSpacingPt: spacing,
+                hudScale: scale,
+                horizontalPaddingPt:
+                    horizontalPaddingPt,
+                maxWidthPt: maxWidthPt)
+        let intrinsic = fontScale.isFinite
+            && fontScale > 1
+        let horizontal =
+            sanitised(horizontalPaddingPt)
+        // Mac-aqua header pads start/top/bottom
+        // 4 while the minimum still reserves the
+        // density padding on both sides; the
+        // asymmetry is explicit here, never
+        // folded into the width policy.
+        return Decision(
+            clampedScale: scale,
+            gridSpacingPt: spacing,
+            buttonMinSizePt:
+                DesktopCameraHudWidthPolicy
+                    .scaledTouchTargetPt(
+                        hudScale: scale),
+            boundedMinWidthPt: bounded,
+            effectiveMaxWidthPt:
+                DesktopCameraHudWidthPolicy
+                    .effectiveMaxWidthPt(
+                        maxWidthPt: maxWidthPt,
+                        gridSpacingPt: spacing,
+                        horizontalPaddingPt:
+                            horizontalPaddingPt),
+            usesIntrinsicMaxWidth: intrinsic,
+            fixedWidthPt: intrinsic ? nil : bounded,
+            headerStartPaddingPt:
+                isMacAqua ? 4 : horizontal,
+            headerTopPaddingPt: isMacAqua
+                ? 4
+                : sanitised(
+                    menuItemVerticalPaddingPt),
+            headerEndPaddingPt: horizontal,
+            headerBottomPaddingPt:
+                isMacAqua ? 4 : 0,
+            previewCount:
+                HudLayoutPreviewCountPolicy.count(
+                    visible: previewVisible,
+                    totalClusters:
+                        previewTotalClusters))
+    }
+}
+
