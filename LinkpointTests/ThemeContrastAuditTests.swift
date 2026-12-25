@@ -1240,4 +1240,68 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
             )
         }
     }
+
+    func testHighContrastGlossFill1944() {
+        typealias G = GlossPipBoyRadialPieContrastPolicy
+        let grey = LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5)
+        // Mid grey is in the dead zone: neither endpoint
+        // reaches 7:1 before the shift.
+        XCTAssertLessThan(
+            max(
+                ColorContrast.contrastRatio(.white, grey),
+                ColorContrast.contrastRatio(.black, grey)
+            ),
+            ColorContrast.wcagAAAText
+        )
+        // No-op outside high contrast.
+        let unshifted = G.highContrastGlossFill(
+            grey, highContrast: false
+        )
+        XCTAssertEqual(unshifted.red, grey.red)
+        XCTAssertEqual(unshifted.green, grey.green)
+        XCTAssertEqual(unshifted.blue, grey.blue)
+        // HC: black already contrasts better, so the fill
+        // lightens just enough for black ink at 7:1.
+        let shifted = G.highContrastGlossFill(
+            grey, highContrast: true
+        )
+        XCTAssertGreaterThan(shifted.red, grey.red)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(.black, shifted),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        // Already-reachable fills are untouched.
+        for fill in [LinkpointRGB.black, .white] {
+            let out = G.highContrastGlossFill(
+                fill, highContrast: true
+            )
+            XCTAssertEqual(out.red, fill.red)
+            XCTAssertEqual(out.green, fill.green)
+            XCTAssertEqual(out.blue, fill.blue)
+        }
+        // Saturated mid fill also becomes reachable.
+        let red = LinkpointRGB(red: 0.8, green: 0.2, blue: 0.2)
+        let shiftedRed = G.highContrastGlossFill(
+            red, highContrast: true
+        )
+        XCTAssertGreaterThanOrEqual(
+            max(
+                ColorContrast.contrastRatio(
+                    .white, shiftedRed
+                ),
+                ColorContrast.contrastRatio(
+                    .black, shiftedRed
+                )
+            ),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        // HC tokens shift even with the bare flag omitted.
+        let hcTokens = ThemedControlStateTokens.resolve(
+            highContrast: true
+        )
+        let viaTokens = G.highContrastGlossFill(
+            grey, highContrast: false, stateTokens: hcTokens
+        )
+        XCTAssertEqual(viaTokens.red, shifted.red)
+    }
 }

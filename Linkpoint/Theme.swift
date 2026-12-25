@@ -2513,3 +2513,77 @@ extension GlossPipBoyRadialPieContrastPolicy {
         )
     }
 }
+
+// MARK: - High-contrast gloss fill shift
+// (session 1944, Android d4b29220)
+//
+// Android wave-28: in high contrast a mid-luminance
+// gloss fill cannot reach the 7:1 text floor with ANY
+// foreground (black needs fill luminance >= 0.30,
+// white <= 0.10), so resolveRadialPieSliceColors now
+// shifts the active/inactive gloss fills -- never the
+// disabled fill, which stays on state tokens -- away
+// from whichever endpoint (black/white) already
+// contrasts better, by the smallest blend that makes
+// 7:1 reachable. No-op outside high contrast and for
+// fills already reachable. iOS LinkpointRGB is opaque,
+// so Android's alpha preservation has no analogue.
+// Host order: shift the fill first, then pass the
+// shifted fill as `base` to resolveGlossText; shifting
+// after text resolution would strand the ink.
+// UNVERIFIED-ON-APPLE.
+
+extension GlossPipBoyRadialPieContrastPolicy {
+    static func highContrastGlossFill(
+        _ fill: LinkpointRGB, highContrast: Bool
+    ) -> LinkpointRGB {
+        if !highContrast { return fill }
+        let whiteRatio = ColorContrast.contrastRatio(
+            .white, fill
+        )
+        let blackRatio = ColorContrast.contrastRatio(
+            .black, fill
+        )
+        if max(whiteRatio, blackRatio)
+            >= ColorContrast.wcagAAAText {
+            return fill
+        }
+        let endpoint: LinkpointRGB =
+            whiteRatio >= blackRatio ? .white : .black
+        let away: LinkpointRGB =
+            endpoint == .white ? .black : .white
+        var lo = 0.0
+        var hi = 1.0
+        for _ in 0 ..< 24 {
+            let mid = (lo + hi) / 2.0
+            let candidate = ColorContrast.blend(
+                fill, away, fraction: mid
+            )
+            if ColorContrast.contrastRatio(
+                endpoint, candidate
+            ) >= ColorContrast.wcagAAAText {
+                hi = mid
+            } else {
+                lo = mid
+            }
+        }
+        return ColorContrast.blend(fill, away, fraction: hi)
+    }
+
+    /// Token-carried form (s1940 rule): HC tokens shift
+    /// the fill even when the bare flag is omitted.
+    static func highContrastGlossFill(
+        _ fill: LinkpointRGB,
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> LinkpointRGB {
+        highContrastGlossFill(
+            fill,
+            highContrast: FrostedRadialPieContrastPolicy
+                .effectiveHighContrast(
+                    highContrast: highContrast,
+                    stateTokens: stateTokens
+                )
+        )
+    }
+}
