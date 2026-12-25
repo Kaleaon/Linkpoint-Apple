@@ -314,4 +314,21 @@ final class VoiceMixerAndAudioSettingsTests: XCTestCase {
         XCTAssertEqual(AppLocalization.CoreKey.voiceBadgeSpeaking.rawValue, "voice.badge.speaking")
         XCTAssertEqual(AppLocalization.CoreKey.voiceBadgeSilent.rawValue, "voice.badge.silent")
     }
+
+    func testLiveMixerSliderTouchWrapper1065() {
+        let plan = LiveMixerSliderTouchPolicy.plan(sourceKey: "parcel-stream")
+        XCTAssertEqual(plan.wrapperIdentifier, "live_mixer_slider_parcel-stream")
+        XCTAssertEqual(plan.wrapperMinHeightPt, 48)
+        XCTAssertEqual(plan.sliderMinHeightPt, 48)
+        XCTAssertTrue(plan.sliderCenteredInWrapper)
+        XCTAssertTrue(plan.semanticsOnSlider)
+    }
+
+    func testLiveMixerSliderBlankKey1065() {
+        XCTAssertNil(LiveMixerSliderTouchPolicy.plan(sourceKey: "").wrapperIdentifier)
+        XCTAssertNil(LiveMixerSliderTouchPolicy.plan(sourceKey: "  ").wrapperIdentifier)
+        XCTAssertEqual(
+            LiveMixerSliderTouchPolicy.plan(sourceKey: " voice ").wrapperIdentifier,
+            "live_mixer_slider_voice")
+    }
 }

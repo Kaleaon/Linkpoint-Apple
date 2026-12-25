@@ -411,3 +411,54 @@ enum SoundAudioSettingsStore {
         defaults.set(clamped.spokenReadoutScriptDialogs, forKey: Keys.spokenReadoutScriptDialogs)
     }
 }
+
+// MARK: - Live spatial mixer slider touch wrapper (mirror cycle 1065)
+
+/// Android wave43 (`a9360ba4`, `SoundScreen.kt`
+/// `LiveSpatialMixerSection`) moved the live-mixer slider's
+/// `live_mixer_slider_<sourceKey>` test tag off the slider onto a
+/// wrapper `Box` with `heightIn(min = 48.dp)` and centre content
+/// alignment, so the row's touch height is guaranteed by the
+/// wrapper even where the themed slider renders shorter. The
+/// slider itself keeps `fillMaxWidth`, its own 48 dp minimum
+/// height, and the content/state descriptions.
+///
+/// iOS translation (touch, single window): the wrapper container
+/// carries the accessibility identifier and a 48 pt minimum
+/// height with the slider centred in it; the inner `Slider`
+/// keeps a 48 pt minimum height and owns the accessibility
+/// label/value. The identifier must NOT move onto the slider,
+/// and the label/value must NOT move onto the wrapper — that
+/// split is the wave43 contract. 48 pt exceeds the 44 pt HIG
+/// minimum, so no iOS-side reduction is applied.
+enum LiveMixerSliderTouchPolicy {
+    /// Wrapper minimum height (pt): Android `heightIn(min = 48.dp)`.
+    static let wrapperMinHeightPt: Double = 48
+    /// Inner slider minimum height (pt):
+    /// Android `defaultMinSize(minHeight = 48.dp)`.
+    static let sliderMinHeightPt: Double = 48
+
+    struct Plan: Equatable {
+        /// Identifier for the wrapper container only; nil when the
+        /// source key is blank (Android would emit the bare
+        /// `live_mixer_slider_` tag — flagged, not copied).
+        let wrapperIdentifier: String?
+        let wrapperMinHeightPt: Double
+        let sliderMinHeightPt: Double
+        /// The slider is centred vertically in the wrapper.
+        let sliderCenteredInWrapper: Bool
+        /// Label/value semantics live on the inner slider.
+        let semanticsOnSlider: Bool
+    }
+
+    static func plan(sourceKey: String) -> Plan {
+        let key = sourceKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Plan(
+            wrapperIdentifier: key.isEmpty ? nil : "live_mixer_slider_\(key)",
+            wrapperMinHeightPt: wrapperMinHeightPt,
+            sliderMinHeightPt: sliderMinHeightPt,
+            sliderCenteredInWrapper: true,
+            semanticsOnSlider: true
+        )
+    }
+}
