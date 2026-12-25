@@ -715,3 +715,55 @@ private struct LinkpointFontModifier: ViewModifier {
         ))
     }
 }
+
+/// Session 1960 (iOS): Android ae1678ac routed the AR sheet's
+/// metric-pill line height through `metadataLineHeight(...)`
+/// (Theme.kt), backed by `clampMetadataFontSize` /
+/// `clampMetadataLineHeight` (LayoutPacks.kt): when a pack's
+/// `minMetadataDp` floor (terminal packs 12, others 0 --
+/// already mirrored as `LayoutPack.minMetadataDp` in
+/// LayoutModel.swift) raises a metadata font size, the line
+/// height scales by the same ratio so monospaced lines are
+/// not vertically clipped. iOS had the floor value but no
+/// clamp seam. Translation: pt for sp; the host resolves
+/// font size and line height as a pair through this policy
+/// (never one without the other) before applying Dynamic
+/// Type on top. Android asymmetries preserved and flagged:
+/// a zero/negative font size is raised to the floor by the
+/// font clamp yet leaves the line height unscaled (its
+/// `fontSize <= 0` guard), and a negative line height scales
+/// proportionally rather than being sanitised. Non-finite
+/// inputs are the one iOS addition: unchanged, never NaN out.
+enum MetadataTypographyFloorPolicy {
+    /// Font size raised to the pack floor when below it;
+    /// unchanged when the floor is off (<= 0), the size is
+    /// non-finite, or it already meets the floor.
+    static func clampedFontSizePt(
+        sizePt: Double, minMetadataPt: Int
+    ) -> Double {
+        guard minMetadataPt > 0, sizePt.isFinite else {
+            return sizePt
+        }
+        let floor = Double(minMetadataPt)
+        return sizePt < floor ? floor : sizePt
+    }
+
+    /// Line height scaled by floor/fontSize exactly when the
+    /// font clamp raises the size; unchanged when the floor
+    /// is off, either input is non-finite, the font size is
+    /// non-positive, or it already meets the floor.
+    static func clampedLineHeightPt(
+        fontSizePt: Double, lineHeightPt: Double,
+        minMetadataPt: Int
+    ) -> Double {
+        guard minMetadataPt > 0, fontSizePt.isFinite,
+              lineHeightPt.isFinite else {
+            return lineHeightPt
+        }
+        let floor = Double(minMetadataPt)
+        guard fontSizePt > 0, fontSizePt < floor else {
+            return lineHeightPt
+        }
+        return lineHeightPt * (floor / fontSizePt)
+    }
+}

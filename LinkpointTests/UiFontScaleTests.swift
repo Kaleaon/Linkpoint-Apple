@@ -457,4 +457,42 @@ final class UiFontScaleTests: XCTestCase {
             "LinkpointFontModifier must pass dynamicTypeSize to UiFontScale.font(...)"
         )
     }
+
+    func testMetadataTypographyFloor1960() {
+        typealias M = MetadataTypographyFloorPolicy
+        // Floor off (non-terminal packs): identity pair.
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: 9, minMetadataPt: 0), 9)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 9, lineHeightPt: 18, minMetadataPt: 0), 18)
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: 9, minMetadataPt: -3), 9)
+        // Terminal floor 12: 9pt metadata raised, line height
+        // scaled by 12/9 (Android AR pill: labelSmall + 18sp).
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: 9, minMetadataPt: 12), 12)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 9, lineHeightPt: 18, minMetadataPt: 12), 24)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 8, lineHeightPt: 16, minMetadataPt: 12), 24)
+        // At / above floor: unchanged pair.
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: 12, minMetadataPt: 12), 12)
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: 14, minMetadataPt: 12), 14)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 12, lineHeightPt: 18, minMetadataPt: 12), 18)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 14, lineHeightPt: 18, minMetadataPt: 12), 18)
+        // Android asymmetry: non-positive font raised to floor,
+        // line height left unscaled.
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: 0, minMetadataPt: 12), 12)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 0, lineHeightPt: 18, minMetadataPt: 12), 18)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: -4, lineHeightPt: 18, minMetadataPt: 12), 18)
+        // Non-finite: unchanged, never NaN out.
+        XCTAssertEqual(M.clampedFontSizePt(sizePt: .infinity, minMetadataPt: 12), .infinity)
+        XCTAssertTrue(M.clampedFontSizePt(sizePt: .nan, minMetadataPt: 12).isNaN)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: .nan, lineHeightPt: 18, minMetadataPt: 12), 18)
+        XCTAssertEqual(
+            M.clampedLineHeightPt(fontSizePt: 9, lineHeightPt: .infinity, minMetadataPt: 12),
+            .infinity)
+    }
 }
