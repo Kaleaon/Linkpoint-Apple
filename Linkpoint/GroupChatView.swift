@@ -277,8 +277,15 @@ private struct GroupConversationRowView: View {
     let onActivateTag: (() -> Void)?
     let onLeaveGroup: (() -> Void)?
 
+    private var rowPlan: GroupRowAccessibilityPolicy.Plan {
+        GroupRowAccessibilityPolicy.plan(
+            groupId: conversation.id.uuidString,
+            groupName: conversation.name,
+            isTagActive: isActiveTag)
+    }
+
     private var displayTitle: String {
-        let baseName = conversation.name.isEmpty ? "—" : conversation.name
+        let baseName = rowPlan.displayName
         if isSnoozed {
             return AppLocalization.string(
                 .groupChatNameSnoozed,
@@ -298,7 +305,9 @@ private struct GroupConversationRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayTitle)
                         .linkpointFont(.body)
-                        .fontWeight(.semibold)
+                        .fontWeight(
+                            rowPlan.nameWeight == .bold
+                                ? .bold : .semibold)
                         .lineLimit(2)
                     Text(groupChatPreview(
                         lastMessage: lastMessage,
@@ -357,10 +366,10 @@ private struct GroupConversationRowView: View {
                 }
             }
             .contentShape(Rectangle())
-            .frame(minHeight: 48)
+            .frame(minHeight: CGFloat(rowPlan.minRowHeightPt))
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("group_chat_item_\(conversation.id.uuidString)")
+        .accessibilityIdentifier(rowPlan.rowIdentifier ?? "group_chat_item_unknown")
         .contextMenu {
             if let onOpenGroupInfo {
                 Button {
