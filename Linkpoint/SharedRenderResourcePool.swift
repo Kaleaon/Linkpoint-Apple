@@ -514,6 +514,23 @@ final class SharedRenderResourcePool {
         applyEffectiveVramBudgetMb(effectiveMb)
     }
 
+    /// Tier-aware form (Android a180a783): a constrained
+    /// device's effective budget is additionally capped
+    /// at the 256 MiB tier ceiling, whatever memory
+    /// budget the caller supplies.
+    func updateVramBudgetMb(
+        _ vramBudgetMb: Int,
+        memoryBudgetBytes: Int64,
+        deviceTier: DeviceTier
+    ) {
+        let effectiveMb = effectiveVramBudgetMb(
+            requestedMb: vramBudgetMb,
+            memoryBudgetBytes: memoryBudgetBytes,
+            deviceTier: deviceTier
+        )
+        applyEffectiveVramBudgetMb(effectiveMb)
+    }
+
     private func applyEffectiveVramBudgetMb(_ effectiveMb: Int) {
         let nextTexCap = Int64(RenderPoolBudgetSplit.textureCapMb(effectiveMb: effectiveMb)) * 1024 * 1024
         let nextGeomCap = Int64(RenderPoolBudgetSplit.geometryCapMb(effectiveMb: effectiveMb)) * 1024 * 1024

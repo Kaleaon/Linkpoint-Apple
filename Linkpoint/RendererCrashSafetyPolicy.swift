@@ -159,6 +159,36 @@ func effectiveVramBudgetMb(requestedMb: Int, memoryBudgetBytes: Int64) -> Int {
     return min(clamped, Int(max(capMb, 64)))
 }
 
+/// Android `RenderMemoryBudget` tier ceiling (a180a783):
+/// a constrained-tier device never resolves above this
+/// effective budget, however large its physical RAM or
+/// caller-supplied memory budget. Tighter caps from the
+/// 40% rule above still win; standard/high-end are
+/// uncapped by tier.
+enum RenderMemoryBudget {
+    static let constrainedTierVramCeilingMb = 256
+}
+
+/// Tier-aware form of `effectiveVramBudgetMb` (Android
+/// `deviceTier` parameter, defaulting to STANDARD there;
+/// explicit here so the two-argument form stays
+/// unambiguous). The constrained ceiling is applied
+/// after the 40% cap, exactly as Android applies
+/// `min(baseCeiling, CONSTRAINED_TIER_VRAM_CEILING_MB)`
+/// before clamping the request.
+func effectiveVramBudgetMb(
+    requestedMb: Int,
+    memoryBudgetBytes: Int64,
+    deviceTier: DeviceTier
+) -> Int {
+    let base = effectiveVramBudgetMb(
+        requestedMb: requestedMb,
+        memoryBudgetBytes: memoryBudgetBytes
+    )
+    guard deviceTier == .constrained else { return base }
+    return min(base, RenderMemoryBudget.constrainedTierVramCeilingMb)
+}
+
 /// Pool split under the effective budget, Android
 /// `updateVramBudgetMb` unchanged lines: texture cap =
 /// clamp(effective/2, 32, 256) MB, geometry cap =

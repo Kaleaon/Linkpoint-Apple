@@ -192,3 +192,67 @@ final class RendererCrashSafetyPolicyTests: XCTestCase {
         XCTAssertNil(gate.regionToBreadcrumb(handle: 9, name: ""))
     }
 }
+
+final class ConstrainedVramCeiling1913Tests: XCTestCase {
+    // Android a180a783 RenderMemoryBudgetTest rows,
+    // translated: the caller-supplied unified-memory
+    // budget stands in for heap/RAM ceilings, so a huge
+    // budget is the 6/8 GiB + unknown-RAM case.
+    func testConstrainedCapsHighRequestsAt256() {
+        let mb: Int64 = 1024 * 1024
+        XCTAssertEqual(
+            RenderMemoryBudget.constrainedTierVramCeilingMb, 256)
+        for requested in [512, 768, 1024] {
+            XCTAssertEqual(
+                effectiveVramBudgetMb(
+                    requestedMb: requested,
+                    memoryBudgetBytes: 8192 * mb,
+                    deviceTier: .constrained),
+                256, "requested \(requested)")
+        }
+    }
+
+    func testConstrainedKeepsTighterCapsAndFloor() {
+        let mb: Int64 = 1024 * 1024
+        // 40% of 256 MiB = 102 MiB, tighter than 256.
+        XCTAssertEqual(
+            effectiveVramBudgetMb(
+                requestedMb: 512, memoryBudgetBytes: 256 * mb,
+                deviceTier: .constrained),
+            102)
+        // Minimum request and zero budget keep the 64 floor.
+        XCTAssertEqual(
+            effectiveVramBudgetMb(
+                requestedMb: 64, memoryBudgetBytes: 8192 * mb,
+                deviceTier: .constrained),
+            64)
+        XCTAssertEqual(
+            effectiveVramBudgetMb(
+                requestedMb: 512, memoryBudgetBytes: 0,
+                deviceTier: .constrained),
+            64)
+    }
+
+    func testStandardAndHighEndUncappedByTier() {
+        let mb: Int64 = 1024 * 1024
+        for tier in [DeviceTier.standard, .highEnd] {
+            XCTAssertEqual(
+                effectiveVramBudgetMb(
+                    requestedMb: 1024,
+                    memoryBudgetBytes: 8192 * mb,
+                    deviceTier: tier),
+                1024)
+            XCTAssertEqual(
+                effectiveVramBudgetMb(
+                    requestedMb: 512,
+                    memoryBudgetBytes: 1280 * mb,
+                    deviceTier: tier),
+                512)
+        }
+        // Two-argument form is unchanged (no tier cap).
+        XCTAssertEqual(
+            effectiveVramBudgetMb(
+                requestedMb: 1024, memoryBudgetBytes: 8192 * mb),
+            1024)
+    }
+}
