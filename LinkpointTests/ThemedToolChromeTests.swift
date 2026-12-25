@@ -731,4 +731,49 @@ final class HudIconButtonBevel1932Tests: XCTestCase {
         XCTAssertFalse(disabled.drawRim)
         XCTAssertFalse(disabled.enabled)
     }
+
+    func testTopBarButtonBevelC1052() {
+        typealias G = ThemedToolChromeGeometry
+        // Skeuomorph: tactile bevel, rim always drawn,
+        // corner floored at 8, raised only when idle.
+        let idle = G.topBarButtonBevelState(
+            forLayoutKey: "skeuomorph",
+            selectedOrChecked: false, cornerSmall: 4)
+        XCTAssertEqual(idle.chrome, .skeuomorphBevel)
+        XCTAssertEqual(idle.cornerRadius, 8)
+        XCTAssertTrue(idle.raised)
+        XCTAssertTrue(idle.drawRim)
+        let live = G.topBarButtonBevelState(
+            forLayoutKey: "skeuomorph",
+            selectedOrChecked: true, cornerSmall: 12)
+        XCTAssertEqual(live.cornerRadius, 12)
+        XCTAssertFalse(live.raised)
+        XCTAssertTrue(live.drawRim)
+        let pressed = G.topBarButtonBevelState(
+            forLayoutKey: "skeuomorph",
+            selectedOrChecked: false, isPressed: true,
+            cornerSmall: 12)
+        XCTAssertFalse(pressed.raised)
+        // Retro packs keep retro chrome; pressed is
+        // not sampled outside skeuomorph.
+        for key in ["win95", "winamp"] {
+            let retro = G.topBarButtonBevelState(
+                forLayoutKey: key,
+                selectedOrChecked: false, isPressed: true,
+                cornerSmall: 4)
+            XCTAssertEqual(retro.chrome, .retroBevel)
+            XCTAssertTrue(retro.raised)
+            XCTAssertFalse(retro.drawRim)
+        }
+        // Every other / unknown key: themed border.
+        for key in ["orbital", "pipboy", nil] as [String?] {
+            let plain = G.topBarButtonBevelState(
+                forLayoutKey: key,
+                selectedOrChecked: true, isPressed: true,
+                cornerSmall: 4)
+            XCTAssertEqual(plain.chrome, .themedBorder)
+            XCTAssertFalse(plain.raised)
+            XCTAssertFalse(plain.drawRim)
+        }
+    }
 }

@@ -650,6 +650,68 @@ enum ThemedToolChromeGeometry {
     /// Android `ThemedFilledTonalIconButton` defaults
     /// (ce01e290): inactive, rim drawn, enabled; an
     /// explicit `drawBevelRim: false` suppresses it.
+    // MARK: Top-bar button bevel (Android fc961073)
+
+    /// Which chrome a top-bar toggle button wears.
+    /// Android Root voice button and AccessibleControls
+    /// master-mute button share one `when`: retro bevel
+    /// first, then skeuomorph tactile bevel, else the
+    /// themed border. The two bevels never both apply
+    /// (win95/winamp vs skeuomorph packs), but the
+    /// order is pinned as Android writes it.
+    enum TopBarButtonChrome: Equatable {
+        case retroBevel
+        case skeuomorphBevel
+        case themedBorder
+    }
+
+    /// Skeuomorph-branch inputs Android fc961073
+    /// forwards into `roundedTactileBevel` for the
+    /// top-bar voice / master-mute buttons. Unlike
+    /// the HUD icon button above, no explicit border
+    /// is drawn in this branch, so the bevel rim is
+    /// always drawn (rim colour is the button's
+    /// border colour, supplied by the host).
+    struct TopBarButtonBevelState: Equatable {
+        let chrome: TopBarButtonChrome
+        /// `cornerSmall` floored at 8.
+        let cornerRadius: Double
+        /// Depressed while selected/checked (voice
+        /// live, audio muted) or pressed. Android
+        /// only samples pressed state under
+        /// skeuomorph, so a stray pressed flag on
+        /// other chrome never depresses.
+        let raised: Bool
+        let drawRim: Bool
+    }
+
+    static func topBarButtonBevelState(
+        forLayoutKey key: String?,
+        selectedOrChecked: Bool,
+        isPressed: Bool = false,
+        cornerSmall: Double
+    ) -> TopBarButtonBevelState {
+        let chrome: TopBarButtonChrome
+        if SurfaceChromePolicy.usesRetroBevelChrome(
+            forLayoutKey: key
+        ) {
+            chrome = .retroBevel
+        } else if SurfaceChromePolicy
+            .usesSkeuomorphTactileBevel(forLayoutKey: key)
+        {
+            chrome = .skeuomorphBevel
+        } else {
+            chrome = .themedBorder
+        }
+        let pressed = chrome == .skeuomorphBevel && isPressed
+        return TopBarButtonBevelState(
+            chrome: chrome,
+            cornerRadius: max(cornerSmall, 8),
+            raised: !selectedOrChecked && !pressed,
+            drawRim: chrome == .skeuomorphBevel
+        )
+    }
+
     static func filledTonalIconButtonBevelState(
         active: Bool = false,
         isPressed: Bool = false,
