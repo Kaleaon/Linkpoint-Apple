@@ -767,3 +767,37 @@ enum MetadataTypographyFloorPolicy {
         return lineHeightPt * (floor / fontSizePt)
     }
 }
+
+/// Session 1961 (iOS): Android ae1678ac routed its last raw
+/// `LocalDensity.current.fontScale` layout-guard reads
+/// (DestinationsGuidePane, WorldViewportAndOverlayHost
+/// chat-bar threshold) through `currentEffectiveFontScale()`
+/// (Theme.kt): `effectiveFontScale(fontScale, largeType)`
+/// floors the scale at `LARGE_TYPE_FONT_SCALE_FLOOR` (1.35)
+/// when large type is on, preserving any higher OS font
+/// scale, and is the identity otherwise. iOS had no seam
+/// (search effectiveFontScale / largeType: 0). Translation:
+/// the host passes its system font scale (Dynamic Type /
+/// shell multiplier as the surface already derives it) and
+/// its large-type flag -- iOS has no separate large-type
+/// setting yet, so which setting drives the flag is the
+/// host's call, never guessed here. Android behaviour
+/// preserved: a zero/negative scale under large type still
+/// floors to 1.35 (its bare `maxOf`). Non-finite is the one
+/// iOS addition: unchanged, never silently floored to 1.35
+/// (Swift `max(.nan, 1.35)` would hide the garbage).
+enum EffectiveFontScalePolicy {
+    /// Android `LARGE_TYPE_FONT_SCALE_FLOOR`.
+    static let largeTypeFontScaleFloor: Double = 1.35
+
+    /// Effective scale for responsive layout guards:
+    /// floored at 1.35 under large type, identity otherwise.
+    static func effectiveFontScale(
+        fontScale: Double, largeTypeEnabled: Bool
+    ) -> Double {
+        guard largeTypeEnabled, fontScale.isFinite else {
+            return fontScale
+        }
+        return max(fontScale, largeTypeFontScaleFloor)
+    }
+}

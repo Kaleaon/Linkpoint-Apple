@@ -495,4 +495,34 @@ final class UiFontScaleTests: XCTestCase {
             M.clampedLineHeightPt(fontSizePt: 9, lineHeightPt: .infinity, minMetadataPt: 12),
             .infinity)
     }
+
+    func testEffectiveFontScale1961() {
+        typealias E = EffectiveFontScalePolicy
+        XCTAssertEqual(E.largeTypeFontScaleFloor, 1.35)
+        // Large type off: identity, even above the floor.
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 1.0, largeTypeEnabled: false), 1.0)
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 2.0, largeTypeEnabled: false), 2.0)
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 0.85, largeTypeEnabled: false), 0.85)
+        // Large type on: floored at 1.35, higher OS scale kept.
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 1.0, largeTypeEnabled: true), 1.35)
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 1.35, largeTypeEnabled: true), 1.35)
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 1.6, largeTypeEnabled: true), 1.6)
+        // Android bare maxOf: zero/negative still floors.
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: 0, largeTypeEnabled: true), 1.35)
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: -1, largeTypeEnabled: true), 1.35)
+        // Non-finite: unchanged, never hidden behind the floor.
+        XCTAssertEqual(
+            E.effectiveFontScale(fontScale: .infinity, largeTypeEnabled: true),
+            .infinity)
+        XCTAssertTrue(
+            E.effectiveFontScale(fontScale: .nan, largeTypeEnabled: true).isNaN)
+    }
 }
