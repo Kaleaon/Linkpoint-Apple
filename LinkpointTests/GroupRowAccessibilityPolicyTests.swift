@@ -37,4 +37,46 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
         XCTAssertNil(p.rowIdentifier)
         XCTAssertNil(p.androidTestTag)
     }
+
+    func testNilUuidGroupHasNoIdentifier1958() {
+        for nilId in [
+            "00000000-0000-0000-0000-000000000000",
+            " 00000000-0000-0000-0000-000000000000 ",
+        ] {
+            let p = GroupRowAccessibilityPolicy.plan(
+                groupId: nilId, groupName: "X",
+                isTagActive: false)
+            XCTAssertNil(p.rowIdentifier)
+            XCTAssertNil(p.androidTestTag)
+        }
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy.identifier(
+                prefix: "group_active_tag_badge",
+                groupId:
+                    "00000000-0000-0000-0000-000000000000"))
+    }
+
+    func testPartiallyZeroUuidKeepsIdentifier1958() {
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.identifier(
+                prefix: "group_row",
+                groupId:
+                    "00000000-0000-0000-0000-000000000001"),
+            "group_row_00000000-0000-0000-0000-000000000001")
+        let p = GroupRowAccessibilityPolicy.plan(
+            groupId: "123E4567-E89B-12D3-A456-426614174000",
+            groupName: "X", isTagActive: false)
+        XCTAssertEqual(
+            p.rowIdentifier,
+            "group_chat_item_123E4567-E89B-12D3-A456-426614174000")
+    }
+
+    func testBlankPrefixOrIdHasNoIdentifier1958() {
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy.identifier(
+                prefix: " ", groupId: "g1"))
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy.identifier(
+                prefix: "group_row", groupId: " "))
+    }
 }

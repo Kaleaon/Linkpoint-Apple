@@ -15,8 +15,41 @@ import Foundation
 // both the Android 48dp row and the existing iOS host
 // (the c1063 stage's 44pt was corrected at landing).
 // UNVERIFIED-ON-APPLE.
+// Session 1958: Android 71cc31be -- a nil-UUID
+// group has no identity to tag; id-derived tags
+// ending in the nil UUID collide across every
+// nil-id group and identify nothing. iOS groupId
+// arrives as uuidString, so the blank-id guard
+// alone let the nil UUID through, and the host's
+// group_chat_item_unknown fallback re-collided
+// blank ids. Both now yield no identifier.
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
+
+    /// The nil UUID: no identity, never tagged.
+    static let nilGroupId =
+        "00000000-0000-0000-0000-000000000000"
+
+    /// Id-derived identifier for any group surface
+    /// (row, badge, footer, actions), or nil when
+    /// the prefix is blank, the id is blank, or the
+    /// id is the nil UUID (either case: uuidString
+    /// is uppercase, Android tags are lowercase).
+    /// A partially-zero UUID is a real id and keeps
+    /// its exact previous identifier.
+    static func identifier(
+        prefix: String,
+        groupId: String
+    ) -> String? {
+        let p = prefix.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let id = groupId.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !p.isEmpty, !id.isEmpty,
+            id.lowercased() != nilGroupId
+        else { return nil }
+        return "\(p)_\(id)"
+    }
 
     enum NameWeight: Equatable {
         case bold
@@ -25,9 +58,9 @@ enum GroupRowAccessibilityPolicy {
 
     struct Plan: Equatable {
         /// Identifier for the clickable row container;
-        /// nil when the group id is blank (Android
-        /// would emit a bare "group_name_" tag --
-        /// flagged, not copied).
+        /// nil when the group id is blank or the nil
+        /// UUID (no identity to tag; a shared
+        /// fallback identifier would collide).
         var rowIdentifier: String?
         /// Android testTag alias for the same row.
         var androidTestTag: String?
@@ -51,10 +84,10 @@ enum GroupRowAccessibilityPolicy {
         let name = groupName.trimmingCharacters(
             in: .whitespacesAndNewlines)
         return Plan(
-            rowIdentifier: id.isEmpty
-                ? nil : "group_chat_item_\(id)",
-            androidTestTag: id.isEmpty
-                ? nil : "group_name_\(id)",
+            rowIdentifier: identifier(
+                prefix: "group_chat_item", groupId: id),
+            androidTestTag: identifier(
+                prefix: "group_name", groupId: id),
             nameTextIdentifier: nil,
             combinesChildren: true,
             isButtonTrait: true,

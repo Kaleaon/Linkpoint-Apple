@@ -330,7 +330,11 @@ private struct GroupConversationRowView: View {
                         .background(theme.extra.ok.color.opacity(0.18))
                         .clipShape(RoundedRectangle(cornerRadius: 6))
                         .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
-                        .accessibilityIdentifier("group_active_tag_badge_\(conversation.id.uuidString)")
+                        .accessibilityIdentifier(
+                            GroupRowAccessibilityPolicy.identifier(
+                                prefix: "group_active_tag_badge",
+                                groupId: conversation.id.uuidString)
+                                ?? "")
                 }
                 if unreadCount > 0 {
                     Text("\(unreadCount)")
@@ -369,7 +373,11 @@ private struct GroupConversationRowView: View {
             .frame(minHeight: CGFloat(rowPlan.minRowHeightPt))
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(rowPlan.rowIdentifier ?? "group_chat_item_unknown")
+        // Empty, never a shared fallback: a blank or
+        // nil-UUID group has no identity to tag, and
+        // the old unknown fallback collided across all
+        // of them (Android 71cc31be).
+        .accessibilityIdentifier(rowPlan.rowIdentifier ?? "")
         .contextMenu {
             if let onOpenGroupInfo {
                 Button {
