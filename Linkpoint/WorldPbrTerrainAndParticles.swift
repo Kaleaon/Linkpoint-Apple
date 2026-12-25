@@ -611,13 +611,71 @@ struct WorldParticleEmitterSpec: Equatable {
     static let patternAngleCone: Int = 0x08
     static let patternAngleConeEmpty: Int = 0x10
 
+    // PSYS_PART_* data flags, official llpartdata
+    // assignments (Android Particles.kt, pinned
+    // 603710f8). 0x200 carries no named flag; the
+    // wind/follow-src/target/ribbon/blend-ext bits
+    // landed s1920 - only the subset the simulator
+    // already consumed was named before.
     static let dataFlagInterpColor: UInt32 = 0x001
     static let dataFlagInterpScale: UInt32 = 0x002
     static let dataFlagBounce: UInt32 = 0x004
+    static let dataFlagWind: UInt32 = 0x008
+    static let dataFlagFollowSource: UInt32 = 0x010
     static let dataFlagFollowVelocity: UInt32 = 0x020
+    static let dataFlagTargetPos: UInt32 = 0x040
+    static let dataFlagTargetLinear: UInt32 = 0x080
     static let dataFlagEmissive: UInt32 = 0x100
+    static let dataFlagRibbon: UInt32 = 0x400
     static let dataFlagGlow: UInt32 = 0x10000
+    static let dataFlagBlendExtension: UInt32 = 0x20000
     static let partFlagObjectRelative: UInt32 = 0x01
+
+    /// Every named PSYS_PART_* flag in bit order;
+    /// 0x200 is deliberately absent (unnamed).
+    static let allDataFlagsInBitOrder: [UInt32] = [
+        dataFlagInterpColor, dataFlagInterpScale,
+        dataFlagBounce, dataFlagWind,
+        dataFlagFollowSource, dataFlagFollowVelocity,
+        dataFlagTargetPos, dataFlagTargetLinear,
+        dataFlagEmissive, dataFlagRibbon,
+        dataFlagGlow, dataFlagBlendExtension,
+    ]
+
+    // PSYS_PART_BF_* blend factors (extended block,
+    // gated by dataFlagBlendExtension). 6 and 8 are
+    // not valid factors. Blend-ext decode into spec
+    // fields is still owed; this is the wire table.
+    static let blendFuncOne: Int = 0
+    static let blendFuncZero: Int = 1
+    static let blendFuncDestColor: Int = 2
+    static let blendFuncSourceColor: Int = 3
+    static let blendFuncOneMinusDestColor: Int = 4
+    static let blendFuncOneMinusSourceColor: Int = 5
+    static let blendFuncSourceAlpha: Int = 7
+    static let blendFuncOneMinusSourceAlpha: Int = 9
+
+    static func isValidBlendFunc(_ value: Int) -> Bool {
+        switch value {
+        case blendFuncOne, blendFuncZero,
+             blendFuncDestColor, blendFuncSourceColor,
+             blendFuncOneMinusDestColor,
+             blendFuncOneMinusSourceColor,
+             blendFuncSourceAlpha,
+             blendFuncOneMinusSourceAlpha:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Android sanitizeBlendFunc: invalid wire values
+    /// fall back, never reach the renderer.
+    static func sanitizeBlendFunc(
+        _ value: Int, fallback: Int
+    ) -> Int {
+        isValidBlendFunc(value) ? value : fallback
+    }
 
     static let sysSize: UInt32 = 68
     static let legacyBlockSize: Int = 86
@@ -679,8 +737,22 @@ struct WorldParticleEmitterSpec: Equatable {
     var interpColor: Bool { (dataFlags & Self.dataFlagInterpColor) != 0 }
     var interpScale: Bool { (dataFlags & Self.dataFlagInterpScale) != 0 }
     var bounce: Bool { (dataFlags & Self.dataFlagBounce) != 0 }
+    var wind: Bool { (dataFlags & Self.dataFlagWind) != 0 }
+    var followSource: Bool {
+        (dataFlags & Self.dataFlagFollowSource) != 0
+    }
     var followVelocity: Bool { (dataFlags & Self.dataFlagFollowVelocity) != 0 }
+    var targetPos: Bool {
+        (dataFlags & Self.dataFlagTargetPos) != 0
+    }
+    var targetLinear: Bool {
+        (dataFlags & Self.dataFlagTargetLinear) != 0
+    }
     var isEmissive: Bool { (dataFlags & Self.dataFlagEmissive) != 0 }
+    var isRibbon: Bool { (dataFlags & Self.dataFlagRibbon) != 0 }
+    var hasBlendExtension: Bool {
+        (dataFlags & Self.dataFlagBlendExtension) != 0
+    }
     var objectRelative: Bool { (partFlags & Self.partFlagObjectRelative) != 0 }
 
     init(

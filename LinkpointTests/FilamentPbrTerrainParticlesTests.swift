@@ -628,4 +628,61 @@ final class Mirror1013ParticleTextureSentinelTests: XCTestCase {
         spec.textureId = blank
         XCTAssertEqual(spec.textureId, blank)
     }
+
+    // Session 1920: PSBlock wire constants pinned to
+    // the official assignments (Android 603710f8).
+    func testParticleWireConstants1920() {
+        typealias Spec = WorldParticleEmitterSpec
+        XCTAssertEqual(Spec.sysSize, 68)
+        XCTAssertEqual(Spec.legacyBlockSize, 86)
+        XCTAssertEqual(Spec.maxBlockSize, 98)
+        XCTAssertEqual(Spec.patternDrop, 0x01)
+        XCTAssertEqual(Spec.patternExplode, 0x02)
+        XCTAssertEqual(Spec.patternAngle, 0x04)
+        XCTAssertEqual(Spec.patternAngleCone, 0x08)
+        XCTAssertEqual(Spec.patternAngleConeEmpty, 0x10)
+        XCTAssertEqual(Spec.dataFlagInterpColor, 0x001)
+        XCTAssertEqual(Spec.dataFlagInterpScale, 0x002)
+        XCTAssertEqual(Spec.dataFlagBounce, 0x004)
+        XCTAssertEqual(Spec.dataFlagWind, 0x008)
+        XCTAssertEqual(Spec.dataFlagFollowSource, 0x010)
+        XCTAssertEqual(Spec.dataFlagFollowVelocity, 0x020)
+        XCTAssertEqual(Spec.dataFlagTargetPos, 0x040)
+        XCTAssertEqual(Spec.dataFlagTargetLinear, 0x080)
+        XCTAssertEqual(Spec.dataFlagEmissive, 0x100)
+        XCTAssertEqual(Spec.dataFlagRibbon, 0x400)
+        XCTAssertEqual(Spec.dataFlagGlow, 0x10000)
+        XCTAssertEqual(Spec.dataFlagBlendExtension, 0x20000)
+        let flags = Spec.allDataFlagsInBitOrder
+        XCTAssertEqual(flags.count, 12)
+        XCTAssertEqual(Set(flags).count, 12)
+        XCTAssertTrue(flags.allSatisfy {
+            $0.nonzeroBitCount == 1
+        })
+        XCTAssertEqual(
+            flags.reduce(0, |) & 0x200, 0,
+            "0x200 carries no named flag")
+        XCTAssertEqual(Spec.blendFuncOne, 0)
+        XCTAssertEqual(Spec.blendFuncZero, 1)
+        XCTAssertEqual(Spec.blendFuncDestColor, 2)
+        XCTAssertEqual(Spec.blendFuncSourceColor, 3)
+        XCTAssertEqual(Spec.blendFuncOneMinusDestColor, 4)
+        XCTAssertEqual(Spec.blendFuncOneMinusSourceColor, 5)
+        XCTAssertEqual(Spec.blendFuncSourceAlpha, 7)
+        XCTAssertEqual(Spec.blendFuncOneMinusSourceAlpha, 9)
+        XCTAssertFalse(Spec.isValidBlendFunc(6))
+        XCTAssertFalse(Spec.isValidBlendFunc(8))
+        XCTAssertTrue(Spec.isValidBlendFunc(
+            Spec.blendFuncSourceAlpha))
+        XCTAssertEqual(
+            Spec.sanitizeBlendFunc(
+                6, fallback: Spec.blendFuncSourceAlpha),
+            Spec.blendFuncSourceAlpha)
+        XCTAssertEqual(
+            Spec.sanitizeBlendFunc(
+                Spec.blendFuncZero,
+                fallback: Spec.blendFuncSourceAlpha),
+            Spec.blendFuncZero)
+    }
+
 }
