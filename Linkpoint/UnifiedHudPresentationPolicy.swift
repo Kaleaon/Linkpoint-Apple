@@ -382,19 +382,31 @@ enum UnifiedHudPresentationPolicy {
         /// The front-most visible HUD id (end of `visibleIds`), or nil when no HUDs are visible.
         var frontHudId: UInt64? { visibleIds.last }
 
-        /// Promote an already-visible HUD to the front layer (end of `visibleIds`).
-        /// Moving a background HUD to the front invalidates any live suppression token
-        /// and returns `true`; returns `false` when `id` is hidden or already front-most.
+        /// Promote an already-visible HUD to the front layer
+        /// (end of `visibleIds`) and target it as the active
+        /// edit HUD (Android 94b77668). Returns `true` when
+        /// the order or the active target changed - including
+        /// an already front-most HUD that was not the edit
+        /// target - invalidating any live suppression token.
+        /// Returns `false` without mutating when `id` is
+        /// hidden/unknown or already front-most and active.
+        /// `manuallyHiddenIds` is never touched here.
         @discardableResult
         mutating func bringToFront(_ id: UInt64) -> Bool {
-            guard let index = visibleIds.firstIndex(of: id),
-                  index < visibleIds.count - 1 else {
+            guard let index = visibleIds.firstIndex(of: id)
+            else { return false }
+            let orderChanged = index < visibleIds.count - 1
+            let activeChanged = activeEditHudId != id
+            guard orderChanged || activeChanged else {
                 return false
             }
             liveTokenGeneration = nil
             generation &+= 1
-            visibleIds.remove(at: index)
-            visibleIds.append(id)
+            if orderChanged {
+                visibleIds.remove(at: index)
+                visibleIds.append(id)
+            }
+            activeEditHudId = id
             return true
         }
 

@@ -265,9 +265,14 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
         XCTAssertEqual(state.visibleIds, [100, 200, 300])
         XCTAssertEqual(state.frontHudId, 300)
 
-        // Already front-most is a no-op.
-        XCTAssertFalse(state.bringToFront(300))
+        // Front-most but not the edit target retargets
+        // activeEditHudId (Android 94b77668); order holds.
+        XCTAssertTrue(state.bringToFront(300))
         XCTAssertEqual(state.visibleIds, [100, 200, 300])
+        XCTAssertEqual(state.activeEditHudId, 300)
+        // Front-most and active is a true no-op.
+        XCTAssertFalse(state.bringToFront(300))
+        XCTAssertEqual(state.activeEditHudId, 300)
 
         // Hidden or unknown HUD is a no-op.
         state.setVisible(200, false)
@@ -275,10 +280,12 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
         XCTAssertFalse(state.bringToFront(999))
         XCTAssertEqual(state.visibleIds, [100, 300])
 
-        // Background visible HUD moves to end and becomes frontHudId.
+        // Background visible HUD moves to end, becomes
+        // frontHudId and the active edit target.
         XCTAssertTrue(state.bringToFront(100))
         XCTAssertEqual(state.visibleIds, [300, 100])
         XCTAssertEqual(state.frontHudId, 100)
+        XCTAssertEqual(state.activeEditHudId, 100)
 
         // Suppression captures reordered stack; no-op bringToFront while suppressed keeps token live.
         let token = state.suppressAllTemporarily()
@@ -286,9 +293,36 @@ final class UnifiedHudPresentationPolicyTests: XCTestCase {
         XCTAssertFalse(state.bringToFront(300))
         XCTAssertEqual(
             state.restore(token, wornIds: [100, 300]),
-            .restored(visibleIds: [300, 100], activeEditHudId: nil)
+            .restored(visibleIds: [300, 100], activeEditHudId: 100)
         )
         XCTAssertEqual(state.frontHudId, 100)
+    }
+
+    func testBringToFrontRetargetsActiveEditHud1919() {
+        var state = P.VisibilityState()
+        state.setVisible(301, true)
+        state.setVisible(302, true)
+        state.setVisible(303, true)
+        // Edit target on a background HUD, 303 front-most.
+        state.setActiveEdit(301)
+        XCTAssertEqual(state.visibleIds, [301, 302, 303])
+        XCTAssertEqual(state.activeEditHudId, 301)
+
+        // Bringing the front-most HUD retargets editing
+        // without reordering (Android 94b77668 golden).
+        XCTAssertTrue(state.bringToFront(303))
+        XCTAssertEqual(state.visibleIds, [301, 302, 303])
+        XCTAssertEqual(state.activeEditHudId, 303)
+        XCTAssertFalse(state.bringToFront(303))
+
+        // Hidden/unknown stay no-ops; manual hide and
+        // the active target are untouched.
+        state.setVisible(302, false)
+        XCTAssertFalse(state.bringToFront(302))
+        XCTAssertFalse(state.bringToFront(999))
+        XCTAssertEqual(state.visibleIds, [301, 303])
+        XCTAssertEqual(state.activeEditHudId, 303)
+        XCTAssertTrue(state.manuallyHiddenIds.contains(302))
     }
 
     func testTouchPositionAspectScalingAndInvariance() {
