@@ -195,3 +195,71 @@ final class SoundRadarPolicyTests: XCTestCase {
         XCTAssertEqual(blip(-.pi / 4).compassDirection, "ahead left")
     }
 }
+
+// Session 1933: radar chrome contrast floor
+// (Android eee58e45).
+final class RadarChromeContrast1933Tests:
+    XCTestCase {
+    func testChromeFloorRisesInHighContrast() {
+        XCTAssertEqual(
+            RadarChromeContrastPolicy.chromeFloor(
+                highContrast: false),
+            ColorContrast.wcagAAChrome)
+        XCTAssertEqual(
+            RadarChromeContrastPolicy.chromeFloor(
+                highContrast: true),
+            ColorContrast.wcagAAText)
+        XCTAssertEqual(
+            RadarChromeContrastPolicy.chromeFloor(
+                highContrast: true),
+            ColorContrast.wcagHighContrastChrome)
+    }
+
+    func testStrokeMeetsFloorInBothModes() {
+        // Mid-grey on white sits between the two
+        // floors: untouched standard, darkened
+        // in high contrast.
+        let tint = LinkpointRGB(
+            red: 0.5, green: 0.5, blue: 0.5)
+        let standard = RadarChromeContrastPolicy
+            .resolveStroke(
+                tint: tint, surface: .white,
+                highContrast: false)
+        XCTAssertEqual(standard, tint)
+        let high = RadarChromeContrastPolicy
+            .resolveStroke(
+                tint: tint, surface: .white,
+                highContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                high, .white),
+            ColorContrast.wcagAAText)
+        XCTAssertLessThan(high.red, tint.red)
+    }
+
+    func testBothAndHaloMeetHighContrastFloor() {
+        let tint = LinkpointRGB(
+            red: 0.5, green: 0.5, blue: 0.5)
+        let both = RadarChromeContrastPolicy
+            .resolveStrokeAgainstBoth(
+                tint: tint, bg1: .white,
+                bg2: LinkpointRGB(
+                    red: 0.9, green: 0.9,
+                    blue: 0.9),
+                highContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                both, .white),
+            ColorContrast.wcagAAText)
+        let halo = RadarChromeContrastPolicy
+            .resolveHalo(
+                foreground: .white,
+                preferred: tint,
+                alternate: nil,
+                highContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                halo, .white),
+            ColorContrast.wcagAAText)
+    }
+}

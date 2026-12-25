@@ -264,3 +264,75 @@ struct SoundRadarTracker {
         return Array(sorted.prefix(max(maxBlips, 1)))
     }
 }
+
+// Session 1933: radar chrome contrast floor
+// (Android eee58e45). resolveArtDecoRadarColors
+// and resolveSoundRadarContrastColors accepted
+// highContrast but kept the 3.0:1 chrome floor;
+// radar strokes now rise to the 4.5:1
+// high-contrast chrome floor (Android
+// WCAG_AA_TEXT, the same value as iOS
+// wcagHighContrastChrome), matching
+// ThemedControlStateTokens (session 1931).
+// iOS had no radar colour resolver at all --
+// SoundRadarPolicy was tracker-only -- so this
+// is the pure policy seam; the people/sound
+// radar chrome hosts still owe consuming it,
+// including applying halo alpha after resolve
+// (Android copies SOUND_RADAR_HALO_ALPHA onto
+// the resolved halo).
+enum RadarChromeContrastPolicy {
+    static func chromeFloor(
+        highContrast: Bool
+    ) -> Double {
+        highContrast
+            ? ColorContrast.wcagAAText
+            : ColorContrast.wcagAAChrome
+    }
+
+    /// People-radar stroke against the opaque
+    /// radar surface (Android ensureMinContrast
+    /// with the chrome floor).
+    static func resolveStroke(
+        tint: LinkpointRGB,
+        surface: LinkpointRGB,
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        ColorContrast.ensureMinContrast(
+            fg: tint, bg: surface,
+            minRatio: chromeFloor(
+                highContrast: highContrast))
+    }
+
+    /// Sound-radar dual-layer stroke: meets the
+    /// floor against the guide halo composited
+    /// over both black and white backdrops.
+    static func resolveStrokeAgainstBoth(
+        tint: LinkpointRGB,
+        bg1: LinkpointRGB,
+        bg2: LinkpointRGB,
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        ColorContrast.ensureMinContrastAgainstBoth(
+            tint, bg1: bg1, bg2: bg2,
+            minRatio: chromeFloor(
+                highContrast: highContrast))
+    }
+
+    /// Reticle halo: best legible colour on the
+    /// foreground, at the chrome floor. Host
+    /// applies halo alpha afterwards.
+    static func resolveHalo(
+        foreground: LinkpointRGB,
+        preferred: LinkpointRGB,
+        alternate: LinkpointRGB?,
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        ColorContrast.bestOnColor(
+            container: foreground,
+            preferred: preferred,
+            alternate: alternate,
+            minRatio: chromeFloor(
+                highContrast: highContrast))
+    }
+}
