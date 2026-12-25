@@ -914,3 +914,61 @@ final class MovementDispatchLoop {
         stepUpUntil = .distantPast
     }
 }
+
+// MARK: - AgentControl wire bits (Android b1a669e6, c1038)
+
+/// Pure U32 wire table for AgentUpdate.ControlFlags.
+/// iOS touch input maps onto these bits only through
+/// the base movement verb (B346-1): this policy
+/// computes no flags for sending and sends nothing;
+/// it pins bit positions so a shifted bit cannot
+/// pass silently behind symbolic references.
+/// Always-Run has no bit (SetAlwaysRun toggles it).
+struct AgentControlWirePolicy: OptionSet, Equatable {
+    let rawValue: UInt32
+
+    static let atPos = Self(rawValue: 1 << 0)
+    static let atNeg = Self(rawValue: 1 << 1)
+    static let leftPos = Self(rawValue: 1 << 2)
+    static let leftNeg = Self(rawValue: 1 << 3)
+    static let upPos = Self(rawValue: 1 << 4)
+    static let upNeg = Self(rawValue: 1 << 5)
+    static let pitchPos = Self(rawValue: 1 << 6)
+    static let pitchNeg = Self(rawValue: 1 << 7)
+    static let yawPos = Self(rawValue: 1 << 8)
+    static let yawNeg = Self(rawValue: 1 << 9)
+    static let fastAt = Self(rawValue: 1 << 10)
+    static let fastLeft = Self(rawValue: 1 << 11)
+    static let fastUp = Self(rawValue: 1 << 12)
+    static let fly = Self(rawValue: 1 << 13)
+    static let stop = Self(rawValue: 1 << 14)
+    static let finishAnim = Self(rawValue: 1 << 15)
+    static let standUp = Self(rawValue: 1 << 16)
+    static let sitOnGround = Self(rawValue: 1 << 17)
+    static let mouselook = Self(rawValue: 1 << 18)
+    static let nudgeAtPos = Self(rawValue: 1 << 19)
+    static let nudgeAtNeg = Self(rawValue: 1 << 20)
+    static let nudgeLeftPos = Self(rawValue: 1 << 21)
+    static let nudgeLeftNeg = Self(rawValue: 1 << 22)
+    static let nudgeUpPos = Self(rawValue: 1 << 23)
+    static let nudgeUpNeg = Self(rawValue: 1 << 24)
+    static let turnLeft = Self(rawValue: 1 << 25)
+    static let turnRight = Self(rawValue: 1 << 26)
+    static let away = Self(rawValue: 1 << 27)
+    static let lButtonDown = Self(rawValue: 1 << 28)
+    static let lButtonUp = Self(rawValue: 1 << 29)
+    static let mlLButtonDown = Self(rawValue: 1 << 30)
+    static let mlLButtonUp = Self(rawValue: 1 << 31)
+
+    /// Every flag in wire-bit order, bits 0...31.
+    static let allInBitOrder: [Self] = [
+        .atPos, .atNeg, .leftPos, .leftNeg,
+        .upPos, .upNeg, .pitchPos, .pitchNeg,
+        .yawPos, .yawNeg, .fastAt, .fastLeft,
+        .fastUp, .fly, .stop, .finishAnim,
+        .standUp, .sitOnGround, .mouselook, .nudgeAtPos,
+        .nudgeAtNeg, .nudgeLeftPos, .nudgeLeftNeg, .nudgeUpPos,
+        .nudgeUpNeg, .turnLeft, .turnRight, .away,
+        .lButtonDown, .lButtonUp, .mlLButtonDown, .mlLButtonUp,
+    ]
+}

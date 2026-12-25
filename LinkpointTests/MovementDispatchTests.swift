@@ -1169,3 +1169,63 @@ final class Mirror1036AvatarPoseTests: XCTestCase {
         ))
     }
 }
+
+final class Mirror1038AgentControlWireTests: XCTestCase {
+    func testAll32WireBits1038() {
+        typealias C = AgentControlWirePolicy
+        let bits: [(C, Int)] = [
+            (.atPos, 0),
+            (.atNeg, 1),
+            (.leftPos, 2),
+            (.leftNeg, 3),
+            (.upPos, 4),
+            (.upNeg, 5),
+            (.pitchPos, 6),
+            (.pitchNeg, 7),
+            (.yawPos, 8),
+            (.yawNeg, 9),
+            (.fastAt, 10),
+            (.fastLeft, 11),
+            (.fastUp, 12),
+            (.fly, 13),
+            (.stop, 14),
+            (.finishAnim, 15),
+            (.standUp, 16),
+            (.sitOnGround, 17),
+            (.mouselook, 18),
+            (.nudgeAtPos, 19),
+            (.nudgeAtNeg, 20),
+            (.nudgeLeftPos, 21),
+            (.nudgeLeftNeg, 22),
+            (.nudgeUpPos, 23),
+            (.nudgeUpNeg, 24),
+            (.turnLeft, 25),
+            (.turnRight, 26),
+            (.away, 27),
+            (.lButtonDown, 28),
+            (.lButtonUp, 29),
+            (.mlLButtonDown, 30),
+            (.mlLButtonUp, 31),
+        ]
+        XCTAssertEqual(bits.count, 32)
+        XCTAssertEqual(Set(bits.map(\.0.rawValue)).count, 32)
+        for (value, bit) in bits {
+            XCTAssertEqual(value.rawValue, UInt32(1) << UInt32(bit),
+                           "bit \(bit)")
+        }
+        XCTAssertEqual(C.allInBitOrder, bits.map(\.0))
+        XCTAssertEqual(bits.reduce(UInt32(0)) { $0 | $1.0.rawValue },
+                       UInt32.max)
+    }
+
+    func testHighBitsAboveSignedBoundary1038() {
+        typealias C = AgentControlWirePolicy
+        XCTAssertGreaterThan(C.mlLButtonUp.rawValue,
+                             UInt32(Int32.max))
+        XCTAssertEqual(C.mouselook.rawValue, 1 << 18)
+        XCTAssertEqual(C.away.rawValue, 1 << 27)
+        XCTAssertTrue(C([.mouselook, .mlLButtonDown])
+            .contains(.mouselook))
+        XCTAssertFalse(C.mouselook.contains(.away))
+    }
+}
