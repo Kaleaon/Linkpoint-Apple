@@ -133,4 +133,69 @@ final class ShellChromePanelPolicyTests: XCTestCase {
         XCTAssertTrue(history.canGoBack)
         XCTAssertEqual(history.stepBack(current: nil), entry)
     }
+
+    // Mirror cycle 1044: frame-owned outer border
+    // (Android e9a43334).
+    func testSurfaceCornerFrameTable1044() {
+        XCTAssertEqual(SurfaceCornerFrame.allCases.count, 5)
+        XCTAssertEqual(P.surfaceCornerFrame(navChrome: .stargateCommand),
+                       .stargateTacticalFrame)
+        XCTAssertEqual(P.surfaceCornerFrame(navChrome: .leftRail),
+                       .artDecoSteppedFrame)
+        XCTAssertEqual(P.surfaceCornerFrame(navChrome: .pipBoy),
+                       .pipBoyBrackets)
+        for chrome in P.allNavChrome
+        where ![.stargateCommand, .leftRail, .pipBoy].contains(chrome) {
+            XCTAssertEqual(P.surfaceCornerFrame(navChrome: chrome), .none)
+        }
+        XCTAssertTrue(SurfaceCornerFrame.stargateTacticalFrame.ownsOuterBorder)
+        XCTAssertTrue(SurfaceCornerFrame.artDecoSteppedFrame.ownsOuterBorder)
+        XCTAssertFalse(SurfaceCornerFrame.none.ownsOuterBorder)
+        XCTAssertFalse(SurfaceCornerFrame.pipBoyBrackets.ownsOuterBorder)
+        XCTAssertFalse(SurfaceCornerFrame.cyberpunkCornerTicks.ownsOuterBorder)
+        let owners = P.allNavChrome.filter { P.frameOwnsOuterBorder(navChrome: $0) }
+        XCTAssertEqual(Set(owners), [.stargateCommand, .leftRail])
+    }
+
+    func testChromeSurfaceBorderSuppression1044() {
+        // Frame-owned packs drop the flat border (Art Deco is
+        // the e9a43334 change; Stargate already did).
+        XCTAssertNil(P.chromeSurfaceBorderWidth(navChrome: .stargateCommand,
+                                                borderWidth: 1.25))
+        XCTAssertNil(P.chromeSurfaceBorderWidth(navChrome: .leftRail,
+                                                borderWidth: 1))
+        // Pip-Boy brackets keep the flat border.
+        XCTAssertEqual(P.chromeSurfaceBorderWidth(navChrome: .pipBoy,
+                                                  borderWidth: 1), 1)
+        XCTAssertEqual(P.chromeSurfaceBorderWidth(navChrome: .bottomDock,
+                                                  borderWidth: 0.75), 0.75)
+        XCTAssertNil(P.chromeSurfaceBorderWidth(navChrome: .bottomDock,
+                                                borderWidth: nil))
+        // Frosted shader perimeter suppresses on any pack.
+        XCTAssertNil(P.chromeSurfaceBorderWidth(navChrome: .bottomDock,
+                                                borderWidth: 1, frosted: true))
+    }
+
+    func testHudFrameBorderPolicy1044() {
+        XCTAssertEqual(
+            P.hudFrameBorderPolicy(navChrome: .stargateCommand,
+                                   borderOverrideWidth: 2),
+            HudFrameBorderPolicy(surfaceBorderWidth: nil,
+                                 hasRimBorder: false, rimBorderWidth: 1))
+        XCTAssertEqual(
+            P.hudFrameBorderPolicy(navChrome: .leftRail,
+                                   borderOverrideWidth: 2),
+            HudFrameBorderPolicy(surfaceBorderWidth: 2,
+                                 hasRimBorder: false, rimBorderWidth: 1))
+        XCTAssertEqual(
+            P.hudFrameBorderPolicy(navChrome: .leftRail,
+                                   borderOverrideWidth: nil),
+            HudFrameBorderPolicy(surfaceBorderWidth: nil,
+                                 hasRimBorder: false, rimBorderWidth: 1))
+        // Non-owning packs fall through to the other HUD rules.
+        XCTAssertNil(P.hudFrameBorderPolicy(navChrome: .pipBoy,
+                                            borderOverrideWidth: 2))
+        XCTAssertNil(P.hudFrameBorderPolicy(navChrome: .bottomDock,
+                                            borderOverrideWidth: 2))
+    }
 }

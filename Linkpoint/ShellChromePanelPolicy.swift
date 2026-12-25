@@ -234,3 +234,100 @@ enum ShellChromePanelPolicy {
         )
     }
 }
+
+// MARK: - Frame-owned outer border (Android e9a43334)
+
+/// Corner-frame decoration a pack paints on shared chrome
+/// surfaces, Android `SurfaceCornerFrame` exact five cases.
+/// iOS has no cyberpunk NavChrome yet, so no pack resolves to
+/// `cyberpunkCornerTicks` today; the case is kept so the table
+/// stays exhaustive when that pack lands.
+enum SurfaceCornerFrame: Equatable, CaseIterable {
+    case none
+    case pipBoyBrackets
+    case stargateTacticalFrame
+    case cyberpunkCornerTicks
+    case artDecoSteppedFrame
+
+    /// Whether this frame owns the outer perimeter stroke, so
+    /// the default flat surface border is suppressed instead of
+    /// double-drawing (Android `ownsOuterBorder`): only the
+    /// Stargate tactical and Art Deco stepped frames own it;
+    /// Pip-Boy brackets and Cyberpunk ticks decorate corners
+    /// inside the flat border and keep it.
+    var ownsOuterBorder: Bool {
+        switch self {
+        case .stargateTacticalFrame, .artDecoSteppedFrame:
+            return true
+        case .none, .pipBoyBrackets, .cyberpunkCornerTicks:
+            return false
+        }
+    }
+}
+
+/// HUD border outcome when a frame owns the perimeter
+/// (Android `resolveHudSurfaceBorderPolicy` frame branch):
+/// no rim colour is painted, rim width stays 1 pt.
+struct HudFrameBorderPolicy: Equatable {
+    /// Flat surface border width; nil == suppressed.
+    var surfaceBorderWidth: Double?
+    var hasRimBorder: Bool
+    var rimBorderWidth: Double
+}
+
+extension ShellChromePanelPolicy {
+    /// Android `toolPanelChromeFor(navChrome).surfaceCornerFrame`
+    /// for the 17 iOS packs: Stargate Command, Left Rail
+    /// (Art Deco) and Pip-Boy are the only framed packs.
+    static func surfaceCornerFrame(navChrome: NavChrome) -> SurfaceCornerFrame {
+        switch navChrome {
+        case .stargateCommand: return .stargateTacticalFrame
+        case .leftRail: return .artDecoSteppedFrame
+        case .pipBoy: return .pipBoyBrackets
+        default: return .none
+        }
+    }
+
+    /// Android `ToolPanelChromeTokens.frameOwnsOuterBorder`.
+    /// Before e9a43334 only Stargate suppressed the flat
+    /// border; Art Deco (Left Rail) now does too, which is
+    /// the behaviour change this mirror carries.
+    static func frameOwnsOuterBorder(navChrome: NavChrome) -> Bool {
+        surfaceCornerFrame(navChrome: navChrome).ownsOuterBorder
+    }
+
+    /// Android `resolveChromeSurfaceBorder`, width-only iOS
+    /// form: nil when the frame owns the perimeter or the
+    /// frosted shader paints it, otherwise the caller's
+    /// border width passes through untouched (including nil).
+    static func chromeSurfaceBorderWidth(
+        navChrome: NavChrome,
+        borderWidth: Double?,
+        frosted: Bool = false
+    ) -> Double? {
+        if frameOwnsOuterBorder(navChrome: navChrome) || frosted {
+            return nil
+        }
+        return borderWidth
+    }
+
+    /// Android HUD frame branch: nil when the pack's frame
+    /// does not own the border (caller falls through to the
+    /// remaining HUD rules). Stargate suppresses the flat
+    /// surface border outright; Art Deco keeps the caller's
+    /// override width (the old Left Rail branch) while still
+    /// dropping the rim.
+    static func hudFrameBorderPolicy(
+        navChrome: NavChrome,
+        borderOverrideWidth: Double?
+    ) -> HudFrameBorderPolicy? {
+        let frame = surfaceCornerFrame(navChrome: navChrome)
+        guard frame.ownsOuterBorder else { return nil }
+        return HudFrameBorderPolicy(
+            surfaceBorderWidth: frame == .stargateTacticalFrame
+                ? nil : borderOverrideWidth,
+            hasRimBorder: false,
+            rimBorderWidth: 1
+        )
+    }
+}
