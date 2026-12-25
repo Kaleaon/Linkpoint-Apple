@@ -1304,4 +1304,70 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
         )
         XCTAssertEqual(viaTokens.red, shifted.red)
     }
+
+    func testGlossDisabledHighContrast1062() {
+        typealias G = GlossPipBoyRadialPieContrastPolicy
+        let grey = LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5)
+        let content = LinkpointRGB(
+            red: 0.45, green: 0.45, blue: 0.45
+        )
+        // Non-HC: disabled colours unchanged (Android
+        // 34a1346d keeps the token pair outside HC).
+        let standard = G.resolveGlossDisabled(
+            base: grey, highlight: .white,
+            disabledContent: content, onSurface: .black,
+            highContrast: false
+        )
+        XCTAssertEqual(standard.fill.red, grey.red)
+        XCTAssertEqual(standard.text.red, content.red)
+        // HC: fill shifts (lightens for black ink) and
+        // disabled text reaches 7:1 against the shifted
+        // fill AND its peak-glossed surface.
+        let hc = G.resolveGlossDisabled(
+            base: grey, highlight: .white,
+            disabledContent: content, onSurface: .black,
+            highContrast: true
+        )
+        XCTAssertGreaterThan(hc.fill.red, grey.red)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(hc.text, hc.fill),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        let glossed = ColorContrast
+            .aeroGlossCompositedSurface(
+                base: hc.fill, highlight: .white
+            )
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(hc.text, glossed),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        // Already-reachable fill untouched, text still
+        // calibrated to the floor in HC.
+        let onBlack = G.resolveGlossDisabled(
+            base: .black, highlight: .white,
+            disabledContent: LinkpointRGB(
+                red: 0.3, green: 0.3, blue: 0.3
+            ),
+            onSurface: .white,
+            highContrast: true
+        )
+        XCTAssertEqual(onBlack.fill.red, 0)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                onBlack.text, onBlack.fill
+            ),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        // HC tokens calibrate even with bare flag omitted.
+        let hcTokens = ThemedControlStateTokens.resolve(
+            highContrast: true
+        )
+        let viaTokens = G.resolveGlossDisabled(
+            base: grey, highlight: .white,
+            disabledContent: content, onSurface: .black,
+            highContrast: false, stateTokens: hcTokens
+        )
+        XCTAssertEqual(viaTokens.fill.red, hc.fill.red)
+        XCTAssertEqual(viaTokens.text.red, hc.text.red)
+    }
 }

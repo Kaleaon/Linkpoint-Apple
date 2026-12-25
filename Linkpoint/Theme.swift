@@ -2273,7 +2273,8 @@ enum FrostedRadialPieContrastPolicy {
 // white, then active opaque/black/white) while active text
 // ensures textFloor against the active partition only and
 // inactive text against the inactive partition only.
-// Disabled colours stay with ThemedControlStateTokens.
+// Disabled colours: c1062 resolveGlossDisabled
+// (Android 34a1346d) supersedes the token-only rule.
 //
 // iOS has no radial pie host or gloss/Pip-Boy tint builders
 // yet, so this is the pure seam that host must call: it
@@ -2521,8 +2522,8 @@ extension GlossPipBoyRadialPieContrastPolicy {
 // gloss fill cannot reach the 7:1 text floor with ANY
 // foreground (black needs fill luminance >= 0.30,
 // white <= 0.10), so resolveRadialPieSliceColors now
-// shifts the active/inactive gloss fills -- never the
-// disabled fill, which stays on state tokens -- away
+// shifts the active/inactive gloss fills (c1062:
+// the disabled fill too, Android 34a1346d) away
 // from whichever endpoint (black/white) already
 // contrasts better, by the smallest blend that makes
 // 7:1 reachable. No-op outside high contrast and for
@@ -2579,6 +2580,81 @@ extension GlossPipBoyRadialPieContrastPolicy {
     ) -> LinkpointRGB {
         highContrastGlossFill(
             fill,
+            highContrast: FrostedRadialPieContrastPolicy
+                .effectiveHighContrast(
+                    highContrast: highContrast,
+                    stateTokens: stateTokens
+                )
+        )
+    }
+}
+
+// MARK: - High-contrast gloss disabled slice
+// (mirror cycle 1062, Android 34a1346d)
+
+// Android 34a1346d closed the c1057/s1944 gap:
+// highContrastGlossFill covered the active/inactive
+// gloss fills but not disabledFill, and disabledText
+// stayed the raw hudDisabledContentColor token, so
+// disabled pie text was unpinned below the 7:1
+// high-contrast floor. Now the disabled fill gets the
+// same fill shift and, in high contrast only, disabled
+// text calibrates via bestOnGlossedColor (preferred =
+// disabled content token, alternate = onSurface) at
+// textFloor against the SHIFTED fill. Non-high-contrast
+// disabled colours are unchanged. iOS seam: the touch
+// pie host passes its glossed disabled container base,
+// highlight, disabled content colour and onSurface;
+// disabled stroke stays the host's token colour, as on
+// Android. UNVERIFIED-ON-APPLE.
+
+extension GlossPipBoyRadialPieContrastPolicy {
+    struct DisabledColors: Equatable {
+        let fill: LinkpointRGB
+        let text: LinkpointRGB
+    }
+
+    static func resolveGlossDisabled(
+        base: LinkpointRGB, highlight: LinkpointRGB,
+        disabledContent: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        highContrast: Bool
+    ) -> DisabledColors {
+        let fill = highContrastGlossFill(
+            base, highContrast: highContrast
+        )
+        guard highContrast else {
+            return DisabledColors(
+                fill: fill, text: disabledContent
+            )
+        }
+        return DisabledColors(
+            fill: fill,
+            text: ColorContrast.bestOnGlossedColor(
+                base: fill, highlight: highlight,
+                preferred: disabledContent,
+                alternate: onSurface,
+                minRatio: textFloor(
+                    highContrast: highContrast
+                )
+            )
+        )
+    }
+
+    /// Token-carried form (s1940 rule): HC tokens
+    /// calibrate the disabled slice even when the bare
+    /// flag is omitted (Android effectiveHighContrast).
+    static func resolveGlossDisabled(
+        base: LinkpointRGB, highlight: LinkpointRGB,
+        disabledContent: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        highContrast: Bool,
+        stateTokens: ThemedControlStateTokens
+    ) -> DisabledColors {
+        resolveGlossDisabled(
+            base: base, highlight: highlight,
+            disabledContent: disabledContent,
+            onSurface: onSurface,
             highContrast: FrostedRadialPieContrastPolicy
                 .effectiveHighContrast(
                     highContrast: highContrast,
