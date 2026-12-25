@@ -1423,6 +1423,10 @@ struct SheetChromePlan: Equatable {
     var isBevelFrame: Bool
     var elbowBadgeVisible: Bool
     var elbowBadgeLabel: String
+    /// Android ResolvedFloaterChrome.showElbowBar
+    /// (e66cc1a9): isSweepDesk && sweep.showElbowBar,
+    /// same gate as the elbow badge.
+    var showElbowBar: Bool = false
     var headerHeight: Double
     var headerLeadingPadding: Double
     var panelRadius: Double
@@ -1462,8 +1466,18 @@ struct SheetChromePlan: Equatable {
 enum SheetChromeAdaptationPolicy {
     private static let touchFloor: Double = 44
 
-    static func isSweepDesk(look: LayoutLook) -> Bool {
-        look.head == .sweep && look.card != .chamfer
+    /// Android isSweepDesk (e66cc1a9 + a8e48775):
+    /// LCARS split-frame nav chrome, sweep head,
+    /// non-chamfer card. Editorial/Swiss/brutalist
+    /// packs never carry the split frame, so the
+    /// nav gate subsumes their exclusions. A nil
+    /// navChrome is not the split frame.
+    static func isSweepDesk(
+        look: LayoutLook, navChrome: NavChrome?
+    ) -> Bool {
+        navChrome == .lcarsSplitFrame
+            && look.head == .sweep
+            && look.card != .chamfer
     }
 
     static func plan(
@@ -1475,7 +1489,9 @@ enum SheetChromeAdaptationPolicy {
         isShaded: Bool = false,
         panelWidthPt: Double? = nil
     ) -> SheetChromePlan {
-        let sweepDesk = isSweepDesk(look: look)
+        let sweepDesk = isSweepDesk(
+            look: look, navChrome: navChrome
+        )
         let titlebar = look.head == .titlebar
         let bevel = shadowPolicy == .bevel
         let chrome = adaptation.windowChrome
@@ -1503,6 +1519,8 @@ enum SheetChromeAdaptationPolicy {
             elbowBadgeVisible: sweepDesk
                 && adaptation.sweep.showElbowBar,
             elbowBadgeLabel: isActive ? "LCARS" : "SYS",
+            showElbowBar: sweepDesk
+                && adaptation.sweep.showElbowBar,
             headerHeight: max(
                 touchFloor, chrome.titleBarHeight
             ),

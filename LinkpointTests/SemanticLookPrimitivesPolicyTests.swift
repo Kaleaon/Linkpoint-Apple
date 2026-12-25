@@ -424,16 +424,23 @@ final class SheetChromeAdaptationPolicyTests: XCTestCase {
 
     func testSweepDeskExcludesChamfer() {
         XCTAssertTrue(SheetChromeAdaptationPolicy
-            .isSweepDesk(look: look(.sweep, .cap)))
+            .isSweepDesk(
+                look: look(.sweep, .cap),
+                navChrome: .lcarsSplitFrame))
         XCTAssertFalse(SheetChromeAdaptationPolicy
-            .isSweepDesk(look: look(.sweep, .chamfer)))
+            .isSweepDesk(
+                look: look(.sweep, .chamfer),
+                navChrome: .lcarsSplitFrame))
         XCTAssertFalse(SheetChromeAdaptationPolicy
-            .isSweepDesk(look: look(.stack, .cap)))
+            .isSweepDesk(
+                look: look(.stack, .cap),
+                navChrome: .lcarsSplitFrame))
     }
 
     func testSheetPlanTouchFloorsAndBadge() {
         let lcars = SheetChromeAdaptationPolicy.plan(
-            look: look(.sweep, .cap), isActive: true
+            look: look(.sweep, .cap), isActive: true,
+            navChrome: .lcarsSplitFrame
         )
         XCTAssertTrue(lcars.isSweepDesk)
         XCTAssertTrue(lcars.elbowBadgeVisible)
@@ -444,7 +451,8 @@ final class SheetChromeAdaptationPolicyTests: XCTestCase {
         XCTAssertEqual(lcars.borderWidth, 2)
         XCTAssertEqual(lcars.headerLeadingPadding, 0)
         let idle = SheetChromeAdaptationPolicy.plan(
-            look: look(.sweep, .cap), isActive: false
+            look: look(.sweep, .cap), isActive: false,
+            navChrome: .lcarsSplitFrame
         )
         XCTAssertEqual(idle.elbowBadgeLabel, "SYS")
         let cyber = SheetChromeAdaptationPolicy.plan(
@@ -514,7 +522,8 @@ final class SheetChromeAdaptationPolicyTests: XCTestCase {
         )
         XCTAssertTrue(win95.actionButtonAlphaIsOpaque)
         let lcars = SheetChromeAdaptationPolicy.plan(
-            look: look(.sweep, .cap), isActive: true
+            look: look(.sweep, .cap), isActive: true,
+            navChrome: .lcarsSplitFrame
         )
         XCTAssertEqual(lcars.actionButtonStyle, .pill)
         XCTAssertEqual(lcars.actionButtonVisualSize, 24)
@@ -703,7 +712,8 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
         XCTAssertEqual(plain.borderWidth, 1)
         let lcars = SheetChromeAdaptationPolicy.plan(
             look: look(.sweep, .cap), isActive: true,
-            shadowPolicy: .none
+            shadowPolicy: .none,
+            navChrome: .lcarsSplitFrame
         )
         XCTAssertEqual(lcars.borderWidth, 2)
         XCTAssertEqual(lcars.titleLetterSpacingEm,
@@ -2575,7 +2585,8 @@ final class SheetChromeChamfer1810Tests: XCTestCase {
             bevel.actionButtonShapeKind, .rectangle
         )
         let sweep = SheetChromeAdaptationPolicy.plan(
-            look: look(.sweep, .cap), isActive: true
+            look: look(.sweep, .cap), isActive: true,
+            navChrome: .lcarsSplitFrame
         )
         XCTAssertEqual(sweep.panelShapeKind, .rounded)
         XCTAssertEqual(sweep.actionButtonShapeKind, .pill)
@@ -2687,5 +2698,69 @@ final class NonLcarsDesktopAdaptation1924Tests:
             expected)
         XCTAssertTrue(
             DesktopAdaptation.default.sweep.showElbowBar)
+    }
+}
+
+// Session 1925: floater elbow chrome gated on
+// LCARS split-frame sweep layouts (Android
+// e66cc1a9 + a8e48775).
+final class FloaterElbowGate1925Tests: XCTestCase {
+    private func look(
+        _ head: HeadStyle, _ card: CardStyle
+    ) -> LayoutLook {
+        LayoutLook(head: head, card: card, seg: .fill,
+                   chips: true, gap: 6)
+    }
+
+    func testSweepDeskNeedsSplitFrame() {
+        let sweepCap = look(.sweep, .cap)
+        XCTAssertTrue(SheetChromeAdaptationPolicy
+            .isSweepDesk(
+                look: sweepCap,
+                navChrome: .lcarsSplitFrame))
+        XCTAssertFalse(SheetChromeAdaptationPolicy
+            .isSweepDesk(look: sweepCap, navChrome: nil))
+        XCTAssertFalse(SheetChromeAdaptationPolicy
+            .isSweepDesk(
+                look: sweepCap, navChrome: .bottomDock))
+        XCTAssertFalse(SheetChromeAdaptationPolicy
+            .isSweepDesk(
+                look: look(.sweep, .chamfer),
+                navChrome: .lcarsSplitFrame))
+    }
+
+    func testElbowBarAndBadgeShareGate() {
+        let lcars = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true,
+            navChrome: .lcarsSplitFrame
+        )
+        XCTAssertTrue(lcars.showElbowBar)
+        XCTAssertTrue(lcars.elbowBadgeVisible)
+        // Sweep head off the split frame: no elbow
+        // chrome, no pill, plain border/padding.
+        let offFrame = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true,
+            navChrome: .bottomDock
+        )
+        XCTAssertFalse(offFrame.isSweepDesk)
+        XCTAssertFalse(offFrame.showElbowBar)
+        XCTAssertFalse(offFrame.elbowBadgeVisible)
+        XCTAssertEqual(
+            offFrame.actionButtonStyle, .outlined)
+        XCTAssertEqual(offFrame.borderWidth, 1)
+        XCTAssertEqual(offFrame.headerLeadingPadding, 9)
+    }
+
+    func testSweepDeskWithoutElbowBarToken() {
+        var adaptation = DesktopAdaptation.default
+        adaptation.sweep.showElbowBar = false
+        let plan = SheetChromeAdaptationPolicy.plan(
+            look: look(.sweep, .cap), isActive: true,
+            adaptation: adaptation,
+            navChrome: .lcarsSplitFrame
+        )
+        XCTAssertTrue(plan.isSweepDesk)
+        XCTAssertFalse(plan.showElbowBar)
+        XCTAssertFalse(plan.elbowBadgeVisible)
     }
 }

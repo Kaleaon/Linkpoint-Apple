@@ -748,19 +748,22 @@ final class SheetChromeCaller1764Tests: XCTestCase {
             .canonicalLook(forKey: "press")!
         XCTAssertEqual(
             SheetChromeAdaptationPolicy.plan(
-                look: lcars, isActive: true
+                look: lcars, isActive: true,
+                navChrome: .lcarsSplitFrame
             )
             .elbowBadgeLabel, "LCARS"
         )
         XCTAssertTrue(
             SheetChromeAdaptationPolicy.plan(
-                look: lcars, isActive: false
+                look: lcars, isActive: false,
+                navChrome: .lcarsSplitFrame
             )
             .elbowBadgeVisible
         )
         XCTAssertEqual(
             SheetChromeAdaptationPolicy.plan(
-                look: lcars, isActive: false
+                look: lcars, isActive: false,
+                navChrome: .lcarsSplitFrame
             )
             .elbowBadgeLabel, "SYS"
         )
