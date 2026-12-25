@@ -219,3 +219,65 @@ final class WornWearableSubtitleLabelsTests: XCTestCase {
         )
     }
 }
+
+// Mirror cycle 1042: Try-on revert attachment points
+// (Android 822a9aaf).
+final class TryOnRevertAttachment1042Tests: XCTestCase {
+    private let a = UUID(
+        uuidString: "11111111-1111-1111-1111-111111111111")!
+    private let b = UUID(
+        uuidString: "22222222-2222-2222-2222-222222222222")!
+    private let c = UUID(
+        uuidString: "33333333-3333-3333-3333-333333333333")!
+
+    func testSanitizeStripsAddFlagAndNegatives() {
+        typealias P = TryOnRevertAttachmentPolicy
+        XCTAssertEqual(P.sanitizedPointId(5), 5)
+        XCTAssertEqual(P.sanitizedPointId(0x85), 5)
+        XCTAssertEqual(P.sanitizedPointId(-3), 0)
+        XCTAssertEqual(P.sanitizedPointId(0), 0)
+    }
+
+    func testAttachmentPointResolutionOrder() {
+        typealias P = TryOnRevertAttachmentPolicy
+        // Target key wins over item key.
+        XCTAssertEqual(P.attachmentPoint(
+            pointByItemId: [a: 7, b: 9],
+            targetId: a, itemId: b), 0x80 | 7)
+        // Item key when target absent.
+        XCTAssertEqual(P.attachmentPoint(
+            pointByItemId: [b: 9],
+            targetId: a, itemId: b), 0x80 | 9)
+        // Neither: add flag alone (pre-fix behaviour).
+        XCTAssertEqual(P.attachmentPoint(
+            pointByItemId: [:], targetId: a, itemId: b), 0x80)
+        // Stored raw value sanitized at the wire.
+        XCTAssertEqual(P.attachmentPoint(
+            pointByItemId: [a: 0x85],
+            targetId: a, itemId: b), 0x85)
+    }
+
+    func testRestorePlanSkipsWornAndKeysBothIds() {
+        typealias P = TryOnRevertAttachmentPolicy
+        let plan = P.restorePlan(
+            snapshot: [
+                .init(itemId: a, targetId: b, pointId: 0x85),
+                .init(itemId: c, targetId: c, pointId: 0),
+            ],
+            currentAttachmentIds: [])
+        XCTAssertEqual(plan.entries.map(\.pointId), [5, 0])
+        XCTAssertEqual(plan.pointByItemId[a], 5)
+        XCTAssertEqual(plan.pointByItemId[b], 5)
+        XCTAssertEqual(plan.pointByItemId[c], 0)
+        XCTAssertEqual(plan.fallbackRecords.count, 1)
+        XCTAssertEqual(plan.fallbackRecords.first?.targetId, b)
+        XCTAssertEqual(plan.fallbackRecords.first?.pointId, 5)
+        let worn = P.restorePlan(
+            snapshot: [.init(itemId: a, targetId: b,
+                             pointId: 5)],
+            currentAttachmentIds: [a])
+        XCTAssertTrue(worn.entries.isEmpty)
+        XCTAssertTrue(worn.pointByItemId.isEmpty)
+        XCTAssertTrue(worn.fallbackRecords.isEmpty)
+    }
+}

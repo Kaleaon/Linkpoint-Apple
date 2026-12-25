@@ -249,3 +249,114 @@ enum WornWearableSubtitleLabels {
         )
     }
 }
+
+// Mirror cycle 1042: Try-on revert per-item attachment
+// points (Android 822a9aaf). Before it, revert restored
+// every attachment with attachmentPt = ATTACHMENT_ADD_FLAG
+// (0x80) alone, so the simulator re-attached each item at
+// its default point instead of the point it wore in the
+// pre-try-on snapshot. Android now sanitizes the snapshot
+// point (coerceAtLeast(0) and 0x7F -- the add flag bit is
+// never part of a point id), threads a per-item map keyed
+// by BOTH link target id and item id into the batch rez,
+// resolves target-first then item then 0, and ORs the
+// sanitized point with the add flag. The RLVa gate and
+// blocked-slot reporting consume the same sanitized point;
+// the worn-attachment fallback is recorded only for
+// point > 0, keyed by link target. iOS has no try-on
+// session seam yet, so this is the pure policy half: the
+// session bridge supplies snapshot/current sets and owns
+// gate + transmit. Touch/single-window shell parameters
+// do not change the wire values. UNVERIFIED-ON-APPLE.
+
+enum TryOnRevertAttachmentPolicy {
+    /// Android `Messages.ATTACHMENT_ADD_FLAG`.
+    static let attachmentAddFlag = 0x80
+
+    /// One pre-try-on snapshot attachment.
+    struct SnapshotEntry: Equatable {
+        let itemId: UUID
+        let targetId: UUID
+        let pointId: Int
+    }
+
+    /// One attachment the revert will restore.
+    struct RestoreEntry: Equatable {
+        let itemId: UUID
+        let targetId: UUID
+        /// Sanitized point id (never carries the add flag).
+        let pointId: Int
+    }
+
+    struct RestorePlan: Equatable {
+        let entries: [RestoreEntry]
+        /// Sanitized point by item id AND link target id
+        /// (Android `attachmentPointByItemId`).
+        let pointByItemId: [UUID: Int]
+        /// (targetId, pointId) fallback records, point > 0
+        /// only (Android `wornAttachmentTracker`).
+        let fallbackRecords: [(targetId: UUID, pointId: Int)]
+
+        static func == (lhs: RestorePlan,
+                        rhs: RestorePlan) -> Bool {
+            lhs.entries == rhs.entries
+                && lhs.pointByItemId == rhs.pointByItemId
+                && lhs.fallbackRecords.count
+                    == rhs.fallbackRecords.count
+                && zip(lhs.fallbackRecords,
+                       rhs.fallbackRecords).allSatisfy {
+                    $0.targetId == $1.targetId
+                        && $0.pointId == $1.pointId
+                }
+        }
+    }
+
+    /// Android `pointId.coerceAtLeast(0) and 0x7F`.
+    static func sanitizedPointId(_ raw: Int) -> Int {
+        max(raw, 0) & 0x7F
+    }
+
+    /// Wire `attachmentPt` for one batch-rez item:
+    /// target-keyed point wins, then item-keyed, then 0;
+    /// sanitized, OR-ed with the add flag.
+    static func attachmentPoint(
+        pointByItemId: [UUID: Int],
+        targetId: UUID,
+        itemId: UUID
+    ) -> Int {
+        let resolved = pointByItemId[targetId]
+            ?? pointByItemId[itemId] ?? 0
+        return sanitizedPointId(resolved) | attachmentAddFlag
+    }
+
+    /// Snapshot attachments not currently worn, in
+    /// snapshot order, with the per-item point map and
+    /// fallback records Android builds before transmit.
+    /// The caller still runs its attach gate per entry
+    /// (on the sanitized point) and drops blocked ones.
+    static func restorePlan(
+        snapshot: [SnapshotEntry],
+        currentAttachmentIds: Set<UUID>
+    ) -> RestorePlan {
+        var entries: [RestoreEntry] = []
+        var pointByItemId: [UUID: Int] = [:]
+        var fallback: [(targetId: UUID, pointId: Int)] = []
+        for snap in snapshot
+        where !currentAttachmentIds.contains(snap.itemId) {
+            let pt = sanitizedPointId(snap.pointId)
+            entries.append(RestoreEntry(
+                itemId: snap.itemId,
+                targetId: snap.targetId, pointId: pt))
+            pointByItemId[snap.targetId] = pt
+            if snap.itemId != snap.targetId {
+                pointByItemId[snap.itemId] = pt
+            }
+            if pt > 0 {
+                fallback.append((snap.targetId, pt))
+            }
+        }
+        return RestorePlan(
+            entries: entries, pointByItemId: pointByItemId,
+            fallbackRecords: fallback)
+    }
+}
