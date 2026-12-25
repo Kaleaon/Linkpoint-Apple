@@ -503,3 +503,52 @@ final class PhototoolsHostSlotPolicyTests: XCTestCase {
             plan(segments: 0).segmentedBarScrollable)
     }
 }
+
+final class NearbyChatToastBorderPolicyTests: XCTestCase {
+    func testM3JoinsBorderlessChromes1955() {
+        // a9360ba4: M3 toast border NONE, with stargate
+        // and left rail; no stroke object at all.
+        for chrome in [NavChrome.m3Expressive,
+                       .stargateCommand, .leftRail] {
+            let policy = NearbyChatToastBorderPolicy
+                .resolve(navChrome: chrome)
+            XCTAssertEqual(policy, .none)
+            XCTAssertNil(policy.strokePlan(borderAlpha: 0.8))
+        }
+    }
+
+    func testBevelTransparentStroke1955() {
+        for chrome in [NavChrome.winampClassic,
+                       .win95Classic] {
+            let policy = NearbyChatToastBorderPolicy
+                .resolve(navChrome: chrome)
+            XCTAssertEqual(policy, .bevelTransparent)
+            let plan = policy.strokePlan(borderAlpha: 0.8)
+            XCTAssertEqual(plan?.widthPt, 0.5)
+            XCTAssertEqual(plan?.alpha, 0)
+        }
+    }
+
+    func testStandardUnfocusedRemainder1955() {
+        // 17 iOS chromes - 3 none - 2 bevel = 12 standard,
+        // pipBoy included (its bar border is separate).
+        let standard = NavChrome.allCases.filter {
+            NearbyChatToastBorderPolicy
+                .resolve(navChrome: $0) == .standardUnfocused
+        }
+        XCTAssertEqual(standard.count, 12)
+        XCTAssertTrue(standard.contains(.pipBoy))
+        let policy = NearbyChatToastBorderPolicy
+            .resolve(navChrome: .bottomDock)
+        let plan = policy.strokePlan(borderAlpha: 0.65)
+        XCTAssertNil(plan?.widthPt)
+        XCTAssertEqual(plan?.alpha, 0.65)
+        // Garbage alpha never turns opaque.
+        XCTAssertEqual(
+            policy.strokePlan(borderAlpha: .nan)?.alpha, 0)
+        XCTAssertEqual(
+            policy.strokePlan(borderAlpha: 2)?.alpha, 1)
+        XCTAssertEqual(
+            policy.strokePlan(borderAlpha: -1)?.alpha, 0)
+    }
+}

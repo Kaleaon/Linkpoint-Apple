@@ -743,3 +743,75 @@ enum CalcExpressionErrorKind: CaseIterable {
     case unexpectedCharacter
     case unexpectedEnd
 }
+
+// MARK: Nearby chat toast border (Android a9360ba4)
+
+/// Nearby-chat toast pill border policy, resolved per
+/// NavChrome — Android LookResolver.worldChatChromeFor
+/// toastBorderPolicy + WorldChatBarSupport
+/// resolveNearbyChatToastBorder. Wave43 (a9360ba4)
+/// moved M3_EXPRESSIVE from STANDARD_UNFOCUSED to NONE,
+/// joining STARGATE_COMMAND and LEFT_RAIL: those three
+/// pills draw no border stroke at all (Android returns
+/// a null BorderStroke, not a transparent one).
+/// WINAMP/WIN95 keep BEVEL_TRANSPARENT: a real 0.5pt
+/// stroke in a fully transparent colour, so the bevel
+/// chrome owns the edge without a layout shift. Every
+/// other iOS chrome is STANDARD_UNFOCUSED: the host's
+/// input-unfocused border colour at the caller's
+/// borderAlpha, width = host control-border width
+/// (Android ResolvedLook.borderStroke defaults).
+/// Android's BRUTALIST_HUD / CYBERPUNK_CONTRAST_CLAMPED
+/// / SKEUOMORPH_CONTROL arms have no iOS NavChrome
+/// case yet (17 here vs 21 Android) and are not
+/// invented here; they land with those chromes.
+/// Colour/contrast enforcement stays host-owned:
+/// Android borderStroke contrast-clamps the standard
+/// arm, so a host that passes the raw unfocused colour
+/// at borderAlpha is not yet at parity.
+enum NearbyChatToastBorderPolicy: Equatable {
+    case none
+    case bevelTransparent
+    case standardUnfocused
+
+    static func resolve(
+        navChrome: NavChrome
+    ) -> NearbyChatToastBorderPolicy {
+        switch navChrome {
+        case .stargateCommand, .leftRail, .m3Expressive:
+            return .none
+        case .winampClassic, .win95Classic:
+            return .bevelTransparent
+        case .bottomDock, .bottomTerminal, .lcarsSplitFrame,
+             .topPivot, .bottomEditorial, .orbitalHud,
+             .compactDock, .pipBoy, .liquidGlass,
+             .frutigerAero, .pspXmb, .macAqua:
+            return .standardUnfocused
+        }
+    }
+
+    /// Stroke the host should draw, abstracted from
+    /// colour: nil means draw nothing (Android null
+    /// BorderStroke). bevelTransparent is a present
+    /// 0.5pt stroke at alpha 0. standardUnfocused
+    /// carries widthPt nil = host control-border width
+    /// and the caller's borderAlpha sanitised to
+    /// 0...1 (non-finite reads as 0, never opaque).
+    struct StrokePlan: Equatable {
+        var widthPt: Double?
+        var alpha: Double
+    }
+
+    func strokePlan(borderAlpha: Double) -> StrokePlan? {
+        switch self {
+        case .none:
+            return nil
+        case .bevelTransparent:
+            return StrokePlan(widthPt: 0.5, alpha: 0)
+        case .standardUnfocused:
+            let alpha = borderAlpha.isFinite
+                ? min(max(borderAlpha, 0), 1) : 0
+            return StrokePlan(widthPt: nil, alpha: alpha)
+        }
+    }
+}
