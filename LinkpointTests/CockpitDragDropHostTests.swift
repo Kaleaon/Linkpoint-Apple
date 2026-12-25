@@ -382,3 +382,81 @@ final class CockpitDragDropHostTests: XCTestCase {
             .bottomSheet)
     }
 }
+
+final class SheetArchetypeAssignment1943Tests:
+    XCTestCase {
+    private typealias P = AdaptiveSheetArchetypePolicy
+    private typealias A = SheetArchetypeAssignmentPolicy
+
+    func testReaderLookMeasureClamp1943() {
+        // Press measure 520: desktop cap 560 clamps,
+        // tablet cap 480 already under it.
+        XCTAssertEqual(
+            P.resolve(
+                archetype: .contentReader,
+                windowWidthPt: 1024,
+                lookMeasurePt: 520).maxWidthPt, 520)
+        XCTAssertEqual(
+            P.resolve(
+                archetype: .contentReader,
+                windowWidthPt: 700,
+                lookMeasurePt: 520).maxWidthPt, 480)
+        // Measure never widens, garbage ignored.
+        XCTAssertEqual(
+            P.resolve(
+                archetype: .contentReader,
+                windowWidthPt: 1200,
+                lookMeasurePt: 700).maxWidthPt, 560)
+        for bad in [CGFloat(0), -5, .nan, .infinity] {
+            XCTAssertEqual(
+                P.resolve(
+                    archetype: .contentReader,
+                    windowWidthPt: 1200,
+                    lookMeasurePt: bad).maxWidthPt, 560)
+        }
+        // Creative studio is never measure-clamped.
+        XCTAssertEqual(
+            P.resolve(
+                archetype: .creativeStudio,
+                windowWidthPt: 840,
+                lookMeasurePt: 520).maxWidthPt, 630)
+        XCTAssertEqual(
+            P.resolve(
+                archetype: .creativeStudio,
+                windowWidthPt: 1024,
+                lookMeasurePt: 520).maxWidthPt, 860)
+    }
+
+    func testSheetArchetypeAssignment1943() {
+        XCTAssertEqual(
+            A.archetype(for: .personaStudio),
+            .creativeStudio)
+        XCTAssertEqual(
+            A.archetype(for: .objectBackupExport),
+            .creativeStudio)
+        XCTAssertEqual(
+            A.archetype(for: .poseCapture),
+            .creativeStudio)
+        XCTAssertEqual(
+            A.archetype(for: .changeThumbnail),
+            .contentReader)
+        XCTAssertEqual(
+            A.archetype(for: .worldHud),
+            .worldHudDrawer)
+        XCTAssertEqual(
+            A.archetype(for: .standard), .standard)
+        XCTAssertEqual(
+            A.compactHeightScrollAdaptive(
+                for: .personaStudio), false)
+        XCTAssertEqual(
+            A.compactHeightScrollAdaptive(
+                for: .changeThumbnail), false)
+        XCTAssertNil(
+            A.compactHeightScrollAdaptive(
+                for: .poseCapture))
+        XCTAssertEqual(
+            A.scrim(for: .worldHud), .transparent)
+        XCTAssertEqual(
+            A.scrim(for: .personaStudio), .standard)
+    }
+}

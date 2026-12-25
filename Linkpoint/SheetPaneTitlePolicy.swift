@@ -365,7 +365,8 @@ enum AdaptiveSheetArchetypePolicy {
         archetype: Archetype,
         windowWidthPt: CGFloat,
         windowHeightPt: CGFloat = compactHeightMinPt,
-        safePaneWidthPt: CGFloat? = nil
+        safePaneWidthPt: CGFloat? = nil,
+        lookMeasurePt: CGFloat? = nil
     ) -> Spec {
         let bottom = Spec(
             presentation: .bottomSheet,
@@ -397,11 +398,17 @@ enum AdaptiveSheetArchetypePolicy {
             } else if windowWidthPt < desktopMinWidthPt {
                 base = Spec(
                     presentation: .trailingSideSheet,
-                    maxWidthPt: 480, twoColumn: false)
+                    maxWidthPt: effectiveReaderWidthPt(
+                        capPt: 480,
+                        lookMeasurePt: lookMeasurePt),
+                    twoColumn: false)
             } else {
                 base = Spec(
                     presentation: .centeredModal,
-                    maxWidthPt: 560, twoColumn: false)
+                    maxWidthPt: effectiveReaderWidthPt(
+                        capPt: 560,
+                        lookMeasurePt: lookMeasurePt),
+                    twoColumn: false)
             }
         case .creativeStudio:
             if windowWidthPt < tabletMinWidthPt {
@@ -436,5 +443,92 @@ enum AdaptiveSheetArchetypePolicy {
             },
             twoColumn: base.twoColumn
                 && safePaneWidthPt >= tabletMinWidthPt)
+    }
+}
+
+// MARK: - Reader look-measure + archetype assignment
+// (session 1943)
+//
+// Android ba299c6d clamps CONTENT_READER tablet/desktop
+// widths to the look reading measure (Press 520) via
+// effectiveResponsiveMaxWidth, and reclassified four
+// overlays: Persona Studio sheet, object-backup export
+// dialog and pose-capture dialog to creative-studio;
+// change-thumbnail sheet to content-reader (persona and
+// thumbnail sheets also opt out of compact-height
+// adaptive scroll). c1056 landed breakpoints without
+// either piece. iOS contract: lookMeasurePt clamps only
+// content-reader caps (480/560), never creative-studio,
+// world-HUD or standard; nil/non-finite/non-positive
+// measures are ignored, a measure above the cap never
+// widens it. Assignment below is the single mapping
+// host sheets/dialogs consult; unknown kinds stay
+// standard. World-HUD keeps a transparent scrim so the
+// world stays visible behind the drawer; every other
+// archetype uses the standard dimming scrim. Host still
+// owes presentation rendering and passing its look
+// measure (resolvedLook.measure analogue) at call sites.
+extension AdaptiveSheetArchetypePolicy {
+    static func effectiveReaderWidthPt(
+        capPt: CGFloat,
+        lookMeasurePt: CGFloat?
+    ) -> CGFloat {
+        guard let lookMeasurePt,
+              lookMeasurePt.isFinite,
+              lookMeasurePt > 0
+        else { return capPt }
+        return min(capPt, lookMeasurePt)
+    }
+}
+
+enum SheetArchetypeAssignmentPolicy {
+    enum Kind {
+        case personaStudio
+        case objectBackupExport
+        case poseCapture
+        case changeThumbnail
+        case worldHud
+        case standard
+    }
+
+    enum Scrim {
+        case standard
+        case transparent
+    }
+
+    static func archetype(
+        for kind: Kind
+    ) -> AdaptiveSheetArchetypePolicy.Archetype {
+        switch kind {
+        case .personaStudio, .objectBackupExport,
+             .poseCapture:
+            return .creativeStudio
+        case .changeThumbnail:
+            return .contentReader
+        case .worldHud:
+            return .worldHudDrawer
+        case .standard:
+            return .standard
+        }
+    }
+
+    /// Explicit compact-height adaptive-scroll opt-out
+    /// (Android compactHeightScrollAdaptive = false);
+    /// nil means the host default applies.
+    static func compactHeightScrollAdaptive(
+        for kind: Kind
+    ) -> Bool? {
+        switch kind {
+        case .personaStudio, .changeThumbnail:
+            return false
+        case .objectBackupExport, .poseCapture,
+             .worldHud, .standard:
+            return nil
+        }
+    }
+
+    static func scrim(for kind: Kind) -> Scrim {
+        archetype(for: kind) == .worldHudDrawer
+            ? .transparent : .standard
     }
 }
