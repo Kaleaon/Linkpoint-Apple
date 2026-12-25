@@ -232,3 +232,114 @@ final class SearchActionsPolicyTests: XCTestCase {
         XCTAssertEqual(P.groupProfileAlias, "awaitGroupProfile")
     }
 }
+
+// Session 1917: relative event-day stepping
+// (Android 4cd2af93 Previous/Next day labels).
+final class GridSearchEventDayStep1917Tests: XCTestCase {
+    func testEventDayStepLabels1917() {
+        typealias Policy = GridSearchEventDayStepPolicy
+        XCTAssertEqual(Policy.previousDayTitle, "Previous day")
+        XCTAssertEqual(Policy.nextDayTitle, "Next day")
+        XCTAssertEqual(Policy.todayTitle, "Today")
+        // Absolute filter titles stay Yesterday/Tomorrow.
+        XCTAssertEqual(
+            GridSearchEventDayFilter.yesterday.title,
+            "Yesterday"
+        )
+        XCTAssertEqual(
+            GridSearchEventDayFilter.tomorrow.title,
+            "Tomorrow"
+        )
+    }
+
+    func testEventDayStepSelection1917() {
+        typealias Policy = GridSearchEventDayStepPolicy
+        for offset in [-365, -1, 0, 1, 365] {
+            XCTAssertFalse(
+                Policy.isPreviousSelected(
+                    currentOffset: offset
+                )
+            )
+            XCTAssertFalse(
+                Policy.isNextSelected(
+                    currentOffset: offset
+                )
+            )
+        }
+        XCTAssertTrue(
+            Policy.isTodaySelected(currentOffset: 0)
+        )
+        XCTAssertFalse(
+            Policy.isTodaySelected(currentOffset: -1)
+        )
+        XCTAssertFalse(
+            Policy.isTodaySelected(currentOffset: 1)
+        )
+    }
+
+    func testEventDayStepClampAndEnable1917() {
+        typealias Policy = GridSearchEventDayStepPolicy
+        XCTAssertEqual(Policy.minimumOffset, -365)
+        XCTAssertEqual(Policy.maximumOffset, 365)
+        XCTAssertEqual(
+            Policy.steppedOffset(
+                currentOffset: 0, deltaDays: -1
+            ),
+            -1
+        )
+        XCTAssertEqual(
+            Policy.steppedOffset(
+                currentOffset: 0, deltaDays: 1
+            ),
+            1
+        )
+        XCTAssertEqual(
+            Policy.steppedOffset(
+                currentOffset: -365, deltaDays: -1
+            ),
+            -365
+        )
+        XCTAssertEqual(
+            Policy.steppedOffset(
+                currentOffset: 365, deltaDays: 1
+            ),
+            365
+        )
+        XCTAssertEqual(
+            Policy.steppedOffset(
+                currentOffset: 364, deltaDays: 30
+            ),
+            365
+        )
+        XCTAssertTrue(
+            Policy.canStepPrevious(
+                currentOffset: -364, canStepDays: true
+            )
+        )
+        XCTAssertFalse(
+            Policy.canStepPrevious(
+                currentOffset: -365, canStepDays: true
+            )
+        )
+        XCTAssertFalse(
+            Policy.canStepPrevious(
+                currentOffset: 0, canStepDays: false
+            )
+        )
+        XCTAssertTrue(
+            Policy.canStepNext(
+                currentOffset: 364, canStepDays: true
+            )
+        )
+        XCTAssertFalse(
+            Policy.canStepNext(
+                currentOffset: 365, canStepDays: true
+            )
+        )
+        XCTAssertFalse(
+            Policy.canStepNext(
+                currentOffset: 0, canStepDays: false
+            )
+        )
+    }
+}

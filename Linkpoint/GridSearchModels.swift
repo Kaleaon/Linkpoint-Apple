@@ -198,6 +198,75 @@ public enum GridSearchEventDayFilter: String, CaseIterable, Identifiable, Equata
     }
 }
 
+/// Relative day stepping for the Events "By Date"
+/// mode (Android 4cd2af93). The step controls are
+/// actions, not states: they are labelled
+/// "Previous day" / "Next day" (never
+/// "Yesterday" / "Tomorrow", which would be wrong
+/// once the offset is not -1/+1) and are never
+/// shown selected. Only "Today" carries selection,
+/// exactly when the offset is 0. Offsets clamp to
+/// Android GridSearchFilter EVENT_DAY_OFFSET_MIN /
+/// MAX (-365...365); stepping past either end is
+/// disabled rather than wrapping. Host wiring (the
+/// By Date row in the touch filter sheet, SLT date
+/// readout) is owed; this policy is the shared
+/// contract it will consume. UNVERIFIED-ON-APPLE.
+public enum GridSearchEventDayStepPolicy {
+    public static let minimumOffset = -365
+    public static let maximumOffset = 365
+    public static let previousDayTitle = "Previous day"
+    public static let todayTitle = "Today"
+    public static let nextDayTitle = "Next day"
+
+    /// Android `stepEventDayOffset`: add and clamp.
+    public static func steppedOffset(
+        currentOffset: Int,
+        deltaDays: Int
+    ) -> Int {
+        min(
+            max(currentOffset + deltaDays, minimumOffset),
+            maximumOffset
+        )
+    }
+
+    public static func canStepPrevious(
+        currentOffset: Int,
+        canStepDays: Bool
+    ) -> Bool {
+        canStepDays && currentOffset > minimumOffset
+    }
+
+    public static func canStepNext(
+        currentOffset: Int,
+        canStepDays: Bool
+    ) -> Bool {
+        canStepDays && currentOffset < maximumOffset
+    }
+
+    /// Step actions are never selected; Today is
+    /// selected exactly at offset 0.
+    public static func isPreviousSelected(
+        currentOffset: Int
+    ) -> Bool {
+        _ = currentOffset
+        return false
+    }
+
+    public static func isNextSelected(
+        currentOffset: Int
+    ) -> Bool {
+        _ = currentOffset
+        return false
+    }
+
+    public static func isTodaySelected(
+        currentOffset: Int
+    ) -> Bool {
+        currentOffset == 0
+    }
+}
+
 /// Land sale `SearchType` values for `DirLandQuery` (`llqueryflags.h` `ST_*`).
 public enum GridSearchLandType: Int32, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
     case all = -1
