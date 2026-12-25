@@ -490,3 +490,100 @@ final class SheetCanDismissFeedTests: XCTestCase {
             [])
     }
 }
+
+// Session 1936: cold-start cue deferral (Android
+// c1b33db6).
+final class ColdStartCue1936Tests: XCTestCase {
+    func testCanDeferGate() {
+        typealias P = UiAudioColdStartCuePolicy
+        XCTAssertTrue(P.canDeferWhilePolicyCold(
+            cacheWarm: false, volume: 0.5,
+            isForeground: true, voiceActive: false,
+            higherThanMediaFocus: false))
+        // Each blocker alone refuses.
+        XCTAssertFalse(P.canDeferWhilePolicyCold(
+            cacheWarm: true, volume: 0.5,
+            isForeground: true, voiceActive: false,
+            higherThanMediaFocus: false))
+        XCTAssertFalse(P.canDeferWhilePolicyCold(
+            cacheWarm: false, volume: 0.001,
+            isForeground: true, voiceActive: false,
+            higherThanMediaFocus: false))
+        XCTAssertFalse(P.canDeferWhilePolicyCold(
+            cacheWarm: false, volume: .nan,
+            isForeground: true, voiceActive: false,
+            higherThanMediaFocus: false))
+        XCTAssertFalse(P.canDeferWhilePolicyCold(
+            cacheWarm: false, volume: 0.5,
+            isForeground: false, voiceActive: false,
+            higherThanMediaFocus: false))
+        XCTAssertFalse(P.canDeferWhilePolicyCold(
+            cacheWarm: false, volume: 0.5,
+            isForeground: true, voiceActive: true,
+            higherThanMediaFocus: false))
+        XCTAssertFalse(P.canDeferWhilePolicyCold(
+            cacheWarm: false, volume: 0.5,
+            isForeground: true, voiceActive: false,
+            higherThanMediaFocus: true))
+        XCTAssertEqual(P.replayWindowMs, 350)
+        XCTAssertFalse(P.shouldInvalidatePolicyCache(
+            observerStopping: false))
+        XCTAssertTrue(P.shouldInvalidatePolicyCache(
+            observerStopping: true))
+    }
+
+    func testSlotReplayOnceInsideWindow() {
+        var slot = ColdStartCueSlot<String>()
+        let token = slot.schedule(
+            "im", focusRevision: 7)
+        // Still cold: keeps waiting, slot intact.
+        XCTAssertNil(slot.resolve(
+            token: token, cacheWarm: false,
+            focusRevision: 7, elapsedMs: 100))
+        XCTAssertEqual(slot.pending, "im")
+        // Warmed inside the window: replay once.
+        XCTAssertEqual(slot.resolve(
+            token: token, cacheWarm: true,
+            focusRevision: 7, elapsedMs: 349), "im")
+        XCTAssertNil(slot.resolve(
+            token: token, cacheWarm: true,
+            focusRevision: 7, elapsedMs: 349))
+    }
+
+    func testSlotCancelPaths() {
+        var slot = ColdStartCueSlot<String>()
+        // Focus activation cancels even if warm.
+        var token = slot.schedule(
+            "chat", focusRevision: 1)
+        XCTAssertNil(slot.resolve(
+            token: token, cacheWarm: true,
+            focusRevision: 2, elapsedMs: 10))
+        XCTAssertNil(slot.pending)
+        // Expiry at the window edge consumes.
+        token = slot.schedule(
+            "offer", focusRevision: 2)
+        XCTAssertNil(slot.resolve(
+            token: token, cacheWarm: true,
+            focusRevision: 2, elapsedMs: 350))
+        XCTAssertNil(slot.pending)
+        // Replacement stales the old token.
+        let old = slot.schedule(
+            "a", focusRevision: 2)
+        let new = slot.schedule(
+            "b", focusRevision: 2)
+        XCTAssertNil(slot.resolve(
+            token: old, cacheWarm: true,
+            focusRevision: 2, elapsedMs: 10))
+        XCTAssertEqual(slot.pending, "b")
+        // Non-bypass stop keeps bypass payloads only.
+        slot.cancelUnlessBypass { $0 == "b" }
+        XCTAssertEqual(slot.pending, "b")
+        slot.cancelUnlessBypass { _ in false }
+        XCTAssertNil(slot.pending)
+        // Idle cancel does not advance the token.
+        let before = slot.token
+        slot.cancel()
+        XCTAssertEqual(slot.token, before)
+        _ = new
+    }
+}

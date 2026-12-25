@@ -440,3 +440,131 @@ struct SheetSwipeBackdropCloseAttribution: Equatable {
         return [.drawerClose]
     }
 }
+
+// Session 1936: bounded cold-start cue replay
+// (Android c1b33db6). When the system-audio policy
+// cache is still cold at cue time, Android no longer
+// drops the cue outright: if the app is foreground,
+// no voice is active, nothing higher than media
+// holds focus, and the volume is audible, the cue is
+// deferred in a single slot and replayed once the
+// cache warms -- but only inside a 350 ms window and
+// only if voice/ringtone focus has not activated in
+// the meantime (a monotonic focus revision cancels
+// the waiter immediately). A newer cue replaces the
+// slot; a cue that plays immediately cancels any
+// deferred one; a non-bypass stop keeps only a
+// bypass-DND effect. The policy cache itself is
+// observer-owned: backgrounding no longer
+// invalidates it, so an active background observer
+// keeps it warm (host wiring owed on iOS -- there
+// is no policy-cache observer here yet, and none is
+// invented). UNVERIFIED-ON-APPLE.
+
+enum UiAudioColdStartCuePolicy {
+    /// Android DEFAULT_COLD_START_REPLAY_WINDOW_MS.
+    static let replayWindowMs: Int64 = 350
+    /// Android UiAudioPolicyCoordinator.MIN_VOLUME.
+    static let minVolume: Float = 0.001
+
+    /// Android `canDeferWhilePolicyCold`, exact gate
+    /// order. Non-finite volume never defers (iOS
+    /// sanitisation; Android compares NaN false).
+    static func canDeferWhilePolicyCold(
+        cacheWarm: Bool,
+        volume: Float,
+        isForeground: Bool,
+        voiceActive: Bool,
+        higherThanMediaFocus: Bool
+    ) -> Bool {
+        if cacheWarm { return false }
+        if !volume.isFinite || volume <= minVolume {
+            return false
+        }
+        if !isForeground { return false }
+        if voiceActive { return false }
+        if higherThanMediaFocus { return false }
+        return true
+    }
+
+    /// Cache invalidation is observer-owned: only
+    /// stopping the observer clears it; a background
+    /// transition alone never does.
+    static func shouldInvalidatePolicyCache(
+        observerStopping: Bool
+    ) -> Bool {
+        observerStopping
+    }
+}
+
+/// Single deferred-cue slot with Android token
+/// semantics. The host owns the payload (effect or
+/// interaction cue), the timer, and the replay call;
+/// this owns replace/cancel/expire decisions.
+struct ColdStartCueSlot<Payload> {
+    private(set) var token: Int64 = 0
+    private(set) var pending: Payload?
+    private(set) var startFocusRevision: Int64 = 0
+
+    /// Schedule (or replace) the deferred cue.
+    /// Returns the token the host stamps on its
+    /// waiter; a replaced cue's token goes stale.
+    mutating func schedule(
+        _ payload: Payload,
+        focusRevision: Int64
+    ) -> Int64 {
+        token += 1
+        pending = payload
+        startFocusRevision = focusRevision
+        return token
+    }
+
+    /// Resolve a waiter wake-up. Returns the payload
+    /// exactly once when the cache warmed inside the
+    /// window with no voice/ringtone activation;
+    /// consumes the slot on focus change or expiry;
+    /// keeps waiting (nil, slot intact) while cold
+    /// inside the window. Stale tokens are inert.
+    mutating func resolve(
+        token waiterToken: Int64,
+        cacheWarm: Bool,
+        focusRevision: Int64,
+        elapsedMs: Int64
+    ) -> Payload? {
+        guard waiterToken == token, pending != nil
+        else { return nil }
+        if focusRevision != startFocusRevision
+            || elapsedMs
+                >= UiAudioColdStartCuePolicy
+                    .replayWindowMs {
+            pending = nil
+            return nil
+        }
+        guard cacheWarm else { return nil }
+        let payload = pending
+        pending = nil
+        return payload
+    }
+
+    /// Immediate play / stop / release: cancel the
+    /// deferred cue. Token advances only when a cue
+    /// was actually pending (Android parity), so an
+    /// idle cancel cannot stale a future waiter.
+    mutating func cancel() {
+        if pending != nil {
+            token += 1
+            pending = nil
+        }
+    }
+
+    /// Non-bypass stop: a bypass-DND effect survives,
+    /// everything else is cancelled.
+    mutating func cancelUnlessBypass(
+        isBypass: (Payload) -> Bool
+    ) {
+        guard let payload = pending,
+            !isBypass(payload)
+        else { return }
+        cancel()
+    }
+}
