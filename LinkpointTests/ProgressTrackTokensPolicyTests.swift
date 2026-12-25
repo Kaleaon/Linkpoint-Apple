@@ -232,4 +232,41 @@ final class ProgressTrackTokensPolicyTests: XCTestCase {
             Policy.compactCardPadding(accentBarWidth: 0).leading, 12
         )
     }
+
+    func testStateBlockScroll1948() {
+        typealias P = StateBlockScrollPolicy
+        // Bounded host: the block scrolls itself.
+        XCTAssertEqual(
+            P.decision(
+                scrollable: true, boundedHeightPt: 400),
+            P.Decision(
+                usesOwnScroll: true,
+                parentOwnsScroll: false))
+        // Unbounded / unknown host (lazy-list row):
+        // intrinsic height, parent owns scrolling.
+        for height in [nil, Double.infinity] {
+            XCTAssertEqual(
+                P.decision(
+                    scrollable: true,
+                    boundedHeightPt: height),
+                P.Decision(
+                    usesOwnScroll: false,
+                    parentOwnsScroll: true))
+        }
+        // Garbage heights count as unbounded.
+        for bad in [Double.nan, 0, -10] {
+            XCTAssertFalse(
+                P.decision(
+                    scrollable: true,
+                    boundedHeightPt: bad).usesOwnScroll)
+        }
+        // Not scrollable: never own-scrolls, even
+        // in a bounded host.
+        XCTAssertEqual(
+            P.decision(
+                scrollable: false, boundedHeightPt: 400),
+            P.Decision(
+                usesOwnScroll: false,
+                parentOwnsScroll: true))
+    }
 }

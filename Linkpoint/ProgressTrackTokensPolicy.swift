@@ -286,3 +286,45 @@ enum ProgressTrackTokensPolicy {
         )
     }
 }
+
+// Session 1948 (Android 9ceb8180 wave31): a
+// state block (loading / error / empty) hosted
+// in an unbounded-height parent -- a lazy-list
+// row is the Android case -- must not run its
+// own vertical scroll. Compose throws on
+// infinite max-height constraints; the SwiftUI
+// analogue is a nested ScrollView inside a
+// List / LazyVStack row, which collapses or
+// fights the parent scroll. Only scroll when
+// the host measured a bounded height; otherwise
+// the block lays out at intrinsic height and
+// the parent owns scrolling. This is distinct
+// from CompactHeightSheetScrollPolicy: that
+// unifies a whole sheet body under 480 pt,
+// this guards one state block's own scroll at
+// any bounded height. Garbage heights (nil,
+// non-finite, zero, negative) are unbounded.
+// UNVERIFIED-ON-APPLE.
+enum StateBlockScrollPolicy {
+    struct Decision: Equatable {
+        /// Wrap the block content in its own
+        /// vertical ScrollView.
+        let usesOwnScroll: Bool
+        /// Lay out at intrinsic height; the
+        /// parent (list / sheet) scrolls.
+        let parentOwnsScroll: Bool
+    }
+
+    static func decision(
+        scrollable: Bool,
+        boundedHeightPt: Double?
+    ) -> Decision {
+        let bounded = boundedHeightPt.map {
+            $0.isFinite && $0 > 0
+        } ?? false
+        let own = scrollable && bounded
+        return Decision(
+            usesOwnScroll: own,
+            parentOwnsScroll: !own)
+    }
+}
