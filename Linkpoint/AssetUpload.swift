@@ -2197,3 +2197,99 @@ func readFloat64LE(_ data: Data, at offset: Int) -> Double {
     for i in 0 ..< 8 { bits |= UInt64(data[offset + i]) << (8 * i) }
     return Double(bitPattern: bits)
 }
+
+// Session 1929: bulk-upload bounded parallelism +
+// coalesced folder sync (Android 9550d392). Android
+// runs quotes and uploads with a semaphore: 4 workers
+// standard/high-end, 2 constrained, permit acquired
+// BEFORE loading the payload so peak memory stays
+// bounded; results are reassembled in input order
+// regardless of completion order; per-item folder
+// sync and balance refresh are suppressed during the
+// batch and replaced by ONE coalesced sync of the
+// touched folders (null UUID excluded) afterwards,
+// whose failure keeps the optimistic entries. This
+// policy is the pure decision layer for the iOS host
+// runner; scheduling itself stays with the caller.
+// UNVERIFIED-ON-APPLE.
+
+enum BulkUploadConcurrencyPolicy {
+    static let standardConcurrency = 4
+    static let constrainedConcurrency = 2
+
+    /// Android `bulkUploadConcurrencyForTier`: only the
+    /// constrained tier narrows the window.
+    static func concurrency(forTier tier: DeviceTier) -> Int {
+        tier == .constrained
+            ? constrainedConcurrency : standardConcurrency
+    }
+
+    /// Android `maxConcurrency.coerceAtLeast(1)`: a
+    /// non-positive request still runs sequentially
+    /// rather than deadlocking on zero permits.
+    static func permits(requested: Int) -> Int {
+        max(requested, 1)
+    }
+
+    /// Indices admitted at batch start; each completion
+    /// admits exactly the next index (sliding window,
+    /// not fixed waves), so at most `permits` payloads
+    /// are resident at once.
+    static func initiallyAdmittedIndices(
+        itemCount: Int, permits: Int
+    ) -> [Int] {
+        let window = min(self.permits(requested: permits),
+                         max(itemCount, 0))
+        return Array(0 ..< window)
+    }
+
+    /// Next index to admit after one completion, or nil
+    /// when every item has been admitted. `admittedCount`
+    /// is how many indices have ever been admitted.
+    static func nextIndexToAdmit(
+        itemCount: Int, admittedCount: Int
+    ) -> Int? {
+        admittedCount < itemCount && admittedCount >= 0
+            ? admittedCount : nil
+    }
+
+    /// Reassemble per-index outcomes in input order
+    /// (Android `succeededByIndex`/`failedByIndex`):
+    /// completion order never leaks into the result,
+    /// and an index with neither outcome is dropped.
+    static func orderedOutcomes<ID>(
+        itemCount: Int,
+        succeededByIndex: [Int: ID],
+        failedByIndex: [Int: (id: ID, message: String)]
+    ) -> (succeeded: [ID], failed: [(id: ID, message: String)]) {
+        var succeeded: [ID] = []
+        var failed: [(id: ID, message: String)] = []
+        for index in 0 ..< max(itemCount, 0) {
+            if let id = succeededByIndex[index] {
+                succeeded.append(id)
+            }
+            if let failure = failedByIndex[index] {
+                failed.append(failure)
+            }
+        }
+        return (succeeded, failed)
+    }
+
+    /// The one coalesced post-batch folder sync:
+    /// touched folders in first-touch order, duplicates
+    /// collapsed, the null UUID excluded (Android
+    /// `touchedFolderIds.filter { it != NULL_UUID }`).
+    /// Empty means no sync call at all; a sync failure
+    /// keeps optimistic entries, so callers must not
+    /// roll back uploads on its error.
+    static func foldersToSync(
+        touchedFolderIds: [UUID]
+    ) -> [UUID] {
+        let nullUUID = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000")!
+        var seen: Set<UUID> = []
+        return touchedFolderIds.filter {
+            $0 != nullUUID && seen.insert($0).inserted
+        }
+    }
+}

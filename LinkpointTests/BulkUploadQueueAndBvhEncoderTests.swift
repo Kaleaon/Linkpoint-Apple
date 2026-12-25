@@ -593,4 +593,51 @@ final class BulkUploadQueueAndBvhEncoderTests: XCTestCase {
             XCTFail("Expected rebuilt mesh inspection")
         }
     }
+
+    // Session 1929: bulk-upload bounded parallelism.
+    func testBulkUploadConcurrency1929() {
+        typealias Policy = BulkUploadConcurrencyPolicy
+        XCTAssertEqual(Policy.concurrency(forTier: .constrained), 2)
+        XCTAssertEqual(Policy.concurrency(forTier: .standard), 4)
+        XCTAssertEqual(Policy.concurrency(forTier: .highEnd), 4)
+        XCTAssertEqual(Policy.permits(requested: 0), 1)
+        XCTAssertEqual(Policy.permits(requested: -3), 1)
+        XCTAssertEqual(Policy.permits(requested: 4), 4)
+        XCTAssertEqual(
+            Policy.initiallyAdmittedIndices(itemCount: 9, permits: 4),
+            [0, 1, 2, 3])
+        XCTAssertEqual(
+            Policy.initiallyAdmittedIndices(itemCount: 2, permits: 4),
+            [0, 1])
+        XCTAssertEqual(
+            Policy.initiallyAdmittedIndices(itemCount: 0, permits: 4),
+            [])
+        XCTAssertEqual(
+            Policy.nextIndexToAdmit(itemCount: 9, admittedCount: 4), 4)
+        XCTAssertNil(
+            Policy.nextIndexToAdmit(itemCount: 9, admittedCount: 9))
+    }
+
+    func testBulkUploadOrderedOutcomesAndFolderSync1929() {
+        typealias Policy = BulkUploadConcurrencyPolicy
+        // Completion order 2,0,1 still reports input order.
+        let ordered = Policy.orderedOutcomes(
+            itemCount: 4,
+            succeededByIndex: [2: 30, 0: 10],
+            failedByIndex: [1: (id: 20, message: "boom")])
+        XCTAssertEqual(ordered.succeeded, [10, 30])
+        XCTAssertEqual(ordered.failed.map(\.id), [20])
+        XCTAssertEqual(ordered.failed.first?.message, "boom")
+        let folderA = UUID()
+        let folderB = UUID()
+        let nullUUID = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000")!
+        XCTAssertEqual(
+            Policy.foldersToSync(
+                touchedFolderIds: [folderA, nullUUID, folderB, folderA]),
+            [folderA, folderB])
+        XCTAssertEqual(
+            Policy.foldersToSync(touchedFolderIds: [nullUUID]), [])
+        XCTAssertEqual(Policy.foldersToSync(touchedFolderIds: []), [])
+    }
 }
