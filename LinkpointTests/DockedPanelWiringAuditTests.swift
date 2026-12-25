@@ -781,3 +781,75 @@ final class SheetChromeCaller1764Tests: XCTestCase {
         )
     }
 }
+
+// Session 1926: shaded floater clamp by visible
+// title-bar height (Android b84744a4; iOS header
+// is the 44 pt touch floor, not Android 26 dp).
+final class ShadedFloaterClamp1926Tests: XCTestCase {
+    private let viewport = LpViewport(width: 800, height: 600)
+
+    func testShadedClampUsesHeaderHeightPreservesStored() {
+        let rect = LpRect(
+            xDp: 10, yDp: 590, widthDp: 340, heightDp: 420
+        )
+        let shaded = DesktopFloaterHostPolicy
+            .enforceFloaterRect(
+                rect, viewport: viewport, shaded: true
+            )
+        XCTAssertEqual(shaded.yDp, 600 - 44)
+        XCTAssertEqual(shaded.heightDp, 420)
+        let unshaded = DesktopFloaterHostPolicy
+            .enforceFloaterRect(
+                shaded, viewport: viewport, shaded: false
+            )
+        XCTAssertEqual(unshaded.yDp, 600 - 420)
+        XCTAssertEqual(unshaded.heightDp, 420)
+    }
+
+    func testClampEffectiveHeightBounds() {
+        let rect = LpRect(
+            xDp: -5, yDp: 590, widthDp: 340, heightDp: 420
+        )
+        let clamped = LpLayoutModel.clampFloatRect(
+            rect, viewport, effectiveHeightDp: 44
+        )
+        XCTAssertEqual(clamped.xDp, 0)
+        XCTAssertEqual(clamped.yDp, 556)
+        XCTAssertEqual(clamped.heightDp, 420)
+        // Effective height floors at 1 and caps at
+        // the viewport height.
+        XCTAssertEqual(
+            LpLayoutModel.clampFloatRect(
+                LpRect(xDp: 0, yDp: 599, widthDp: 340,
+                       heightDp: 420),
+                viewport, effectiveHeightDp: 0
+            ).yDp, 599)
+        XCTAssertEqual(
+            LpLayoutModel.clampFloatRect(
+                rect, viewport, effectiveHeightDp: 9999
+            ).yDp, 0)
+        // Default (nil) keeps the full-height clamp.
+        XCTAssertEqual(
+            LpLayoutModel.clampFloatRect(rect, viewport).yDp,
+            180)
+    }
+
+    func testResolvePersistedShadedRect() {
+        let rect = LpRect(
+            xDp: 10, yDp: 590, widthDp: 340, heightDp: 420
+        )
+        let resolved = DesktopFloaterHostPolicy
+            .resolveFloaterRect(
+                panelId: "friends",
+                persistedRect: rect,
+                viewport: viewport,
+                packKey: "press",
+                shaded: true
+            )
+        XCTAssertEqual(resolved.yDp, 556)
+        XCTAssertEqual(resolved.heightDp, 420)
+        XCTAssertEqual(
+            DesktopFloaterHostPolicy
+                .defaultShadedHeaderHeightDp, 44)
+    }
+}

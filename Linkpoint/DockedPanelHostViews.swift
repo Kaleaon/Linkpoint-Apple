@@ -4371,7 +4371,8 @@ private struct DesktopFloaterWindowView<Content: View>:
                     panelId,
                     DesktopFloaterHostPolicy
                         .enforceFloaterRect(
-                            moved, viewport: viewport
+                            moved, viewport: viewport,
+                            shaded: entry.shaded
                         )
                 )
             }

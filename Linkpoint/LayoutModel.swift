@@ -619,15 +619,27 @@ public enum LpLayoutModel {
     }
 
     /// Clamp a floating rect fully inside the viewport; a rect larger
-    /// than the viewport shrinks to it (V-O1-13).
+    /// than the viewport shrinks to it (V-O1-13). Session 1926
+    /// (Android b84744a4): when `effectiveHeightDp` is smaller
+    /// than the rect height (a shaded floater's visible title
+    /// bar), y clamps against the visible height while the
+    /// stored unshaded height is preserved.
     public static func clampFloatRect(
-        _ rect: LpRect, _ viewport: LpViewport
+        _ rect: LpRect, _ viewport: LpViewport,
+        effectiveHeightDp: Int? = nil
     ) -> LpRect {
         let w = min(max(rect.widthDp, 1), viewport.width)
         let h = min(max(rect.heightDp, 1), viewport.height)
+        let effectiveH = min(
+            max(effectiveHeightDp ?? rect.heightDp, 1),
+            viewport.height
+        )
         return LpRect(
             xDp: min(max(rect.xDp, 0), max(viewport.width - w, 0)),
-            yDp: min(max(rect.yDp, 0), max(viewport.height - h, 0)),
+            yDp: min(
+                max(rect.yDp, 0),
+                max(viewport.height - effectiveH, 0)
+            ),
             widthDp: w, heightDp: h
         )
     }
@@ -734,11 +746,15 @@ public enum LpLayoutModel {
 
     /// Float a panel at a rect (clamped to the viewport, V-O1-13).
     public static func floatPanel(
-        _ state: LpLayoutState, _ id: String, _ rect: LpRect
+        _ state: LpLayoutState, _ id: String, _ rect: LpRect,
+        effectiveHeightDp: Int? = nil
     ) -> LpLayoutState {
         guard let panelDef = def(id), var current = state.panels[id] else { return state }
         if !panelDef.canFloat || panelDef.id == "world_3d" { return state }
-        let clamped = clampFloatRect(rect, state.viewport)
+        let clamped = clampFloatRect(
+            rect, state.viewport,
+            effectiveHeightDp: effectiveHeightDp
+        )
         current.open = true
         current.slot = .floating
         current.widthDp = clamped.widthDp
@@ -1341,11 +1357,24 @@ enum DesktopFloaterHostPolicy {
     static let minFloaterWidthDp = 216
     static let minFloaterHeightDp = 96
 
+    /// Visible shaded title-bar height. Android's
+    /// DEFAULT_SHADED_HEADER_HEIGHT_DP is 26; the iOS
+    /// floater title bar is the 44 pt touch floor
+    /// (DockedPanelHostViews height when shaded).
+    static let defaultShadedHeaderHeightDp = 44
+
     /// Android `enforceFloaterRect`: floor the size at
     /// 216x96 (capped by the viewport itself), then
-    /// clamp fully inside via LpLayoutModel.
+    /// clamp fully inside via LpLayoutModel. Session
+    /// 1926 (Android b84744a4): a shaded floater
+    /// clamps y by its visible header height while
+    /// preserving the unshaded stored height, so it
+    /// can sit lower than a full-height clamp allows;
+    /// unshading re-enforces with the full height.
     static func enforceFloaterRect(
-        _ rect: LpRect, viewport: LpViewport
+        _ rect: LpRect, viewport: LpViewport,
+        shaded: Bool = false,
+        headerHeightDp: Int = defaultShadedHeaderHeightDp
     ) -> LpRect {
         let minW = min(minFloaterWidthDp, viewport.width)
         let minH = min(minFloaterHeightDp, viewport.height)
@@ -1354,7 +1383,11 @@ enum DesktopFloaterHostPolicy {
             widthDp: max(rect.widthDp, minW),
             heightDp: max(rect.heightDp, minH)
         )
-        return LpLayoutModel.clampFloatRect(sized, viewport)
+        return LpLayoutModel.clampFloatRect(
+            sized, viewport,
+            effectiveHeightDp: shaded
+                ? max(headerHeightDp, 1) : sized.heightDp
+        )
     }
 
     /// Android `resolveDesktopFloaterRect`: persisted
@@ -1366,11 +1399,15 @@ enum DesktopFloaterHostPolicy {
         panelId: String,
         persistedRect: LpRect?,
         viewport: LpViewport,
-        packKey: String
+        packKey: String,
+        shaded: Bool = false,
+        headerHeightDp: Int = defaultShadedHeaderHeightDp
     ) -> LpRect {
         if let persistedRect {
             return enforceFloaterRect(
-                persistedRect, viewport: viewport
+                persistedRect, viewport: viewport,
+                shaded: shaded,
+                headerHeightDp: headerHeightDp
             )
         }
         let geometry = LpLayoutModel.geometryFor(packKey)
@@ -1433,7 +1470,11 @@ enum DesktopFloaterHostPolicy {
                 widthDp: defaultW, heightDp: defaultH
             )
         }
-        return enforceFloaterRect(raw, viewport: viewport)
+        return enforceFloaterRect(
+            raw, viewport: viewport,
+            shaded: shaded,
+            headerHeightDp: headerHeightDp
+        )
     }
 }
 
@@ -1653,7 +1694,9 @@ enum DesktopFloaterCompositionPolicy {
                         panelId: panelDef.id,
                         persistedRect: panelState.floatRectDp,
                         viewport: state.viewport,
-                        packKey: state.packKey
+                        packKey: state.packKey,
+                        shaded: shadedPanelIds
+                            .contains(panelDef.id)
                     ),
                 isFocused: panelState.stackIndex
                     == topStackIndex,
