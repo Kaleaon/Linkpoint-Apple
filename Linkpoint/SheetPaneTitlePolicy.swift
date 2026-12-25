@@ -728,3 +728,95 @@ enum SheetQuickActionsPlacementPolicy {
             footerReservesSafeAreaInset: !shown)
     }
 }
+
+// Session 1946 (Android bcb36ecf layout-invariant
+// hardening, queued at c1058): three sheet/tab
+// crush contracts iOS had no seam for.
+// 1. Sheet header: at fontScale >= 1.5 the
+//    AltMonitor header stacks -- title+close row
+//    first, the action button below it -- instead
+//    of crushing title, action and close into one
+//    row. Below 1.5 the single row stands, title
+//    taking the remainder. iOS textScale is the
+//    LinkpointTextScale environment value (1.0
+//    default); unknown/garbage plans inline.
+// 2. Sheet action rows flow-wrap (PostUnpack
+//    triage, SpatialPin detail): horizontal and
+//    vertical spacing are the same token, buttons
+//    keep intrinsic width (no equal-weight crush)
+//    and wrap to the next line instead. iOS
+//    minimum button height is the 44 pt floor,
+//    not Android's 48 dp.
+// 3. Winamp transport tab labels always soft-wrap
+//    and ellipsize (tail truncation), scrollable
+//    or not; rail labels get two lines, others
+//    one. The pre-fix Android clip-without-wrap
+//    in scrollable strips is not copied.
+// UNVERIFIED-ON-APPLE.
+enum SheetCrushHardeningPolicy {
+    static let largeFontThreshold: CGFloat = 1.5
+    static let defaultFlowSpacingPt: CGFloat = 8
+    static let minActionButtonHeightPt: CGFloat = 44
+
+    enum HeaderLayout: Equatable {
+        case inline
+        case stacked
+    }
+
+    struct HeaderDecision: Equatable {
+        let layout: HeaderLayout
+        let actionBelowTitleRow: Bool
+        let closeStaysWithTitle: Bool
+        let titleTakesRemainder: Bool
+    }
+
+    static func headerDecision(
+        textScale: CGFloat?
+    ) -> HeaderDecision {
+        let stacked = textScale.map {
+            $0.isFinite && $0 >= largeFontThreshold
+        } ?? false
+        return HeaderDecision(
+            layout: stacked ? .stacked : .inline,
+            actionBelowTitleRow: stacked,
+            closeStaysWithTitle: true,
+            titleTakesRemainder: true)
+    }
+
+    struct FlowActionDecision: Equatable {
+        let horizontalSpacingPt: CGFloat
+        let verticalSpacingPt: CGFloat
+        let buttonsShareWidthEqually: Bool
+        let minButtonHeightPt: CGFloat
+    }
+
+    static func flowActionDecision(
+        spacingPt: CGFloat?
+    ) -> FlowActionDecision {
+        let spacing = spacingPt.flatMap {
+            $0.isFinite && $0 >= 0 ? $0 : nil
+        } ?? defaultFlowSpacingPt
+        return FlowActionDecision(
+            horizontalSpacingPt: spacing,
+            verticalSpacingPt: spacing,
+            buttonsShareWidthEqually: false,
+            minButtonHeightPt: minActionButtonHeightPt)
+    }
+
+    struct TabLabelDecision: Equatable {
+        let maxLines: Int
+        let softWrap: Bool
+        let truncation: Text.TruncationMode
+    }
+
+    static func winampTabLabelDecision(
+        useRailLabel: Bool,
+        isScrollable: Bool
+    ) -> TabLabelDecision {
+        _ = isScrollable
+        return TabLabelDecision(
+            maxLines: useRailLabel ? 2 : 1,
+            softWrap: true,
+            truncation: .tail)
+    }
+}

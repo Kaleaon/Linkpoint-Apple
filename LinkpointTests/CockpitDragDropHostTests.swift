@@ -614,4 +614,58 @@ final class SheetArchetypeAssignment1943Tests:
                 d.showsPinnedFooter)
         }
     }
+
+    func testSheetCrushHardening1946() {
+        typealias P = SheetCrushHardeningPolicy
+        // Header stacks only at/above 1.5x text.
+        XCTAssertEqual(
+            P.headerDecision(textScale: 1.5).layout,
+            .stacked)
+        XCTAssertTrue(
+            P.headerDecision(textScale: 2.0)
+                .actionBelowTitleRow)
+        XCTAssertEqual(
+            P.headerDecision(textScale: 1.49).layout,
+            .inline)
+        XCTAssertFalse(
+            P.headerDecision(textScale: 1.0)
+                .actionBelowTitleRow)
+        XCTAssertEqual(
+            P.headerDecision(textScale: nil).layout,
+            .inline)
+        XCTAssertEqual(
+            P.headerDecision(textScale: .nan).layout,
+            .inline)
+        XCTAssertTrue(
+            P.headerDecision(textScale: 2.0)
+                .closeStaysWithTitle)
+        // Flow actions: equal spacing both axes,
+        // intrinsic widths, 44 pt floor.
+        let flow = P.flowActionDecision(spacingPt: 12)
+        XCTAssertEqual(flow.horizontalSpacingPt, 12)
+        XCTAssertEqual(flow.verticalSpacingPt, 12)
+        XCTAssertFalse(flow.buttonsShareWidthEqually)
+        XCTAssertEqual(flow.minButtonHeightPt, 44)
+        XCTAssertEqual(
+            P.flowActionDecision(spacingPt: nil)
+                .horizontalSpacingPt, 8)
+        XCTAssertEqual(
+            P.flowActionDecision(spacingPt: -4)
+                .verticalSpacingPt, 8)
+        // Winamp labels wrap + ellipsize always.
+        for scrollable in [true, false] {
+            let rail = P.winampTabLabelDecision(
+                useRailLabel: true,
+                isScrollable: scrollable)
+            XCTAssertEqual(rail.maxLines, 2)
+            XCTAssertTrue(rail.softWrap)
+            XCTAssertEqual(rail.truncation, .tail)
+            let flat = P.winampTabLabelDecision(
+                useRailLabel: false,
+                isScrollable: scrollable)
+            XCTAssertEqual(flat.maxLines, 1)
+            XCTAssertTrue(flat.softWrap)
+            XCTAssertEqual(flat.truncation, .tail)
+        }
+    }
 }
