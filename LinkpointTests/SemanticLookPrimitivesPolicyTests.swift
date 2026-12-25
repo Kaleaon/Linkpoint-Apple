@@ -2962,5 +2962,62 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
         XCTAssertEqual(uncapped.boundedMinWidthPt,
                        200, accuracy: 0.001)
     }
-}
 
+    func testHudPreviewMergedSemantics1066() {
+        let plan = HudLayoutPreviewMergedSemanticsPolicy.plan(
+            tagPrefix: " hud_layout ",
+            orientationLabel: " Portrait ",
+            visible: 6,
+            totalClusters: 10,
+            globalScalePercent: 110,
+            horizontalPaddingPercent: 5,
+            topPaddingPercent: 2,
+            bottomPaddingPercent: 3)
+        XCTAssertTrue(plan.mergedElement)
+        XCTAssertTrue(plan.childrenHidden)
+        XCTAssertEqual(
+            plan.previewIdentifier, "hud_layout_preview")
+        XCTAssertEqual(plan.orientationLabel, "Portrait")
+        XCTAssertEqual(plan.visibleCount, 6)
+        XCTAssertEqual(plan.totalCount, 10)
+        XCTAssertEqual(plan.globalScalePercent, 110)
+        XCTAssertEqual(plan.horizontalPaddingPercent, 5)
+        XCTAssertEqual(plan.topPaddingPercent, 2)
+        XCTAssertEqual(plan.bottomPaddingPercent, 3)
+        // Garbage: visible clamps to the live total,
+        // percents floor at zero, blank prefix and
+        // orientation drop out instead of speaking
+        // whitespace or a bare tag.
+        let garbage = HudLayoutPreviewMergedSemanticsPolicy
+            .plan(
+                tagPrefix: "  ",
+                orientationLabel: " ",
+                visible: 99,
+                totalClusters: 10,
+                globalScalePercent: -5,
+                horizontalPaddingPercent: -1,
+                topPaddingPercent: -2,
+                bottomPaddingPercent: -3)
+        XCTAssertNil(garbage.previewIdentifier)
+        XCTAssertNil(garbage.orientationLabel)
+        XCTAssertEqual(garbage.visibleCount, 10)
+        XCTAssertEqual(garbage.totalCount, 10)
+        XCTAssertEqual(garbage.globalScalePercent, 0)
+        XCTAssertEqual(garbage.horizontalPaddingPercent, 0)
+        XCTAssertEqual(garbage.topPaddingPercent, 0)
+        XCTAssertEqual(garbage.bottomPaddingPercent, 0)
+        // Garbage total is 0/0, never the old 6/6.
+        let empty = HudLayoutPreviewMergedSemanticsPolicy
+            .plan(
+                tagPrefix: "hud",
+                orientationLabel: "Landscape",
+                visible: 6,
+                totalClusters: -4,
+                globalScalePercent: 100,
+                horizontalPaddingPercent: 0,
+                topPaddingPercent: 0,
+                bottomPaddingPercent: 0)
+        XCTAssertEqual(empty.visibleCount, 0)
+        XCTAssertEqual(empty.totalCount, 0)
+    }
+}

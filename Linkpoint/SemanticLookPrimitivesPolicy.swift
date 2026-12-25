@@ -3265,3 +3265,87 @@ enum DesktopCameraHudHostPolicy {
     }
 }
 
+// MARK: - HUD preview merged semantics (mirror cycle 1066)
+
+/// Android `HudOverlayLayoutPreview`
+/// (HudOverlayLayoutControls.kt): the schematic preview
+/// container carries
+/// `semantics(mergeDescendants = true)` with ONE
+/// content description built from, in order: the
+/// orientation label, the visible cluster count, the
+/// global scale percent, the horizontal / top / bottom
+/// padding percents, and the live cluster total
+/// (`Hud2dClusterId.entries.size`, last). The canvas
+/// blocks inside speak nothing of their own. The host
+/// test tag is `${tagPrefix}_preview`, separate from
+/// the merged description.
+///
+/// iOS translation (touch, single window, VoiceOver):
+/// the preview container is ONE merged accessibility
+/// element (`.accessibilityElement(children: .ignore)`)
+/// speaking the host-localised description assembled
+/// from these inputs in Android argument order; the
+/// schematic blocks are hidden from VoiceOver. Counts
+/// sanitise through `HudLayoutPreviewCountPolicy`, so
+/// the spoken visible/total can never exceed the live
+/// total or fall back to the old hard-coded 6.
+/// Percents clamp at zero only: Android settings own
+/// their upper bounds, and no cap is invented here.
+/// A blank tag prefix yields no identifier (Android
+/// would emit the bare `_preview` tag -- flagged, not
+/// copied), and a blank orientation label is nil so
+/// the host omits it instead of speaking whitespace.
+enum HudLayoutPreviewMergedSemanticsPolicy {
+    struct Plan: Equatable {
+        /// Container is one merged element; children
+        /// (schematic blocks) are not spoken.
+        let mergedElement: Bool
+        let childrenHidden: Bool
+        /// Identifier on the container only; nil for
+        /// a blank tag prefix.
+        let previewIdentifier: String?
+        /// Description inputs, Android argument order.
+        let orientationLabel: String?
+        let visibleCount: Int
+        let globalScalePercent: Int
+        let horizontalPaddingPercent: Int
+        let topPaddingPercent: Int
+        let bottomPaddingPercent: Int
+        let totalCount: Int
+    }
+
+    static func plan(
+        tagPrefix: String,
+        orientationLabel: String,
+        visible: Int,
+        totalClusters: Int,
+        globalScalePercent: Int,
+        horizontalPaddingPercent: Int,
+        topPaddingPercent: Int,
+        bottomPaddingPercent: Int
+    ) -> Plan {
+        let prefix = tagPrefix.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let orientation = orientationLabel
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        let count = HudLayoutPreviewCountPolicy.count(
+            visible: visible,
+            totalClusters: totalClusters)
+        return Plan(
+            mergedElement: true,
+            childrenHidden: true,
+            previewIdentifier: prefix.isEmpty
+                ? nil : "\(prefix)_preview",
+            orientationLabel: orientation.isEmpty
+                ? nil : orientation,
+            visibleCount: count.visible,
+            globalScalePercent: max(0, globalScalePercent),
+            horizontalPaddingPercent: max(
+                0, horizontalPaddingPercent),
+            topPaddingPercent: max(0, topPaddingPercent),
+            bottomPaddingPercent: max(
+                0, bottomPaddingPercent),
+            totalCount: count.total)
+    }
+}
