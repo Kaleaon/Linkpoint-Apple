@@ -459,4 +459,73 @@ final class SheetArchetypeAssignment1943Tests:
         XCTAssertEqual(
             A.scrim(for: .personaStudio), .standard)
     }
+
+    func testSheetArchetypeHostDecision1057() {
+        typealias H = SheetArchetypeHostPolicy
+        // Persona studio: creative-studio trailing
+        // two-column at 900pt, compact opt-out kept.
+        let persona = H.decision(
+            for: .personaStudio,
+            windowWidthPt: 900, windowHeightPt: 800)
+        XCTAssertEqual(persona.archetype, .creativeStudio)
+        XCTAssertEqual(
+            persona.spec.presentation, .trailingSideSheet)
+        XCTAssertEqual(persona.spec.maxWidthPt, 675)
+        XCTAssertTrue(persona.spec.twoColumn)
+        XCTAssertEqual(persona.scrim, .standard)
+        XCTAssertFalse(persona.compactHeightAdaptive)
+        XCTAssertFalse(persona.useUnifiedScroll)
+        // Thumbnail: content-reader centered, look
+        // measure clamps 560 to 520, opt-out kept.
+        let thumb = H.decision(
+            for: .changeThumbnail,
+            windowWidthPt: 1200, windowHeightPt: 800,
+            lookMeasurePt: 520)
+        XCTAssertEqual(thumb.archetype, .contentReader)
+        XCTAssertEqual(
+            thumb.spec.presentation, .centeredModal)
+        XCTAssertEqual(thumb.spec.maxWidthPt, 520)
+        XCTAssertFalse(thumb.compactHeightAdaptive)
+        // World HUD: drawer with transparent scrim,
+        // adaptive default on, no unify at 800pt.
+        let hud = H.decision(
+            for: .worldHud,
+            windowWidthPt: 1200, windowHeightPt: 800)
+        XCTAssertEqual(hud.archetype, .worldHudDrawer)
+        XCTAssertEqual(hud.spec.maxWidthPt, 360)
+        XCTAssertEqual(hud.scrim, .transparent)
+        XCTAssertTrue(hud.compactHeightAdaptive)
+        XCTAssertFalse(hud.useUnifiedScroll)
+        // Compact height forces bottom sheet and
+        // unifies scroll for default-adaptive kinds,
+        // never for opt-out kinds.
+        let compact = H.decision(
+            for: .standard,
+            windowWidthPt: 1200, windowHeightPt: 400)
+        XCTAssertEqual(
+            compact.spec.presentation, .bottomSheet)
+        XCTAssertTrue(compact.useUnifiedScroll)
+        let compactPersona = H.decision(
+            for: .personaStudio,
+            windowWidthPt: 1200, windowHeightPt: 400)
+        XCTAssertEqual(
+            compactPersona.spec.presentation,
+            .bottomSheet)
+        XCTAssertFalse(compactPersona.useUnifiedScroll)
+        // Safe-pane clamp drops two-column below 600.
+        let clamped = H.decision(
+            for: .objectBackupExport,
+            windowWidthPt: 1200, windowHeightPt: 800,
+            safePaneWidthPt: 500)
+        XCTAssertEqual(clamped.spec.maxWidthPt, 500)
+        XCTAssertFalse(clamped.spec.twoColumn)
+        // Garbage height never unifies.
+        let garbage = H.decision(
+            for: .standard,
+            windowWidthPt: 1200,
+            windowHeightPt: .nan)
+        XCTAssertFalse(garbage.useUnifiedScroll)
+        XCTAssertEqual(
+            garbage.spec.presentation, .bottomSheet)
+    }
 }

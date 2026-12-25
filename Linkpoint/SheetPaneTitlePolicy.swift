@@ -532,3 +532,74 @@ enum SheetArchetypeAssignmentPolicy {
             ? .transparent : .standard
     }
 }
+
+// MARK: - Archetype host decision (mirror c1057)
+//
+// c1056 landed archetype breakpoints and s1943 the
+// per-sheet assignment, look-measure clamp and scrim
+// choice, but a host still had to consult three
+// policies in the right order and could drift (wrong
+// archetype for a kind, scrim from a stale mapping,
+// compact-height opt-out dropped). This is the single
+// host consult: kind + window geometry in, one
+// decision out. iOS parameters only: touch,
+// single-window phone/tablet, host maps presentation
+// to .sheet detents / trailing overlay / centered
+// modal inside the safe area (safePaneWidthPt is the
+// safe-area pane, never a macOS window frame).
+// compactHeightAdaptive resolves the assignment
+// opt-out through CompactHeightSheetScrollPolicy
+// (persona/thumbnail false, others default true);
+// useUnifiedScroll additionally requires a bounded
+// height under the 480pt threshold, so an unknown or
+// garbage height never unifies. Presentation
+// rendering and passing the resolved look measure at
+// reader call sites remain host wiring.
+// UNVERIFIED-ON-APPLE.
+enum SheetArchetypeHostPolicy {
+    struct Decision: Equatable {
+        let archetype:
+            AdaptiveSheetArchetypePolicy.Archetype
+        let spec: AdaptiveSheetArchetypePolicy.Spec
+        let scrim: SheetArchetypeAssignmentPolicy.Scrim
+        let compactHeightAdaptive: Bool
+        let useUnifiedScroll: Bool
+    }
+
+    static func decision(
+        for kind: SheetArchetypeAssignmentPolicy.Kind,
+        windowWidthPt: CGFloat,
+        windowHeightPt: CGFloat,
+        safePaneWidthPt: CGFloat? = nil,
+        lookMeasurePt: CGFloat? = nil
+    ) -> Decision {
+        let archetype =
+            SheetArchetypeAssignmentPolicy.archetype(
+                for: kind)
+        let adaptive = CompactHeightSheetScrollPolicy
+            .resolveAdaptive(
+                explicit: SheetArchetypeAssignmentPolicy
+                    .compactHeightScrollAdaptive(
+                        for: kind))
+        let boundedHeight: Double? =
+            windowHeightPt.isFinite
+                && windowHeightPt >= 0
+                ? Double(windowHeightPt) : nil
+        return Decision(
+            archetype: archetype,
+            spec: AdaptiveSheetArchetypePolicy.resolve(
+                archetype: archetype,
+                windowWidthPt: windowWidthPt,
+                windowHeightPt: windowHeightPt,
+                safePaneWidthPt: safePaneWidthPt,
+                lookMeasurePt: lookMeasurePt),
+            scrim: SheetArchetypeAssignmentPolicy
+                .scrim(for: kind),
+            compactHeightAdaptive: adaptive,
+            useUnifiedScroll:
+                CompactHeightSheetScrollPolicy
+                    .useUnifiedScroll(
+                        adaptive: adaptive,
+                        boundedHeight: boundedHeight))
+    }
+}
