@@ -1237,3 +1237,82 @@ enum PanelContentWidthPolicy: Equatable {
         return 420
     }
 }
+
+// MARK: - Persona Studio two-column layout (s1963)
+
+// Android 0b933686: PersonaStudioSheet is classified
+// creative-studio, so at studio widths the resolved
+// adaptive-sheet spec is two-column, but the body
+// stayed a single-column list (the stretch shape
+// invariant 18 exists to catch). The sheet now reads
+// the spec: persona cards render two-across in
+// chunked rows (an odd tail keeps its half-width
+// slot via a trailing spacer) and the editor form
+// caps at 75% of the sheet max width instead of
+// stretching; single-column presentations are
+// unchanged. iOS resolved the spec (c1056/s1943)
+// but had no Persona Studio consumer policy -- no
+// roleplay-persona host exists yet -- so this lands
+// the pure layout contract for that host: touch,
+// single-window; the host renders rows keyed by
+// each row's first persona id, cards at equal
+// weight, spacer only on a short final row, and
+// never a macOS window copy.
+enum PersonaStudioLayoutPolicy {
+    /// Editor form cap as a fraction of the sheet
+    /// max width in two-column presentations.
+    static let editorMaxWidthFraction: CGFloat = 0.75
+
+    /// Persona card columns for the resolved sheet
+    /// spec: two at studio widths, else one.
+    static func columnCount(twoColumn: Bool) -> Int {
+        twoColumn ? 2 : 1
+    }
+
+    /// Editor max width in points, or nil when the
+    /// form keeps the sheet's own width: single
+    /// column, or a two-column spec with no usable
+    /// max width (Android's spec max width is always
+    /// present; the iOS optional must not invent a
+    /// cap from garbage).
+    static func editorMaxWidthPt(
+        spec: AdaptiveSheetArchetypePolicy.Spec
+    ) -> CGFloat? {
+        guard spec.twoColumn,
+              let maxWidthPt = spec.maxWidthPt,
+              maxWidthPt.isFinite, maxWidthPt > 0
+        else { return nil }
+        return maxWidthPt * editorMaxWidthFraction
+    }
+
+    struct CardRow: Equatable {
+        /// Item indices in this row, in order.
+        let indices: [Int]
+        /// True when the row is short of the column
+        /// count and the host must render a trailing
+        /// half-width spacer slot.
+        let hasTrailingSpacer: Bool
+    }
+
+    /// Chunked card rows for `itemCount` personas.
+    /// Single column keeps one card per row with no
+    /// spacer; two columns pair cards and flag only
+    /// a short final row. Non-positive counts yield
+    /// no rows (the host shows its empty state).
+    static func cardRows(
+        itemCount: Int, twoColumn: Bool
+    ) -> [CardRow] {
+        guard itemCount > 0 else { return [] }
+        let columns = columnCount(twoColumn: twoColumn)
+        var rows: [CardRow] = []
+        var start = 0
+        while start < itemCount {
+            let end = min(start + columns, itemCount)
+            rows.append(CardRow(
+                indices: Array(start..<end),
+                hasTrailingSpacer: end - start < columns))
+            start = end
+        }
+        return rows
+    }
+}

@@ -767,4 +767,81 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
                 hasResolvedExtras: true, clampOpaque: false,
                 colorAlpha: .nan, anyExtraBelowMinRatio: true))
     }
+
+    func testPersonaStudioLayout1963() {
+        typealias P = PersonaStudioLayoutPolicy
+        typealias Spec = AdaptiveSheetArchetypePolicy.Spec
+        XCTAssertEqual(P.columnCount(twoColumn: true), 2)
+        XCTAssertEqual(P.columnCount(twoColumn: false), 1)
+        // Editor caps at 75% of sheet max width only
+        // in two-column presentations.
+        XCTAssertEqual(
+            P.editorMaxWidthPt(spec: Spec(
+                presentation: .centeredModal,
+                maxWidthPt: 860, twoColumn: true)),
+            645)
+        XCTAssertEqual(
+            P.editorMaxWidthPt(spec: Spec(
+                presentation: .trailingSideSheet,
+                maxWidthPt: 680, twoColumn: true)),
+            510)
+        XCTAssertNil(P.editorMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: 640, twoColumn: false)))
+        XCTAssertNil(P.editorMaxWidthPt(spec: Spec(
+            presentation: .bottomSheet,
+            maxWidthPt: nil, twoColumn: false)))
+        // Garbage max width invents no cap.
+        XCTAssertNil(P.editorMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: .nan, twoColumn: true)))
+        XCTAssertNil(P.editorMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: 0, twoColumn: true)))
+        XCTAssertNil(P.editorMaxWidthPt(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: nil, twoColumn: true)))
+        // Rows: pairing, odd tail spacer, single
+        // column, empty.
+        XCTAssertEqual(
+            P.cardRows(itemCount: 5, twoColumn: true),
+            [P.CardRow(indices: [0, 1],
+                       hasTrailingSpacer: false),
+             P.CardRow(indices: [2, 3],
+                       hasTrailingSpacer: false),
+             P.CardRow(indices: [4],
+                       hasTrailingSpacer: true)])
+        XCTAssertEqual(
+            P.cardRows(itemCount: 4, twoColumn: true),
+            [P.CardRow(indices: [0, 1],
+                       hasTrailingSpacer: false),
+             P.CardRow(indices: [2, 3],
+                       hasTrailingSpacer: false)])
+        XCTAssertEqual(
+            P.cardRows(itemCount: 3, twoColumn: false),
+            [P.CardRow(indices: [0],
+                       hasTrailingSpacer: false),
+             P.CardRow(indices: [1],
+                       hasTrailingSpacer: false),
+             P.CardRow(indices: [2],
+                       hasTrailingSpacer: false)])
+        XCTAssertEqual(
+            P.cardRows(itemCount: 0, twoColumn: true), [])
+        XCTAssertEqual(
+            P.cardRows(itemCount: -2, twoColumn: true), [])
+        // End to end through the resolved spec:
+        // studio width is two-column, phone is not.
+        let studio = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 1024)
+        XCTAssertEqual(
+            P.columnCount(twoColumn: studio.twoColumn), 2)
+        XCTAssertEqual(P.editorMaxWidthPt(spec: studio), 645)
+        let phone = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 390)
+        XCTAssertEqual(
+            P.columnCount(twoColumn: phone.twoColumn), 1)
+        XCTAssertNil(P.editorMaxWidthPt(spec: phone))
+    }
 }
