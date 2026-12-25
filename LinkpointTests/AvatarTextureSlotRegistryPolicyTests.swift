@@ -37,6 +37,50 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
         XCTAssertNil(P.bakedChannel(-1))
     }
 
+    func testRemainingOfficialTextureIndexValues1916() {
+        // Android fc6406bf: pin every remaining official
+        // ETextureIndex value beside the baked/fallback
+        // ones, so two symbolic-only constants cannot swap
+        // values unnoticed. iOS form: (teIndex, kind,
+        // bakedIndex) triples via the registry lookup --
+        // shoes/socks/jacket/gloves/undershirt/underpants,
+        // alpha, tattoo, and universal (note universal
+        // skirt/hair/eyes baked channels 4/5/3, not TE
+        // order), plus NUM_INDICES and the official
+        // EBakedTextureIndex raw values 0...10.
+        let expected: [(Int, TextureWearableKind, Int)] = [
+            (7, .shoes, 2), (12, .socks, 2),
+            (13, .jacket, 1), (14, .jacket, 2),
+            (15, .gloves, 1), (16, .undershirt, 1),
+            (17, .underpants, 2),
+            (21, .alpha, 2), (22, .alpha, 1),
+            (23, .alpha, 0), (24, .alpha, 3),
+            (25, .alpha, 5),
+            (26, .tattoo, 0), (27, .tattoo, 1),
+            (28, .tattoo, 2),
+            (29, .universal, 0), (30, .universal, 1),
+            (31, .universal, 2), (32, .universal, 4),
+            (33, .universal, 5), (34, .universal, 3),
+            (35, .universal, 6), (36, .universal, 7),
+            (37, .universal, 8), (38, .universal, 9),
+            (39, .universal, 10),
+        ]
+        for (teIndex, kind, bakedIndex) in expected {
+            let slot = P.slot(teIndex: teIndex)
+            XCTAssertEqual(slot?.kind, kind, "te \(teIndex)")
+            XCTAssertEqual(
+                slot?.bakedIndex, bakedIndex, "te \(teIndex)")
+        }
+        XCTAssertEqual(P.numTextureIndices, 45)
+        XCTAssertEqual(
+            BakedTextureChannel.allCases.map(\.rawValue),
+            Array(0 ... 10))
+        XCTAssertEqual(BakedTextureChannel.head.rawValue, 0)
+        XCTAssertEqual(BakedTextureChannel.skirt.rawValue, 4)
+        XCTAssertEqual(BakedTextureChannel.hair.rawValue, 5)
+        XCTAssertEqual(BakedTextureChannel.aux3.rawValue, 10)
+    }
+
     func testStaleEditorIndicesAreCorrected() {
         // Pre-#329 hand table: socks 13, jacket 14/15, gloves 16,
         // undershirt 17, underpants 18, tattoo 25/26/27,

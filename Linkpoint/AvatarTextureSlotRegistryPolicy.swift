@@ -177,6 +177,9 @@ enum AvatarTextureSlotRegistryPolicy {
     static let bakedIndexToSlot: [Int] =
         [8, 9, 10, 11, 19, 20, 40, 41, 42, 43, 44]
 
+    /// Official ETextureIndex NUM_INDICES (Android
+    /// fc6406bf pin, session 1916): wearable + baked
+    /// indices cover 0..<45 exactly once.
     static let numTextureIndices = 45
 
     /// Legacy bake cache-hash version. Bumped with the registry
