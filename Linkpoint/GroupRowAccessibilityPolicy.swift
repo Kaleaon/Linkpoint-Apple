@@ -33,6 +33,16 @@ import Foundation
 // fallback; the thread switcher in particular must
 // not pass nil, because BoundedFlowActionRow falls
 // back to the item id (the nil UUID itself).
+// Session 1959 (iOS): participant/roster person-id
+// identifiers (personal mute, roster eject,
+// moderation menu) route through identifier() too --
+// a nil-UUID participant row has no identity to
+// tag, and every such row would otherwise share
+// the same prefix_00000000-... identifier
+// (Android 71cc31be principle, s1958/c1067).
+// Hosts pass an empty identifier, never a shared
+// fallback. Real person ids keep their exact
+// previous identifiers.
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
 

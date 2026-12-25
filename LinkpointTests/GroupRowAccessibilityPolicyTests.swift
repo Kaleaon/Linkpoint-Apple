@@ -105,4 +105,23 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                 "\(prefix)_abc-123", prefix)
         }
     }
+
+    func testParticipantPrefixesNilUuid1959() {
+        let nilId =
+            "00000000-0000-0000-0000-000000000000"
+        for prefix in [
+            "group_session_participant_personal_mute",
+            "group_roster_eject",
+            "group_session_participant_mod_menu",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy.identifier(
+                    prefix: prefix, groupId: nilId),
+                prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy.identifier(
+                    prefix: prefix, groupId: "abc-123"),
+                "\(prefix)_abc-123", prefix)
+        }
+    }
 }

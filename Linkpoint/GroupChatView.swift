@@ -1478,7 +1478,10 @@ private struct GroupSessionParticipantRowView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .frame(minHeight: 48)
-                .accessibilityIdentifier("group_session_participant_personal_mute_\(row.id.uuidString)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.identifier(
+                        prefix: "group_session_participant_personal_mute",
+                        groupId: row.id.uuidString) ?? "")
             }
 
             if !perParticipantActions.isEmpty || canShowEject {
@@ -1508,8 +1511,9 @@ private struct GroupSessionParticipantRowView: View {
                             )
                         }
                         .accessibilityIdentifier(
-                            "group_roster_eject_\(row.id.uuidString)"
-                        )
+                            GroupRowAccessibilityPolicy.identifier(
+                                prefix: "group_roster_eject",
+                                groupId: row.id.uuidString) ?? "")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -1517,7 +1521,10 @@ private struct GroupSessionParticipantRowView: View {
                 }
                 .disabled(isModerationPending)
                 .accessibilityLabel(L10n.Shell.Voice.moderationOptions.key)
-                .accessibilityIdentifier("group_session_participant_mod_menu_\(row.id.uuidString)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.identifier(
+                        prefix: "group_session_participant_mod_menu",
+                        groupId: row.id.uuidString) ?? "")
             }
         }
         .padding(.horizontal, 10)
