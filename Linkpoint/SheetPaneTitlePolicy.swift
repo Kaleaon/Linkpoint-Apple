@@ -113,3 +113,89 @@ extension View {
         )
     }
 }
+
+// MARK: - Bottom-sheet top inset (session 1927)
+
+// Android 480aef3f "Fix bottom sheet top insets and
+// remove scrim gap": the sheet host zeroes its content
+// window insets so the scrim covers the full window
+// with no gap, then applies the top safe-area inset
+// as padding INSIDE the sheet and bounds the sheet
+// height to window height minus that inset (clamped
+// at zero). In a foldable pane the clearance still
+// owed is the top inset minus what the pane's own
+// top offset already clears, and the bound is pane
+// height minus that remainder. A non-positive window
+// or pane height means no bound at all.
+//
+// iOS translation: SwiftUI sheets already manage
+// their own safe area, so this is the pure policy a
+// custom sheet host consumes -- scrim ignores the
+// safe area (full-window cover, no gap), content
+// takes the top clearance as inside padding, and
+// the height bound below caps the sheet. Host
+// wiring is queued; applying it on top of a system
+// sheet's own inset would double-count, so no host
+// adopts it blind. Non-finite/negative inputs
+// sanitise to zero rather than propagating NaN
+// into layout (Android inputs are platform dp and
+// cannot be NaN; iOS geometry can).
+enum BottomSheetTopInsetPolicy {
+    /// Scrim covers the full window: the host zeroes
+    /// sheet content insets (Android
+    /// contentWindowInsets = 0) so no scrim gap
+    /// opens at the top safe area.
+    static let scrimIgnoresSafeArea = true
+    /// Top clearance is padding inside the sheet
+    /// content, never an offset of the whole sheet.
+    static let topClearanceInsideSheet = true
+
+    static func sanitised(_ value: Double) -> Double {
+        value.isFinite ? max(0, value) : 0
+    }
+
+    /// Top padding owed inside the sheet content.
+    static func topClearance(topSafeInset: Double) -> Double {
+        sanitised(topSafeInset)
+    }
+
+    /// Max sheet height for a full window, or nil
+    /// when the window height is unknown/non-positive
+    /// (Android: no height bound modifier).
+    static func maxHeight(
+        windowHeight: Double,
+        topSafeInset: Double
+    ) -> Double? {
+        guard windowHeight.isFinite, windowHeight > 0 else {
+            return nil
+        }
+        return max(windowHeight - topClearance(
+            topSafeInset: topSafeInset), 0)
+    }
+
+    /// Clearance still owed inside a pane whose top
+    /// already sits `paneTopOffset` below the window
+    /// top (Android foldable pane): the inset minus
+    /// what the pane offset already clears.
+    static func remainingTopClearance(
+        topSafeInset: Double,
+        paneTopOffset: Double
+    ) -> Double {
+        max(sanitised(topSafeInset) - sanitised(paneTopOffset), 0)
+    }
+
+    /// Max sheet height inside a pane, or nil when
+    /// the pane height is unknown/non-positive.
+    static func maxHeight(
+        paneHeight: Double,
+        topSafeInset: Double,
+        paneTopOffset: Double
+    ) -> Double? {
+        guard paneHeight.isFinite, paneHeight > 0 else {
+            return nil
+        }
+        return max(paneHeight - remainingTopClearance(
+            topSafeInset: topSafeInset,
+            paneTopOffset: paneTopOffset), 0)
+    }
+}
