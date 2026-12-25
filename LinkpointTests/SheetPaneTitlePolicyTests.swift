@@ -1008,4 +1008,43 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
         XCTAssertEqual(P.canvasWidthPt(
             contentWidthPt: 390, spec: phone), 390)
     }
+
+    func testAreaSearchBuildStudioLayout1967() {
+        typealias P = AreaSearchBuildStudioLayoutPolicy
+        // Android areaSearchBuildStudioWidthFraction.
+        XCTAssertEqual(
+            P.widthFraction(twoColumn: true), 0.75)
+        XCTAssertEqual(
+            P.widthFraction(twoColumn: false), 1.0)
+        // Centered in both presentations.
+        XCTAssertTrue(
+            P.isCenteredHorizontally(twoColumn: true))
+        XCTAssertTrue(
+            P.isCenteredHorizontally(twoColumn: false))
+        // Two-column cap is 75% of sheet width;
+        // single-column keeps the full width.
+        XCTAssertEqual(P.widthPt(
+            sheetWidthPt: 860, twoColumn: true), 645)
+        XCTAssertEqual(P.widthPt(
+            sheetWidthPt: 390, twoColumn: false), 390)
+        // Garbage sheet widths invent no studio size.
+        for bad in [CGFloat(0), -10, .nan, .infinity] {
+            XCTAssertNil(P.widthPt(
+                sheetWidthPt: bad, twoColumn: true))
+            XCTAssertNil(P.widthPt(
+                sheetWidthPt: bad, twoColumn: false))
+        }
+        // End to end through the resolved spec:
+        // studio width caps, phone does not.
+        let studio = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 1024)
+        XCTAssertEqual(P.widthPt(
+            sheetWidthPt: 800, spec: studio), 600)
+        let phone = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 390)
+        XCTAssertEqual(P.widthPt(
+            sheetWidthPt: 390, spec: phone), 390)
+    }
 }

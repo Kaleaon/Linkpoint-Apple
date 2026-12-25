@@ -1567,3 +1567,83 @@ enum SharedMediaCanvasLayoutPolicy {
         return CGSize(width: width, height: height)
     }
 }
+
+// MARK: - Area-search build studio width (s1967)
+//
+// Android 8aac7af5: AreaSearchPanel hosts
+// BuildStudioSheet in a CREATIVE_STUDIO sheet, so
+// at studio widths (>=840dp) the resolved adaptive
+// sheet spec is two-column, but the embedded
+// build studio form stretched full width (the
+// file was the last entry on the invariant-18
+// CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+// now empty). The sheet now reads the spec and
+// caps the build studio at 75% of the sheet
+// width, centered, when two-column;
+// single-column presentations are unchanged.
+// The iOS area-search host
+// (DockedAreaSearchPanelHost) does not embed a
+// build studio yet -- BuildStudioSheetView is
+// presented only from the material-editor host,
+// with no adaptive-spec read -- so this lands the
+// pure width contract: touch, single-window;
+// host wiring (spec read + centered capped frame
+// when area search embeds the studio, never a
+// macOS window copy) stays owed, never faked
+// here.
+enum AreaSearchBuildStudioLayoutPolicy {
+    /// Build studio width as a fraction of the
+    /// sheet width: capped at studio widths,
+    /// full width single-column (Android
+    /// areaSearchBuildStudioWidthFraction, exact).
+    static func widthFraction(
+        twoColumn: Bool
+    ) -> CGFloat {
+        twoColumn ? 0.75 : 1.0
+    }
+
+    /// The build studio is centered horizontally
+    /// in both presentations (Android
+    /// align(CenterHorizontally) is unconditional;
+    /// single-column full width makes it a no-op,
+    /// two-column it splits the leftover 25%
+    /// evenly instead of hugging the leading edge).
+    static func isCenteredHorizontally(
+        twoColumn: Bool
+    ) -> Bool {
+        _ = twoColumn
+        return true
+    }
+
+    /// Build studio width in points for a
+    /// measured sheet width, or nil when the
+    /// sheet width is unusable (non-finite or
+    /// non-positive): the host keeps its current
+    /// fill rather than inventing a studio size
+    /// from garbage.
+    static func widthPt(
+        sheetWidthPt: CGFloat, twoColumn: Bool
+    ) -> CGFloat? {
+        guard sheetWidthPt.isFinite,
+              sheetWidthPt > 0
+        else { return nil }
+        return sheetWidthPt
+            * widthFraction(twoColumn: twoColumn)
+    }
+
+    /// Spec-reading overload for the host: the
+    /// two-column decision comes from the
+    /// resolved adaptive sheet spec, the width
+    /// from the measured sheet (Android
+    /// fillMaxWidth(fraction) is a fraction of
+    /// the actual sheet width, not of the spec
+    /// max width).
+    static func widthPt(
+        sheetWidthPt: CGFloat,
+        spec: AdaptiveSheetArchetypePolicy.Spec
+    ) -> CGFloat? {
+        widthPt(
+            sheetWidthPt: sheetWidthPt,
+            twoColumn: spec.twoColumn)
+    }
+}
