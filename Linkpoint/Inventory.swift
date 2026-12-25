@@ -2939,6 +2939,75 @@ enum InventoryBulkMutationLogic {
     }
 }
 
+/// Pure decision for moving an item the local snapshot does not know
+/// (its source folder was never loaded) into a destination folder
+/// (Android fcf8348f). A known item is spliced into the destination
+/// list locally, so nothing invalidates. An unknown item cannot be
+/// spliced: when the destination was loaded, its cached contents are
+/// now stale and must drop out of `loaded` so the next open re-fetches
+/// instead of showing a list missing the moved item. When that
+/// destination is also the folder currently open on the single iOS
+/// inventory surface, a background refresh is due; inside a bulk move
+/// or bulk trash the refresh is deferred and coalesced per folder so
+/// the batch schedules one refresh, not one per item. An unloaded
+/// destination needs nothing: it will fetch fresh contents, moved
+/// item included, when first opened.
+enum InventoryUnloadedMoveInvalidationPolicy {
+    struct Decision: Equatable {
+        /// Drop the destination from the snapshot's `loaded` set.
+        let invalidateDestination: Bool
+        /// The destination is the open folder: refresh it in the
+        /// background (best-effort; it stays invalidated for retry).
+        let refreshActiveDestination: Bool
+        /// Bulk operation: record the refresh for the batch to
+        /// schedule once at the end instead of scheduling now.
+        let deferRefresh: Bool
+
+        static let none = Decision(
+            invalidateDestination: false,
+            refreshActiveDestination: false,
+            deferRefresh: false
+        )
+    }
+
+    static func decision(
+        itemKnownLocally: Bool,
+        destinationLoaded: Bool,
+        destinationIsActive: Bool,
+        inBulkOperation: Bool
+    ) -> Decision {
+        guard !itemKnownLocally, destinationLoaded else { return .none }
+        return Decision(
+            invalidateDestination: true,
+            refreshActiveDestination: destinationIsActive,
+            deferRefresh: destinationIsActive && inBulkOperation
+        )
+    }
+
+    /// Folds one move's decision into the batch's deferred-refresh
+    /// set; only a deferred decision records its destination, and
+    /// repeats of the same folder coalesce to one entry.
+    static func coalescedDeferredRefreshes(
+        _ existing: Set<UUID>,
+        destinationFolderId: UUID,
+        decision: Decision
+    ) -> Set<UUID> {
+        guard decision.deferRefresh else { return existing }
+        return existing.union([destinationFolderId])
+    }
+
+    /// Guard re-checked when a scheduled refresh actually runs: only
+    /// fetch while the folder is still the open one and still
+    /// invalidated (a reload or navigation away makes it moot).
+    static func shouldRefreshActiveDestination(
+        folderId: UUID,
+        activeFolderId: UUID?,
+        loaded: Set<UUID>
+    ) -> Bool {
+        activeFolderId == folderId && !loaded.contains(folderId)
+    }
+}
+
 /// Pure helpers for throttled, cancellable deep search across unloaded
 /// inventory folders.
 enum InventoryDeepSearchLogic {

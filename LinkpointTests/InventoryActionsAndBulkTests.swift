@@ -257,6 +257,102 @@ final class InventoryActionsAndBulkTests: XCTestCase {
         XCTAssertEqual(sel.selectedItemIds, [shirtId])
     }
 
+    // MARK: - Unloaded-item move invalidation (mirror 1046)
+
+    func testUnloadedMoveInvalidation1046() {
+        typealias Policy = InventoryUnloadedMoveInvalidationPolicy
+        // Unknown item into a loaded, non-active folder: invalidate
+        // only, so the next open re-fetches with the moved item.
+        XCTAssertEqual(
+            Policy.decision(
+                itemKnownLocally: false,
+                destinationLoaded: true,
+                destinationIsActive: false,
+                inBulkOperation: false
+            ),
+            Policy.Decision(
+                invalidateDestination: true,
+                refreshActiveDestination: false,
+                deferRefresh: false
+            )
+        )
+        // Loaded and currently open: invalidate + refresh now.
+        XCTAssertEqual(
+            Policy.decision(
+                itemKnownLocally: false,
+                destinationLoaded: true,
+                destinationIsActive: true,
+                inBulkOperation: false
+            ),
+            Policy.Decision(
+                invalidateDestination: true,
+                refreshActiveDestination: true,
+                deferRefresh: false
+            )
+        )
+        // Known item splices locally; unloaded destination fetches
+        // fresh on first open. Neither invalidates.
+        XCTAssertEqual(
+            Policy.decision(
+                itemKnownLocally: true,
+                destinationLoaded: true,
+                destinationIsActive: true,
+                inBulkOperation: true
+            ),
+            .none
+        )
+        XCTAssertEqual(
+            Policy.decision(
+                itemKnownLocally: false,
+                destinationLoaded: false,
+                destinationIsActive: true,
+                inBulkOperation: true
+            ),
+            .none
+        )
+    }
+
+    func testUnloadedMoveBulkDeferralCoalesces1046() {
+        typealias Policy = InventoryUnloadedMoveInvalidationPolicy
+        let bulkActive = Policy.decision(
+            itemKnownLocally: false,
+            destinationLoaded: true,
+            destinationIsActive: true,
+            inBulkOperation: true
+        )
+        XCTAssertTrue(bulkActive.deferRefresh)
+        var deferred: Set<UUID> = []
+        deferred = Policy.coalescedDeferredRefreshes(
+            deferred, destinationFolderId: trashId, decision: bulkActive
+        )
+        deferred = Policy.coalescedDeferredRefreshes(
+            deferred, destinationFolderId: trashId, decision: bulkActive
+        )
+        XCTAssertEqual(deferred, [trashId])
+        // Non-deferred decisions never record a folder.
+        deferred = Policy.coalescedDeferredRefreshes(
+            deferred, destinationFolderId: userFolderId, decision: .none
+        )
+        XCTAssertEqual(deferred, [trashId])
+    }
+
+    func testUnloadedMoveRefreshGuard1046() {
+        typealias Policy = InventoryUnloadedMoveInvalidationPolicy
+        XCTAssertTrue(Policy.shouldRefreshActiveDestination(
+            folderId: trashId, activeFolderId: trashId, loaded: [rootId]
+        ))
+        // Reloaded already, navigated away, or no active folder: moot.
+        XCTAssertFalse(Policy.shouldRefreshActiveDestination(
+            folderId: trashId, activeFolderId: trashId, loaded: [trashId]
+        ))
+        XCTAssertFalse(Policy.shouldRefreshActiveDestination(
+            folderId: trashId, activeFolderId: userFolderId, loaded: []
+        ))
+        XCTAssertFalse(Policy.shouldRefreshActiveDestination(
+            folderId: trashId, activeFolderId: nil, loaded: []
+        ))
+    }
+
     // MARK: - Deep search unloaded folder discovery
 
     func testDeepSearchFindsUnloadedFoldersInDeterministicOrder() {
