@@ -938,4 +938,106 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
             LinkpointRGB.white
         )
     }
+
+    func testFrostedRadialPieFloors1050() {
+        XCTAssertEqual(
+            FrostedRadialPieContrastPolicy.textFloor(
+                highContrast: true
+            ),
+            ColorContrast.wcagAAAText
+        )
+        XCTAssertEqual(
+            FrostedRadialPieContrastPolicy.textFloor(
+                highContrast: false
+            ),
+            ColorContrast.wcagAAText
+        )
+        XCTAssertEqual(
+            FrostedRadialPieContrastPolicy.chromeFloor(
+                highContrast: true
+            ),
+            ColorContrast.wcagHighContrastChrome
+        )
+        XCTAssertEqual(
+            FrostedRadialPieContrastPolicy.chromeFloor(
+                highContrast: false
+            ),
+            ColorContrast.wcagAAChrome
+        )
+        // The tint envelope must be deepened at the same
+        // floor the text is ensured against.
+        for highContrast in [true, false] {
+            XCTAssertEqual(
+                FrostedRadialPieContrastPolicy
+                    .tintMinTextContrast(
+                        highContrast: highContrast
+                    ),
+                FrostedRadialPieContrastPolicy.textFloor(
+                    highContrast: highContrast
+                )
+            )
+        }
+    }
+
+    func testFrostedRadialPieInactiveHighContrast1050() {
+        let envelope = [
+            LinkpointRGB(hex: 0xFF101418),
+            LinkpointRGB(hex: 0xFF1A2027),
+        ]
+        let rim = LinkpointRGB(hex: 0xFF808080)
+        let foreground = LinkpointRGB(hex: 0xFF9A9A9A)
+        let onSurface = LinkpointRGB(hex: 0xFFE8E8E8)
+        let hc = FrostedRadialPieContrastPolicy
+            .resolveInactive(
+                envelope: envelope,
+                rimBorder: rim,
+                foreground: foreground,
+                onSurface: onSurface,
+                glassEnabled: true,
+                highContrast: true
+            )
+        XCTAssertEqual(hc.strokeAlpha, 1.0)
+        for bg in envelope {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(hc.stroke, bg),
+                ColorContrast.wcagHighContrastChrome - 0.01
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(hc.text, bg),
+                ColorContrast.wcagAAAText - 0.01
+            )
+        }
+        let standard = FrostedRadialPieContrastPolicy
+            .resolveInactive(
+                envelope: envelope,
+                rimBorder: rim,
+                foreground: foreground,
+                onSurface: onSurface,
+                glassEnabled: true,
+                highContrast: false
+            )
+        for bg in envelope {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(standard.stroke, bg),
+                ColorContrast.wcagAAChrome - 0.01
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(standard.text, bg),
+                ColorContrast.wcagAAText - 0.01
+            )
+        }
+        // Glass off: Android inactive pair, floors unused.
+        let off = FrostedRadialPieContrastPolicy
+            .resolveInactive(
+                envelope: envelope,
+                rimBorder: rim,
+                foreground: foreground,
+                onSurface: onSurface,
+                glassEnabled: false,
+                highContrast: true
+            )
+        XCTAssertEqual(off.stroke, onSurface)
+        XCTAssertEqual(off.strokeAlpha, 0.16)
+        XCTAssertEqual(off.text, onSurface)
+    }
 }

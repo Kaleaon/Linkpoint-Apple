@@ -2106,3 +2106,98 @@ extension ThemedControlStateTokens {
         )
     }
 }
+
+// MARK: - Frosted radial pie high-contrast floors
+// (mirror cycle 1050)
+
+// Android a5f1b0d6: resolveRadialPieSliceColors accepted
+// highContrast but its frosted branch kept AA floors (text
+// 4.5 / chrome 3.0), unlike the 7.0/4.5 high-contrast floors
+// in ThemedControlStateTokens. It raised the frosted
+// inactive text/chrome floors and passed
+// minTextContrast=textFloor to resolveLiquidGlassTint so
+// the composite envelope is deepened enough to support the
+// raised text floor for the anchor ink (raising the ensure
+// floor alone against an AA-only envelope could fall back
+// to a worse extreme). Gloss/Pip-Boy branches unchanged.
+//
+// iOS has no radial pie host, liquid-glass tint resolver, or
+// composite-envelope builder yet (code search at 2c3ed9f7:
+// liquidGlassTint/compositeEnvelope/liquidGlassForeground/
+// liquidGlassRimBorder all 0), so this is the pure seam the
+// touch pie host must call, in iOS parameters: the host
+// passes the effective high-contrast flag (theme OR
+// linkpointHighContrast environment, per s1931), builds the
+// frosted envelope over the safe-area-aware pie backdrop,
+// and MUST deepen that envelope with
+// tintMinTextContrast(highContrast:) before resolving --
+// resolving against an AA-only envelope is the Android bug
+// class, not a supported shortcut. Glass-off keeps the
+// Android inactive pair: onSurface stroke at 0.16 alpha,
+// onSurface text. UNVERIFIED-ON-APPLE.
+
+enum FrostedRadialPieContrastPolicy {
+    /// Android inactive stroke alpha when glass is off.
+    static let glassOffStrokeAlpha = 0.16
+
+    struct InactiveColors: Equatable {
+        let stroke: LinkpointRGB
+        let strokeAlpha: Double
+        let text: LinkpointRGB
+    }
+
+    static func textFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagAAAText
+            : ColorContrast.wcagAAText
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagHighContrastChrome
+            : ColorContrast.wcagAAChrome
+    }
+
+    /// The minTextContrast the host must pass to its
+    /// liquid-glass tint resolver so the composite
+    /// envelope can support the text floor.
+    static func tintMinTextContrast(
+        highContrast: Bool
+    ) -> Double {
+        textFloor(highContrast: highContrast)
+    }
+
+    /// Frosted inactive slice colours. `envelope` is the
+    /// host-built composite envelope, already deepened at
+    /// `tintMinTextContrast(highContrast:)`; it must be
+    /// non-empty when glass is enabled.
+    static func resolveInactive(
+        envelope: [LinkpointRGB],
+        rimBorder: LinkpointRGB,
+        foreground: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        glassEnabled: Bool,
+        highContrast: Bool
+    ) -> InactiveColors {
+        guard glassEnabled else {
+            return InactiveColors(
+                stroke: onSurface,
+                strokeAlpha: glassOffStrokeAlpha,
+                text: onSurface
+            )
+        }
+        return InactiveColors(
+            stroke: ColorContrast.ensureMinContrastAgainstAll(
+                rimBorder,
+                backgrounds: envelope,
+                minRatio: chromeFloor(highContrast: highContrast)
+            ),
+            strokeAlpha: 1.0,
+            text: ColorContrast.ensureMinContrastAgainstAll(
+                foreground,
+                backgrounds: envelope,
+                minRatio: textFloor(highContrast: highContrast)
+            )
+        )
+    }
+}
