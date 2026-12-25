@@ -391,3 +391,115 @@ final class SheetPaneTitlePolicyTests: XCTestCase {
                 isTileViewActive: false), 420)
     }
 }
+
+// Mirror cycle 1064: phototools host slot measure +
+// segmented bar apply. UNVERIFIED-ON-APPLE.
+final class PhototoolsHostSlotPolicyTests: XCTestCase {
+    typealias P = PhototoolsHostSlotPolicy
+
+    private func plan(
+        sheetH: Double? = 360,
+        sheetW: Double? = 640,
+        top: Double? = 0,
+        bottom: Double? = 21,
+        leading: Double? = 47,
+        trailing: Double? = 47,
+        header: Double? = 52,
+        footer: Double? = 0,
+        segments: Int = 3,
+        density: Double? = 45,
+        previous: Bool = false
+    ) -> P.Plan {
+        P.plan(
+            adaptive: true,
+            sheetHeightPt: sheetH,
+            sheetWidthPt: sheetW,
+            safeAreaTopPt: top,
+            safeAreaBottomPt: bottom,
+            safeAreaLeadingPt: leading,
+            safeAreaTrailingPt: trailing,
+            pinnedHeaderPt: header,
+            pinnedFooterPt: footer,
+            segmentCount: segments,
+            densityMinTouchPt: density,
+            previousUnpinned: previous)
+    }
+
+    func testLandscapeCrushUnpins() {
+        // 360 - 21 home indicator - 52 header = 287
+        // body: no crush. Shrink sheet to the Android
+        // case: 150 - 21 - 52 = 77 body, 0 viewport.
+        XCTAssertFalse(plan().unpinChrome)
+        let crushed = plan(sheetH: 150)
+        XCTAssertEqual(crushed.bodySlotHeightPt, 77)
+        XCTAssertTrue(crushed.unpinChrome)
+        XCTAssertEqual(crushed.tabViewportHeightPt, 0)
+    }
+
+    func testSafeAreasCountedBeforeThreshold() {
+        // 185 - 21 - 52 = 112 exactly (s1953 floor):
+        // pinned, 24pt tab viewport at the floor.
+        XCTAssertFalse(plan(sheetH: 185).unpinChrome)
+        XCTAssertEqual(
+            plan(sheetH: 185).tabViewportHeightPt, 24)
+        // One more point of safe area: 111, unpin.
+        XCTAssertTrue(
+            plan(sheetH: 185, bottom: 22).unpinChrome)
+    }
+
+    func testHysteresisDelaysRepinOnly() {
+        // Body 116 (sheet 189): entry says pinned,
+        // previously unpinned stays unpinned (<120).
+        XCTAssertFalse(plan(sheetH: 189).unpinChrome)
+        XCTAssertTrue(
+            plan(sheetH: 189, previous: true)
+                .unpinChrome)
+        // Body 120 (sheet 193): re-pins.
+        XCTAssertFalse(
+            plan(sheetH: 193, previous: true)
+                .unpinChrome)
+        // Hysteresis never unpins a roomy/non-compact
+        // sheet and never acts on garbage.
+        XCTAssertFalse(
+            plan(sheetH: 600, previous: true)
+                .unpinChrome)
+        XCTAssertFalse(
+            plan(sheetH: .nan, previous: true)
+                .unpinChrome)
+    }
+
+    func testGarbageIsUnmeasuredNotCrush() {
+        let p = plan(sheetH: nil)
+        XCTAssertNil(p.bodySlotHeightPt)
+        XCTAssertFalse(p.unpinChrome)
+        // Garbage insets count as 0, slot still real.
+        XCTAssertEqual(
+            plan(top: .nan, bottom: -5)
+                .bodySlotHeightPt,
+            308)
+        // Over-spent chrome clamps to a real 0 crush.
+        let zero = plan(sheetH: 60)
+        XCTAssertEqual(zero.bodySlotHeightPt, 0)
+        XCTAssertTrue(zero.unpinChrome)
+    }
+
+    func testSegmentedBarApply() {
+        // 45pt density token floored to 48 (s1949).
+        XCTAssertEqual(plan().segmentedBarHeightPt, 48)
+        XCTAssertEqual(
+            plan(density: 52).segmentedBarHeightPt, 52)
+        // 640 - 47 - 47 = 546 usable / 3 = 182: fits.
+        XCTAssertFalse(plan().segmentedBarScrollable)
+        // Narrow sheet: (200 - 94) / 3 < 44: scrolls.
+        XCTAssertTrue(
+            plan(sheetW: 200).segmentedBarScrollable)
+        // Exactly 44 per segment fits; unknown width
+        // or zero segments scrolls safely.
+        XCTAssertFalse(
+            plan(sheetW: 226).segmentedBarScrollable)
+        XCTAssertTrue(
+            plan(sheetW: nil).segmentedBarScrollable)
+        XCTAssertTrue(
+            plan(segments: 0).segmentedBarScrollable)
+    }
+}

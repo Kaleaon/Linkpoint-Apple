@@ -981,6 +981,142 @@ enum PhototoolsCompactBodyPolicy {
     }
 }
 
+// Mirror cycle 1064 (iOS): phototools host slot
+// measure + segmented
+// bar apply, on top of s1949 PhototoolsCompactBodyPolicy
+// (a05c4509, Android f4a66a98). s1949 decided WHEN a
+// measured body slot crushes; this is the host seam that
+// measures the slot from real sheet geometry and applies
+// the segmented bar height/width. iOS parameters: touch,
+// single-window phone/tablet sheet, safe areas (notch /
+// home indicator, landscape side insets), strict
+// lifecycle (pure value decision, no state retained by
+// the policy; the host owns previousUnpinned across
+// rotation/resize). Translation, not an Android copy:
+// no density tokens assumed, 44pt is the iOS minimum
+// touch width, safe-area insets are subtracted before
+// any threshold is compared. UNVERIFIED-ON-APPLE.
+enum PhototoolsHostSlotPolicy {
+    /// Exit band above the 112pt entry threshold
+    /// (s1953 lowered the floor from 160): once
+    /// unpinned, chrome re-pins only at >=120pt body
+    /// slot, so rotation / sheet-detent jitter around
+    /// 112 does not flip ownership every frame.
+    static let repinHysteresisPt: Double = 8
+    /// iOS minimum touch width per segment.
+    static let segmentMinTouchWidthPt: Double = 44
+
+    struct Plan: Equatable {
+        /// Measured body slot; nil = unmeasured/garbage.
+        var bodySlotHeightPt: Double?
+        var unpinChrome: Bool
+        var tabViewportHeightPt: Double
+        var segmentedBarHeightPt: Double
+        /// True when segments cannot each get 44pt of
+        /// safe-area width: bar scrolls horizontally
+        /// instead of crushing segment touch targets.
+        var segmentedBarScrollable: Bool
+    }
+
+    private static func sanitised(
+        _ value: Double?
+    ) -> Double? {
+        guard let value, value.isFinite, value >= 0
+        else { return nil }
+        return value
+    }
+
+    /// Body slot = sheet height minus safe areas and
+    /// pinned header/footer. Garbage sheet height is
+    /// unmeasured (nil); garbage insets/chrome count
+    /// as 0 rather than inventing a crush. A slot
+    /// squeezed below zero clamps to 0 (real crush).
+    static func bodySlotHeightPt(
+        sheetHeightPt: Double?,
+        safeAreaTopPt: Double?,
+        safeAreaBottomPt: Double?,
+        pinnedHeaderPt: Double?,
+        pinnedFooterPt: Double?
+    ) -> Double? {
+        guard let sheet = sanitised(sheetHeightPt)
+        else { return nil }
+        let spent = (sanitised(safeAreaTopPt) ?? 0)
+            + (sanitised(safeAreaBottomPt) ?? 0)
+            + (sanitised(pinnedHeaderPt) ?? 0)
+            + (sanitised(pinnedFooterPt) ?? 0)
+        return max(0, sheet - spent)
+    }
+
+    static func plan(
+        adaptive: Bool,
+        sheetHeightPt: Double?,
+        sheetWidthPt: Double?,
+        safeAreaTopPt: Double?,
+        safeAreaBottomPt: Double?,
+        safeAreaLeadingPt: Double?,
+        safeAreaTrailingPt: Double?,
+        pinnedHeaderPt: Double?,
+        pinnedFooterPt: Double?,
+        segmentCount: Int,
+        densityMinTouchPt: Double?,
+        explicitMinTouchPt: Double? = nil,
+        previousUnpinned: Bool = false
+    ) -> Plan {
+        let body = bodySlotHeightPt(
+            sheetHeightPt: sheetHeightPt,
+            safeAreaTopPt: safeAreaTopPt,
+            safeAreaBottomPt: safeAreaBottomPt,
+            pinnedHeaderPt: pinnedHeaderPt,
+            pinnedFooterPt: pinnedFooterPt)
+        // Entry is exactly s1949's decision; hysteresis
+        // only delays RE-pinning, never delays unpinning
+        // a crushed body, and never unpins on garbage.
+        var unpin = PhototoolsCompactBodyPolicy
+            .shouldUnpinChrome(
+                adaptive: adaptive,
+                boundedHeightPt: sheetHeightPt,
+                bodySlotHeightPt: body)
+        if !unpin, previousUnpinned, adaptive,
+           let body,
+           let sheet = sanitised(sheetHeightPt),
+           sheet < CompactHeightSheetScrollPolicy
+               .compactHeightThreshold,
+           body < PhototoolsCompactBodyPolicy
+               .compactMinBodyHeightPt
+               + repinHysteresisPt {
+            unpin = true
+        }
+        let barHeight = PhototoolsCompactBodyPolicy
+            .segmentedTabTouchHeightPt(
+                densityMinTouchPt: densityMinTouchPt,
+                explicitMinTouchPt: explicitMinTouchPt)
+        // Segment width inside safe-area width. Unknown
+        // width or no segments: scrollable is the safe
+        // apply (targets never crush below 44pt).
+        var scrollable = true
+        if segmentCount > 0,
+           let width = sanitised(sheetWidthPt) {
+            let usable = max(
+                0,
+                width
+                    - (sanitised(safeAreaLeadingPt) ?? 0)
+                    - (sanitised(safeAreaTrailingPt) ?? 0))
+            scrollable = usable
+                / Double(segmentCount)
+                < segmentMinTouchWidthPt
+        }
+        return Plan(
+            bodySlotHeightPt: body,
+            unpinChrome: unpin,
+            tabViewportHeightPt:
+                PhototoolsCompactBodyPolicy
+                    .tabViewportHeightPt(
+                        bodySlotHeightPt: body),
+            segmentedBarHeightPt: barHeight,
+            segmentedBarScrollable: scrollable)
+    }
+}
+
 // MARK: - Panel content width policy (session 1952)
 
 // Android 3ea46a8c (in 5ed1153d..4b275535) introduced a
