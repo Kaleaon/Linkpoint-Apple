@@ -447,6 +447,99 @@ final class BomSentinelUuid950Tests: XCTestCase {
         )
     }
 
+    // Session 1915 (Android dd00b7ab): baked-channel
+    // tables pinned beside the c1034 registry
+    // invariants. bakedIndexToSlot wire order was
+    // already pinned; the gaps were channel labels,
+    // the exact fallback table, and every BoM
+    // sentinel resolving to its own slot (only head
+    // and left-leg were spot-checked before).
+    func testBakedChannelTables1915() {
+        let channels = BakedTextureChannel.allCases
+        XCTAssertEqual(channels.count, 11)
+        XCTAssertEqual(
+            channels.map(\.label),
+            ["Head", "Upper Body", "Lower Body", "Eyes",
+             "Skirt", "Hair", "Left Arm", "Left Leg",
+             "Aux 1", "Aux 2", "Aux 3"])
+        XCTAssertEqual(
+            channels.map(\.shortLabel),
+            ["Head", "Upper", "Lower", "Eyes", "Skirt",
+             "Hair", "L. Arm", "L. Leg", "Aux 1",
+             "Aux 2", "Aux 3"])
+        XCTAssertEqual(
+            Set(channels.map(\.shortLabel)).count, 11)
+        XCTAssertTrue(channels.allSatisfy {
+            !$0.shortLabel.trimmingCharacters(
+                in: .whitespaces).isEmpty
+        })
+        // Channel order walks the baked slots exactly.
+        XCTAssertEqual(
+            channels.map(\.teSlot),
+            AvatarTextureSlotRegistryPolicy
+                .bakedIndexToSlot)
+        // Every sentinel resolves back to its own slot.
+        let sentinels: [(UUID, Int)] = [
+            (AvatarTextureSlots.bomHead,
+             AvatarTextureSlots.headBaked),
+            (AvatarTextureSlots.bomUpper,
+             AvatarTextureSlots.upperBaked),
+            (AvatarTextureSlots.bomLower,
+             AvatarTextureSlots.lowerBaked),
+            (AvatarTextureSlots.bomEyes,
+             AvatarTextureSlots.eyesBaked),
+            (AvatarTextureSlots.bomSkirt,
+             AvatarTextureSlots.skirtBaked),
+            (AvatarTextureSlots.bomHair,
+             AvatarTextureSlots.hairBaked),
+            (AvatarTextureSlots.bomLeftArm,
+             AvatarTextureSlots.leftArmBaked),
+            (AvatarTextureSlots.bomLeftLeg,
+             AvatarTextureSlots.leftLegBaked),
+            (AvatarTextureSlots.bomAux1,
+             AvatarTextureSlots.aux1Baked),
+            (AvatarTextureSlots.bomAux2,
+             AvatarTextureSlots.aux2Baked),
+            (AvatarTextureSlots.bomAux3,
+             AvatarTextureSlots.aux3Baked),
+        ]
+        XCTAssertEqual(sentinels.count, 11)
+        for (sentinel, slot) in sentinels {
+            XCTAssertEqual(
+                AvatarTextureSlots.bomUUIDToSlot[sentinel],
+                slot)
+        }
+        // Exact classic fallback table: six channels,
+        // shirt/pants before bodypaint, no BoM-only
+        // (left-arm/left-leg/aux) entries.
+        XCTAssertEqual(
+            AvatarTextureSlots.fallbackSlots,
+            [
+                AvatarTextureSlots.headBaked: [
+                    AvatarTextureSlots.headBodypaint],
+                AvatarTextureSlots.upperBaked: [
+                    AvatarTextureSlots.upperShirt,
+                    AvatarTextureSlots.upperBodypaint],
+                AvatarTextureSlots.lowerBaked: [
+                    AvatarTextureSlots.lowerPants,
+                    AvatarTextureSlots.lowerBodypaint],
+                AvatarTextureSlots.eyesBaked: [
+                    AvatarTextureSlots.eyesIris],
+                AvatarTextureSlots.hairBaked: [
+                    AvatarTextureSlots.hair],
+                AvatarTextureSlots.skirtBaked: [
+                    AvatarTextureSlots.skirt],
+            ])
+        for slot in [AvatarTextureSlots.leftArmBaked,
+                     AvatarTextureSlots.leftLegBaked,
+                     AvatarTextureSlots.aux1Baked,
+                     AvatarTextureSlots.aux2Baked,
+                     AvatarTextureSlots.aux3Baked] {
+            XCTAssertNil(
+                AvatarTextureSlots.fallbackSlots[slot])
+        }
+    }
+
     func testIsUnsetTextureExactSentinelSet1912() {
         // Android 66251240: isUnsetTexture is exactly null +
         // default-avatar. Blank is a real fetchable texture;

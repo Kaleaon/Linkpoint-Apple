@@ -188,6 +188,10 @@ enum AvatarTextureSlots {
     ]
 
     /// Classic fallback slot order when a baked slot has not landed yet on legacy sims.
+    /// Exactly the six classic channels (Android
+    /// FALLBACK_SLOTS, pinned dd00b7ab, session 1915):
+    /// shirt/pants before bodypaint, no aux/left-limb
+    /// entries -- BoM-only channels never fall back.
     static let fallbackSlots: [Int: [Int]] = [
         headBaked: [headBodypaint],
         upperBaked: [upperShirt, upperBodypaint],

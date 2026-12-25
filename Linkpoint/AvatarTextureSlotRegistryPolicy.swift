@@ -76,6 +76,42 @@ enum BakedTextureChannel: Int, CaseIterable, Equatable {
         AvatarTextureSlotRegistryPolicy.bakedIndexToSlot[rawValue]
     }
 
+    /// Android BOM_CHANNELS label (AvatarAppearance.kt,
+    /// pinned dd00b7ab, session 1915), baked order.
+    var label: String {
+        switch self {
+        case .head: return "Head"
+        case .upper: return "Upper Body"
+        case .lower: return "Lower Body"
+        case .eyes: return "Eyes"
+        case .skirt: return "Skirt"
+        case .hair: return "Hair"
+        case .leftArm: return "Left Arm"
+        case .leftLeg: return "Left Leg"
+        case .aux1: return "Aux 1"
+        case .aux2: return "Aux 2"
+        case .aux3: return "Aux 3"
+        }
+    }
+
+    /// Android BOM_CHANNELS shortLabel, same order;
+    /// all eleven unique and non-blank (pinned 1915).
+    var shortLabel: String {
+        switch self {
+        case .head: return "Head"
+        case .upper: return "Upper"
+        case .lower: return "Lower"
+        case .eyes: return "Eyes"
+        case .skirt: return "Skirt"
+        case .hair: return "Hair"
+        case .leftArm: return "L. Arm"
+        case .leftLeg: return "L. Leg"
+        case .aux1: return "Aux 1"
+        case .aux2: return "Aux 2"
+        case .aux3: return "Aux 3"
+        }
+    }
+
     /// Left-arm/left-leg/aux channels exist only for BoM universal
     /// wearables; with no valid universal texture they resolve to
     /// IMG_INVISIBLE instead of baking a transparent upload.
