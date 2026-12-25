@@ -712,6 +712,34 @@ enum ThemedToolChromeGeometry {
         )
     }
 
+    /// Host wiring for the top-bar bevel (c1054): the
+    /// skeuomorph branch draws its bevel rim instead of
+    /// an explicit border (never both, so the rim is
+    /// not doubled); retro and themed-border chrome
+    /// keep the explicit themed border and no rim.
+    struct TopBarButtonHostPlan: Equatable {
+        let bevel: TopBarButtonBevelState
+        let drawExplicitBorder: Bool
+    }
+
+    static func topBarButtonHostPlan(
+        forLayoutKey key: String?,
+        selectedOrChecked: Bool,
+        isPressed: Bool = false,
+        cornerSmall: Double
+    ) -> TopBarButtonHostPlan {
+        let bevel = topBarButtonBevelState(
+            forLayoutKey: key,
+            selectedOrChecked: selectedOrChecked,
+            isPressed: isPressed,
+            cornerSmall: cornerSmall
+        )
+        return TopBarButtonHostPlan(
+            bevel: bevel,
+            drawExplicitBorder: bevel.chrome != .skeuomorphBevel
+        )
+    }
+
     static func filledTonalIconButtonBevelState(
         active: Bool = false,
         isPressed: Bool = false,
@@ -1611,6 +1639,95 @@ struct ThemedHudIconButton: View {
             selected == nil ? .impact(weight: .light) : .selection,
             trigger: tapCount
         )
+    }
+}
+
+// MARK: - ThemedTopBarIconButton
+
+/// Top-bar toggle icon button (voice-live / master-mute
+/// class, Android fc961073 host wiring c1054). Touch
+/// single-window iOS host: 48 pt target, selected trait
+/// mirrors `selectedOrChecked`, press is sampled with a
+/// zero-distance drag (WorldMovementPad precedent) so
+/// the skeuomorph bevel depresses under the finger and
+/// while selected. Layout key and `cornerSmall` come
+/// from the live theme pack; no macOS chrome is copied.
+struct ThemedTopBarIconButton: View {
+    var systemImage: String
+    var accessibilityLabel: String
+    var accessibilityId: String
+    var accessibilityValue: String?
+    var selectedOrChecked: Bool = false
+    var accentSlot: LinkpointTheme.LinkpointAccent = .primary
+    var iconSize: CGFloat = 18
+    var minSize: CGFloat = ThemedToolChromeGeometry.hudIconButtonMinSize
+    var onTap: () -> Void
+
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
+    @State private var isPressed = false
+    @State private var tapCount = 0
+
+    var body: some View {
+        let pack = theme.layout
+        let scheme = theme.scheme
+        let accent = theme.accentRGB(for: accentSlot)
+        let plan = ThemedToolChromeGeometry.topBarButtonHostPlan(
+            forLayoutKey: pack.key,
+            selectedOrChecked: selectedOrChecked,
+            isPressed: isPressed,
+            cornerSmall: Double(pack.cornerSmall)
+        )
+        let colors = ThemedToolChromeGeometry.hudIconButtonColors(
+            active: selectedOrChecked, accent: accent,
+            accentSlot: accentSlot, navChrome: pack.navChrome,
+            scheme: scheme, extra: theme.extra
+        )
+        let bg = ThemedToolChromeGeometry.hudIconButtonBackground(
+            active: selectedOrChecked, navChrome: pack.navChrome,
+            scheme: scheme, baseBackground: colors.background,
+            reduceTransparency: reduceTransparency || !theme.glassEffectsEnabled
+        )
+        let shape = plan.bevel.chrome == .skeuomorphBevel
+            ? ChromeCornerRadii.uniform(CGFloat(plan.bevel.cornerRadius)).shape()
+            : ThemedToolChromeGeometry.hudIconButtonCornerRadii(
+                navChrome: pack.navChrome, pack: pack).shape()
+        let border = plan.drawExplicitBorder
+            ? ThemedToolChromeGeometry.hudIconButtonBorder(
+                navChrome: pack.navChrome, accent: accent,
+                scheme: scheme, active: selectedOrChecked)
+            : nil
+        Button {
+            tapCount += 1
+            onTap()
+        } label: {
+            Image(systemName: systemImage)
+                .linkpointFont(iconSize)
+                .foregroundStyle(colors.foreground.color)
+                .frame(minWidth: minSize, minHeight: minSize)
+                .background(bg.color, in: shape)
+                .overlay {
+                    if let border {
+                        shape.stroke(border.color, lineWidth: border.width)
+                    } else if plan.bevel.drawRim {
+                        shape.stroke(
+                            scheme.outline.color,
+                            lineWidth: plan.bevel.raised ? 1 : 2)
+                    }
+                }
+                .clipShape(shape)
+        }
+        .buttonStyle(LinkpointFocusableButtonStyle(shape: shape))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in isPressed = true }
+                .onEnded { _ in isPressed = false }
+        )
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue ?? "")
+        .accessibilityIdentifier(accessibilityId)
+        .accessibilityAddTraits(selectedOrChecked ? [.isSelected] : [])
+        .gatedSensoryFeedback(.selection, trigger: tapCount)
     }
 }
 

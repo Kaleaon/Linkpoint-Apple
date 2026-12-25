@@ -776,4 +776,38 @@ final class HudIconButtonBevel1932Tests: XCTestCase {
             XCTAssertFalse(plain.drawRim)
         }
     }
+
+    func testTopBarButtonHostPlanC1054() {
+        typealias G = ThemedToolChromeGeometry
+        // Skeuomorph host: rim instead of explicit border,
+        // depressed while selected or pressed.
+        let idle = G.topBarButtonHostPlan(
+            forLayoutKey: "skeuomorph",
+            selectedOrChecked: false, cornerSmall: 4)
+        XCTAssertEqual(idle.bevel.chrome, .skeuomorphBevel)
+        XCTAssertTrue(idle.bevel.drawRim)
+        XCTAssertTrue(idle.bevel.raised)
+        XCTAssertFalse(idle.drawExplicitBorder)
+        let live = G.topBarButtonHostPlan(
+            forLayoutKey: "skeuomorph",
+            selectedOrChecked: true, cornerSmall: 12)
+        XCTAssertFalse(live.bevel.raised)
+        XCTAssertFalse(live.drawExplicitBorder)
+        let pressed = G.topBarButtonHostPlan(
+            forLayoutKey: "skeuomorph",
+            selectedOrChecked: false, isPressed: true,
+            cornerSmall: 12)
+        XCTAssertFalse(pressed.bevel.raised)
+        // Retro and themed chrome: explicit border, no rim,
+        // pressed never sampled outside skeuomorph.
+        for key in ["win95", "winamp", "orbital", nil] as [String?] {
+            let plan = G.topBarButtonHostPlan(
+                forLayoutKey: key,
+                selectedOrChecked: false, isPressed: true,
+                cornerSmall: 4)
+            XCTAssertTrue(plan.drawExplicitBorder, key ?? "nil")
+            XCTAssertFalse(plan.bevel.drawRim, key ?? "nil")
+            XCTAssertTrue(plan.bevel.raised, key ?? "nil")
+        }
+    }
 }
