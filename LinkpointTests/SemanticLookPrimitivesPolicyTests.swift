@@ -2798,4 +2798,70 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
                     forLayoutKey: key), false, key)
         }
     }
+
+    func testDesktopCameraHudWidth1950() {
+        typealias P = DesktopCameraHudWidthPolicy
+        // Standard pack at 1x: exact 200 base.
+        XCTAssertEqual(P.minWidthPt(
+            gridSpacingPt: 4), 200, accuracy: 0.001)
+        // Spacious density padding + spacing
+        // outgrow the base: 40 + 144 + 28.
+        XCTAssertEqual(P.minWidthPt(
+            gridSpacingPt: 14,
+            horizontalPaddingPt: 20),
+            212, accuracy: 0.001)
+        // Scale clamps 0.75...1.40, garbage 1.
+        XCTAssertEqual(P.clampClusterScale(9), 1.4,
+                       accuracy: 0.001)
+        XCTAssertEqual(P.clampClusterScale(0), 0.75,
+                       accuracy: 0.001)
+        XCTAssertEqual(P.clampClusterScale(.nan), 1,
+                       accuracy: 0.001)
+        XCTAssertEqual(P.minWidthPt(
+            gridSpacingPt: 4, hudScale: 1.4),
+            280, accuracy: 0.001)
+        // 0.75x: touch floor holds, grid wins.
+        XCTAssertEqual(P.minWidthPt(
+            gridSpacingPt: 4, hudScale: 0.75),
+            168, accuracy: 0.001)
+        XCTAssertEqual(P.scaledTouchTargetPt(
+            hudScale: 0.75), 48, accuracy: 0.001)
+        // Garbage padding/spacing sanitise.
+        XCTAssertEqual(P.minWidthPt(
+            gridSpacingPt: -4,
+            horizontalPaddingPt: -8),
+            200, accuracy: 0.001)
+        // Hard floor and cap raised to it.
+        XCTAssertEqual(P.hardMinWidthPt(
+            gridSpacingPt: 14,
+            horizontalPaddingPt: 20),
+            212, accuracy: 0.001)
+        XCTAssertEqual(P.effectiveMaxWidthPt(
+            maxWidthPt: 180, gridSpacingPt: 14,
+            horizontalPaddingPt: 20) ?? -1,
+            212, accuracy: 0.001)
+        XCTAssertNil(P.effectiveMaxWidthPt(
+            maxWidthPt: nil, gridSpacingPt: 4))
+        XCTAssertEqual(P.boundedMinWidthPt(
+            gridSpacingPt: 14,
+            horizontalPaddingPt: 20,
+            maxWidthPt: 180), 212, accuracy: 0.001)
+    }
+
+    func testHudLayoutPreviewCount1950() {
+        typealias C = HudLayoutPreviewCountPolicy
+        XCTAssertEqual(
+            C.count(visible: 6, totalClusters: 10),
+            C.Count(visible: 6, total: 10))
+        XCTAssertEqual(
+            C.count(visible: 99, totalClusters: 10),
+            C.Count(visible: 10, total: 10))
+        XCTAssertEqual(
+            C.count(visible: -1, totalClusters: 10),
+            C.Count(visible: 0, total: 10))
+        XCTAssertEqual(
+            C.count(visible: 3, totalClusters: 0),
+            C.Count(visible: 0, total: 0))
+    }
 }
+

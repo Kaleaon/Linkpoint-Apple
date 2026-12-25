@@ -2996,3 +2996,145 @@ extension SurfaceChromePolicy {
             && treatment != .gloss
     }
 }
+
+// Session 1950 (Android d4b29220 wave-28 +
+// 6f3d6321 i18n): desktop camera-HUD density
+// padding and HUD-layout preview count.
+// Android resolveDesktopCameraHudMinWidth now
+// takes the density textButtonHorizontalPadding
+// (default 8, the old hard-coded 16 total) and
+// the host hard minimum uses the same padding
+// instead of 16. iOS had camera-HUD tokens only,
+// no width seam. Garbage inputs sanitise to 0
+// (Android propagates them); scale clamp and
+// touch floor are Android's verbatim.
+enum DesktopCameraHudWidthPolicy {
+    static let baseWidthPt: Double = 200
+    static let maxWidthPt: Double = 320
+    static let defaultHorizontalPaddingPt: Double = 8
+    static let minTouchTargetPt: Double = 48
+    static let minClusterScale: Double = 0.75
+    static let maxClusterScale: Double = 1.40
+
+    static func clampClusterScale(
+        _ value: Double
+    ) -> Double {
+        guard value.isFinite else { return 1 }
+        return min(maxClusterScale,
+                   max(minClusterScale, value))
+    }
+
+    private static func sanitised(
+        _ value: Double
+    ) -> Double {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    /// Scaled touch target, never under 48pt
+    /// (Android computeScaledTouchTargetDp).
+    static func scaledTouchTargetPt(
+        hudScale: Double
+    ) -> Double {
+        max(minTouchTargetPt,
+            minTouchTargetPt
+                * clampClusterScale(hudScale))
+    }
+
+    /// max(scaled 200pt base, 2*padding +
+    /// 3*touch + 2*gridSpacing): the 3-column
+    /// grid keeps its touch width on spacious
+    /// packs; standard pack at 1x stays 200.
+    static func minWidthPt(
+        gridSpacingPt: Double,
+        hudScale: Double = 1,
+        horizontalPaddingPt: Double =
+            defaultHorizontalPaddingPt
+    ) -> Double {
+        let scale = clampClusterScale(hudScale)
+        return max(
+            baseWidthPt * scale,
+            sanitised(horizontalPaddingPt) * 2
+                + scaledTouchTargetPt(
+                    hudScale: scale) * 3
+                + sanitised(gridSpacingPt) * 2)
+    }
+
+    /// Host floor with unscaled 48pt targets:
+    /// 2*padding + 3*48 + 2*gridSpacing.
+    static func hardMinWidthPt(
+        gridSpacingPt: Double,
+        horizontalPaddingPt: Double =
+            defaultHorizontalPaddingPt
+    ) -> Double {
+        sanitised(horizontalPaddingPt) * 2
+            + minTouchTargetPt * 3
+            + sanitised(gridSpacingPt) * 2
+    }
+
+    /// Effective cap: a specified max width is
+    /// raised to the hard minimum, never below
+    /// it; unspecified/garbage max stays nil.
+    static func effectiveMaxWidthPt(
+        maxWidthPt: Double?,
+        gridSpacingPt: Double,
+        horizontalPaddingPt: Double =
+            defaultHorizontalPaddingPt
+    ) -> Double? {
+        guard let maxWidthPt,
+              maxWidthPt.isFinite, maxWidthPt > 0
+        else { return nil }
+        return max(maxWidthPt, hardMinWidthPt(
+            gridSpacingPt: gridSpacingPt,
+            horizontalPaddingPt:
+                horizontalPaddingPt))
+    }
+
+    /// Panel minimum bounded by the effective
+    /// cap when one is specified.
+    static func boundedMinWidthPt(
+        gridSpacingPt: Double,
+        hudScale: Double = 1,
+        horizontalPaddingPt: Double =
+            defaultHorizontalPaddingPt,
+        maxWidthPt: Double? = maxWidthPt
+    ) -> Double {
+        let scaled = minWidthPt(
+            gridSpacingPt: gridSpacingPt,
+            hudScale: hudScale,
+            horizontalPaddingPt:
+                horizontalPaddingPt)
+        guard let cap = effectiveMaxWidthPt(
+            maxWidthPt: maxWidthPt,
+            gridSpacingPt: gridSpacingPt,
+            horizontalPaddingPt:
+                horizontalPaddingPt)
+        else { return scaled }
+        return min(scaled, cap)
+    }
+}
+
+/// HUD-layout preview visible count. Android
+/// d4b29220/6f3d6321: the accessibility string
+/// denominator is the live cluster count
+/// (Hud2dClusterId.entries.size, now 10), never
+/// the old hard-coded 6, in every locale. The
+/// host supplies both counts; visible clamps
+/// into 0...total and a garbage total is 0/0,
+/// so VoiceOver never announces 6/6 for a
+/// 10-cluster layout or visible > total.
+enum HudLayoutPreviewCountPolicy {
+    struct Count: Equatable {
+        var visible: Int
+        var total: Int
+    }
+
+    static func count(
+        visible: Int, totalClusters: Int
+    ) -> Count {
+        let total = max(0, totalClusters)
+        return Count(
+            visible: min(total, max(0, visible)),
+            total: total)
+    }
+}
+
