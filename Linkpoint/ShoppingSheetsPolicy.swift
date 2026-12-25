@@ -81,10 +81,13 @@ struct ObjectSaleMetadata: Equatable {
     }
 
     var isGroupOwned: Bool {
-        let nilId = GroupOwnedObjectOwnerResolver.nilUUID
-        let hasOwner = ownerId != nil && ownerId != nilId
-        let hasGroup = groupId != nil && groupId != nilId
-        return !hasOwner && hasGroup
+        // Android 23419a68 unified definition: group-owned
+        // when the group is non-zero and the owner is nil,
+        // zero, or the group itself (deeded objects report
+        // owner == group). The old !hasOwner form missed
+        // the deeded case and noted the group as an owner.
+        GroupOwnedObjectPermissionPolicy.isGroupOwned(
+            ownerId: ownerId, groupId: groupId)
     }
 
     var saleTypeLabel: String {

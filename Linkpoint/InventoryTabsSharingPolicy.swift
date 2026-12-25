@@ -1413,3 +1413,217 @@ enum ObjectPermissionWirePolicy {
         fieldNextOwner,
     ]
 }
+
+// MARK: - Group-owned permission masks (session 1938)
+
+// Android 23419a68 + 7132ee90 unified group-owned mask
+// resolution in ObjectPermissionsLogic: a deeded object
+// reports owner == group, and for group-owned prims and
+// task items the OWNER mask (not the group mask) carries
+// the group's modify rights, gated on the active group.
+// iOS had only the old !hasOwner isGroupOwned and no
+// canModify/canUnpack/task-copy resolution at all. Pure
+// value policy for the touch object-contents sheet; host
+// wiring (feeding live ObjectPropertiesFamily + task
+// items, active-group selection) is owed, not claimed.
+// UNVERIFIED-ON-APPLE (no Xcode here).
+
+struct ObjectPermissionSnapshot: Equatable {
+    var ownerId: UUID?
+    var groupId: UUID?
+    var ownerMask: Int64 = 0
+    var baseMask: Int64 = 0
+    var groupMask: Int64 = 0
+    var everyoneMask: Int64 = 0
+
+    var hasAnyPermissionMask: Bool {
+        ownerMask != 0 || baseMask != 0
+            || groupMask != 0 || everyoneMask != 0
+    }
+}
+
+struct TaskItemPermissionSnapshot: Equatable {
+    var ownerId: UUID?
+    var groupId: UUID?
+    var ownerMask: Int64 = 0
+    var groupMask: Int64 = 0
+    var everyoneMask: Int64 = 0
+}
+
+enum TaskItemCopyEligibility: Equatable {
+    case eligible
+    case eligibleMove
+    case notOwner
+    case noCopyPermission
+}
+
+enum GroupOwnedObjectPermissionPolicy {
+    static let permModify: Int64 =
+        Int64(InventoryPermissions.permModify)
+    static let permCopy: Int64 =
+        Int64(InventoryPermissions.permCopy)
+
+    private static func effective(_ id: UUID?) -> UUID? {
+        guard let id,
+            id != GroupOwnedObjectOwnerResolver.nilUUID
+        else { return nil }
+        return id
+    }
+
+    /// Group-owned: non-zero group with a nil, zero, or
+    /// group-matching owner (Android isGroupOwned).
+    static func isGroupOwned(
+        ownerId: UUID?, groupId: UUID?
+    ) -> Bool {
+        guard let group = effective(groupId) else {
+            return false
+        }
+        let owner = effective(ownerId)
+        return owner == nil || owner == group
+    }
+
+    /// Android canModifyObject. Absent properties or no
+    /// masks yet stay editable (simulator authoritative).
+    static func canModifyObject(
+        _ info: ObjectPermissionSnapshot?,
+        agentId: UUID?, activeGroupId: UUID?
+    ) -> Bool {
+        guard let info, info.hasAnyPermissionMask else {
+            return true
+        }
+        let owner = effective(info.ownerId)
+        let group = effective(info.groupId)
+        if isGroupOwned(ownerId: owner, groupId: group) {
+            if info.everyoneMask & permModify != 0 {
+                return true
+            }
+            return group == activeGroupId
+                && info.ownerMask & permModify != 0
+        }
+        if owner == nil || agentId == nil {
+            return info.ownerMask & permModify != 0
+                || info.everyoneMask & permModify != 0
+        }
+        if owner == agentId {
+            return info.ownerMask & permModify != 0
+        }
+        if info.everyoneMask & permModify != 0 {
+            return true
+        }
+        return group != nil && group == activeGroupId
+            && info.groupMask & permModify != 0
+    }
+
+    /// Android canModifyTaskItem: prim modify plus the
+    /// item-level mask resolution (group-owned items use
+    /// the item owner mask under the active group).
+    static func canModifyTaskItem(
+        object info: ObjectPermissionSnapshot?,
+        item: TaskItemPermissionSnapshot,
+        agentId: UUID?, activeGroupId: UUID?
+    ) -> Bool {
+        guard canModifyObject(
+            info, agentId: agentId,
+            activeGroupId: activeGroupId)
+        else { return false }
+        let owner = effective(item.ownerId)
+            ?? effective(info?.ownerId)
+        let group = effective(item.groupId)
+            ?? effective(info?.groupId)
+        if isGroupOwned(ownerId: owner, groupId: group) {
+            if item.everyoneMask & permModify != 0 {
+                return true
+            }
+            return group == activeGroupId
+                && item.ownerMask & permModify != 0
+        }
+        if agentId == nil {
+            return item.ownerMask & permModify != 0
+                || item.everyoneMask & permModify != 0
+        }
+        if owner == agentId {
+            return item.ownerMask & permModify != 0
+        }
+        if owner == nil && group == nil {
+            return item.ownerMask & permModify != 0
+        }
+        if item.everyoneMask & permModify != 0 {
+            return true
+        }
+        return group != nil && group == activeGroupId
+            && item.groupMask & permModify != 0
+    }
+
+    /// Android canUnpackObject: group-owned prims unpack
+    /// only under their active group with owner-mask
+    /// modify (or no masks yet); personal prims only for
+    /// their owner, with metadata-pending fallback.
+    static func canUnpackObject(
+        _ info: ObjectPermissionSnapshot?,
+        objectOwnerId: UUID?,
+        agentId: UUID?, activeGroupId: UUID? = nil
+    ) -> Bool {
+        guard let agentId else { return true }
+        if let info,
+            isGroupOwned(
+                ownerId: info.ownerId, groupId: info.groupId)
+        {
+            let group = effective(info.groupId)
+            let sameActiveGroup = group != nil
+                && group == activeGroupId
+            let groupCanModify = !info.hasAnyPermissionMask
+                || info.ownerMask & permModify != 0
+            return sameActiveGroup && groupCanModify
+        }
+        let resolvedOwner = effective(info?.ownerId)
+            ?? effective(objectOwnerId)
+        return resolvedOwner == nil
+            || resolvedOwner == agentId
+    }
+
+    /// Android evaluateTaskItemCopyEligibility.
+    static func taskItemCopyEligibility(
+        object info: ObjectPermissionSnapshot?,
+        objectOwnerId: UUID?,
+        item: TaskItemPermissionSnapshot,
+        agentId: UUID?, activeGroupId: UUID? = nil
+    ) -> TaskItemCopyEligibility {
+        let groupOwnedPrim = info.map {
+            isGroupOwned(
+                ownerId: $0.ownerId, groupId: $0.groupId)
+        } ?? false
+        let group = effective(item.groupId)
+            ?? effective(info?.groupId)
+        let groupOwnedItem: Bool
+        if groupOwnedPrim {
+            groupOwnedItem = isGroupOwned(
+                ownerId: item.ownerId, groupId: group)
+        } else {
+            groupOwnedItem = info == nil && isGroupOwned(
+                ownerId: item.ownerId, groupId: item.groupId)
+        }
+        if agentId != nil {
+            if !canUnpackObject(
+                info, objectOwnerId: objectOwnerId,
+                agentId: agentId,
+                activeGroupId: activeGroupId)
+            {
+                return .notOwner
+            }
+            if groupOwnedItem {
+                if group != activeGroupId {
+                    return .notOwner
+                }
+            } else if let itemOwner = effective(item.ownerId),
+                itemOwner != agentId
+            {
+                return .notOwner
+            }
+        }
+        if item.ownerMask & permCopy == 0 {
+            return groupOwnedPrim || groupOwnedItem
+                ? .noCopyPermission : .eligibleMove
+        }
+        return .eligible
+    }
+}

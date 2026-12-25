@@ -1044,4 +1044,107 @@ final class InventoryUndoStateTests: XCTestCase {
         XCTAssertEqual(ObjectPermissionWirePolicy.allFieldsMask, 0x1F)
     }
 
+    // Session 1938: group-owned permission masks.
+    func testGroupOwnedDefinition1938() {
+        typealias P = GroupOwnedObjectPermissionPolicy
+        let group = UUID()
+        let other = UUID()
+        let zero = GroupOwnedObjectOwnerResolver.nilUUID
+        XCTAssertTrue(P.isGroupOwned(ownerId: nil, groupId: group))
+        XCTAssertTrue(P.isGroupOwned(ownerId: zero, groupId: group))
+        // Deeded: owner == group is group-owned.
+        XCTAssertTrue(P.isGroupOwned(ownerId: group, groupId: group))
+        XCTAssertFalse(P.isGroupOwned(ownerId: other, groupId: group))
+        XCTAssertFalse(P.isGroupOwned(ownerId: nil, groupId: nil))
+        XCTAssertFalse(P.isGroupOwned(ownerId: nil, groupId: zero))
+    }
+
+    func testGroupOwnedCanModify1938() {
+        typealias P = GroupOwnedObjectPermissionPolicy
+        let group = UUID()
+        let agent = UUID()
+        let mod = P.permModify
+        // Owner mask carries group modify rights.
+        var info = ObjectPermissionSnapshot(
+            ownerId: group, groupId: group, ownerMask: mod)
+        XCTAssertTrue(P.canModifyObject(
+            info, agentId: agent, activeGroupId: group))
+        XCTAssertFalse(P.canModifyObject(
+            info, agentId: agent, activeGroupId: UUID()))
+        // Group mask alone does not grant it.
+        info = ObjectPermissionSnapshot(
+            ownerId: group, groupId: group, groupMask: mod)
+        XCTAssertFalse(P.canModifyObject(
+            info, agentId: agent, activeGroupId: group))
+        // Everyone modify wins without the active group.
+        info = ObjectPermissionSnapshot(
+            ownerId: nil, groupId: group, everyoneMask: mod)
+        XCTAssertTrue(P.canModifyObject(
+            info, agentId: agent, activeGroupId: nil))
+        // No masks yet / absent: editable fallback.
+        XCTAssertTrue(P.canModifyObject(
+            ObjectPermissionSnapshot(
+                ownerId: group, groupId: group),
+            agentId: agent, activeGroupId: nil))
+        XCTAssertTrue(P.canModifyObject(
+            nil, agentId: agent, activeGroupId: nil))
+        // Task item: same owner-mask rule at item level.
+        let prim = ObjectPermissionSnapshot(
+            ownerId: group, groupId: group, ownerMask: mod)
+        let item = TaskItemPermissionSnapshot(
+            ownerId: group, groupId: group, ownerMask: mod)
+        XCTAssertTrue(P.canModifyTaskItem(
+            object: prim, item: item,
+            agentId: agent, activeGroupId: group))
+        let groupMaskItem = TaskItemPermissionSnapshot(
+            ownerId: group, groupId: group, groupMask: mod)
+        XCTAssertFalse(P.canModifyTaskItem(
+            object: prim, item: groupMaskItem,
+            agentId: agent, activeGroupId: group))
+    }
+
+    func testGroupOwnedUnpackAndCopy1938() {
+        typealias P = GroupOwnedObjectPermissionPolicy
+        let group = UUID()
+        let agent = UUID()
+        let mod = P.permModify
+        let copy = P.permCopy
+        let prim = ObjectPermissionSnapshot(
+            ownerId: group, groupId: group,
+            ownerMask: mod | copy)
+        XCTAssertTrue(P.canUnpackObject(
+            prim, objectOwnerId: nil,
+            agentId: agent, activeGroupId: group))
+        XCTAssertFalse(P.canUnpackObject(
+            prim, objectOwnerId: nil,
+            agentId: agent, activeGroupId: UUID()))
+        let noCopy = TaskItemPermissionSnapshot(
+            ownerId: group, groupId: group, ownerMask: mod)
+        XCTAssertEqual(
+            P.taskItemCopyEligibility(
+                object: prim, objectOwnerId: nil,
+                item: noCopy, agentId: agent,
+                activeGroupId: group),
+            .noCopyPermission)
+        let copyable = TaskItemPermissionSnapshot(
+            ownerId: group, groupId: group,
+            ownerMask: mod | copy)
+        XCTAssertEqual(
+            P.taskItemCopyEligibility(
+                object: prim, objectOwnerId: nil,
+                item: copyable, agentId: agent,
+                activeGroupId: group),
+            .eligible)
+        // Personal no-copy item is move-eligible instead.
+        let mine = ObjectPermissionSnapshot(
+            ownerId: agent, groupId: nil, ownerMask: mod)
+        let myItem = TaskItemPermissionSnapshot(
+            ownerId: agent, groupId: nil, ownerMask: mod)
+        XCTAssertEqual(
+            P.taskItemCopyEligibility(
+                object: mine, objectOwnerId: agent,
+                item: myItem, agentId: agent),
+            .eligibleMove)
+    }
+
 }
