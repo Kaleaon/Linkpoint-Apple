@@ -313,3 +313,128 @@ enum CompactHeightSheetScrollPolicy {
         ).minHeight ?? requested
     }
 }
+
+// MARK: - Adaptive sheet archetypes (mirror c1056)
+//
+// Android ba299c6d (7ad0d53d) refined creative-studio
+// breakpoints and reclassified overlays (Persona Studio
+// and backup/pose dialogs to creative-studio, thumbnail
+// sheet to content-reader). iOS had no adaptive-sheet
+// seam at all. Contract, in iOS points (touch,
+// single-window phone/tablet; host maps presentation
+// to .sheet detents / trailing overlay / centered
+// modal honouring safe areas, never macOS windows):
+// compact height (<480) always bottom sheet; default
+// always bottom; world-HUD drawer trailing 340/360;
+// content reader trailing 480 / centered 560;
+// creative studio bottom <600, centered
+// min(640, 85% width) single-column 600..<840,
+// trailing min(680, 75% width) two-column 840..<1024,
+// centered 860 two-column >=1024. A positive safe-pane
+// width clamps max width and drops two-column below
+// 600. Garbage dimensions sanitise to bottom sheet.
+// Owed at host wiring: content-reader look-measure
+// clamp, archetype assignment per sheet, scrim choice
+// (world-HUD transparent), presentation rendering.
+enum AdaptiveSheetArchetypePolicy {
+    enum Archetype {
+        case standard
+        case worldHudDrawer
+        case contentReader
+        case creativeStudio
+    }
+
+    enum Presentation {
+        case bottomSheet
+        case trailingSideSheet
+        case centeredModal
+    }
+
+    struct Spec: Equatable {
+        let presentation: Presentation
+        let maxWidthPt: CGFloat?
+        let twoColumn: Bool
+    }
+
+    static let compactHeightMinPt: CGFloat = 480
+    static let tabletMinWidthPt: CGFloat = 600
+    static let studioTwoColumnMinWidthPt: CGFloat = 840
+    static let desktopMinWidthPt: CGFloat = 1024
+
+    static func resolve(
+        archetype: Archetype,
+        windowWidthPt: CGFloat,
+        windowHeightPt: CGFloat = compactHeightMinPt,
+        safePaneWidthPt: CGFloat? = nil
+    ) -> Spec {
+        let bottom = Spec(
+            presentation: .bottomSheet,
+            maxWidthPt: nil, twoColumn: false)
+        guard windowWidthPt.isFinite,
+              windowHeightPt.isFinite,
+              windowWidthPt > 0, windowHeightPt > 0,
+              windowHeightPt >= compactHeightMinPt
+        else { return bottom }
+        let base: Spec
+        switch archetype {
+        case .standard:
+            base = bottom
+        case .worldHudDrawer:
+            if windowWidthPt < tabletMinWidthPt {
+                base = bottom
+            } else if windowWidthPt < desktopMinWidthPt {
+                base = Spec(
+                    presentation: .trailingSideSheet,
+                    maxWidthPt: 340, twoColumn: false)
+            } else {
+                base = Spec(
+                    presentation: .trailingSideSheet,
+                    maxWidthPt: 360, twoColumn: false)
+            }
+        case .contentReader:
+            if windowWidthPt < tabletMinWidthPt {
+                base = bottom
+            } else if windowWidthPt < desktopMinWidthPt {
+                base = Spec(
+                    presentation: .trailingSideSheet,
+                    maxWidthPt: 480, twoColumn: false)
+            } else {
+                base = Spec(
+                    presentation: .centeredModal,
+                    maxWidthPt: 560, twoColumn: false)
+            }
+        case .creativeStudio:
+            if windowWidthPt < tabletMinWidthPt {
+                base = bottom
+            } else if windowWidthPt
+                        < studioTwoColumnMinWidthPt {
+                base = Spec(
+                    presentation: .centeredModal,
+                    maxWidthPt: min(
+                        640, windowWidthPt * 0.85),
+                    twoColumn: false)
+            } else if windowWidthPt < desktopMinWidthPt {
+                base = Spec(
+                    presentation: .trailingSideSheet,
+                    maxWidthPt: min(
+                        680, windowWidthPt * 0.75),
+                    twoColumn: true)
+            } else {
+                base = Spec(
+                    presentation: .centeredModal,
+                    maxWidthPt: 860, twoColumn: true)
+            }
+        }
+        guard let safePaneWidthPt,
+              safePaneWidthPt.isFinite,
+              safePaneWidthPt > 0
+        else { return base }
+        return Spec(
+            presentation: base.presentation,
+            maxWidthPt: base.maxWidthPt.map {
+                min($0, safePaneWidthPt)
+            },
+            twoColumn: base.twoColumn
+                && safePaneWidthPt >= tabletMinWidthPt)
+    }
+}

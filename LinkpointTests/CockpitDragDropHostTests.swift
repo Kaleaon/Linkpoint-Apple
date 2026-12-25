@@ -322,4 +322,63 @@ final class CockpitDragDropHostTests: XCTestCase {
                 measuredGeometry: canonical,
                 measuredPostRailWidthPt: -10), 1024)
     }
+
+    func testAdaptiveSheetArchetype1056() {
+        typealias P = AdaptiveSheetArchetypePolicy
+        func spec(
+            _ a: P.Archetype, _ w: CGFloat,
+            h: CGFloat = 800, safe: CGFloat? = nil
+        ) -> P.Spec {
+            P.resolve(
+                archetype: a, windowWidthPt: w,
+                windowHeightPt: h, safePaneWidthPt: safe)
+        }
+        // Creative-studio refined breakpoints.
+        XCTAssertEqual(
+            spec(.creativeStudio, 599).presentation,
+            .bottomSheet)
+        XCTAssertEqual(
+            spec(.creativeStudio, 600),
+            P.Spec(
+                presentation: .centeredModal,
+                maxWidthPt: 510, twoColumn: false))
+        XCTAssertEqual(
+            spec(.creativeStudio, 839).maxWidthPt, 640)
+        XCTAssertEqual(
+            spec(.creativeStudio, 840),
+            P.Spec(
+                presentation: .trailingSideSheet,
+                maxWidthPt: 630, twoColumn: true))
+        XCTAssertEqual(
+            spec(.creativeStudio, 1023).maxWidthPt, 680)
+        XCTAssertEqual(
+            spec(.creativeStudio, 1024),
+            P.Spec(
+                presentation: .centeredModal,
+                maxWidthPt: 860, twoColumn: true))
+        // Compact height and garbage stay bottom sheet.
+        XCTAssertEqual(
+            spec(.creativeStudio, 1024, h: 479)
+                .presentation, .bottomSheet)
+        XCTAssertEqual(
+            spec(.creativeStudio, .nan).presentation,
+            .bottomSheet)
+        // Safe pane clamps and drops two-column.
+        XCTAssertEqual(
+            spec(.creativeStudio, 900, safe: 500),
+            P.Spec(
+                presentation: .trailingSideSheet,
+                maxWidthPt: 500, twoColumn: false))
+        // Other archetypes.
+        XCTAssertEqual(
+            spec(.contentReader, 700).maxWidthPt, 480)
+        XCTAssertEqual(
+            spec(.contentReader, 1200).presentation,
+            .centeredModal)
+        XCTAssertEqual(
+            spec(.worldHudDrawer, 1200).maxWidthPt, 360)
+        XCTAssertEqual(
+            spec(.standard, 1200).presentation,
+            .bottomSheet)
+    }
 }
