@@ -1940,3 +1940,91 @@ enum AppearanceStore: AccountTextFileStore {
     /// reuses this file.
     static let fileName = "appearance.txt"
 }
+
+// MARK: - Themed control state tokens (s1931)
+
+// Session 1931: high-contrast routing for control
+// state tokens (Android 4c747669). Android found
+// five surfaces resolving ThemedControlStateTokens
+// directly without LocalHighContrastEnabled, so
+// their disabled alpha and contrast floors stayed
+// at standard values in high-contrast mode, and
+// routed them through the remembering resolver
+// that also reads the flag. iOS had no equivalent
+// token type at all: the switch/checkbox/radio/
+// slider rows and the cache-purge row rely on
+// native dimming and .secondary, with no shared
+// disabled alpha or floor table. This is that
+// table, Android-exact, plus the routing rule:
+// resolve from theme OR environment high contrast,
+// never from neither. Host wiring (applying the
+// alpha/floors in the five rows without double-
+// dimming native controls) is queued.
+// UNVERIFIED-ON-APPLE.
+
+struct ThemedControlStateTokens: Equatable {
+    /// Android DISABLED_ALPHA.
+    static let standardDisabledAlpha = 0.45
+    /// Android HIGH_CONTRAST_DISABLED_ALPHA.
+    static let highContrastDisabledAlpha = 0.65
+    /// Android DISABLED_BORDER_MIN_CONTRAST.
+    static let standardDisabledBorderFloor = 2.0
+    /// Android state-layer overlay alphas.
+    static let hoverOverlayAlpha = 0.10
+    static let pressedOverlayAlpha = 0.16
+    static let draggedOverlayAlpha = 0.20
+
+    /// The five surfaces Android 4c747669 rerouted;
+    /// iOS host wiring owes the same five.
+    enum Surface: String, CaseIterable, Equatable {
+        case switchIndicator
+        case checkboxIndicator
+        case radioIndicator
+        case slider
+        case cachePurgeActionRow
+    }
+
+    let highContrast: Bool
+    let disabledAlpha: Double
+    let textFloor: Double
+    let chromeFloor: Double
+    let disabledBorderFloor: Double
+    let disabledContentFloor: Double
+
+    static func resolve(highContrast: Bool) -> ThemedControlStateTokens {
+        ThemedControlStateTokens(
+            highContrast: highContrast,
+            disabledAlpha: highContrast
+                ? highContrastDisabledAlpha
+                : standardDisabledAlpha,
+            textFloor: highContrast
+                ? ColorContrast.wcagAAAText
+                : ColorContrast.wcagAAText,
+            chromeFloor: highContrast
+                ? ColorContrast.wcagHighContrastChrome
+                : ColorContrast.wcagAAChrome,
+            disabledBorderFloor: highContrast
+                ? ColorContrast.wcagHighContrastChrome
+                : standardDisabledBorderFloor,
+            disabledContentFloor: highContrast
+                ? ColorContrast.wcagHighContrastChrome
+                : ColorContrast.wcagAAChrome
+        )
+    }
+
+    /// The 4c747669 routing rule: a surface must
+    /// resolve with the effective flag (theme or
+    /// environment), never silently standard.
+    static func resolve(
+        themeHighContrast: Bool,
+        environmentHighContrast: Bool
+    ) -> ThemedControlStateTokens {
+        resolve(highContrast: themeHighContrast || environmentHighContrast)
+    }
+
+    /// Opacity for a control in the given state;
+    /// enabled controls are never dimmed.
+    func opacity(enabled: Bool) -> Double {
+        enabled ? 1.0 : disabledAlpha
+    }
+}

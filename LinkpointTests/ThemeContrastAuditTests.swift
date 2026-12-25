@@ -746,3 +746,55 @@ final class PaletteTaglineLocalizationTests: XCTestCase {
         )
     }
 }
+
+final class ThemedControlStateTokens1931Tests: XCTestCase {
+    func testStandardTokensMatchAndroid() {
+        let tokens = ThemedControlStateTokens.resolve(highContrast: false)
+        XCTAssertFalse(tokens.highContrast)
+        XCTAssertEqual(tokens.disabledAlpha, 0.45, accuracy: 0.0001)
+        XCTAssertEqual(tokens.textFloor, 4.5, accuracy: 0.0001)
+        XCTAssertEqual(tokens.chromeFloor, 3.0, accuracy: 0.0001)
+        XCTAssertEqual(tokens.disabledBorderFloor, 2.0, accuracy: 0.0001)
+        XCTAssertEqual(tokens.disabledContentFloor, 3.0, accuracy: 0.0001)
+        XCTAssertEqual(tokens.opacity(enabled: true), 1.0, accuracy: 0.0001)
+        XCTAssertEqual(tokens.opacity(enabled: false), 0.45, accuracy: 0.0001)
+    }
+
+    func testHighContrastTokensMatchAndroid() {
+        let tokens = ThemedControlStateTokens.resolve(highContrast: true)
+        XCTAssertTrue(tokens.highContrast)
+        XCTAssertEqual(tokens.disabledAlpha, 0.65, accuracy: 0.0001)
+        XCTAssertEqual(tokens.textFloor, 7.0, accuracy: 0.0001)
+        XCTAssertEqual(tokens.chromeFloor, 4.5, accuracy: 0.0001)
+        XCTAssertEqual(tokens.disabledBorderFloor, 4.5, accuracy: 0.0001)
+        XCTAssertEqual(tokens.disabledContentFloor, 4.5, accuracy: 0.0001)
+        XCTAssertEqual(tokens.opacity(enabled: false), 0.65, accuracy: 0.0001)
+    }
+
+    func testRoutingUsesThemeOrEnvironmentFlag() {
+        XCTAssertFalse(
+            ThemedControlStateTokens.resolve(
+                themeHighContrast: false,
+                environmentHighContrast: false
+            ).highContrast
+        )
+        XCTAssertTrue(
+            ThemedControlStateTokens.resolve(
+                themeHighContrast: true,
+                environmentHighContrast: false
+            ).highContrast
+        )
+        XCTAssertTrue(
+            ThemedControlStateTokens.resolve(
+                themeHighContrast: false,
+                environmentHighContrast: true
+            ).highContrast
+        )
+        XCTAssertEqual(
+            ThemedControlStateTokens.Surface.allCases.count, 5
+        )
+        XCTAssertEqual(ThemedControlStateTokens.hoverOverlayAlpha, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(ThemedControlStateTokens.pressedOverlayAlpha, 0.16, accuracy: 0.0001)
+        XCTAssertEqual(ThemedControlStateTokens.draggedOverlayAlpha, 0.20, accuracy: 0.0001)
+    }
+}
