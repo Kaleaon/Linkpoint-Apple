@@ -551,4 +551,43 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
         XCTAssertEqual(
             policy.strokePlan(borderAlpha: -1)?.alpha, 0)
     }
+
+    func testThemedSurfaceCallerBorder1956() {
+        // Presence from effective, value from style (metro wins).
+        XCTAssertEqual(
+            ThemedSurfaceCallerBorderPolicy.resolve(
+                effectiveBorder: "caller", styleBorder: "metro"),
+            "metro")
+        // No effective border: nil even with a style border.
+        XCTAssertNil(
+            ThemedSurfaceCallerBorderPolicy.resolve(
+                effectiveBorder: String?.none, styleBorder: "metro"))
+        // Effective present, style nil: presence lost downstream.
+        XCTAssertNil(
+            ThemedSurfaceCallerBorderPolicy.resolve(
+                effectiveBorder: "caller", styleBorder: String?.none))
+        XCTAssertNil(
+            ThemedSurfaceCallerBorderPolicy.resolve(
+                effectiveBorder: String?.none,
+                styleBorder: String?.none))
+    }
+
+    func testEntityActionButtonTextLayout1956() {
+        let captured = EntityActionButtonTextLayoutPolicy.plan(
+            currentLabel: "Touch Cube", capturedForLabel: "Touch Cube")
+        XCTAssertTrue(captured.mergedElementSpeaksLabel)
+        XCTAssertTrue(captured.innerLabelHidden)
+        XCTAssertEqual(captured.labelMaxLines, 1)
+        XCTAssertTrue(captured.tailTruncation)
+        XCTAssertTrue(captured.exposeLayoutResult)
+        // No capture yet, and stale capture for a previous label.
+        XCTAssertFalse(
+            EntityActionButtonTextLayoutPolicy.plan(
+                currentLabel: "Touch Cube",
+                capturedForLabel: nil).exposeLayoutResult)
+        XCTAssertFalse(
+            EntityActionButtonTextLayoutPolicy.plan(
+                currentLabel: "Sit Cube",
+                capturedForLabel: "Touch Cube").exposeLayoutResult)
+    }
 }

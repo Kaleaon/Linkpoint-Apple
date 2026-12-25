@@ -2663,3 +2663,30 @@ extension GlossPipBoyRadialPieContrastPolicy {
         )
     }
 }
+
+// MARK: - Themed surface caller border (session 1956)
+
+/// Android wave43 (`a9360ba4`,
+/// `ThemedControlStateTokens.kt` `resolveThemedSurfacePolicy`):
+/// the backdrop policy's `callerBorder` changed from the raw
+/// `effectiveBorder` to
+/// `if (effectiveBorder != null) style.border else null`.
+/// Presence follows the effective (post-suppression,
+/// container-aware) caller border, but the VALUE is the
+/// policy-resolved style border (the metro policy border wins
+/// over the caller's raw stroke). No effective border means
+/// nil even when the style carries a border — that border
+/// reaches the surface through the default-border path, not
+/// the caller path.
+///
+/// Flagged, not hidden: an effective border whose style border
+/// resolves nil loses caller presence downstream (Android
+/// behaviour, preserved here so hosts see the same contract).
+enum ThemedSurfaceCallerBorderPolicy {
+    static func resolve<Border>(
+        effectiveBorder: Border?,
+        styleBorder: Border?
+    ) -> Border? {
+        effectiveBorder == nil ? nil : styleBorder
+    }
+}

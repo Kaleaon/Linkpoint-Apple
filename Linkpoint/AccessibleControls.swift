@@ -5982,3 +5982,49 @@ struct TeleportMilestoneStateLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - Entity action button text layout (session 1956)
+
+/// Android wave43 (`a9360ba4`, `AccessibleControls.kt`
+/// `ThemedEntityActionButton`): the label's `TextLayoutResult`
+/// is captured via `onTextLayout`, remembered keyed by
+/// `actionLabel`, and exposed on the merged button semantics
+/// as `GetTextLayoutResult` only once a result exists. The
+/// inner label keeps `clearAndSetSemantics` (the merged
+/// element already speaks the entity-scoped label), one line,
+/// ellipsis overflow.
+///
+/// iOS translation: VoiceOver has no text-layout-result
+/// action, so the contract carried over is the shape — one
+/// merged accessibility element speaking the entity-scoped
+/// label, inner label hidden from accessibility, single line
+/// with tail truncation, and a captured layout exposed only
+/// when it was captured for the CURRENT label (a stale layout
+/// from a previous label is never exposed).
+enum EntityActionButtonTextLayoutPolicy {
+    struct Plan: Equatable {
+        /// Merged element speaks the entity-scoped label.
+        let mergedElementSpeaksLabel: Bool
+        /// Inner label is hidden from accessibility.
+        let innerLabelHidden: Bool
+        let labelMaxLines: Int
+        /// Tail truncation (Android `TextOverflow.Ellipsis`).
+        let tailTruncation: Bool
+        /// A layout result may be exposed for the current label.
+        let exposeLayoutResult: Bool
+    }
+
+    static func plan(
+        currentLabel: String,
+        capturedForLabel: String?
+    ) -> Plan {
+        Plan(
+            mergedElementSpeaksLabel: true,
+            innerLabelHidden: true,
+            labelMaxLines: 1,
+            tailTruncation: true,
+            exposeLayoutResult: capturedForLabel != nil
+                && capturedForLabel == currentLabel
+        )
+    }
+}
