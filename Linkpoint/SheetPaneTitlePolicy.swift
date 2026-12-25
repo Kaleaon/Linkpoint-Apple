@@ -914,9 +914,14 @@ enum PhototoolsCompactBodyPolicy {
         CompactHeightSheetScrollPolicy
             .compactMinBodyHeight
     /// Compact min body phototools requests.
-    static let compactMinBodyHeightPt: Double =
-        tabBarHeightPt + bodyOverheadPt
-        + usableTabViewportPt
+    /// Android wave42 b8c6698d lowered 160 to 112:
+    /// at a 380pt panel the 160 floor unpinned the
+    /// capture footer. 112 keeps the footer pinned
+    /// and still leaves a 24pt tab viewport at the
+    /// floor (112 - 48 tab bar - 40 overhead); the
+    /// 72pt usable viewport remains the ideal a
+    /// 160pt slot provides, not the request floor.
+    static let compactMinBodyHeightPt: Double = 112
     /// Segmented tab touch-height floor, all styles.
     static let segmentedTabMinTouchHeightPt:
         Double = 48
@@ -943,8 +948,8 @@ enum PhototoolsCompactBodyPolicy {
 
     /// Unpin header/footer into the unified scroll
     /// when a compact-height sheet's phototools
-    /// body slot cannot hold tab bar + overhead +
-    /// usable viewport. Non-compact, opted-out, or
+    /// body slot falls under the 112pt request
+    /// floor. Non-compact, opted-out, or
     /// unmeasured hosts keep pinned chrome here;
     /// the general compact-height policy still
     /// governs bodies without a tab bar.

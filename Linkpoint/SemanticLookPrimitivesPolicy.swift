@@ -3015,6 +3015,11 @@ enum DesktopCameraHudWidthPolicy {
     static let minTouchTargetPt: Double = 48
     static let minClusterScale: Double = 0.75
     static let maxClusterScale: Double = 1.40
+    /// Panel surface border inset (Android wave42
+    /// b8c6698d): without it weighted buttons land
+    /// 1pt short of the scaled touch target at
+    /// 0.75x, so both width floors reserve it.
+    static let panelBorderInsetPt: Double = 2
 
     static func clampClusterScale(
         _ value: Double
@@ -3041,7 +3046,8 @@ enum DesktopCameraHudWidthPolicy {
     }
 
     /// max(scaled 200pt base, 2*padding +
-    /// 3*touch + 2*gridSpacing): the 3-column
+    /// 3*touch + 2*gridSpacing + 2 border inset):
+    /// the 3-column
     /// grid keeps its touch width on spacious
     /// packs; standard pack at 1x stays 200.
     static func minWidthPt(
@@ -3056,11 +3062,13 @@ enum DesktopCameraHudWidthPolicy {
             sanitised(horizontalPaddingPt) * 2
                 + scaledTouchTargetPt(
                     hudScale: scale) * 3
-                + sanitised(gridSpacingPt) * 2)
+                + sanitised(gridSpacingPt) * 2
+                + panelBorderInsetPt)
     }
 
     /// Host floor with unscaled 48pt targets:
-    /// 2*padding + 3*48 + 2*gridSpacing.
+    /// 2*padding + 3*48 + 2*gridSpacing
+    /// + 2 border inset.
     static func hardMinWidthPt(
         gridSpacingPt: Double,
         horizontalPaddingPt: Double =
@@ -3069,6 +3077,7 @@ enum DesktopCameraHudWidthPolicy {
         sanitised(horizontalPaddingPt) * 2
             + minTouchTargetPt * 3
             + sanitised(gridSpacingPt) * 2
+            + panelBorderInsetPt
     }
 
     /// Effective cap: a specified max width is

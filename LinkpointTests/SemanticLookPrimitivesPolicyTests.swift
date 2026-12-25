@@ -2805,11 +2805,13 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
         XCTAssertEqual(P.minWidthPt(
             gridSpacingPt: 4), 200, accuracy: 0.001)
         // Spacious density padding + spacing
-        // outgrow the base: 40 + 144 + 28.
+        // outgrow the base: 40 + 144 + 28 + 2
+        // border inset (Android wave42 b8c6698d).
+        XCTAssertEqual(P.panelBorderInsetPt, 2)
         XCTAssertEqual(P.minWidthPt(
             gridSpacingPt: 14,
             horizontalPaddingPt: 20),
-            212, accuracy: 0.001)
+            214, accuracy: 0.001)
         // Scale clamps 0.75...1.40, garbage 1.
         XCTAssertEqual(P.clampClusterScale(9), 1.4,
                        accuracy: 0.001)
@@ -2820,10 +2822,11 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
         XCTAssertEqual(P.minWidthPt(
             gridSpacingPt: 4, hudScale: 1.4),
             280, accuracy: 0.001)
-        // 0.75x: touch floor holds, grid wins.
+        // 0.75x: touch floor holds, grid wins;
+        // border inset keeps buttons at target.
         XCTAssertEqual(P.minWidthPt(
             gridSpacingPt: 4, hudScale: 0.75),
-            168, accuracy: 0.001)
+            170, accuracy: 0.001)
         XCTAssertEqual(P.scaledTouchTargetPt(
             hudScale: 0.75), 48, accuracy: 0.001)
         // Garbage padding/spacing sanitise.
@@ -2835,17 +2838,17 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
         XCTAssertEqual(P.hardMinWidthPt(
             gridSpacingPt: 14,
             horizontalPaddingPt: 20),
-            212, accuracy: 0.001)
+            214, accuracy: 0.001)
         XCTAssertEqual(P.effectiveMaxWidthPt(
             maxWidthPt: 180, gridSpacingPt: 14,
             horizontalPaddingPt: 20) ?? -1,
-            212, accuracy: 0.001)
+            214, accuracy: 0.001)
         XCTAssertNil(P.effectiveMaxWidthPt(
             maxWidthPt: nil, gridSpacingPt: 4))
         XCTAssertEqual(P.boundedMinWidthPt(
             gridSpacingPt: 14,
             horizontalPaddingPt: 20,
-            maxWidthPt: 180), 212, accuracy: 0.001)
+            maxWidthPt: 180), 214, accuracy: 0.001)
     }
 
     func testHudLayoutPreviewCount1950() {

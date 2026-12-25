@@ -245,8 +245,15 @@ final class SheetPaneTitlePolicyTests: XCTestCase {
 
     func testPhototoolsCompactBody1949() {
         typealias P = PhototoolsCompactBodyPolicy
-        XCTAssertEqual(P.compactMinBodyHeightPt, 160)
+        // Android wave42 b8c6698d: 160 unpinned the
+        // capture footer at a 380pt panel, so the
+        // request floor is 112 (24pt viewport at
+        // the floor); 72 remains the usable ideal.
+        XCTAssertEqual(P.compactMinBodyHeightPt, 112)
         XCTAssertEqual(P.usableTabViewportPt, 72)
+        XCTAssertEqual(
+            P.tabViewportHeightPt(bodySlotHeightPt: 112),
+            24)
         // The Android crush: 77pt slot, 0pt viewport,
         // yet it cleared the old 72pt default.
         XCTAssertEqual(
@@ -262,16 +269,20 @@ final class SheetPaneTitlePolicyTests: XCTestCase {
             P.tabViewportHeightPt(bodySlotHeightPt: .nan),
             0)
         // Compact + crushed slot unpins chrome;
-        // exactly 160 does not need to.
+        // exactly 112 does not need to, and a 159pt
+        // slot no longer unpins (footer stays put).
         XCTAssertTrue(P.shouldUnpinChrome(
             adaptive: true, boundedHeightPt: 360,
             bodySlotHeightPt: 77))
         XCTAssertTrue(P.shouldUnpinChrome(
             adaptive: true, boundedHeightPt: 360,
-            bodySlotHeightPt: 159))
+            bodySlotHeightPt: 111))
         XCTAssertFalse(P.shouldUnpinChrome(
             adaptive: true, boundedHeightPt: 360,
-            bodySlotHeightPt: 160))
+            bodySlotHeightPt: 112))
+        XCTAssertFalse(P.shouldUnpinChrome(
+            adaptive: true, boundedHeightPt: 360,
+            bodySlotHeightPt: 159))
         // Non-compact / opted-out / unmeasured: no.
         XCTAssertFalse(P.shouldUnpinChrome(
             adaptive: true, boundedHeightPt: 480,
