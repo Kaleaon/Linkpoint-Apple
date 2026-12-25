@@ -668,4 +668,61 @@ final class SheetArchetypeAssignment1943Tests:
             XCTAssertEqual(flat.truncation, .tail)
         }
     }
+
+    func testEntityHeaderTrailingStack1947() {
+        typealias P = EntityHeaderTrailingStackPolicy
+        // Narrow pane in a wide window stacks: the
+        // ba59d461 regression case.
+        let pane = P.decision(
+            windowWidthPt: 600, paneWidthPt: 320,
+            textScale: 1.0, hasTrailing: true)
+        XCTAssertEqual(pane.layout, .stackedTrailing)
+        XCTAssertTrue(pane.effectiveUltraCompact)
+        XCTAssertTrue(pane.trailingFullWidthRow)
+        XCTAssertTrue(pane.leadingStaysWithTitle)
+        XCTAssertTrue(pane.titleTakesRemainder)
+        // At the breakpoint the pane is not narrow.
+        XCTAssertEqual(
+            P.decision(
+                windowWidthPt: 600, paneWidthPt: 360,
+                textScale: 1.0, hasTrailing: true).layout,
+            .inline)
+        XCTAssertEqual(
+            P.decision(
+                windowWidthPt: 600, paneWidthPt: 359.9,
+                textScale: 1.49, hasTrailing: true).layout,
+            .stackedTrailing)
+        // Narrow window and large font still stack.
+        XCTAssertEqual(
+            P.decision(
+                windowWidthPt: 320, paneWidthPt: 600,
+                textScale: 1.0, hasTrailing: true).layout,
+            .stackedTrailing)
+        XCTAssertEqual(
+            P.decision(
+                windowWidthPt: 600, paneWidthPt: nil,
+                textScale: 1.5, hasTrailing: true).layout,
+            .stackedTrailing)
+        // No trailing content: inline always, even
+        // though ultra-compact still reports true.
+        let bare = P.decision(
+            windowWidthPt: 600, paneWidthPt: 320,
+            textScale: 1.0, hasTrailing: false)
+        XCTAssertEqual(bare.layout, .inline)
+        XCTAssertTrue(bare.effectiveUltraCompact)
+        XCTAssertFalse(bare.trailingFullWidthRow)
+        // Garbage widths never stack on width alone.
+        for bad in [CGFloat(0), -10, .nan, .infinity] {
+            XCTAssertEqual(
+                P.decision(
+                    windowWidthPt: 600, paneWidthPt: bad,
+                    textScale: 1.0, hasTrailing: true).layout,
+                .inline)
+        }
+        XCTAssertEqual(
+            P.decision(
+                windowWidthPt: nil, paneWidthPt: nil,
+                textScale: nil, hasTrailing: true).layout,
+            .inline)
+    }
 }

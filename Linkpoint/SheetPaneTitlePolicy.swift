@@ -820,3 +820,62 @@ enum SheetCrushHardeningPolicy {
             truncation: .tail)
     }
 }
+
+// Session 1947 (Android ba59d461): entity-header
+// trailing content stacks by measured PANE width,
+// not window width alone. In a narrow split /
+// dual-pane sheet inside a wide window, an uncapped
+// trailing slot starved the weighted title column
+// to zero. iOS hosts measure the local pane
+// (GeometryReader / layout width), never the scene
+// window, and consult this decision: effective
+// ultra-compact is window < 360 pt OR pane < 360 pt
+// OR textScale >= 1.5 (the s1946 threshold).
+// Garbage widths (nil, <= 0, NaN, infinite -- an
+// unbounded pane) never stack on width alone; with
+// no trailing content the inline row always stands.
+// UNVERIFIED-ON-APPLE.
+enum EntityHeaderTrailingStackPolicy {
+    static let ultraCompactWidthBreakpointPt: CGFloat = 360
+    static let largeFontThreshold: CGFloat = 1.5
+
+    enum Layout: Equatable {
+        case inline
+        case stackedTrailing
+    }
+
+    struct Decision: Equatable {
+        let layout: Layout
+        let effectiveUltraCompact: Bool
+        let titleTakesRemainder: Bool
+        let leadingStaysWithTitle: Bool
+        let trailingFullWidthRow: Bool
+    }
+
+    private static func isNarrow(_ widthPt: CGFloat?) -> Bool {
+        widthPt.map {
+            $0.isFinite && $0 > 0
+                && $0 < ultraCompactWidthBreakpointPt
+        } ?? false
+    }
+
+    static func decision(
+        windowWidthPt: CGFloat?,
+        paneWidthPt: CGFloat?,
+        textScale: CGFloat?,
+        hasTrailing: Bool
+    ) -> Decision {
+        let largeFont = textScale.map {
+            $0.isFinite && $0 >= largeFontThreshold
+        } ?? false
+        let ultra = isNarrow(windowWidthPt)
+            || isNarrow(paneWidthPt) || largeFont
+        let stacked = ultra && hasTrailing
+        return Decision(
+            layout: stacked ? .stackedTrailing : .inline,
+            effectiveUltraCompact: ultra,
+            titleTakesRemainder: true,
+            leadingStaysWithTitle: true,
+            trailingFullWidthRow: stacked)
+    }
+}
