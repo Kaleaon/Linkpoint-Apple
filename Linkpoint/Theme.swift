@@ -212,6 +212,64 @@ enum ColorContrast {
         return ensureMinContrast(fg: preferred, bg: container, minRatio: minRatio)
     }
 
+    /// Frutiger Aero upper specular gloss peak weight for a base
+    /// luminance (Android ColorContrast.aeroGlossUpperPeak):
+    /// dark surfaces cap at 0.14, mid-tones dip to 0.05 so
+    /// saturated fills do not cross the white/black dead zone,
+    /// light surfaces cap at 0.22.
+    static func aeroGlossUpperPeak(baseLuminance: Double) -> Double {
+        func smoothstep(_ edge0: Double, _ edge1: Double, _ value: Double) -> Double {
+            let t = min(max((value - edge0) / (edge1 - edge0), 0), 1)
+            return t * t * (3.0 - 2.0 * t)
+        }
+        if baseLuminance < 0.20 {
+            let factor = smoothstep(0.04, 0.14, baseLuminance)
+            return 0.14 + (0.05 - 0.14) * factor
+        }
+        let factor = smoothstep(0.20, 0.50, baseLuminance)
+        return 0.05 + (0.22 - 0.05) * factor
+    }
+
+    /// Worst-case opaque surface across the upper specular gloss
+    /// band: base blended toward highlight at the peak weight.
+    static func aeroGlossCompositedSurface(
+        base: LinkpointRGB, highlight: LinkpointRGB
+    ) -> LinkpointRGB {
+        blend(
+            base, highlight,
+            fraction: aeroGlossUpperPeak(
+                baseLuminance: relativeLuminance(base)
+            )
+        )
+    }
+
+    /// Best legible foreground on a glossed container: keeps
+    /// `preferred` (else `alternate`) only if it meets
+    /// `minRatio` against BOTH the unglossed base and the
+    /// peak-glossed surface, otherwise adjusts `preferred`
+    /// against both (Android bestOnGlossedColor).
+    static func bestOnGlossedColor(
+        base: LinkpointRGB, highlight: LinkpointRGB,
+        preferred: LinkpointRGB, alternate: LinkpointRGB? = nil,
+        minRatio: Double = wcagAAText
+    ) -> LinkpointRGB {
+        let glossed = aeroGlossCompositedSurface(
+            base: base, highlight: highlight
+        )
+        if contrastRatio(preferred, base) >= minRatio,
+            contrastRatio(preferred, glossed) >= minRatio {
+            return preferred
+        }
+        if let alternate,
+            contrastRatio(alternate, base) >= minRatio,
+            contrastRatio(alternate, glossed) >= minRatio {
+            return alternate
+        }
+        return ensureMinContrastAgainstBoth(
+            preferred, bg1: base, bg2: glossed, minRatio: minRatio
+        )
+    }
+
     private static func searchToward(
         _ fg: LinkpointRGB, _ target: LinkpointRGB, _ bg: LinkpointRGB, _ minRatio: Double
     ) -> LinkpointRGB? {
@@ -2197,6 +2255,107 @@ enum FrostedRadialPieContrastPolicy {
                 foreground,
                 backgrounds: envelope,
                 minRatio: textFloor(highContrast: highContrast)
+            )
+        )
+    }
+}
+
+// MARK: - Gloss / Pip-Boy radial pie high-contrast floors
+// (session 1937, mirror cycle 1051 spec)
+
+// Android b4571eaf: resolveRadialPieSliceColors raised the
+// gloss and Pip-Boy branches to the same high-contrast floors
+// the frosted branch got in a5f1b0d6 (text 7.0 / chrome 4.5,
+// AA 4.5 / 3.0 otherwise). Gloss active/inactive label ink
+// goes through bestOnGlossedColor at textFloor (base AND
+// peak-glossed surface); Pip-Boy strokes ensure chromeFloor
+// against all six slice backdrops (inactive opaque/black/
+// white, then active opaque/black/white) while active text
+// ensures textFloor against the active partition only and
+// inactive text against the inactive partition only.
+// Disabled colours stay with ThemedControlStateTokens.
+//
+// iOS has no radial pie host or gloss/Pip-Boy tint builders
+// yet, so this is the pure seam that host must call: it
+// passes the effective high-contrast flag (theme OR
+// linkpointHighContrast environment -- Android's live caller
+// still omits it, the c1051 defect iOS must not copy),
+// supplies opaque gloss bases + highlight and the six
+// host-composited Pip-Boy backdrops in Android order, and
+// applies disabled tokens itself. The gloss outer rim is
+// NOT raised to chromeFloor on Android; that gap is flagged,
+// not silently fixed here. UNVERIFIED-ON-APPLE.
+
+enum GlossPipBoyRadialPieContrastPolicy {
+    struct PipBoyColors: Equatable {
+        let activeStroke: LinkpointRGB
+        let inactiveStroke: LinkpointRGB
+        let activeText: LinkpointRGB
+        let inactiveText: LinkpointRGB
+    }
+
+    /// Shared floors: one definition, via the frosted policy.
+    static func textFloor(highContrast: Bool) -> Double {
+        FrostedRadialPieContrastPolicy.textFloor(
+            highContrast: highContrast
+        )
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        FrostedRadialPieContrastPolicy.chromeFloor(
+            highContrast: highContrast
+        )
+    }
+
+    /// Gloss slice label ink at the text floor. Active slices
+    /// prefer onPrimaryContainer (alternate onSurface);
+    /// inactive slices swap the pair -- the host passes the
+    /// pair in that order.
+    static func resolveGlossText(
+        base: LinkpointRGB, highlight: LinkpointRGB,
+        preferred: LinkpointRGB, alternate: LinkpointRGB?,
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        ColorContrast.bestOnGlossedColor(
+            base: base, highlight: highlight,
+            preferred: preferred, alternate: alternate,
+            minRatio: textFloor(highContrast: highContrast)
+        )
+    }
+
+    /// Pip-Boy slice strokes and label ink. `backdrops` is
+    /// Android's six in order: inactive opaque, inactive over
+    /// black, inactive over white, active opaque, active over
+    /// black, active over white. A malformed count falls back
+    /// to ensuring every colour against every backdrop rather
+    /// than trusting a partition that is not there.
+    static func resolvePipBoy(
+        backdrops: [LinkpointRGB],
+        activeStroke: LinkpointRGB,
+        inactiveStroke: LinkpointRGB,
+        activeText: LinkpointRGB,
+        inactiveText: LinkpointRGB,
+        highContrast: Bool
+    ) -> PipBoyColors {
+        let chrome = chromeFloor(highContrast: highContrast)
+        let text = textFloor(highContrast: highContrast)
+        let inactiveBackdrops = backdrops.count == 6
+            ? Array(backdrops[0 ..< 3]) : backdrops
+        let activeBackdrops = backdrops.count == 6
+            ? Array(backdrops[3 ..< 6]) : backdrops
+        return PipBoyColors(
+            activeStroke: ColorContrast.ensureMinContrastAgainstAll(
+                activeStroke, backgrounds: backdrops, minRatio: chrome
+            ),
+            inactiveStroke: ColorContrast.ensureMinContrastAgainstAll(
+                inactiveStroke, backgrounds: backdrops, minRatio: chrome
+            ),
+            activeText: ColorContrast.ensureMinContrastAgainstAll(
+                activeText, backgrounds: activeBackdrops, minRatio: text
+            ),
+            inactiveText: ColorContrast.ensureMinContrastAgainstAll(
+                inactiveText, backgrounds: inactiveBackdrops,
+                minRatio: text
             )
         )
     }

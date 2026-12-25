@@ -1040,4 +1040,88 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
         XCTAssertEqual(off.strokeAlpha, 0.16)
         XCTAssertEqual(off.text, onSurface)
     }
+
+    func testGlossPipBoyRadialPieHighContrast1937() {
+        // Floors are the shared frosted definition.
+        XCTAssertEqual(
+            GlossPipBoyRadialPieContrastPolicy.textFloor(
+                highContrast: true
+            ),
+            ColorContrast.wcagAAAText
+        )
+        XCTAssertEqual(
+            GlossPipBoyRadialPieContrastPolicy.chromeFloor(
+                highContrast: true
+            ),
+            ColorContrast.wcagHighContrastChrome
+        )
+        XCTAssertEqual(
+            GlossPipBoyRadialPieContrastPolicy.textFloor(
+                highContrast: false
+            ),
+            ColorContrast.wcagAAText
+        )
+        // Gloss ink clears 7.0 against base AND peak gloss.
+        let base = LinkpointRGB(hex: 0xFF10202E)
+        let highlight = LinkpointRGB.white
+        let glossed = ColorContrast.aeroGlossCompositedSurface(
+            base: base, highlight: highlight
+        )
+        let ink = GlossPipBoyRadialPieContrastPolicy
+            .resolveGlossText(
+                base: base, highlight: highlight,
+                preferred: LinkpointRGB(hex: 0xFF808080),
+                alternate: LinkpointRGB(hex: 0xFF9A9A9A),
+                highContrast: true
+            )
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(ink, base),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(ink, glossed),
+            ColorContrast.wcagAAAText - 0.01
+        )
+        // Pip-Boy: strokes 4.5 against all six backdrops,
+        // text 7.0 against its own partition.
+        let backdrops = [
+            LinkpointRGB(hex: 0xFF0A140A),
+            LinkpointRGB.black,
+            LinkpointRGB(hex: 0xFF1A2A1A),
+            LinkpointRGB(hex: 0xFF123012),
+            LinkpointRGB(hex: 0xFF0A200A),
+            LinkpointRGB(hex: 0xFF1E3A1E),
+        ]
+        let pip = GlossPipBoyRadialPieContrastPolicy
+            .resolvePipBoy(
+                backdrops: backdrops,
+                activeStroke: LinkpointRGB(hex: 0xFF3A7A3A),
+                inactiveStroke: LinkpointRGB(hex: 0xFF2E5E2E),
+                activeText: LinkpointRGB(hex: 0xFF7AB87A),
+                inactiveText: LinkpointRGB(hex: 0xFF6AA86A),
+                highContrast: true
+            )
+        for bg in backdrops {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(pip.activeStroke, bg),
+                ColorContrast.wcagHighContrastChrome - 0.01
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(pip.inactiveStroke, bg),
+                ColorContrast.wcagHighContrastChrome - 0.01
+            )
+        }
+        for bg in backdrops[3 ..< 6] {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(pip.activeText, bg),
+                ColorContrast.wcagAAAText - 0.01
+            )
+        }
+        for bg in backdrops[0 ..< 3] {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(pip.inactiveText, bg),
+                ColorContrast.wcagAAAText - 0.01
+            )
+        }
+    }
 }
