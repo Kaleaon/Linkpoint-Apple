@@ -2580,3 +2580,42 @@ final class SheetChromeChamfer1810Tests: XCTestCase {
         )
     }
 }
+
+// Session 1923: tab-row indicator suppression
+// (Android b50feb83).
+final class TabIndicatorSuppression1923Tests: XCTestCase {
+    func testRetroBevelAquaGlossHideIndicator() {
+        for key in ["win95", "winamp", "mac_aqua",
+                    "frutiger_aero"] {
+            XCTAssertEqual(
+                SurfaceChromePolicy.showTabIndicator(
+                    forLayoutKey: key), false, key)
+        }
+        XCTAssertTrue(SurfaceChromePolicy
+            .usesRetroBevelChrome(forLayoutKey: "win95"))
+        XCTAssertTrue(SurfaceChromePolicy
+            .usesRetroBevelChrome(forLayoutKey: "winamp"))
+    }
+
+    func testSkeuomorphAndOthersKeepIndicator() {
+        // Tactile bevel is not retro bevel chrome.
+        XCTAssertFalse(SurfaceChromePolicy
+            .usesRetroBevelChrome(forLayoutKey: "skeuomorph"))
+        for key in ["skeuomorph", "terminal", "pipboy",
+                    "metro", "liquid_glass", "orbital",
+                    "compact", "m3_expressive", "lcars"] {
+            XCTAssertEqual(
+                SurfaceChromePolicy.showTabIndicator(
+                    forLayoutKey: key), true, key)
+        }
+    }
+
+    func testUnknownAndNilKeysAreNil() {
+        XCTAssertNil(SurfaceChromePolicy.showTabIndicator(
+            forLayoutKey: "no_such_pack"))
+        XCTAssertNil(SurfaceChromePolicy.showTabIndicator(
+            forLayoutKey: nil))
+        XCTAssertFalse(SurfaceChromePolicy
+            .usesRetroBevelChrome(forLayoutKey: nil))
+    }
+}

@@ -2879,3 +2879,43 @@ func resolveDesktopShortcutAction(
     }
     return nil
 }
+
+// Session 1923: themed tab-row indicator suppression
+// (Android b50feb83). Android resolveThemedTabRowStyle
+// sets showIndicator = !usesRetroBevelChrome() &&
+// surfaceTreatment != AQUA_PORCELAIN && != GLOSS, for
+// every seg style (pivot/text/default, fixed and
+// scrollable rows alike): the selected tab's own
+// bevel/aqua/gloss chrome carries selection, so the
+// Material underline would double-mark it.
+// usesRetroBevelChrome is BEVEL surface with
+// WINAMP_CLASSIC or WIN95_CLASSIC nav chrome --
+// skeuomorph's tactile bevel is NOT retro and keeps
+// its indicator. iOS is key-keyed like the s1768
+// tables; unknown/nil keys resolve nil (no guessed
+// chrome). Host tab rows consume this; rendering the
+// indicator itself is the caller's. UNVERIFIED-ON-APPLE.
+
+extension SurfaceChromePolicy {
+    /// Android `usesRetroBevelChrome`, key-keyed:
+    /// bevel surface on the win95/winamp packs only.
+    static func usesRetroBevelChrome(
+        forLayoutKey key: String?
+    ) -> Bool {
+        surfaceTreatment(forLayoutKey: key) == .bevel
+            && (key == "win95" || key == "winamp")
+    }
+
+    /// Android ThemedTabRowStyle.showIndicator,
+    /// key-keyed. Nil for unknown/nil keys.
+    static func showTabIndicator(
+        forLayoutKey key: String?
+    ) -> Bool? {
+        guard let treatment =
+            surfaceTreatment(forLayoutKey: key)
+        else { return nil }
+        return !usesRetroBevelChrome(forLayoutKey: key)
+            && treatment != .aquaPorcelain
+            && treatment != .gloss
+    }
+}
