@@ -152,4 +152,94 @@ final class SheetPaneTitlePolicyTests: XCTestCase {
             P.maxHeight(windowHeight: 800, topSafeInset: .nan),
             800)
     }
+
+    func testCompactHeightSheetScroll1941() {
+        typealias P = CompactHeightSheetScrollPolicy
+        XCTAssertEqual(P.compactHeightThreshold, 480)
+        XCTAssertEqual(P.compactMinBodyHeight, 72)
+        // Adaptive by default; explicit opt-out wins
+        // for independently scrolling bodies.
+        XCTAssertTrue(P.resolveAdaptive(explicit: nil))
+        XCTAssertTrue(P.resolveAdaptive(explicit: true))
+        XCTAssertFalse(P.resolveAdaptive(explicit: false))
+        // Unified scroll only bounded + under 480.
+        XCTAssertTrue(P.useUnifiedScroll(
+            adaptive: true, boundedHeight: 479))
+        XCTAssertFalse(P.useUnifiedScroll(
+            adaptive: true, boundedHeight: 480))
+        XCTAssertFalse(P.useUnifiedScroll(
+            adaptive: true, boundedHeight: 800))
+        XCTAssertFalse(P.useUnifiedScroll(
+            adaptive: false, boundedHeight: 300))
+        XCTAssertFalse(P.useUnifiedScroll(
+            adaptive: true, boundedHeight: nil))
+        XCTAssertFalse(P.useUnifiedScroll(
+            adaptive: true, boundedHeight: .infinity))
+        XCTAssertFalse(P.useUnifiedScroll(
+            adaptive: true, boundedHeight: -1))
+        // Scroll on if body asked or unified kicked in.
+        XCTAssertTrue(P.enableVerticalScroll(
+            scrollableBody: true, unifiedScroll: false))
+        XCTAssertTrue(P.enableVerticalScroll(
+            scrollableBody: false, unifiedScroll: true))
+        XCTAssertFalse(P.enableVerticalScroll(
+            scrollableBody: false, unifiedScroll: false))
+    }
+
+    func testCompactHeightClampBounds1941() {
+        typealias P = CompactHeightSheetScrollPolicy
+        var b = P.clampHeightBounds(
+            availableHeight: 300, minHeight: 400,
+            maxHeight: 600)
+        XCTAssertEqual(b.minHeight, 300)
+        XCTAssertEqual(b.maxHeight, 300)
+        b = P.clampHeightBounds(
+            availableHeight: 300, minHeight: 100,
+            maxHeight: 600)
+        XCTAssertEqual(b.minHeight, 100)
+        XCTAssertEqual(b.maxHeight, 300)
+        b = P.clampHeightBounds(
+            availableHeight: 300, minHeight: nil,
+            maxHeight: nil)
+        XCTAssertNil(b.minHeight)
+        XCTAssertEqual(b.maxHeight, 300)
+        // Unbounded viewport: bounds unchanged.
+        b = P.clampHeightBounds(
+            availableHeight: nil, minHeight: 100,
+            maxHeight: 600)
+        XCTAssertEqual(b.minHeight, 100)
+        XCTAssertEqual(b.maxHeight, 600)
+        b = P.clampHeightBounds(
+            availableHeight: .infinity, minHeight: 100,
+            maxHeight: 600)
+        XCTAssertEqual(b.maxHeight, 600)
+        // Negative available/bounds sanitise to 0.
+        b = P.clampHeightBounds(
+            availableHeight: -50, minHeight: 100,
+            maxHeight: 600)
+        XCTAssertEqual(b.minHeight, 0)
+        XCTAssertEqual(b.maxHeight, 0)
+        b = P.clampHeightBounds(
+            availableHeight: 300, minHeight: -10,
+            maxHeight: -5)
+        XCTAssertEqual(b.minHeight, 0)
+        XCTAssertEqual(b.maxHeight, 0)
+    }
+
+    func testCompactMinBodyHeight1941() {
+        typealias P = CompactHeightSheetScrollPolicy
+        XCTAssertEqual(
+            P.effectiveMinBodyHeight(availableHeight: 800),
+            72)
+        XCTAssertEqual(
+            P.effectiveMinBodyHeight(availableHeight: 50),
+            50)
+        XCTAssertEqual(
+            P.effectiveMinBodyHeight(availableHeight: nil),
+            72)
+        XCTAssertEqual(
+            P.effectiveMinBodyHeight(
+                availableHeight: 300, requested: 400),
+            300)
+    }
 }

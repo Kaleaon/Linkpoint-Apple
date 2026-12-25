@@ -199,3 +199,117 @@ enum BottomSheetTopInsetPolicy {
             paneTopOffset: paneTopOffset), 0)
     }
 }
+
+// MARK: - Compact-height adaptive sheet scrolling
+// (session 1941, Android 60f251cc + cb32bfda)
+
+// Android 60f251cc enabled compact-height adaptive
+// scrolling BY DEFAULT in the shared sheet chrome:
+// ThemedBottomSheet (both overloads) and
+// ThemedToolPanel default compactHeightScrollAdaptive
+// to true instead of mirroring scrollableBody, the
+// title-less branch gained unified scroll when the
+// bounded height is under COMPACT_HEIGHT_MIN_DP
+// (480dp), and clampHeightBoundsToViewport keeps
+// hardcoded min/max height floors from clipping
+// controls on compact-height landscape or IME-open
+// screens. cb32bfda then reconciled: bodies that
+// already scroll independently (bounded lazy lists
+// with pinned controls) opt OUT explicitly rather
+// than nesting a second parent scroll.
+//
+// iOS audit at 2be61deb: no compact-height seam at
+// all (code search 0); SheetChromeModifier has no
+// scroll/height policy. This is that seam, pure and
+// host-applied: the sheet host measures its bounded
+// height (GeometryReader), asks useUnifiedScroll,
+// and wraps the body in one ScrollView only then --
+// never a nested scroll around a body that already
+// scrolls (that body passes adaptive: false, the
+// cb32bfda opt-out). Height bounds go through
+// clampHeightBounds before any .frame(minHeight:
+// maxHeight:) so a floor taller than the visible
+// sheet can never clip its own controls.
+// UNVERIFIED-ON-APPLE.
+enum CompactHeightSheetScrollPolicy {
+    /// Bounded height under this is compact-height
+    /// (Android COMPACT_HEIGHT_MIN_DP, dp == pt here).
+    static let compactHeightThreshold: Double = 480
+    /// Minimum body height the chrome tries to keep
+    /// (Android COMPACT_CHROME_MIN_BODY_HEIGHT_DP);
+    /// still clamped to the viewport, never forced.
+    static let compactMinBodyHeight: Double = 72
+
+    /// Adaptive unless the host explicitly opts out.
+    /// The default no longer mirrors scrollableBody:
+    /// a non-scrolling body on a short sheet is
+    /// exactly the clipping case. Independently
+    /// scrolling bodies pass false explicitly.
+    static func resolveAdaptive(explicit: Bool?) -> Bool {
+        explicit ?? true
+    }
+
+    /// One unified parent scroll only when adaptive
+    /// and the measured height is bounded (finite,
+    /// non-negative) and under the threshold.
+    /// Unbounded/unknown height never unifies: the
+    /// body keeps its own layout, as Android's
+    /// hasBoundedHeight guard requires.
+    static func useUnifiedScroll(
+        adaptive: Bool, boundedHeight: Double?
+    ) -> Bool {
+        guard adaptive, let boundedHeight,
+            boundedHeight.isFinite, boundedHeight >= 0
+        else { return false }
+        return boundedHeight < compactHeightThreshold
+    }
+
+    /// Vertical scrolling is on when the body asked
+    /// for it OR compact-height unification kicked
+    /// in (Android enableVerticalScroll).
+    static func enableVerticalScroll(
+        scrollableBody: Bool, unifiedScroll: Bool
+    ) -> Bool {
+        scrollableBody || unifiedScroll
+    }
+
+    /// Clamp min/max height bounds to the available
+    /// viewport height. Unknown/unbounded available
+    /// height returns the bounds unchanged (Android
+    /// Unspecified/Infinity). Otherwise the max
+    /// never exceeds the viewport and the min never
+    /// exceeds the max. iOS adaptation: negative
+    /// bounds sanitise to 0 -- SwiftUI frame heights
+    /// cannot be negative, where Compose coerced
+    /// only against the viewport.
+    static func clampHeightBounds(
+        availableHeight: Double?,
+        minHeight: Double?,
+        maxHeight: Double?
+    ) -> (minHeight: Double?, maxHeight: Double?) {
+        guard let availableHeight, availableHeight.isFinite
+        else { return (minHeight, maxHeight) }
+        let bounded = max(0, availableHeight)
+        let effectiveMax = maxHeight.map {
+            min(max(0, $0), bounded)
+        } ?? bounded
+        let effectiveMin = minHeight.map {
+            min(max(0, $0), effectiveMax)
+        }
+        return (effectiveMin, effectiveMax)
+    }
+
+    /// The min body height actually enforceable in
+    /// this viewport: the requested floor (default
+    /// compactMinBodyHeight) clamped down, never
+    /// forced past the visible sheet.
+    static func effectiveMinBodyHeight(
+        availableHeight: Double?,
+        requested: Double = compactMinBodyHeight
+    ) -> Double {
+        clampHeightBounds(
+            availableHeight: availableHeight,
+            minHeight: requested, maxHeight: nil
+        ).minHeight ?? requested
+    }
+}
