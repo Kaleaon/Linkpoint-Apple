@@ -945,4 +945,14 @@ enum ChatTranscriptRowBorderPolicy {
                 && !isActiveSearchMessage
                 ? .exactToken : .contrastClamped)
     }
+
+    /// Android ae1678ac: the exact-token (Pip-Boy,
+    /// non-active-search) route is
+    /// `borderStroke(enforceContrast = false)`; every
+    /// other row takes the default contrast-clamped
+    /// route. Hosts pass this straight to
+    /// `InteractiveBorderStrokePolicy.plan`.
+    static func enforceContrast(for route: Route) -> Bool {
+        route == .contrastClamped
+    }
 }

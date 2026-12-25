@@ -690,4 +690,81 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
                     card: .box,
                     cardShadowElevationPt: .nan))
     }
+
+    func testInteractiveBorderStroke1069() {
+        typealias P = InteractiveBorderStrokePolicy
+        // Exact-token arm: enforceContrast false preserves
+        // the pinned colour, whatever else is supplied.
+        XCTAssertTrue(
+            P.plan(enforceContrast: false).preserveExactColor)
+        XCTAssertTrue(
+            P.plan(
+                enforceContrast: false, hasContainer: true
+            ).preserveExactColor)
+        // Transparent / unspecified short-circuit even
+        // under enforcement.
+        XCTAssertTrue(
+            P.plan(colorKind: .transparent).preserveExactColor)
+        XCTAssertTrue(
+            P.plan(colorKind: .unspecified).preserveExactColor)
+        // Default specified border: clamped at AA chrome
+        // against card-contrast then panel, opaque kept.
+        let plain = P.plan()
+        XCTAssertFalse(plain.preserveExactColor)
+        XCTAssertEqual(plain.minRatio, 3.0)
+        XCTAssertFalse(plain.clampOpaque)
+        XCTAssertEqual(
+            plain.backgrounds,
+            [.cardContrastSurface, .panelSurface])
+        // Container or extras: extras first, clampOpaque
+        // defaults on; explicit value wins both ways.
+        let withContainer = P.plan(hasContainer: true)
+        XCTAssertTrue(withContainer.clampOpaque)
+        XCTAssertEqual(
+            withContainer.backgrounds,
+            [.resolvedExtras, .cardContrastSurface,
+             .panelSurface])
+        XCTAssertTrue(
+            P.plan(hasExtraBackgrounds: true).clampOpaque)
+        XCTAssertFalse(
+            P.plan(hasContainer: true, clampOpaque: false)
+                .clampOpaque)
+        XCTAssertTrue(P.plan(clampOpaque: true).clampOpaque)
+        // Chat-row route mapping (ae1678ac).
+        XCTAssertFalse(
+            ChatTranscriptRowBorderPolicy.enforceContrast(
+                for: .exactToken))
+        XCTAssertTrue(
+            ChatTranscriptRowBorderPolicy.enforceContrast(
+                for: .contrastClamped))
+        // Extras-only retry gate.
+        XCTAssertTrue(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: true, clampOpaque: true,
+                colorAlpha: 1, anyExtraBelowMinRatio: true))
+        XCTAssertTrue(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: true, clampOpaque: false,
+                colorAlpha: 0.5, anyExtraBelowMinRatio: true))
+        XCTAssertFalse(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: true, clampOpaque: false,
+                colorAlpha: 1, anyExtraBelowMinRatio: true))
+        XCTAssertFalse(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: true, clampOpaque: true,
+                colorAlpha: 0, anyExtraBelowMinRatio: true))
+        XCTAssertFalse(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: false, clampOpaque: true,
+                colorAlpha: 0.5, anyExtraBelowMinRatio: true))
+        XCTAssertFalse(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: true, clampOpaque: true,
+                colorAlpha: 0.5, anyExtraBelowMinRatio: false))
+        XCTAssertFalse(
+            P.shouldRetryExtrasOnly(
+                hasResolvedExtras: true, clampOpaque: false,
+                colorAlpha: .nan, anyExtraBelowMinRatio: true))
+    }
 }

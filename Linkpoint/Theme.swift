@@ -2690,3 +2690,98 @@ enum ThemedSurfaceCallerBorderPolicy {
         effectiveBorder == nil ? nil : styleBorder
     }
 }
+
+// MARK: - Interactive border stroke (mirror cycle 1069)
+
+/// Android `ae1678ac` last arm + `ResolvedLook.borderStroke`
+/// / `resolveInteractiveBorderColor` (LookResolver.kt):
+/// the Pip-Boy chat row now calls
+/// `look.borderStroke(..., enforceContrast = false)`,
+/// which short-circuits and returns the exact pinned
+/// token colour instead of contrast-clamping its alpha.
+/// The s1957 chat-row plan already names that route
+/// (`exactToken` vs `contrastClamped`); this policy is
+/// the generic host seam behind it, so a host never
+/// re-derives the short-circuit or the clamp defaults.
+///
+/// Contract, in Android order:
+/// - `enforceContrast == false`, a transparent colour,
+///   or an unspecified colour preserves the colour
+///   EXACTLY (no alpha raise, no lightness clamp).
+///   iOS `LinkpointRGB` is opaque and cannot represent
+///   transparent/unspecified, so the host declares the
+///   kind; a specified colour is the normal case.
+/// - Otherwise the border is clamped to WCAG AA chrome
+///   (`ColorContrast.wcagAAChrome`, 3.0:1) against, in
+///   order, the resolved extra backgrounds (container
+///   first, then extras, normalised/distinct host-side)
+///   when any survive, then card-contrast surface, then
+///   panel surface; with no extras, just the last two.
+///   `hasContainer` / `hasExtraBackgrounds` are
+///   post-normalisation presence: Android drops
+///   transparent/unspecified/zero-alpha extras and
+///   extras equal to the card/panel surfaces before
+///   this ordering, and the host owns that filtering
+///   (its surfaces are host values).
+/// - `clampOpaque` defaults to true exactly when a
+///   container or extra backgrounds were supplied;
+///   an explicit host value wins either way.
+/// - Second pass: when resolved extras exist and the
+///   first clamp still misses 3.0:1 against an extra,
+///   Android re-resolves against the extras alone --
+///   but only when opaque clamping is on or the border
+///   is translucent, and never for a zero-alpha border.
+///   Garbage alpha (NaN) makes every comparison false,
+///   so no retry: preserved, not sanitised.
+enum InteractiveBorderStrokePolicy {
+    enum ColorKind: Equatable {
+        case specified
+        case transparent
+        case unspecified
+    }
+
+    enum Background: Equatable {
+        case resolvedExtras
+        case cardContrastSurface
+        case panelSurface
+    }
+
+    struct Plan: Equatable {
+        let preserveExactColor: Bool
+        let minRatio: Double
+        let clampOpaque: Bool
+        let backgrounds: [Background]
+    }
+
+    static func plan(
+        enforceContrast: Bool = true,
+        colorKind: ColorKind = .specified,
+        hasContainer: Bool = false,
+        hasExtraBackgrounds: Bool = false,
+        clampOpaque: Bool? = nil
+    ) -> Plan {
+        let hasExtras = hasContainer || hasExtraBackgrounds
+        return Plan(
+            preserveExactColor: !enforceContrast
+                || colorKind != .specified,
+            minRatio: ColorContrast.wcagAAChrome,
+            clampOpaque: clampOpaque ?? hasExtras,
+            backgrounds: hasExtras
+                ? [.resolvedExtras, .cardContrastSurface,
+                   .panelSurface]
+                : [.cardContrastSurface, .panelSurface]
+        )
+    }
+
+    static func shouldRetryExtrasOnly(
+        hasResolvedExtras: Bool,
+        clampOpaque: Bool,
+        colorAlpha: Double,
+        anyExtraBelowMinRatio: Bool
+    ) -> Bool {
+        hasResolvedExtras
+            && (clampOpaque || colorAlpha < 1)
+            && colorAlpha > 0
+            && anyExtraBelowMinRatio
+    }
+}
