@@ -322,3 +322,84 @@ enum NotificationsConnectionSettingsPolicy {
         sceneBecameActive
     }
 }
+
+// Mirror cycle 1033 (iOS): Android daee1365 shared
+// tone URI readability validator, translated to iOS
+// parameters. Android resolves a stored tri-state
+// (null/blank = system default, "silent" = silent,
+// custom content/file/android.resource URI) and
+// falls back to the default tone when the custom URI
+// is malformed or unreadable, without mutating the
+// persisted preference. iOS has no arbitrary-URI
+// notification sound: UNNotificationSound is the
+// system default or a named sound file in the app
+// bundle / Library/Sounds. So the custom arm here
+// is a bare sound file name, readability is injected
+// (host checks bundle / Library/Sounds), and every
+// malformed or unreadable custom value falls back
+// to the system default exactly as on Android.
+// Host mapping: .systemDefault ->
+// UNNotificationSound.default, .silent -> no sound,
+// .custom(name) -> UNNotificationSound(named: name).
+enum NotificationTonePolicy {
+    static let silentSentinel = "silent"
+
+    enum Resolution: Equatable {
+        case systemDefault
+        case silent
+        case custom(fileName: String)
+    }
+
+    /// Android Prefs.normalizeNotificationToneUri:
+    /// nil for absent/blank, the sentinel for silent
+    /// (trimmed, case-insensitive), else the trimmed
+    /// custom value.
+    static func normalize(_ stored: String?) -> String? {
+        guard let clean = stored?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !clean.isEmpty else { return nil }
+        return clean.lowercased() == silentSentinel
+            ? silentSentinel : clean
+    }
+
+    static func isSilent(_ stored: String?) -> Bool {
+        normalize(stored) == silentSentinel
+    }
+
+    /// A custom iOS tone is a bare sound file name:
+    /// no scheme, no path separators, and an
+    /// UNNotificationSound-supported extension.
+    static func isSupportedCustomName(_ name: String) -> Bool {
+        guard !name.contains("://"),
+            !name.contains("/"), !name.contains("\\"),
+            name != ".", name != ".." else { return false }
+        let parts = name.split(
+            separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 2,
+            let ext = parts.last?.lowercased(),
+            ["aiff", "wav", "caf"].contains(ext) else {
+            return false
+        }
+        return !parts.dropLast().joined(separator: ".").isEmpty
+    }
+
+    /// Android resolveSoundUri order: silent first
+    /// (readability never consulted), absent/blank ->
+    /// default, malformed or unreadable custom ->
+    /// default, readable custom -> custom. The stored
+    /// preference is never modified here.
+    static func resolve(
+        stored: String?,
+        isReadable: (String) -> Bool
+    ) -> Resolution {
+        guard let normalized = normalize(stored) else {
+            return .systemDefault
+        }
+        if normalized == silentSentinel { return .silent }
+        guard isSupportedCustomName(normalized),
+            isReadable(normalized) else {
+            return .systemDefault
+        }
+        return .custom(fileName: normalized)
+    }
+}

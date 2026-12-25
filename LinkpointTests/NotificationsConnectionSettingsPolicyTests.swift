@@ -177,3 +177,65 @@ final class NotificationsConnectionSettingsPolicyTests: XCTestCase {
         ))
     }
 }
+
+final class NotificationTonePolicy1033Tests: XCTestCase {
+    func testNormalizeTriState1033() {
+        XCTAssertNil(NotificationTonePolicy.normalize(nil))
+        XCTAssertNil(NotificationTonePolicy.normalize("  "))
+        XCTAssertEqual(
+            NotificationTonePolicy.normalize(" Silent "),
+            "silent")
+        XCTAssertEqual(
+            NotificationTonePolicy.normalize(" chime.caf "),
+            "chime.caf")
+        XCTAssertTrue(NotificationTonePolicy.isSilent("SILENT"))
+        XCTAssertFalse(NotificationTonePolicy.isSilent(nil))
+    }
+
+    func testResolveFallbacks1033() {
+        var checkerCalls = 0
+        let readable: (String) -> Bool = { _ in
+            checkerCalls += 1
+            return true
+        }
+        XCTAssertEqual(
+            NotificationTonePolicy.resolve(
+                stored: nil, isReadable: readable),
+            .systemDefault)
+        XCTAssertEqual(
+            NotificationTonePolicy.resolve(
+                stored: "silent", isReadable: readable),
+            .silent)
+        XCTAssertEqual(checkerCalls, 0)
+        XCTAssertEqual(
+            NotificationTonePolicy.resolve(
+                stored: "chime.caf", isReadable: readable),
+            .custom(fileName: "chime.caf"))
+        XCTAssertEqual(
+            NotificationTonePolicy.resolve(
+                stored: "gone.caf", isReadable: { _ in false }),
+            .systemDefault)
+    }
+
+    func testUnsupportedCustomNames1033() {
+        for name in [
+            "https://example.com/tone.caf",
+            "content://media/tone.caf",
+            "Sounds/chime.caf",
+            "chime.ogg",
+            ".caf",
+            "chime",
+        ] {
+            XCTAssertFalse(
+                NotificationTonePolicy
+                    .isSupportedCustomName(name), name)
+            XCTAssertEqual(
+                NotificationTonePolicy.resolve(
+                    stored: name, isReadable: { _ in true }),
+                .systemDefault, name)
+        }
+        XCTAssertTrue(
+            NotificationTonePolicy
+                .isSupportedCustomName("alert.WAV"))
+    }
+}
