@@ -280,4 +280,77 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                 prefix: "resident_social_menu",
                 personId: "  "))
     }
+
+    func testMessagesIdentifierNilUuid1073() {
+        let nilId =
+            "00000000-0000-0000-0000-000000000000"
+        for prefix in [
+            "conference_invite_join",
+            "conference_invite_dismiss",
+            "conference_thread_row",
+            "im_thread_row",
+            "im_thread_switcher",
+            "conference_set_chip",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix,
+                        entityId: nilId.uppercased()),
+                prefix)
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix,
+                        entityId: nilId), prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix,
+                        entityId: "ABC-123"),
+                "\(prefix)_ABC-123", prefix)
+        }
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy
+                .personIdentifier(
+                    prefix: "conference_friend_row",
+                    personId: nilId.uppercased()))
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy
+                .personIdentifier(
+                    prefix: "conference_friend_row",
+                    personId: "ABC-123"),
+            "conference_friend_row_ABC-123")
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy
+                .entityIdentifier(
+                    prefix: "im_thread_row",
+                    entityId:
+                        "00000000-0000-0000-0000-000000000001"),
+            "im_thread_row_"
+                + "00000000-0000-0000-0000-000000000001")
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy
+                .personIdentifier(
+                    prefix: "friend_set_badge",
+                    personId: nilId.uppercased(),
+                    suffix: "set-1"))
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy
+                .personIdentifier(
+                    prefix: "radar_set_badge",
+                    personId: nilId, suffix: "set-1"))
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy
+                .personIdentifier(
+                    prefix: "friend_set_badge",
+                    personId: "ABC-123",
+                    suffix: "set-1"),
+            "friend_set_badge_ABC-123_set-1")
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy
+                .personIdentifier(
+                    prefix: "friend_set_badge",
+                    personId: "ABC-123", suffix: "  "))
+    }
 }

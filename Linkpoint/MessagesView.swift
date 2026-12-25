@@ -391,7 +391,10 @@ private struct ImConversationListView: View {
                                         .buttonStyle(.borderedProminent)
                                         .controlSize(.large)
                                         .frame(minHeight: 48)
-                                        .accessibilityIdentifier("conference_invite_join_\(invite.sessionId.uuidString)")
+                                        .accessibilityIdentifier(
+                                            GroupRowAccessibilityPolicy.entityIdentifier(
+                                                prefix: "conference_invite_join",
+                                                entityId: invite.sessionId.uuidString) ?? "")
 
                                         Button(L10n.Common.dismiss.key) {
                                             onDismissConferenceInvite(invite)
@@ -399,7 +402,10 @@ private struct ImConversationListView: View {
                                         .buttonStyle(.bordered)
                                         .controlSize(.large)
                                         .frame(minHeight: 48)
-                                        .accessibilityIdentifier("conference_invite_dismiss_\(invite.sessionId.uuidString)")
+                                        .accessibilityIdentifier(
+                                            GroupRowAccessibilityPolicy.entityIdentifier(
+                                                prefix: "conference_invite_dismiss",
+                                                entityId: invite.sessionId.uuidString) ?? "")
                                     }
                                 }
                                 .padding(.vertical, 4)
@@ -445,7 +451,10 @@ private struct ImConversationListView: View {
                                     .frame(minHeight: 48)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityIdentifier("conference_thread_row_\(session.id.uuidString)")
+                                .accessibilityIdentifier(
+                                    GroupRowAccessibilityPolicy.entityIdentifier(
+                                        prefix: "conference_thread_row",
+                                        entityId: session.id.uuidString) ?? "")
                             }
                         } header: {
                             Text(verbatim: conferencesHeader)
@@ -528,7 +537,10 @@ private struct ImConversationListView: View {
                                     .frame(minHeight: 48)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityIdentifier("im_thread_row_\(thread.id.uuidString)")
+                                .accessibilityIdentifier(
+                                    GroupRowAccessibilityPolicy.entityIdentifier(
+                                        prefix: "im_thread_row",
+                                        entityId: thread.id.uuidString) ?? "")
 
                                 Button {
                                     onOpenProfile(thread)
@@ -702,7 +714,9 @@ private struct ImThreadDetailView: View {
                                 rlvaRestrictions: commerceInventoryStore.rlvaRestrictions
                             ),
                             isSelected: thread.id == partnerId,
-                            accessibilityIdentifier: "im_thread_switcher_\(thread.id.uuidString)"
+                            accessibilityIdentifier: GroupRowAccessibilityPolicy.entityIdentifier(
+                                    prefix: "im_thread_switcher",
+                                    entityId: thread.id.uuidString) ?? ""
                         )
                     },
                     overflowKind: .imThreads
@@ -999,7 +1013,10 @@ private struct NewConferenceSheet: View {
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityAddTraits(isChosen ? .isSelected : [])
-                                .accessibilityIdentifier("conference_set_chip_\(set.id.uuidString)")
+                                .accessibilityIdentifier(
+                                    GroupRowAccessibilityPolicy.entityIdentifier(
+                                        prefix: "conference_set_chip",
+                                        entityId: set.id.uuidString) ?? "")
                             }
                         }
                         .padding(.vertical, 4)
@@ -1062,7 +1079,10 @@ private struct NewConferenceSheet: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(isDisabled)
-                        .accessibilityIdentifier("conference_friend_row_\(participant.id.uuidString)")
+                        .accessibilityIdentifier(
+                            GroupRowAccessibilityPolicy.personIdentifier(
+                                prefix: "conference_friend_row",
+                                personId: participant.id.uuidString) ?? "")
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }

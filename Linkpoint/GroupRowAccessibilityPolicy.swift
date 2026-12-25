@@ -54,6 +54,24 @@ import Foundation
 // identifier, never a shared fallback; real
 // resident ids keep their exact previous
 // identifiers, uppercase uuidString included.
+// Mirror cycle 1073 (iOS): MessagesView
+// conference/IM identifiers (invite join/
+// dismiss, conference + IM thread rows, IM
+// thread switcher, conference set chip,
+// conference friend row) route through
+// entityIdentifier()/personIdentifier() --
+// Android 575aa526 finished the same nil-UUID
+// sweep in PeopleScreens. The switcher passes
+// an empty identifier, never nil:
+// BoundedFlowActionRow falls back to the item
+// id (the nil UUID itself). Composite
+// personIdentifier(prefix:personId:suffix:)
+// mirrors Android's new suffix arm
+// (friend_set_badge_<id>_<set>): a nil person
+// omits the whole identifier, suffix included;
+// iOS has no set-badge identifier host yet
+// (ContactSetBadgesRow carries none), so the
+// arm is policy-only until that host lands.
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
 
@@ -100,6 +118,32 @@ enum GroupRowAccessibilityPolicy {
         personId: String
     ) -> String? {
         identifier(prefix: prefix, groupId: personId)
+    }
+
+    /// Mirror cycle 1073 (iOS): composite
+    /// person identifier `<prefix>_<id>_<suffix>`
+    /// (Android 575aa526 personIdTestTag suffix
+    /// arm, e.g. friend_set_badge_<id>_<set>).
+    /// A nil-UUID person omits the whole
+    /// identifier, suffix included; a real id
+    /// keeps the exact composite. A blank suffix
+    /// yields nil rather than a trailing
+    /// underscore (iOS sanitisation; Android
+    /// appends verbatim). No iOS host yet:
+    /// ContactSetBadgesRow carries no badge
+    /// identifier.
+    static func personIdentifier(
+        prefix: String,
+        personId: String,
+        suffix: String
+    ) -> String? {
+        let s = suffix.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !s.isEmpty,
+            let base = personIdentifier(
+                prefix: prefix, personId: personId)
+        else { return nil }
+        return "\(base)_\(s)"
     }
 
     /// Mirror cycle 1070 (iOS): contacts/mute/
