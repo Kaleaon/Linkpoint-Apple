@@ -579,6 +579,89 @@ enum ThemedToolChromeGeometry {
             active: active
         )
     }
+
+    // MARK: HUD icon button bevel rim (Android ce01e290)
+
+    /// Android `shouldDrawHudIconButtonExplicitBorder`:
+    /// every treatment draws the explicit border except
+    /// frosted glass while glass effects are enabled.
+    /// An unknown layout key resolves to no treatment
+    /// on iOS and is not frosted, so it draws.
+    static func shouldDrawHudIconButtonExplicitBorder(
+        surfaceTreatment: SurfaceTreatment?,
+        glassEnabled: Bool
+    ) -> Bool {
+        !(surfaceTreatment == .frosted && glassEnabled)
+    }
+
+    /// Android `resolveHudIconButtonTokens`: a recessed
+    /// HUD icon button always draws its explicit border;
+    /// otherwise the treatment rule above decides.
+    static func hudIconButtonDrawExplicitBorder(
+        recessed: Bool,
+        surfaceTreatment: SurfaceTreatment?,
+        glassEnabled: Bool
+    ) -> Bool {
+        recessed || shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment: surfaceTreatment,
+            glassEnabled: glassEnabled
+        )
+    }
+
+    /// Android movement-pad hide button (ce01e290): its
+    /// explicit border needs recessed colours as well,
+    /// so the bevel rim is only suppressed then.
+    static func hidePadButtonDrawExplicitBorder(
+        drawExplicitBorder: Bool,
+        hasRecessedColors: Bool
+    ) -> Bool {
+        drawExplicitBorder && hasRecessedColors
+    }
+
+    /// The skeuomorph tactile-bevel inputs Android
+    /// ce01e290 forwards into `roundedTactileBevel`.
+    struct HudIconButtonBevelState: Equatable {
+        /// Depressed while active or pressed.
+        let raised: Bool
+        /// Suppressed when an explicit border already
+        /// rims the button, so the rim is never doubled.
+        let drawRim: Bool
+        let enabled: Bool
+    }
+
+    /// Android `ThemedHudIconButton` forwarding:
+    /// `active` depresses the bevel and the explicit
+    /// border suppresses the duplicate bevel rim.
+    /// Strafe and always-run toggles pass their live
+    /// state as `active` at the host call site.
+    static func hudIconButtonBevelState(
+        active: Bool,
+        isPressed: Bool = false,
+        enabled: Bool = true,
+        drawExplicitBorder: Bool
+    ) -> HudIconButtonBevelState {
+        HudIconButtonBevelState(
+            raised: !active && !isPressed,
+            drawRim: !drawExplicitBorder,
+            enabled: enabled
+        )
+    }
+
+    /// Android `ThemedFilledTonalIconButton` defaults
+    /// (ce01e290): inactive, rim drawn, enabled; an
+    /// explicit `drawBevelRim: false` suppresses it.
+    static func filledTonalIconButtonBevelState(
+        active: Bool = false,
+        isPressed: Bool = false,
+        enabled: Bool = true,
+        drawBevelRim: Bool = true
+    ) -> HudIconButtonBevelState {
+        HudIconButtonBevelState(
+            raised: !active && !isPressed,
+            drawRim: drawBevelRim,
+            enabled: enabled
+        )
+    }
 }
 
 // MARK: - Theme helpers

@@ -657,3 +657,78 @@ final class ThemedToolChromeTests: XCTestCase {
         }
     }
 }
+
+/// Session 1932: Android ce01e290 HUD icon button
+/// bevel-rim forwarding (active depresses, explicit
+/// border suppresses the duplicate rim).
+final class HudIconButtonBevel1932Tests: XCTestCase {
+    func testExplicitBorderRule1932() {
+        typealias G = ThemedToolChromeGeometry
+        XCTAssertFalse(G.shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment: .frosted, glassEnabled: true))
+        XCTAssertTrue(G.shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment: .frosted, glassEnabled: false))
+        for treatment in SurfaceTreatment.allCases
+        where treatment != .frosted {
+            XCTAssertTrue(G.shouldDrawHudIconButtonExplicitBorder(
+                surfaceTreatment: treatment, glassEnabled: true))
+        }
+        XCTAssertTrue(G.shouldDrawHudIconButtonExplicitBorder(
+            surfaceTreatment: nil, glassEnabled: true))
+        // Recessed always draws, even frosted glass.
+        XCTAssertTrue(G.hudIconButtonDrawExplicitBorder(
+            recessed: true, surfaceTreatment: .frosted,
+            glassEnabled: true))
+        XCTAssertFalse(G.hudIconButtonDrawExplicitBorder(
+            recessed: false, surfaceTreatment: .frosted,
+            glassEnabled: true))
+        // Hide-pad variant also needs recessed colours.
+        XCTAssertTrue(G.hidePadButtonDrawExplicitBorder(
+            drawExplicitBorder: true, hasRecessedColors: true))
+        XCTAssertFalse(G.hidePadButtonDrawExplicitBorder(
+            drawExplicitBorder: true, hasRecessedColors: false))
+        XCTAssertFalse(G.hidePadButtonDrawExplicitBorder(
+            drawExplicitBorder: false, hasRecessedColors: true))
+    }
+
+    func testHudBevelState1932() {
+        typealias G = ThemedToolChromeGeometry
+        let idle = G.hudIconButtonBevelState(
+            active: false, drawExplicitBorder: true)
+        XCTAssertTrue(idle.raised)
+        XCTAssertFalse(idle.drawRim)
+        XCTAssertTrue(idle.enabled)
+        let active = G.hudIconButtonBevelState(
+            active: true, drawExplicitBorder: true)
+        XCTAssertFalse(active.raised)
+        XCTAssertFalse(active.drawRim)
+        let pressed = G.hudIconButtonBevelState(
+            active: false, isPressed: true,
+            drawExplicitBorder: false)
+        XCTAssertFalse(pressed.raised)
+        XCTAssertTrue(pressed.drawRim)
+        let disabled = G.hudIconButtonBevelState(
+            active: false, enabled: false,
+            drawExplicitBorder: true)
+        XCTAssertFalse(disabled.drawRim)
+        XCTAssertFalse(disabled.enabled)
+    }
+
+    func testFilledTonalDefaults1932() {
+        typealias G = ThemedToolChromeGeometry
+        let idle = G.filledTonalIconButtonBevelState()
+        XCTAssertTrue(idle.raised)
+        XCTAssertTrue(idle.drawRim)
+        XCTAssertTrue(idle.enabled)
+        XCTAssertFalse(
+            G.filledTonalIconButtonBevelState(active: true).raised)
+        let noRim = G.filledTonalIconButtonBevelState(
+            drawBevelRim: false)
+        XCTAssertFalse(noRim.drawRim)
+        XCTAssertTrue(noRim.raised)
+        let disabled = G.filledTonalIconButtonBevelState(
+            enabled: false, drawBevelRim: false)
+        XCTAssertFalse(disabled.drawRim)
+        XCTAssertFalse(disabled.enabled)
+    }
+}
