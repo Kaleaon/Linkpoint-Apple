@@ -1122,6 +1122,19 @@ final class WorldParticleSimulator {
         for spec in specs {
             incomingIds.insert(spec.localId)
             if var existing = emitters[spec.localId] {
+                // Android 9cce216f updateParams: update in
+                // place, preserving live particles, burst
+                // cadence, and RNG; for finite emitters
+                // (maxAge > 0) reset local elapsed
+                // systemAge only when maxAge or startAge
+                // changes (LLViewerPartSourceScript::
+                // unpackPSS). Non-age updates never reset.
+                if spec.maxAge > 0
+                    && (spec.maxAge != existing.spec.maxAge
+                        || spec.startAge
+                            != existing.spec.startAge) {
+                    existing.systemAge = 0
+                }
                 existing.spec = spec
                 emitters[spec.localId] = existing
             } else {
@@ -1155,8 +1168,18 @@ final class WorldParticleSimulator {
             let prevCount = state.particles.count
             state.systemAge += safeDt
 
-            let active = state.systemAge >= spec.startAge
-                && (spec.maxAge <= 0 || state.systemAge <= spec.maxAge + spec.startAge)
+            // Android 9cce216f: startAge is elapsed age
+            // already spent, not a delay. Infinite
+            // emitters (maxAge <= 0) emit immediately
+            // whatever startAge says; finite emitters
+            // emit while clamped startAge + local
+            // elapsed stays within maxAge, so a
+            // negative startAge cannot extend life and
+            // startAge >= maxAge never emits. Existing
+            // particles keep aging out either way.
+            let active = spec.maxAge <= 0
+                || max(spec.startAge, 0) + state.systemAge
+                    <= spec.maxAge
             let effectivePartMaxAge = max(spec.partMaxAge, 0.05)
 
             // Integrate and expire existing particles first so freed slots are available immediately.

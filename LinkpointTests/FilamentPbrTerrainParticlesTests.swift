@@ -433,6 +433,74 @@ final class FilamentPbrTerrainParticlesTests: XCTestCase {
         XCTAssertLessThanOrEqual(simulator.totalLiveParticleCount, 4)
         XCTAssertLessThanOrEqual(simulator.buildBatches(cameraPose: camera, budget: tightBudget).count, 1)
 
+    // Session 1914 (Android 9cce216f): startAge is
+    // elapsed age already spent, not a delay; cached
+    // emitters update in place. dt/burstRate 1/16 s
+    // (exact binary) under the iOS 0.1 s dt clamp.
+    func testParticleStartAge1914() {
+        let budget = WorldParticleThrottlePolicy.budget(
+            lowPowerMode: false, thermalState: .nominal)
+        func spec(
+            _ maxAge: Float, _ startAge: Float,
+            color: SIMD4<Float> = SIMD4<Float>(1, 0, 0, 1)
+        ) -> WorldParticleEmitterSpec {
+            WorldParticleEmitterSpec(
+                localId: 1914,
+                pattern: WorldParticleEmitterSpec.patternDrop,
+                maxAge: maxAge,
+                startAge: startAge,
+                burstRate: 0.0625,
+                burstPartCount: 2,
+                partMaxAge: 5,
+                startColor: color
+            )
+        }
+        func run(
+            _ maxAge: Float, _ startAge: Float, steps: Int
+        ) -> Int {
+            let sim = WorldParticleSimulator()
+            sim.syncEmitters([spec(maxAge, startAge)])
+            for _ in 0 ..< steps {
+                sim.step(dt: 0.0625, budget: budget)
+            }
+            return sim.totalLiveParticleCount
+        }
+        // Infinite emitter, large startAge: immediate.
+        XCTAssertEqual(run(0, 120, steps: 1), 2)
+        // Finite: emits for maxAge - startAge (0.5 s =
+        // 8 bursts), then stops; live particles remain.
+        XCTAssertEqual(run(2, 1.5, steps: 8), 16)
+        XCTAssertEqual(run(2, 1.5, steps: 9), 16)
+        // startAge at/past maxAge: never emits.
+        XCTAssertEqual(run(2, 2, steps: 1), 0)
+        XCTAssertEqual(run(2, 5, steps: 1), 0)
+        // Negative startAge clamps to 0, no extension.
+        XCTAssertEqual(run(0.5, -5, steps: 8), 16)
+        XCTAssertEqual(run(0.5, -5, steps: 9), 16)
+
+        // In-place update: recolor keeps live particles
+        // and does not reset finite systemAge.
+        let sim = WorldParticleSimulator()
+        sim.syncEmitters([spec(1, 0)])
+        for _ in 0 ..< 8 { sim.step(dt: 0.0625, budget: budget) }
+        XCTAssertEqual(sim.totalLiveParticleCount, 16)
+        sim.syncEmitters([spec(
+            1, 0, color: SIMD4<Float>(0, 1, 0, 1))])
+        for _ in 0 ..< 8 { sim.step(dt: 0.0625, budget: budget) }
+        XCTAssertEqual(sim.totalLiveParticleCount, 32)
+        sim.step(dt: 0.0625, budget: budget)
+        XCTAssertEqual(sim.totalLiveParticleCount, 32)
+        // Changing startAge on a finite emitter
+        // re-anchors systemAge without discarding the
+        // 32 live particles: 0.5 s more of emission.
+        sim.syncEmitters([spec(
+            1, 0.5, color: SIMD4<Float>(0, 1, 0, 1))])
+        for _ in 0 ..< 8 { sim.step(dt: 0.0625, budget: budget) }
+        XCTAssertEqual(sim.totalLiveParticleCount, 48)
+        sim.step(dt: 0.0625, budget: budget)
+        XCTAssertEqual(sim.totalLiveParticleCount, 48)
+    }
+
         // Removing all emitters clears state and produces zero draws.
         simulator.syncEmitters([])
         XCTAssertEqual(simulator.activeEmitterCount, 0)
