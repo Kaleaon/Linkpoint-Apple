@@ -648,16 +648,60 @@ extension DesktopAdaptation {
     /// outright; an unknown/custom palette
     /// (Android null adaptation) falls through
     /// to the layout pack instead of the
-    /// schema default.
+    /// schema default. Session 1924 (Android
+    /// 3cc5035a): the raw winner is then
+    /// sanitized for non-LCARS layouts -- only
+    /// the "lcars" pack carries
+    /// NavChrome.LCARS_SPLIT_FRAME (verified in
+    /// GeneratedCanonicalLayoutPacks), so every
+    /// other layout (unknown/nil included, the
+    /// Android default-pack fallback) drops a
+    /// lcarsElbow header back to the layout's
+    /// own header style (standard if that is
+    /// itself lcarsElbow) and forces
+    /// showElbowBar off. An LCARS palette on a
+    /// terminal layout therefore keeps its
+    /// other tokens but no elbow chrome; the
+    /// schema default's showElbowBar true is
+    /// likewise sanitized away off LCARS.
     static func resolved(
         paletteKey: String?,
         layoutKey: String?
     ) -> DesktopAdaptation {
+        let raw: DesktopAdaptation
         if let paletteKey,
            paletteKeys.contains(paletteKey) {
-            return forPaletteKey(paletteKey)
+            raw = forPaletteKey(paletteKey)
+        } else {
+            raw = forLayoutKey(layoutKey)
         }
-        return forLayoutKey(layoutKey)
+        return sanitizeNonLcars(
+            raw, layoutKey: layoutKey)
+    }
+
+    /// Android 3cc5035a non-LCARS sanitization,
+    /// exact: LCARS layout passes through
+    /// untouched; otherwise lcarsElbow header
+    /// falls back as above and the elbow bar
+    /// is hidden. No other field changes.
+    static func sanitizeNonLcars(
+        _ raw: DesktopAdaptation,
+        layoutKey: String?
+    ) -> DesktopAdaptation {
+        guard layoutKey != "lcars" else {
+            return raw
+        }
+        var result = raw
+        if result.windowChrome.headerStyle
+            == .lcarsElbow {
+            let layoutStyle = forLayoutKey(layoutKey)
+                .windowChrome.headerStyle
+            result.windowChrome.headerStyle =
+                layoutStyle == .lcarsElbow
+                ? .standard : layoutStyle
+        }
+        result.sweep.showElbowBar = false
+        return result
     }
 
     /// ink, vaporwave, vaulttec

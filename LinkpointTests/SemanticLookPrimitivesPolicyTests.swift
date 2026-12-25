@@ -650,13 +650,19 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
             navy, DesktopAdaptation.forPaletteKey("navy")
         )
         XCTAssertFalse(navy.sweep.showElbowBar)
+        // Session 1924 (Android 3cc5035a): the
+        // LCARS palette still wins the raw
+        // tokens on a terminal layout, but its
+        // elbow header/bar are sanitized away
+        // off the LCARS layout.
         let lcars = DesktopAdaptation.resolved(
             paletteKey: "lcars", layoutKey: "terminal"
         )
         XCTAssertEqual(
-            lcars, DesktopAdaptation.forPaletteKey("lcars")
+            lcars.windowChrome.headerStyle, .standard
         )
-        XCTAssertTrue(lcars.sweep.showElbowBar)
+        XCTAssertFalse(lcars.sweep.showElbowBar)
+        XCTAssertEqual(lcars.sweep.elbowWidth, 36)
     }
 
     func testTitlebarBevelPlanHardcodes() {
@@ -738,18 +744,24 @@ final class DesktopAdaptationLayoutResolution1766Tests: XCTestCase {
     }
 
     func testUnknownPaletteFallsThroughToLayout() {
+        // Falls through to the layout pack, then
+        // session 1924 sanitization hides the
+        // default's elbow bar off LCARS.
+        var expected = DesktopAdaptation
+            .forLayoutKey("terminal")
+        expected.sweep.showElbowBar = false
         XCTAssertEqual(
             DesktopAdaptation.resolved(
                 paletteKey: "custom_user",
                 layoutKey: "terminal"
             ),
-            DesktopAdaptation.forLayoutKey("terminal")
+            expected
         )
         XCTAssertEqual(
             DesktopAdaptation.resolved(
                 paletteKey: nil, layoutKey: nil
             ),
-            .default
+            expected
         )
     }
 
@@ -2617,5 +2629,63 @@ final class TabIndicatorSuppression1923Tests: XCTestCase {
             forLayoutKey: nil))
         XCTAssertFalse(SurfaceChromePolicy
             .usesRetroBevelChrome(forLayoutKey: nil))
+    }
+}
+
+// Session 1924: non-LCARS desktopAdaptation
+// sanitization (Android 3cc5035a).
+final class NonLcarsDesktopAdaptation1924Tests:
+    XCTestCase {
+    func testLcarsPaletteOnLcarsLayoutUntouched() {
+        let resolved = DesktopAdaptation.resolved(
+            paletteKey: "lcars", layoutKey: "lcars")
+        XCTAssertEqual(
+            resolved,
+            DesktopAdaptation.forPaletteKey("lcars"))
+        XCTAssertEqual(
+            resolved.windowChrome.headerStyle,
+            .lcarsElbow)
+        XCTAssertTrue(resolved.sweep.showElbowBar)
+    }
+
+    func testLcarsPaletteSanitizedOnOtherLayouts() {
+        for key in ["terminal", "pipboy", "metro",
+                    "cyberpunk", "no_such_pack"] {
+            let resolved = DesktopAdaptation.resolved(
+                paletteKey: "lcars_blue",
+                layoutKey: key)
+            XCTAssertEqual(
+                resolved.windowChrome.headerStyle,
+                .standard, key)
+            XCTAssertFalse(
+                resolved.sweep.showElbowBar, key)
+            // Non-elbow palette tokens survive.
+            XCTAssertEqual(
+                resolved.sweep.elbowWidth, 36, key)
+        }
+        let nilLayout = DesktopAdaptation.resolved(
+            paletteKey: "lcars", layoutKey: nil)
+        XCTAssertFalse(nilLayout.sweep.showElbowBar)
+        XCTAssertEqual(
+            nilLayout.windowChrome.headerStyle,
+            .standard)
+    }
+
+    func testNonElbowAdaptationOnlyLosesElbowBar() {
+        // Navy palette on LCARS layout: untouched.
+        XCTAssertEqual(
+            DesktopAdaptation.resolved(
+                paletteKey: "navy", layoutKey: "lcars"),
+            DesktopAdaptation.forPaletteKey("navy"))
+        // Schema default off LCARS: header was
+        // already standard, only the bar drops.
+        var expected = DesktopAdaptation.default
+        expected.sweep.showElbowBar = false
+        XCTAssertEqual(
+            DesktopAdaptation.resolved(
+                paletteKey: nil, layoutKey: "metro"),
+            expected)
+        XCTAssertTrue(
+            DesktopAdaptation.default.sweep.showElbowBar)
     }
 }
