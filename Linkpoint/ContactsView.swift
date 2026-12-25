@@ -348,7 +348,10 @@ struct ContactsView: View {
                             values: ["name": entry.displayName]
                         )
                 )
-                .accessibilityIdentifier("contact_edit_\(entry.id)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.contactIdentifier(
+                        prefix: "contact_edit",
+                        entryId: entry.id) ?? "")
 
                 if ContactsDeleteLabels.showsDeleteButton(
                     isFriend: entry.isFriend,
@@ -369,8 +372,9 @@ struct ContactsView: View {
                             .label(name: entry.displayName)
                     )
                     .accessibilityIdentifier(
-                        "contact_delete_\(entry.id)"
-                    )
+                        GroupRowAccessibilityPolicy.contactIdentifier(
+                            prefix: "contact_delete",
+                            entryId: entry.id) ?? "")
                 }
             }
             .frame(minHeight: rowMinHeight, alignment: .leading)
@@ -392,7 +396,10 @@ struct ContactsView: View {
                             values: ["name": entry.displayName]
                         )
                     )
-                    .accessibilityIdentifier("contact_profile_\(entry.id)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.contactIdentifier(
+                            prefix: "contact_profile",
+                            entryId: entry.id) ?? "")
 
                     Button {
                         socialChatStore.openIm(partnerId: residentId, partnerName: entry.displayName)
@@ -409,7 +416,10 @@ struct ContactsView: View {
                             values: ["name": entry.displayName]
                         )
                     )
-                    .accessibilityIdentifier("contact_message_\(entry.id)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.contactIdentifier(
+                            prefix: "contact_message",
+                            entryId: entry.id) ?? "")
                 }
 
                 HStack(spacing: 8) {
@@ -421,7 +431,10 @@ struct ContactsView: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityIdentifier("contact_sets_\(entry.id)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.contactIdentifier(
+                            prefix: "contact_sets",
+                            entryId: entry.id) ?? "")
 
                     Button {
                         aliasTarget = ContactSetResidentTarget(id: residentId, name: gridName)
@@ -434,7 +447,10 @@ struct ContactsView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityIdentifier("contact_alias_\(entry.id)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.contactIdentifier(
+                            prefix: "contact_alias",
+                            entryId: entry.id) ?? "")
                 }
             }
 
@@ -450,7 +466,10 @@ struct ContactsView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .accessibilityLabel(L10n.Shell.Contacts.openSlurlForNameA11y.formatted(in: locale, values: ["name": entry.displayName]))
-                .accessibilityIdentifier("contact_slurl_\(entry.id)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.contactIdentifier(
+                        prefix: "contact_slurl",
+                        entryId: entry.id) ?? "")
             } else if !entry.slurl.isEmpty {
                 Text(entry.slurl)
                     .linkpointFont(.caption)
@@ -459,7 +478,10 @@ struct ContactsView: View {
             }
         }
         .padding(.vertical, 4)
-        .accessibilityIdentifier("contact_row_\(entry.id)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.contactIdentifier(
+                prefix: "contact_row",
+                entryId: entry.id) ?? "")
     }
 }
 

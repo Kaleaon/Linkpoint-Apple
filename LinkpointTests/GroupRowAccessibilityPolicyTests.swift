@@ -173,4 +173,64 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
             "friend_row_"
                 + "00000000-0000-0001-0000-000000000000")
     }
+
+    func testContactMuteExperienceIdentifierNilUuid1070() {
+        let nilId =
+            "00000000-0000-0000-0000-000000000000"
+        // Contact directory ids are composed
+        // friend-/local- strings (merger lowercases).
+        for prefix in [
+            "contact_edit", "contact_delete",
+            "contact_profile", "contact_message",
+            "contact_sets", "contact_alias",
+            "contact_slurl", "contact_row",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy.contactIdentifier(
+                    prefix: prefix,
+                    entryId: "friend-\(nilId)"), prefix)
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy.contactIdentifier(
+                    prefix: prefix,
+                    entryId: "local-\(nilId)"), prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy.contactIdentifier(
+                    prefix: prefix,
+                    entryId: "friend-abc-123"),
+                "\(prefix)_friend-abc-123", prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy.contactIdentifier(
+                    prefix: prefix,
+                    entryId: "local-abc-123"),
+                "\(prefix)_local-abc-123", prefix)
+        }
+        // Partially-zero composed ids are real.
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.contactIdentifier(
+                prefix: "contact_row",
+                entryId:
+                    "friend-00000000-0000-0000-0000-000000000001"),
+            "contact_row_friend-"
+                + "00000000-0000-0000-0000-000000000001")
+        // Mute flag composition keeps channel segment.
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "mute_flag_text",
+                personId: nilId.uppercased()))
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "mute_flag_text",
+                personId: "abc-123"),
+            "mute_flag_text_abc-123")
+        // Experience entity spelling, lowercased id.
+        XCTAssertNil(
+            GroupRowAccessibilityPolicy.entityIdentifier(
+                prefix: "experience_row",
+                entityId: nilId))
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.entityIdentifier(
+                prefix: "experience_row",
+                entityId: "abc-123"),
+            "experience_row_abc-123")
+    }
 }

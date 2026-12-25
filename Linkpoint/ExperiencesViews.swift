@@ -247,7 +247,10 @@ struct ExperiencesHubView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.linkpointFocusableRectangle)
-        .accessibilityIdentifier("experience_row_\(id.uuidString.lowercased())")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.entityIdentifier(
+                prefix: "experience_row",
+                entityId: id.uuidString.lowercased()) ?? "")
     }
 
     private func emptyMessage(for tab: ExperienceListTab) -> String {

@@ -91,6 +91,56 @@ enum GroupRowAccessibilityPolicy {
         identifier(prefix: prefix, groupId: personId)
     }
 
+    /// Mirror cycle 1070 (iOS): contacts/mute/
+    /// experience remainder of s1962. Contact
+    /// directory ids are composed strings
+    /// ("friend-<uuid>" / "local-<uuid>", lowercased
+    /// by ContactsDirectoryMerger), so a nil-UUID
+    /// friend arrives as "friend-00000000-..." and
+    /// the bare nil check in identifier() would let
+    /// it through. Strip the known composition
+    /// prefix for the identity check only; a real
+    /// entry keeps its exact previous identifier,
+    /// composition included. Unknown compositions
+    /// are checked verbatim (no invented parsing).
+    /// Hosts pass an empty identifier, never a
+    /// shared fallback.
+    static func contactIdentifier(
+        prefix: String,
+        entryId: String
+    ) -> String? {
+        let id = entryId.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let bare: String
+        if id.hasPrefix("friend-") {
+            bare = String(id.dropFirst("friend-".count))
+        } else if id.hasPrefix("local-") {
+            bare = String(id.dropFirst("local-".count))
+        } else {
+            bare = id
+        }
+        guard identifier(prefix: prefix, groupId: bare) != nil
+        else { return nil }
+        let p = prefix.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return "\(p)_\(id)"
+    }
+
+    /// Mirror cycle 1070 (iOS): non-person entity
+    /// rows (Experience row) share the same nil-UUID
+    /// core; this spelling keeps them from reading
+    /// as group or person surfaces. Callers pass
+    /// the exact id spelling they previously
+    /// interpolated (Experience rows lowercase), so
+    /// real ids keep their exact previous
+    /// identifiers.
+    static func entityIdentifier(
+        prefix: String,
+        entityId: String
+    ) -> String? {
+        identifier(prefix: prefix, groupId: entityId)
+    }
+
     enum NameWeight: Equatable {
         case bold
         case semibold

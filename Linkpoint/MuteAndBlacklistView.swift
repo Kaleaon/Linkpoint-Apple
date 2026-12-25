@@ -301,7 +301,10 @@ struct MuteAndBlacklistView: View {
         )
         .accessibilityValue(isActive ? "Muted" : "Allowed")
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
-        .accessibilityIdentifier("mute_flag_\(channel.id)_\(entry.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "mute_flag_\(channel.id)",
+                personId: entry.id.uuidString) ?? "")
 
         if isActive {
             button.buttonStyle(.borderedProminent)
