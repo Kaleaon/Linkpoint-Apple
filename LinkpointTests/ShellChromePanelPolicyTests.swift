@@ -198,4 +198,22 @@ final class ShellChromePanelPolicyTests: XCTestCase {
         XCTAssertNil(P.hudFrameBorderPolicy(navChrome: .bottomDock,
                                             borderOverrideWidth: 2))
     }
+
+    func testStargateChevronStripHeightFloor1068() {
+        typealias S = StargateChevronStripHeightPolicy
+        XCTAssertEqual(S.minHeightPt, 10)
+        // No / garbage intrinsic height: floor, not zero.
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: nil), 10)
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 0), 10)
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: -4), 10)
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: .nan), 10)
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: .infinity), 10)
+        // At / below the floor stays at the floor.
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 6), 10)
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 10), 10)
+        // Taller content (larger type) grows, never clipped
+        // to an exact 10 (Android heightIn(min = 10.dp)).
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 14), 14)
+        XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 27.5), 27.5)
+    }
 }

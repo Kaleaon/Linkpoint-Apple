@@ -331,3 +331,31 @@ extension ShellChromePanelPolicy {
         )
     }
 }
+
+/// Mirror cycle 1068 (iOS): Android ae1678ac changed the
+/// Stargate chevron strip in DesktopMenuTelemetryStrip from
+/// an exact `.height(10.dp)` to `.heightIn(min = 10.dp)` --
+/// 10 is a floor, never a clamp, so larger type / taller
+/// chevron content grows the strip instead of being clipped
+/// (the queued "stargate strip exact 10" item). iOS
+/// translation: the host applies `frame(minHeight:)` with
+/// this floor inside the safe area of the single-window
+/// touch shell, never `frame(height: 10)`; the strip is
+/// decorative chrome (no touch target of its own -- the
+/// readout beside it carries the label), so no 44 pt floor
+/// applies to the strip itself. Garbage intrinsic heights
+/// (nil / NaN / infinite / non-positive) resolve to the
+/// floor, matching a strip with no measured content yet.
+enum StargateChevronStripHeightPolicy {
+    static let minHeightPt: Double = 10
+
+    /// Resolved strip height: intrinsic content height when
+    /// it exceeds the floor, otherwise the floor itself.
+    static func resolvedHeightPt(intrinsicPt: Double?) -> Double {
+        guard let intrinsicPt, intrinsicPt.isFinite,
+              intrinsicPt > minHeightPt else {
+            return minHeightPt
+        }
+        return intrinsicPt
+    }
+}
