@@ -1147,4 +1147,122 @@ final class InventoryUndoStateTests: XCTestCase {
             .eligibleMove)
     }
 
+    // Mirror cycle 1055 (Android 3bb852d4):
+    // dual-pane active requires the side pane, the
+    // toggle keys off active, header collapse is
+    // mode-gated, and the sticky toolbar stacks
+    // earlier per host action.
+    func testDualPaneHostSync1055() {
+        typealias P = InventoryDualPaneHostPolicy
+        XCTAssertTrue(P.isDualPaneActive(
+            splitMode: .book,
+            isInventoryDestination: true,
+            sidePaneVisible: true,
+            dualPaneEnabled: true))
+        // Enabled but pane hidden: not active.
+        XCTAssertFalse(P.isDualPaneActive(
+            splitMode: .book,
+            isInventoryDestination: true,
+            sidePaneVisible: false,
+            dualPaneEnabled: true))
+        XCTAssertFalse(P.isDualPaneActive(
+            splitMode: .none,
+            isInventoryDestination: true,
+            sidePaneVisible: true,
+            dualPaneEnabled: true))
+        XCTAssertTrue(P.canToggleDualPane(
+            splitMode: .wideHorizontal,
+            isInventoryDestination: true))
+        XCTAssertFalse(P.canToggleDualPane(
+            splitMode: .book,
+            isInventoryDestination: false))
+        XCTAssertEqual(
+            P.toggleOutcome(
+                isDualPaneActive: true,
+                sidePaneVisible: true),
+            P.ToggleOutcome(
+                dualPaneEnabled: false,
+                revealSidePane: false))
+        // Enabled-but-hidden toggle re-enables and
+        // reveals instead of switching off.
+        XCTAssertEqual(
+            P.toggleOutcome(
+                isDualPaneActive: false,
+                sidePaneVisible: false),
+            P.ToggleOutcome(
+                dualPaneEnabled: true,
+                revealSidePane: true))
+        XCTAssertEqual(
+            P.toggleOutcome(
+                isDualPaneActive: false,
+                sidePaneVisible: true),
+            P.ToggleOutcome(
+                dualPaneEnabled: true,
+                revealSidePane: false))
+        XCTAssertTrue(P.headerCollapseVisible(
+            splitMode: .tabletop,
+            sidePaneVisible: true))
+        XCTAssertFalse(P.headerCollapseVisible(
+            splitMode: .tabletop,
+            sidePaneVisible: false))
+        XCTAssertFalse(P.headerCollapseVisible(
+            splitMode: .other,
+            sidePaneVisible: true))
+        XCTAssertTrue(P.suppressRailToggle(
+            splitMode: .book,
+            sidePaneVisible: true))
+        XCTAssertEqual(
+            P.collapseChevron(splitMode: .tabletop),
+            .down)
+        XCTAssertEqual(
+            P.collapseChevron(
+                splitMode: .portraitStacked),
+            .down)
+        XCTAssertEqual(
+            P.collapseChevron(splitMode: .book),
+            .right)
+        XCTAssertEqual(
+            P.collapseChevron(
+                splitMode: .wideHorizontal),
+            .right)
+        // Compact stacking: 292 + 48 per host action.
+        XCTAssertTrue(P.stackToolbarActions(
+            toolbarWidthPt: 339,
+            canToggleDualPane: true,
+            hasCollapseAction: false))
+        XCTAssertFalse(P.stackToolbarActions(
+            toolbarWidthPt: 340,
+            canToggleDualPane: true,
+            hasCollapseAction: false))
+        XCTAssertTrue(P.stackToolbarActions(
+            toolbarWidthPt: 387,
+            canToggleDualPane: true,
+            hasCollapseAction: true))
+        XCTAssertFalse(P.stackToolbarActions(
+            toolbarWidthPt: 388,
+            canToggleDualPane: true,
+            hasCollapseAction: true))
+        XCTAssertFalse(P.stackToolbarActions(
+            toolbarWidthPt: 300,
+            canToggleDualPane: false,
+            hasCollapseAction: false))
+        // Non-compact: 728 with collapse, else 680.
+        XCTAssertTrue(P.stackToolbarActions(
+            toolbarWidthPt: 727,
+            canToggleDualPane: false,
+            hasCollapseAction: true))
+        XCTAssertFalse(P.stackToolbarActions(
+            toolbarWidthPt: 728,
+            canToggleDualPane: false,
+            hasCollapseAction: true))
+        XCTAssertTrue(P.stackToolbarActions(
+            toolbarWidthPt: 679,
+            canToggleDualPane: false,
+            hasCollapseAction: false))
+        XCTAssertFalse(P.stackToolbarActions(
+            toolbarWidthPt: 680,
+            canToggleDualPane: false,
+            hasCollapseAction: false))
+    }
+
 }

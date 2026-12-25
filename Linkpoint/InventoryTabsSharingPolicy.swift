@@ -1627,3 +1627,161 @@ enum GroupOwnedObjectPermissionPolicy {
         return .eligible
     }
 }
+
+// MARK: - Dual-pane host sync + header collapse
+// (mirror cycle 1055, Android 3bb852d4)
+
+// Android 3bb852d4 synced dual-pane inventory state
+// with the side pane and added a header collapse
+// affordance:
+// - dual-pane is ACTIVE only while the side pane is
+//   actually visible; enabled-but-hidden is not
+//   active (it previously reported active with no
+//   second pane on screen).
+// - the toggle keys off ACTIVE, not the enabled
+//   flag: toggling while enabled-but-hidden now
+//   re-enables and reveals the pane instead of
+//   silently switching dual-pane off; toggling
+//   while active disables it.
+// - in book / tabletop / portrait-stacked /
+//   wide-horizontal split modes the collapse
+//   affordance moves into the inventory header
+//   (chevron-down for the stacked modes,
+//   chevron-right otherwise) and the rail/bar
+//   toggle is suppressed; the header action exists
+//   only while the side pane is visible.
+// - the classic sticky toolbar stacks its actions
+//   earlier to make room for the extra host
+//   actions: compact (<460pt) stacks under
+//   292 + 48 per host action; non-compact stacks
+//   under 728pt with a collapse action, else 680pt.
+//
+// iOS audit at 99f81840: InventoryDualPanePolicy
+// carried only the width/size-class support gate
+// and move eligibility - no active/toggle sync, no
+// header-collapse policy, no toolbar stacking
+// rule. This is that seam, pure and host-applied:
+// the split host owns side-pane visibility, the
+// inventory header renders the collapse button
+// (48pt frame, above the 44pt touch floor) only
+// when headerCollapseVisible fires, and the sticky
+// toolbar asks stackToolbarActions before laying
+// out. Single-window touch parameters only; no
+// macOS shell code is shared.
+enum InventoryDualPaneHostPolicy {
+    enum SplitMode: Equatable {
+        case none
+        case book
+        case tabletop
+        case portraitStacked
+        case wideHorizontal
+        case other
+    }
+
+    enum CollapseChevron: Equatable {
+        case down
+        case right
+    }
+
+    struct ToggleOutcome: Equatable {
+        let dualPaneEnabled: Bool
+        let revealSidePane: Bool
+    }
+
+    static func isDualPaneActive(
+        splitMode: SplitMode,
+        isInventoryDestination: Bool,
+        sidePaneVisible: Bool,
+        dualPaneEnabled: Bool
+    ) -> Bool {
+        splitMode != .none
+            && isInventoryDestination
+            && sidePaneVisible
+            && dualPaneEnabled
+    }
+
+    static func canToggleDualPane(
+        splitMode: SplitMode,
+        isInventoryDestination: Bool
+    ) -> Bool {
+        splitMode != .none && isInventoryDestination
+    }
+
+    static func toggleOutcome(
+        isDualPaneActive: Bool,
+        sidePaneVisible: Bool
+    ) -> ToggleOutcome {
+        if isDualPaneActive {
+            return ToggleOutcome(
+                dualPaneEnabled: false,
+                revealSidePane: false)
+        }
+        return ToggleOutcome(
+            dualPaneEnabled: true,
+            revealSidePane: !sidePaneVisible)
+    }
+
+    static func useHeaderCollapse(
+        splitMode: SplitMode
+    ) -> Bool {
+        switch splitMode {
+        case .book, .tabletop, .portraitStacked,
+             .wideHorizontal:
+            return true
+        case .none, .other:
+            return false
+        }
+    }
+
+    static func headerCollapseVisible(
+        splitMode: SplitMode,
+        sidePaneVisible: Bool
+    ) -> Bool {
+        useHeaderCollapse(splitMode: splitMode)
+            && sidePaneVisible
+    }
+
+    // While the header carries collapse, the rail /
+    // bar side-pane toggle is suppressed so the two
+    // affordances never duplicate.
+    static func suppressRailToggle(
+        splitMode: SplitMode,
+        sidePaneVisible: Bool
+    ) -> Bool {
+        headerCollapseVisible(
+            splitMode: splitMode,
+            sidePaneVisible: sidePaneVisible)
+    }
+
+    static func collapseChevron(
+        splitMode: SplitMode
+    ) -> CollapseChevron {
+        switch splitMode {
+        case .tabletop, .portraitStacked:
+            return .down
+        case .none, .book, .wideHorizontal, .other:
+            return .right
+        }
+    }
+
+    static let compactToolbarWidthPt: Double = 460
+    static let hostActionWidthPt: Double = 48
+
+    static func stackToolbarActions(
+        toolbarWidthPt: Double,
+        canToggleDualPane: Bool,
+        hasCollapseAction: Bool
+    ) -> Bool {
+        let hostActionCount =
+            (canToggleDualPane ? 1 : 0)
+            + (hasCollapseAction ? 1 : 0)
+        if toolbarWidthPt < compactToolbarWidthPt {
+            return hostActionCount > 0
+                && toolbarWidthPt
+                    < 292 + hostActionWidthPt
+                        * Double(hostActionCount)
+        }
+        return toolbarWidthPt
+            < (hasCollapseAction ? 728 : 680)
+    }
+}
