@@ -447,4 +447,74 @@ final class WorldViewportInteractionTests: XCTestCase {
         XCTAssertEqual(WorldToolsMenuItem.poser.testTag, "world_poser_chip")
         XCTAssertEqual(WorldToolsMenuItem.poser.label, "Poser")
     }
+
+    // MARK: - CLICK_ACTION_IGNORE pass-through (mirror cycle 1035)
+
+    func testClickActionIgnore1035() {
+        typealias Node = WorldClickActionNode
+        typealias Policy = WorldClickActionIgnorePolicy
+        let ignoreRoot = Node(localId: 803, clickAction: .ignore)
+        let child = Node(localId: 804, parentId: 803)
+        let seat = Node(localId: 810, clickAction: .ignore)
+        let avatar = Node(
+            localId: 811, parentId: 810, isAvatar: true,
+            clickAction: .ignore
+        )
+        let worn = Node(localId: 812, parentId: 811)
+        let disabled = Node(localId: 805, clickAction: .disabled)
+        let nodes = [803: ignoreRoot, 810: seat, 811: avatar]
+        let lookup: (Int64) -> Node? = { nodes[$0] }
+
+        // Direct and inherited IGNORE skip; DISABLED blocks.
+        XCTAssertTrue(Policy.shouldSkipInPick(
+            node: ignoreRoot, lookup: lookup,
+            ignoreClickActionIgnore: true))
+        XCTAssertTrue(Policy.shouldSkipInPick(
+            node: child, lookup: lookup,
+            ignoreClickActionIgnore: true))
+        XCTAssertFalse(Policy.shouldSkipInPick(
+            node: disabled, lookup: lookup,
+            ignoreClickActionIgnore: true))
+        // Pass-through off (build mode) selects the IGNORE prim.
+        XCTAssertFalse(Policy.shouldSkipInPick(
+            node: ignoreRoot, lookup: lookup,
+            ignoreClickActionIgnore: false))
+        // Avatars never skip and never inherit from a seat;
+        // a worn prim stops at its avatar parent.
+        XCTAssertFalse(Policy.shouldSkipInPick(
+            node: avatar, lookup: lookup,
+            ignoreClickActionIgnore: true))
+        XCTAssertEqual(
+            Policy.resolveEffective(node: worn, lookup: lookup),
+            .touch)
+        // Missing parent: fallback root only when non-avatar
+        // and not the node itself.
+        let orphan = Node(localId: 900, parentId: 999)
+        XCTAssertEqual(
+            Policy.resolveEffective(
+                node: orphan, lookup: lookup,
+                fallbackRoot: ignoreRoot),
+            .ignore)
+        XCTAssertEqual(
+            Policy.resolveEffective(
+                node: orphan, lookup: lookup,
+                fallbackRoot: avatar),
+            .touch)
+        XCTAssertEqual(
+            Policy.resolveEffective(
+                node: orphan, lookup: lookup,
+                fallbackRoot: orphan),
+            .touch)
+        // Mode rule: build selection or build filter disables
+        // pass-through; ordinary touch pick enables it.
+        XCTAssertTrue(Policy.ignoreClickActionIgnore(
+            buildModeSelectionActive: false,
+            hasBuildPickFilter: false))
+        XCTAssertFalse(Policy.ignoreClickActionIgnore(
+            buildModeSelectionActive: true,
+            hasBuildPickFilter: false))
+        XCTAssertFalse(Policy.ignoreClickActionIgnore(
+            buildModeSelectionActive: false,
+            hasBuildPickFilter: true))
+    }
 }

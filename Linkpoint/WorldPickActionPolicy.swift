@@ -788,3 +788,95 @@ enum RlvaAuditPolicy {
         )
     }
 }
+
+// MARK: - CLICK_ACTION_IGNORE pick pass-through (mirror cycle 1035)
+
+/// Minimal scene node for click-action inheritance. The caller
+/// (single-window touch viewport pick/hover-equivalent) supplies
+/// nodes from its scene store; this policy owns no scene state,
+/// no rendering, and no entitlement or lifecycle behaviour.
+public struct WorldClickActionNode: Equatable, Sendable {
+    public let localId: Int64
+    /// 0 = no parent, matching the wire/scene convention.
+    public let parentId: Int64
+    public let isAvatar: Bool
+    public let clickAction: WorldClickAction
+
+    public init(
+        localId: Int64,
+        parentId: Int64 = 0,
+        isAvatar: Bool = false,
+        clickAction: WorldClickAction = .touch
+    ) {
+        self.localId = localId
+        self.parentId = parentId
+        self.isAvatar = isAvatar
+        self.clickAction = clickAction
+    }
+}
+
+/// Android 2f96d54d parity: CLICK_ACTION_IGNORE prims are
+/// pass-through for ordinary picks, selectable in build mode.
+public enum WorldClickActionIgnorePolicy {
+    /// Effective click action for `node`. Non-avatar prims with
+    /// the default `.touch` action inherit the first non-`.touch`
+    /// action from non-avatar linkset ancestors (at most 8 hops,
+    /// stopping before a wearing/seated avatar parent). Avatars
+    /// never inherit from a seat prim. A missing parent falls
+    /// back to `fallbackRoot` only when it is a non-avatar node
+    /// other than `node` itself.
+    public static func resolveEffective(
+        node: WorldClickActionNode,
+        lookup: (Int64) -> WorldClickActionNode?,
+        fallbackRoot: WorldClickActionNode? = nil
+    ) -> WorldClickAction {
+        if node.isAvatar || node.clickAction != .touch {
+            return node.clickAction
+        }
+        var current = node
+        var hops = 0
+        while current.parentId != 0 && hops < 8 {
+            hops += 1
+            guard let parent = lookup(current.parentId) else {
+                if let fallbackRoot, !fallbackRoot.isAvatar,
+                   fallbackRoot.localId != node.localId {
+                    return fallbackRoot.clickAction
+                }
+                return node.clickAction
+            }
+            if parent.isAvatar { break }
+            if parent.clickAction != .touch {
+                return parent.clickAction
+            }
+            current = parent
+        }
+        return node.clickAction
+    }
+
+    /// True when a pick candidate must be skipped before any
+    /// candidate-cap accounting: pass-through enabled, prim is
+    /// not an avatar, and its effective action is `.ignore`.
+    /// `.disabled` never passes through.
+    public static func shouldSkipInPick(
+        node: WorldClickActionNode,
+        lookup: (Int64) -> WorldClickActionNode?,
+        ignoreClickActionIgnore: Bool,
+        fallbackRoot: WorldClickActionNode? = nil
+    ) -> Bool {
+        ignoreClickActionIgnore && !node.isAvatar
+            && resolveEffective(
+                node: node, lookup: lookup, fallbackRoot: fallbackRoot
+            ) == .ignore
+    }
+
+    /// Mode rule from Android's pick coordinator: ordinary
+    /// touch pick/hover passes IGNORE prims through; build-mode
+    /// selection (explicit, or implied by an active build pick
+    /// filter) keeps them selectable so they can be edited.
+    public static func ignoreClickActionIgnore(
+        buildModeSelectionActive: Bool,
+        hasBuildPickFilter: Bool
+    ) -> Bool {
+        !(buildModeSelectionActive || hasBuildPickFilter)
+    }
+}
