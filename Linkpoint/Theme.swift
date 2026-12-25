@@ -1512,12 +1512,24 @@ struct LinkpointTheme: Equatable {
         // opaque scrim plus both tile-extreme composites -- AA
         // against the stored pair alone collapses over a bright
         // tile showing through.
+        // Session 1934 (Android 84248b52): high contrast raises
+        // the overlay text floor to 7.0:1, matching LookResolver
+        // and ThemedControlStateTokens; the flag previously
+        // reached the scheme/extra builders but not this
+        // derivation, whose floors stayed at WCAG AA. The water
+        // chrome accent already sits at 4.5:1, the high-contrast
+        // chrome floor, so it needs no raise.
+        let textFloor = highContrast
+            ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText
         let waterRGB = ColorContrast.blend(extra.sky2, extra.info, fraction: 0.35)
-        let overlayScrimRGB = MapCartographicPalette.labelScrim(scheme.scrim)
+        let overlayScrimRGB = MapCartographicPalette.labelScrim(
+            scheme.scrim, minRatio: textFloor
+        )
         let preferredInk = ColorContrast.bestOnColor(
             container: overlayScrimRGB,
             preferred: scheme.onSurface,
-            alternate: scheme.inverseOnSurface
+            alternate: scheme.inverseOnSurface,
+            minRatio: textFloor
         )
         let overlayInk = ColorContrast.ensureMinContrastAgainstAll(
             preferredInk,
@@ -1530,7 +1542,7 @@ struct LinkpointTheme: Equatable {
                     scrim: overlayScrimRGB, tile: .white
                 ),
             ],
-            minRatio: ColorContrast.wcagAAText
+            minRatio: textFloor
         )
         return MapCartographicPalette(
             waterRGB: waterRGB,
@@ -1540,7 +1552,7 @@ struct LinkpointTheme: Equatable {
             overlayScrimRGB: overlayScrimRGB,
             overlayInk: overlayInk,
             badgeForeground: ColorContrast.ensureMinContrast(
-                fg: extra.onBadge, bg: extra.badge, minRatio: ColorContrast.wcagAAText
+                fg: extra.onBadge, bg: extra.badge, minRatio: textFloor
             ),
             badgeBackgroundRGB: extra.badge,
             badgeBackground: extra.badge.color
@@ -1569,8 +1581,8 @@ struct MapCartographicPalette: Equatable {
     let overlayScrimRGB: LinkpointRGB
 
     /// High-contrast ink over `overlayScrimRGB` at `labelScrimAlpha`
-    /// over any tile (WCAG AA >= 4.5:1 against the opaque scrim
-    /// and both tile-extreme composites).
+    /// over any tile (>= 4.5:1 against the opaque scrim and both
+    /// tile-extreme composites, >= 7.0:1 in high-contrast mode).
     let overlayInk: LinkpointRGB
 
     /// `scrim` at label alpha composited over an opaque `tile`.
@@ -1583,13 +1595,18 @@ struct MapCartographicPalette: Equatable {
     /// Returns `rawScrim` deepened toward black (lightened toward
     /// white for a light scrim) only as far as needed for the
     /// extreme ink (white on a dark scrim, black on a light one)
-    /// to meet AA against the worst-case label composite: a white
-    /// tile showing through a dark scrim, or a black tile through
-    /// a light one. A mid-luminance scrim admits no ink that is AA
-    /// against both tile extremes at label alpha, so the scrim
-    /// itself must move; scrims that already admit it are
-    /// returned untouched.
-    static func labelScrim(_ rawScrim: LinkpointRGB) -> LinkpointRGB {
+    /// to meet `minRatio` against the worst-case label composite:
+    /// a white tile showing through a dark scrim, or a black tile
+    /// through a light one. A mid-luminance scrim admits no ink
+    /// that meets the floor against both tile extremes at label
+    /// alpha, so the scrim itself must move; scrims that already
+    /// admit it are returned untouched. `minRatio` defaults to
+    /// WCAG AA text; high-contrast derivation passes 7.0
+    /// (session 1934, Android 84248b52).
+    static func labelScrim(
+        _ rawScrim: LinkpointRGB,
+        minRatio: Double = ColorContrast.wcagAAText
+    ) -> LinkpointRGB {
         let darkScrim = ColorContrast.relativeLuminance(rawScrim) <= 0.35
         let extremeInk: LinkpointRGB = darkScrim ? .white : .black
         let worstTile: LinkpointRGB = darkScrim ? .white : .black
@@ -1597,7 +1614,7 @@ struct MapCartographicPalette: Equatable {
             ColorContrast.contrastRatio(
                 extremeInk,
                 scrimComposite(scrim: candidate, tile: worstTile)
-            ) >= ColorContrast.wcagAAText
+            ) >= minRatio
         }
         if passes(rawScrim) { return rawScrim }
         let target: LinkpointRGB = darkScrim ? .black : .white

@@ -866,4 +866,76 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
                 .contains(.hairlineChipTab)
         )
     }
+
+    // Session 1934 (Android 84248b52): high contrast raises the
+    // map overlay text floor to 7.0:1. The scrim derivation moves
+    // the scrim until the extreme ink meets the floor against the
+    // worst tile composite, so a passing ink exists by
+    // construction across every palette and layout.
+    func testMapOverlayInkMeetsHighContrastFloorAcrossAllPalettesAndLayouts1934() {
+        for palette in Palettes.all {
+            for layout in LayoutPacks.all {
+                let theme = LinkpointTheme.resolve(
+                    paletteKey: palette.key,
+                    layoutKey: layout.key,
+                    highContrast: true
+                )
+                let mapPalette = theme.mapCartographicPalette
+                for background in [
+                    mapPalette.overlayScrimRGB,
+                    MapCartographicPalette.scrimComposite(
+                        scrim: mapPalette.overlayScrimRGB, tile: .black
+                    ),
+                    MapCartographicPalette.scrimComposite(
+                        scrim: mapPalette.overlayScrimRGB, tile: .white
+                    ),
+                ] {
+                    XCTAssertGreaterThanOrEqual(
+                        ColorContrast.contrastRatio(
+                            mapPalette.overlayInk, background
+                        ),
+                        ColorContrast.wcagAAAText,
+                        "overlayInk HC floor failed for \(palette.key) + \(layout.key)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testLabelScrimHighContrastFloorDeepensFurther1934() {
+        // Mid grey: the 7.0 floor must move the scrim at least as
+        // far as the AA floor, and the extreme ink must then meet
+        // 7.0 against both tile-extreme composites.
+        let raw = LinkpointRGB(hex: 0xFF808080)
+        let aaScrim = MapCartographicPalette.labelScrim(raw)
+        let hcScrim = MapCartographicPalette.labelScrim(
+            raw, minRatio: ColorContrast.wcagAAAText
+        )
+        XCTAssertLessThanOrEqual(
+            ColorContrast.relativeLuminance(hcScrim),
+            ColorContrast.relativeLuminance(aaScrim)
+        )
+        for tile in [LinkpointRGB.black, LinkpointRGB.white] {
+            let composite = MapCartographicPalette.scrimComposite(
+                scrim: hcScrim, tile: tile
+            )
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(.white, composite),
+                ColorContrast.wcagAAAText
+            )
+        }
+        // Scrims already admitting a 7.0 extreme ink are untouched.
+        XCTAssertEqual(
+            MapCartographicPalette.labelScrim(
+                .black, minRatio: ColorContrast.wcagAAAText
+            ),
+            LinkpointRGB.black
+        )
+        XCTAssertEqual(
+            MapCartographicPalette.labelScrim(
+                .white, minRatio: ColorContrast.wcagAAAText
+            ),
+            LinkpointRGB.white
+        )
+    }
 }
