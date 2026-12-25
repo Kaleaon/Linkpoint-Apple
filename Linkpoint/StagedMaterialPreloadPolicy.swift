@@ -45,10 +45,11 @@ import Foundation
 // MARK: - Catalog partition (Materials.kt companion, verbatim order)
 
 public enum StagedMaterialCatalog {
-    /// Core materials required for first-frame world rendering (15).
+    /// Core materials required for first-frame world rendering (17).
     public static let coreNames: [String] = [
         "prim", "prim_blend", "prim_lit", "prim_lit_blend", "prim_lit_mask",
-        "particle", "particle_add", "flat", "terrain", "sky",
+        "particle", "particle_add", "particle_multiply",
+        "particle_screen", "flat", "terrain", "sky",
         "water", "water_lit", "underwater", "clouds", "stars",
     ]
     /// Optional materials prepared asynchronously and attached

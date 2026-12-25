@@ -934,4 +934,49 @@ final class Mirror1013ParticleTextureSentinelTests: XCTestCase {
         })
     }
 
+    // Session 1922: preset picks the bundled
+    // particle material (Android delegate mapping);
+    // emissive keeps additive only on the default
+    // alpha pair.
+    func testParticleMaterialSelection1922() {
+        typealias Sel = WorldParticleMaterialSelection
+        XCTAssertEqual(
+            Sel.resolve(preset: .transparent,
+                        isAdditive: false), .particle)
+        XCTAssertEqual(
+            Sel.resolve(preset: .transparent,
+                        isAdditive: true), .particleAdd)
+        XCTAssertEqual(
+            Sel.resolve(preset: .add, isAdditive: false),
+            .particleAdd)
+        for additive in [false, true] {
+            XCTAssertEqual(
+                Sel.resolve(preset: .multiply,
+                            isAdditive: additive),
+                .particleMultiply)
+            XCTAssertEqual(
+                Sel.resolve(preset: .screen,
+                            isAdditive: additive),
+                .particleScreen)
+        }
+        XCTAssertEqual(Sel.particle.materialName,
+                       "particle")
+        XCTAssertEqual(Sel.particleAdd.materialName,
+                       "particle_add")
+        XCTAssertEqual(Sel.particleMultiply.materialName,
+                       "particle_multiply")
+        XCTAssertEqual(Sel.particleScreen.materialName,
+                       "particle_screen")
+        // Every selection names a catalogued bundle.
+        for sel in [Sel.particle, .particleAdd,
+                    .particleMultiply, .particleScreen] {
+            XCTAssertTrue(
+                MaterialBundlePolicy.catalog.contains(
+                    sel.materialName), sel.materialName)
+            XCTAssertTrue(
+                StagedMaterialCatalog.isCore(
+                    sel.materialName), sel.materialName)
+        }
+    }
+
 }

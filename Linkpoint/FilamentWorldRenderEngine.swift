@@ -3464,7 +3464,10 @@
                 if let existing = particleBatches[batch.key] {
                     record = existing
                 } else {
-                    let matName = batch.key.isAdditive ? FilamentMaterialName.particleAdd.rawValue : FilamentMaterialName.particle.rawValue
+                    let matName = WorldParticleMaterialSelection.resolve(
+                        preset: batch.key.blendPreset,
+                        isAdditive: batch.key.isAdditive
+                    ).materialName
                     guard let mat = loadedMaterials[matName],
                           let mi = bridge.createMaterialInstance(from: mat, name: "particle_\(matName)_\(particleBatches.count)"),
                           let vb = bridge.createParticleVertexBuffer(withVertexCount: UInt32(particleBatchQuadCapacity * WorldParticleDrawBatch.verticesPerQuad)) else {

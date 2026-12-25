@@ -1231,6 +1231,47 @@ enum WorldParticleBlendPreset: Equatable {
     case screen
 }
 
+/// Which bundled particle material a batch draws
+/// with (session 1922, Android
+/// WorldRendererParticleDelegate preset mapping):
+/// the blend preset picks the material, so
+/// multiply/screen batches no longer fall through
+/// to the alpha/add pair. The one iOSretention: an
+/// emissive batch on the default alpha pair keeps
+/// the additive material it has always drawn with
+/// here; every non-default preset wins over the
+/// emissive flag, exactly as Android.
+enum WorldParticleMaterialSelection: Equatable {
+    case particle
+    case particleAdd
+    case particleMultiply
+    case particleScreen
+
+    static func resolve(
+        preset: WorldParticleBlendPreset,
+        isAdditive: Bool
+    ) -> WorldParticleMaterialSelection {
+        switch preset {
+        case .multiply: return .particleMultiply
+        case .screen: return .particleScreen
+        case .add: return .particleAdd
+        case .transparent:
+            return isAdditive ? .particleAdd : .particle
+        }
+    }
+
+    /// Bundled `.filamat` resource name.
+    var materialName: String {
+        switch self {
+        case .particle: return "particle"
+        case .particleAdd: return "particle_add"
+        case .particleMultiply:
+            return "particle_multiply"
+        case .particleScreen: return "particle_screen"
+        }
+    }
+}
+
 /// Grouping key for particle draw batches: one
 /// renderable per (additive, packed blendMode,
 /// texture), Android `(textureId, blendMode)`

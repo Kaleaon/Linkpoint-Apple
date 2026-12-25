@@ -54,11 +54,12 @@ public enum MaterialBundlePolicy {
     public static let bundleDirectory = "Linkpoint/Materials"
     public static let includeDirectivePrefix = "//!include"
 
-    /// The 23 canonical materials, alphabetical order
+    /// The 25 canonical materials, alphabetical order
     /// (materials/*.mat == Linkpoint/Materials/*.filamat).
     public static let catalog: [String] = [
         "aurora_sky", "beacon", "clouds", "flat", "god_rays",
-        "particle", "particle_add", "prim", "prim_blend",
+        "particle", "particle_add", "particle_multiply",
+        "particle_screen", "prim", "prim_blend",
         "prim_blend_highlight", "prim_lit", "prim_lit_blend", "prim_lit_mask",
         "prim_lit_skinned", "prim_lit_skinned_mask", "prim_unlit_skinned",
         "sky", "stars", "terrain", "underwater", "water",

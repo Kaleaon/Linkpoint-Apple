@@ -13,7 +13,7 @@ import XCTest
 
 final class StagedMaterialPreloadPolicyTests: XCTestCase {
     func testCatalogPartitions13CoreAnd7OptionalWithoutOverlap() {
-        XCTAssertEqual(StagedMaterialCatalog.coreNames.count, 15)
+        XCTAssertEqual(StagedMaterialCatalog.coreNames.count, 17)
         XCTAssertEqual(StagedMaterialCatalog.optionalNames, [
             "beacon", "prim_blend_highlight", "prim_lit_skinned", "prim_lit_skinned_mask",
             "prim_unlit_skinned", "aurora_sky", "god_rays",
@@ -328,8 +328,8 @@ final class StagedMaterialPreloadPolicyTests: XCTestCase {
     func testStagedPartitionCoversBundleCatalogExactly() {
         let partitioned = StagedMaterialCatalog.coreNames
             + StagedMaterialCatalog.optionalNames
-        XCTAssertEqual(partitioned.count, 22)
-        XCTAssertEqual(Set(partitioned).count, 22)
+        XCTAssertEqual(partitioned.count, 25)
+        XCTAssertEqual(Set(partitioned).count, 25)
         XCTAssertEqual(Set(partitioned),
                        Set(MaterialBundlePolicy.catalog))
     }
