@@ -590,4 +590,104 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
                 currentLabel: "Sit Cube",
                 capturedForLabel: "Touch Cube").exposeLayoutResult)
     }
+
+    func testChatTranscriptRowBorder1957() {
+        func plan(
+            active: Bool = false, keyword: Bool = false,
+            historical: Bool = false, outgoing: Bool = false,
+            command: Bool = false, wireframe: Bool = false,
+            control: Double = 1
+        ) -> ChatTranscriptRowBorderPolicy.Plan {
+            ChatTranscriptRowBorderPolicy.plan(
+                isActiveSearchMessage: active,
+                isKeywordMatch: keyword,
+                isHistorical: historical,
+                isOutgoing: outgoing,
+                isCommandPromptChrome: command,
+                usesWireframeHudChrome: wireframe,
+                controlBorderWidthPt: control)
+        }
+        // Wireframe active search: exactly 1pt even
+        // with a fat control width, secondary colour,
+        // contrast-clamped route.
+        let wire = plan(
+            active: true, wireframe: true, control: 3)
+        XCTAssertEqual(wire.widthPt, 1)
+        XCTAssertEqual(
+            wire.colorSource, .activeSearchSecondary)
+        XCTAssertEqual(wire.route, .contrastClamped)
+        // Active search off wireframe floors at 2.
+        XCTAssertEqual(
+            plan(active: true, control: 1).widthPt, 2)
+        XCTAssertEqual(
+            plan(active: true, control: 2.5).widthPt, 2.5)
+        // Pip-Boy exact token: keyword under command
+        // chrome floors at 2 and still takes the exact
+        // route with the keyword colour source.
+        let pipKeyword = plan(
+            keyword: true, command: true, control: 1)
+        XCTAssertEqual(pipKeyword.widthPt, 2)
+        XCTAssertEqual(pipKeyword.colorSource, .keywordLive)
+        XCTAssertEqual(pipKeyword.route, .exactToken)
+        // Pip-Boy token sources by direction/history.
+        XCTAssertEqual(
+            plan(historical: true, outgoing: true,
+                 command: true).colorSource,
+            .pipBoyOutgoingHistorical)
+        XCTAssertEqual(
+            plan(outgoing: true, command: true)
+                .colorSource,
+            .pipBoyOutgoingLive)
+        XCTAssertEqual(
+            plan(historical: true, command: true)
+                .colorSource,
+            .pipBoyIncoming)
+        XCTAssertEqual(
+            plan(command: true).route, .exactToken)
+        // Active search under command chrome leaves
+        // the exact route.
+        XCTAssertEqual(
+            plan(active: true, command: true).route,
+            .contrastClamped)
+        // Plain rows: 1pt floor, source ladder.
+        XCTAssertEqual(plan(control: 0).widthPt, 1)
+        XCTAssertEqual(
+            plan(historical: true, outgoing: true)
+                .colorSource,
+            .historicalOutgoingPrimary24)
+        XCTAssertEqual(
+            plan(historical: true).colorSource,
+            .historicalOutlineVariant)
+        XCTAssertEqual(
+            plan(outgoing: true).colorSource,
+            .outgoingPrimary35)
+        XCTAssertEqual(
+            plan().colorSource, .outlineVariant)
+        XCTAssertEqual(
+            plan(keyword: true, historical: true)
+                .colorSource,
+            .keywordHistorical)
+        // Garbage control width never thins a row.
+        XCTAssertEqual(plan(control: .nan).widthPt, 1)
+        XCTAssertEqual(
+            plan(active: true, control: -4).widthPt, 2)
+        // Wireframe derivation: BOX + exact zero only.
+        XCTAssertTrue(
+            ChatTranscriptRowBorderPolicy
+                .usesWireframeHudChrome(
+                    card: .box, cardShadowElevationPt: 0))
+        XCTAssertFalse(
+            ChatTranscriptRowBorderPolicy
+                .usesWireframeHudChrome(
+                    card: .box, cardShadowElevationPt: 2))
+        XCTAssertFalse(
+            ChatTranscriptRowBorderPolicy
+                .usesWireframeHudChrome(
+                    card: .crt, cardShadowElevationPt: 0))
+        XCTAssertFalse(
+            ChatTranscriptRowBorderPolicy
+                .usesWireframeHudChrome(
+                    card: .box,
+                    cardShadowElevationPt: .nan))
+    }
 }

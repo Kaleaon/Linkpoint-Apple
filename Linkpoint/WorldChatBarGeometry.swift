@@ -815,3 +815,134 @@ enum NearbyChatToastBorderPolicy: Equatable {
         }
     }
 }
+
+// MARK: - Chat transcript row border (session 1957)
+
+/// Android `resolveChatTranscriptRowSurfaceStyle` +
+/// `resolveTranscriptBubbleBorder`
+/// (ChatTranscriptRowStyle.kt), final arm (the QUIET
+/// and RULE card arms return earlier with no border
+/// stroke and are not this policy).
+///
+/// Width: an active-search row under wireframe HUD
+/// chrome is exactly 1pt -- not the control width
+/// floored, the literal 1. Any other active-search
+/// row, and a keyword match under command-prompt
+/// chrome, floor the control width at 2pt; every
+/// other row floors it at 1pt.
+///
+/// Colour route: under command-prompt chrome (Pip-Boy
+/// / bottom terminal, Android ChromeProfile
+/// TERMINAL_CRT) and NOT active search, Android
+/// builds a raw BorderStroke to preserve the exact
+/// Pip-Boy runtime token colour -- its contrast-
+/// clamping borderStroke would clamp the token alpha
+/// away from the pinned value. Every other row goes
+/// through the contrast-clamped route. Note the
+/// exact route also carries a keyword-alert colour
+/// under command-prompt chrome: Android's condition
+/// checks chrome and active-search only, flagged
+/// here rather than silently narrowed.
+///
+/// Colour source order (Android): active search wins
+/// outright (secondary); then keyword historical /
+/// live alert borders; then Pip-Boy token borders
+/// (outgoing historical / outgoing live / incoming,
+/// incoming historical shares the incoming token);
+/// then historical outgoing primary at 0.24 alpha,
+/// historical outlineVariant, outgoing primary at
+/// 0.35 alpha, else outlineVariant. Colour values
+/// stay host/token-owned; this plan names the source
+/// and route only. A garbage control width sanitises
+/// to zero before the floors, so it can never thin
+/// a row below its floor; the wireframe active-search
+/// width is 1pt regardless.
+enum ChatTranscriptRowBorderPolicy {
+    enum ColorSource: Equatable {
+        case activeSearchSecondary
+        case keywordHistorical
+        case keywordLive
+        case pipBoyOutgoingHistorical
+        case pipBoyOutgoingLive
+        case pipBoyIncoming
+        case historicalOutgoingPrimary24
+        case historicalOutlineVariant
+        case outgoingPrimary35
+        case outlineVariant
+    }
+
+    enum Route: Equatable {
+        /// Raw stroke, exact token colour preserved.
+        case exactToken
+        /// Host contrast-clamping border route.
+        case contrastClamped
+    }
+
+    struct Plan: Equatable {
+        let widthPt: Double
+        let colorSource: ColorSource
+        let route: Route
+    }
+
+    /// Android ResolvedLook.usesWireframeHudChrome:
+    /// flat BOX card with zero shadow elevation
+    /// (BRUTALIST / TERMINAL). Exact zero only --
+    /// a garbage elevation is not wireframe.
+    static func usesWireframeHudChrome(
+        card: CardStyle,
+        cardShadowElevationPt: Double
+    ) -> Bool {
+        card == .box && cardShadowElevationPt == 0
+    }
+
+    static func plan(
+        isActiveSearchMessage: Bool,
+        isKeywordMatch: Bool,
+        isHistorical: Bool,
+        isOutgoing: Bool,
+        isCommandPromptChrome: Bool,
+        usesWireframeHudChrome: Bool,
+        controlBorderWidthPt: Double
+    ) -> Plan {
+        let control = controlBorderWidthPt.isFinite
+            ? max(0, controlBorderWidthPt) : 0
+        let width: Double
+        if isActiveSearchMessage && usesWireframeHudChrome {
+            width = 1
+        } else if isActiveSearchMessage
+            || (isCommandPromptChrome && isKeywordMatch) {
+            width = max(control, 2)
+        } else {
+            width = max(control, 1)
+        }
+        let source: ColorSource
+        if isActiveSearchMessage {
+            source = .activeSearchSecondary
+        } else if isKeywordMatch {
+            source = isHistorical
+                ? .keywordHistorical : .keywordLive
+        } else if isCommandPromptChrome {
+            if isOutgoing && isHistorical {
+                source = .pipBoyOutgoingHistorical
+            } else if isOutgoing {
+                source = .pipBoyOutgoingLive
+            } else {
+                source = .pipBoyIncoming
+            }
+        } else if isHistorical && isOutgoing {
+            source = .historicalOutgoingPrimary24
+        } else if isHistorical {
+            source = .historicalOutlineVariant
+        } else if isOutgoing {
+            source = .outgoingPrimary35
+        } else {
+            source = .outlineVariant
+        }
+        return Plan(
+            widthPt: width,
+            colorSource: source,
+            route: isCommandPromptChrome
+                && !isActiveSearchMessage
+                ? .exactToken : .contrastClamped)
+    }
+}
