@@ -1221,10 +1221,77 @@ enum ParticleHdrEncoder {
     }
 }
 
-/// Grouping key for particle draw batches (one renderable per blend mode + texture ID).
+/// Canonical Filament particle blend presets, Android
+/// `FilamentParticleBlendPreset`: a compact material
+/// set instead of a combinatorial blend matrix.
+enum WorldParticleBlendPreset: Equatable {
+    case transparent
+    case add
+    case multiply
+    case screen
+}
+
+/// Grouping key for particle draw batches: one
+/// renderable per (additive, packed blendMode,
+/// texture), Android `(textureId, blendMode)`
+/// batching. Emitters whose extended-block blend
+/// factors differ never merge into one draw, even
+/// on the same texture. `blendMode` defaults to the
+/// alpha pair so pre-blend-ext call sites keep
+/// their key.
 struct WorldParticleBatchKey: Equatable, Hashable {
     var isAdditive: Bool
     var textureId: UUID?
+    var blendMode: Int =
+        WorldParticleEmitterSpec.defaultBlendMode
+
+    /// Android `resolveFilamentParticleBlendPreset`:
+    /// nearest canonical preset for the packed
+    /// (source, dest) pair, independent of the
+    /// emissive flag. Invalid factors sanitize via
+    /// the unpack helpers, never reach a material.
+    var blendPreset: WorldParticleBlendPreset {
+        Self.resolveBlendPreset(blendMode: blendMode)
+    }
+
+    static func resolveBlendPreset(
+        blendMode: Int
+    ) -> WorldParticleBlendPreset {
+        typealias Spec = WorldParticleEmitterSpec
+        let src = Spec.unpackBlendFuncSource(blendMode)
+        let dst = Spec.unpackBlendFuncDest(blendMode)
+        if dst == Spec.blendFuncOne,
+           src == Spec.blendFuncOne
+            || src == Spec.blendFuncSourceAlpha
+            || src == Spec.blendFuncSourceColor {
+            return .add
+        }
+        if (src == Spec.blendFuncOne
+                && dst == Spec.blendFuncOneMinusSourceColor)
+            || (src == Spec.blendFuncOneMinusDestColor
+                && dst == Spec.blendFuncOne)
+            || (src == Spec.blendFuncOneMinusDestColor
+                && dst == Spec.blendFuncOneMinusSourceColor)
+            || (src == Spec.blendFuncSourceAlpha
+                && dst == Spec.blendFuncOneMinusSourceColor) {
+            return .screen
+        }
+        if (src == Spec.blendFuncDestColor
+                && dst == Spec.blendFuncZero)
+            || (src == Spec.blendFuncZero
+                && dst == Spec.blendFuncSourceColor)
+            || (src == Spec.blendFuncDestColor
+                && dst == Spec.blendFuncOneMinusSourceAlpha)
+            || (src == Spec.blendFuncDestColor
+                && dst == Spec.blendFuncSourceColor)
+            || (src == Spec.blendFuncZero
+                && dst == Spec.blendFuncOneMinusSourceAlpha)
+            || (src == Spec.blendFuncZero
+                && dst == Spec.blendFuncOneMinusSourceColor) {
+            return .multiply
+        }
+        return .transparent
+    }
 }
 
 /// CPU-built billboard quad batch ready to upload into a 28-byte-stride Filament particle VB.
@@ -1394,7 +1461,7 @@ final class WorldParticleSimulator {
     }
 
     /// Builds camera-facing (or velocity-aligned) billboard quad batches grouped by
-    /// `(isAdditive, textureId)` with linear HDR `HALF4` vertex colors modulated by scene
+    /// `(isAdditive, blendMode, textureId)` with linear HDR `HALF4` vertex colors modulated by scene
     /// irradiance and emitter glow. Returns an empty array when no live particles exist.
     func buildBatches(
         cameraPose: WorldEngineCameraPose,
@@ -1432,7 +1499,10 @@ final class WorldParticleSimulator {
         for id in sortedIds {
             guard let state = emitters[id], !state.particles.isEmpty else { continue }
             let spec = state.spec
-            let key = WorldParticleBatchKey(isAdditive: spec.isEmissive, textureId: spec.textureId)
+            let key = WorldParticleBatchKey(
+                isAdditive: spec.isEmissive,
+                textureId: spec.textureId,
+                blendMode: spec.blendMode)
             let invMaxAge = 1.0 / max(spec.partMaxAge, 0.05)
 
             var items = grouped[key] ?? []
@@ -1467,6 +1537,9 @@ final class WorldParticleSimulator {
 
         let sortedKeys = grouped.keys.sorted { lhs, rhs in
             if lhs.isAdditive != rhs.isAdditive { return !lhs.isAdditive }
+            if lhs.blendMode != rhs.blendMode {
+                return lhs.blendMode < rhs.blendMode
+            }
             return (lhs.textureId?.uuidString ?? "") < (rhs.textureId?.uuidString ?? "")
         }
 

@@ -807,4 +807,131 @@ final class Mirror1013ParticleTextureSentinelTests: XCTestCase {
             Spec.blendFuncOneMinusSourceAlpha)
     }
 
+    // Session 1921: blendMode joins the batch key
+    // (Android (textureId, blendMode) batching) and
+    // the canonical preset resolver mirrors Android
+    // resolveFilamentParticleBlendPreset exactly.
+    func testParticleBlendBatchKeyAndPreset1921() {
+        typealias Spec = WorldParticleEmitterSpec
+        func preset(
+            _ src: Int, _ dst: Int
+        ) -> WorldParticleBlendPreset {
+            WorldParticleBatchKey.resolveBlendPreset(
+                blendMode: Spec.packBlendMode(
+                    blendFuncSource: src,
+                    blendFuncDest: dst))
+        }
+        // Default alpha pair + invalid sanitize.
+        XCTAssertEqual(
+            preset(Spec.blendFuncSourceAlpha,
+                   Spec.blendFuncOneMinusSourceAlpha),
+            .transparent)
+        XCTAssertEqual(preset(6, 8), .transparent)
+        // Add: dest one, source one/alpha/color.
+        for src in [Spec.blendFuncOne,
+                    Spec.blendFuncSourceAlpha,
+                    Spec.blendFuncSourceColor] {
+            XCTAssertEqual(
+                preset(src, Spec.blendFuncOne), .add)
+        }
+        // Screen: the four Android pairs.
+        XCTAssertEqual(
+            preset(Spec.blendFuncOne,
+                   Spec.blendFuncOneMinusSourceColor),
+            .screen)
+        XCTAssertEqual(
+            preset(Spec.blendFuncOneMinusDestColor,
+                   Spec.blendFuncOne),
+            .screen)
+        XCTAssertEqual(
+            preset(Spec.blendFuncOneMinusDestColor,
+                   Spec.blendFuncOneMinusSourceColor),
+            .screen)
+        XCTAssertEqual(
+            preset(Spec.blendFuncSourceAlpha,
+                   Spec.blendFuncOneMinusSourceColor),
+            .screen)
+        // Multiply: the six Android pairs.
+        for pair in [
+            (Spec.blendFuncDestColor, Spec.blendFuncZero),
+            (Spec.blendFuncZero, Spec.blendFuncSourceColor),
+            (Spec.blendFuncDestColor,
+             Spec.blendFuncOneMinusSourceAlpha),
+            (Spec.blendFuncDestColor,
+             Spec.blendFuncSourceColor),
+            (Spec.blendFuncZero,
+             Spec.blendFuncOneMinusSourceAlpha),
+            (Spec.blendFuncZero,
+             Spec.blendFuncOneMinusSourceColor),
+        ] {
+            XCTAssertEqual(
+                preset(pair.0, pair.1), .multiply)
+        }
+        // Key default keeps the alpha pair; preset is
+        // emissive-independent.
+        let defaultKey = WorldParticleBatchKey(
+            isAdditive: true, textureId: nil)
+        XCTAssertEqual(
+            defaultKey.blendMode, Spec.defaultBlendMode)
+        XCTAssertEqual(defaultKey.blendPreset, .transparent)
+
+        // Same texture + additive, different blend:
+        // two batches, never merged. Same blend:
+        // one merged batch.
+        let budget = WorldParticleThrottlePolicy.budget(
+            lowPowerMode: false, thermalState: .nominal)
+        let camera = WorldEngineCameraPose(
+            eye: SIMD3<Float>(0, -10, 2),
+            center: SIMD3<Float>(0, 0, 2),
+            up: SIMD3<Float>(0, 0, 1),
+            fovDegrees: 60)
+        let tex = UUID()
+        func emitter(
+            _ id: Int64, _ src: Int, _ dst: Int
+        ) -> Spec {
+            Spec(
+                localId: id,
+                origin: SIMD3<Float>(0, 0, 2),
+                burstRate: 0.05,
+                burstPartCount: 2,
+                textureId: tex,
+                partMaxAge: 0.3,
+                startColor: SIMD4<Float>(1, 1, 1, 1),
+                blendFuncSource: src,
+                blendFuncDest: dst)
+        }
+        let simulator = WorldParticleSimulator()
+        simulator.syncEmitters([
+            emitter(1921, Spec.blendFuncSourceAlpha,
+                    Spec.blendFuncOneMinusSourceAlpha),
+            emitter(1922, Spec.blendFuncOne,
+                    Spec.blendFuncOne),
+            emitter(1923, Spec.blendFuncSourceAlpha,
+                    Spec.blendFuncOneMinusSourceAlpha),
+        ])
+        simulator.step(dt: 0.05, budget: budget)
+        let batches = simulator.buildBatches(
+            cameraPose: camera, budget: budget)
+        XCTAssertEqual(batches.count, 2)
+        XCTAssertEqual(
+            Set(batches.map(\.key.blendMode)),
+            [Spec.defaultBlendMode,
+             Spec.packBlendMode(
+                blendFuncSource: Spec.blendFuncOne,
+                blendFuncDest: Spec.blendFuncOne)])
+        let merged = batches.first {
+            $0.key.blendMode == Spec.defaultBlendMode
+        }
+        XCTAssertEqual(merged?.quadCount, 4)
+        XCTAssertEqual(merged?.key.blendPreset, .transparent)
+        let additive = batches.first {
+            $0.key.blendMode != Spec.defaultBlendMode
+        }
+        XCTAssertEqual(additive?.quadCount, 2)
+        XCTAssertEqual(additive?.key.blendPreset, .add)
+        XCTAssertTrue(batches.allSatisfy {
+            $0.key.textureId == tex && !$0.key.isAdditive
+        })
+    }
+
 }
