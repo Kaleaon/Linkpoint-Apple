@@ -79,4 +79,30 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
             GroupRowAccessibilityPolicy.identifier(
                 prefix: "group_row", groupId: " "))
     }
+
+    func testThreadAndNoticePrefixesNilUuid1067() {
+        let nilId =
+            "00000000-0000-0000-0000-000000000000"
+        for prefix in [
+            "group_thread_switcher",
+            "group_notice_summary",
+            "group_notice_card",
+            "notice_save_calendar",
+            "notice_remind_me",
+            "notice_notifications_denied",
+            "notice_notifications_settings",
+            "notice_export_ics",
+            "notice_accept_attachment",
+            "notice_decline_attachment",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy.identifier(
+                    prefix: prefix, groupId: nilId),
+                prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy.identifier(
+                    prefix: prefix, groupId: "abc-123"),
+                "\(prefix)_abc-123", prefix)
+        }
+    }
 }

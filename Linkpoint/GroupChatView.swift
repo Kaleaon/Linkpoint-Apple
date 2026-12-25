@@ -984,7 +984,9 @@ struct GroupSessionView: View {
                             id: group.id.uuidString,
                             title: group.name,
                             isSelected: group.id == groupId,
-                            accessibilityIdentifier: "group_thread_switcher_\(group.id.uuidString)"
+                            accessibilityIdentifier: GroupRowAccessibilityPolicy.identifier(
+                                prefix: "group_thread_switcher",
+                                groupId: group.id.uuidString) ?? ""
                         )
                     },
                     overflowKind: .groupThreads
@@ -1786,7 +1788,10 @@ struct GroupNoticeSummaryRowView: View {
         }
         .buttonStyle(.plain)
         .disabled(isLoading)
-        .accessibilityIdentifier("group_notice_summary_\(summary.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.identifier(
+            prefix: "group_notice_summary",
+            groupId: summary.id.uuidString) ?? "")
     }
 }
 
@@ -2201,7 +2206,10 @@ struct GroupNoticeCardView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
-                    .accessibilityIdentifier("notice_save_calendar_\(notice.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.identifier(
+                        prefix: "notice_save_calendar",
+                        groupId: notice.id.uuidString) ?? "")
                     .accessibilityLabel(
                         L10n.Shell.Calendar.saveToCalendarA11y.formatted(
                             in: locale,
@@ -2220,7 +2228,10 @@ struct GroupNoticeCardView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
-                    .accessibilityIdentifier("notice_remind_me_\(notice.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.identifier(
+                        prefix: "notice_remind_me",
+                        groupId: notice.id.uuidString) ?? "")
                     .accessibilityLabel(
                         (hasReminder ? L10n.Shell.Calendar.reminderSetA11y : L10n.Shell.Calendar.remindMeA11y)
                             .formatted(in: locale, values: ["name": displaySubject])
@@ -2237,8 +2248,12 @@ struct GroupNoticeCardView: View {
 
                 if reminderNotifications.authorizationState == .denied {
                     EventReminderNotificationsDeniedBanner(
-                        accessibilityIdentifier: "notice_notifications_denied_\(notice.id.uuidString)",
-                        settingsButtonIdentifier: "notice_notifications_settings_\(notice.id.uuidString)"
+                        accessibilityIdentifier: GroupRowAccessibilityPolicy.identifier(
+                            prefix: "notice_notifications_denied",
+                            groupId: notice.id.uuidString) ?? "",
+                        settingsButtonIdentifier: GroupRowAccessibilityPolicy.identifier(
+                            prefix: "notice_notifications_settings",
+                            groupId: notice.id.uuidString) ?? ""
                     )
                 }
             }
@@ -2259,14 +2274,20 @@ struct GroupNoticeCardView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 48)
-                    .accessibilityIdentifier("notice_export_ics_\(notice.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.identifier(
+                        prefix: "notice_export_ics",
+                        groupId: notice.id.uuidString) ?? "")
                 }
             }
         }
         .padding(14)
         .background(Color.secondary.opacity(0.12))
         .clipShape(RoundedRectangle(cornerRadius: 12))
-        .accessibilityIdentifier("group_notice_card_\(notice.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.identifier(
+            prefix: "group_notice_card",
+            groupId: notice.id.uuidString) ?? "")
         .sheet(item: $calendarSavePayload) { payload in
             NativeCalendarSaveSheet(payload: payload) { result in
                 if result == .saved {
@@ -2367,14 +2388,20 @@ private struct GroupNoticeAttachmentView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(minHeight: 48)
-                    .accessibilityIdentifier("notice_accept_attachment_\(notice.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.identifier(
+                        prefix: "notice_accept_attachment",
+                        groupId: notice.id.uuidString) ?? "")
                     Button(L10n.Common.decline.key) {
                         socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: false)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.large)
                     .frame(minHeight: 48)
-                    .accessibilityIdentifier("notice_decline_attachment_\(notice.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.identifier(
+                        prefix: "notice_decline_attachment",
+                        groupId: notice.id.uuidString) ?? "")
                 }
             }
         }

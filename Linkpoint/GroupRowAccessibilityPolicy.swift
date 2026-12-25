@@ -23,6 +23,16 @@ import Foundation
 // alone let the nil UUID through, and the host's
 // group_chat_item_unknown fallback re-collided
 // blank ids. Both now yield no identifier.
+// Mirror cycle 1067 (iOS): the remaining inline
+// id-derived identifiers in GroupChatView (thread
+// switcher, notice summary/card and its actions)
+// route through identifier() too -- a nil-UUID
+// group or notice has no identity to tag on any
+// surface (Android 71cc31be principle, s1958).
+// Hosts pass an empty identifier, never a shared
+// fallback; the thread switcher in particular must
+// not pass nil, because BoundedFlowActionRow falls
+// back to the item id (the nil UUID itself).
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
 
