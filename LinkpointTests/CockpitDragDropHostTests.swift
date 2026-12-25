@@ -528,4 +528,47 @@ final class SheetArchetypeAssignment1943Tests:
         XCTAssertEqual(
             garbage.spec.presentation, .bottomSheet)
     }
+
+    func testSheetListUncrush1945() {
+        typealias P = SheetListUncrushPolicy
+        // Crushed 66pt viewport rises to the 72pt
+        // floor; tall lists cap at 360pt.
+        XCTAssertEqual(
+            P.clampedListHeight(proposedPt: 66), 72)
+        XCTAssertEqual(
+            P.clampedListHeight(proposedPt: 500), 360)
+        XCTAssertEqual(
+            P.clampedListHeight(proposedPt: 200), 200)
+        XCTAssertEqual(
+            P.clampedListHeight(proposedPt: nil), 72)
+        XCTAssertEqual(
+            P.clampedListHeight(proposedPt: .nan), 72)
+        // Metadata caps at 180pt; unknown intrinsic
+        // plans for the cap.
+        XCTAssertEqual(
+            P.metadataWidth(intrinsicPt: 400), 180)
+        XCTAssertEqual(
+            P.metadataWidth(intrinsicPt: 120), 120)
+        XCTAssertEqual(
+            P.metadataWidth(intrinsicPt: nil), 180)
+        // At 600pt the title keeps the remainder
+        // instead of starving to zero.
+        let row = P.decision(
+            rowWidthPt: 600,
+            metadataIntrinsicPt: 400,
+            spacingPt: 12,
+            listProposedHeightPt: 66)
+        XCTAssertEqual(row.listHeightPt, 72)
+        XCTAssertEqual(row.metadataWidthPt, 180)
+        XCTAssertEqual(row.titleWidthPt, 408)
+        XCTAssertFalse(row.titleStarved)
+        // A row no wider than the cap is flagged
+        // starved, never silently zero-width.
+        let narrow = P.decision(
+            rowWidthPt: 180,
+            metadataIntrinsicPt: 400)
+        XCTAssertEqual(narrow.titleWidthPt, 0)
+        XCTAssertTrue(narrow.titleStarved)
+        XCTAssertEqual(P.trailingMetadataMaxLines, 2)
+    }
 }

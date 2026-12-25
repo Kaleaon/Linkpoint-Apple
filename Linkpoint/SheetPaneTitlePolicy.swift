@@ -603,3 +603,81 @@ enum SheetArchetypeHostPolicy {
                         boundedHeight: boundedHeight))
     }
 }
+
+// Session s1945 (Android e3c45d5d): sheet lists and
+// entity rows must not crush. The teleport-rally
+// member list measured 66dp against the 72dp floor
+// and uncapped trailing metadata starved the
+// world-target title to 0dp at 600dp. iOS has no
+// teleport-rally/world-target surface yet, so this
+// is the shared policy those hosts consult: the
+// primary list keeps a 72pt floor (the compact-
+// height min body) and a 360pt cap, and trailing
+// metadata is capped at 180pt, trailing-aligned,
+// two lines, so the title column keeps the row
+// remainder. Unknown/garbage inputs plan for the
+// floor/cap, never for a crush.
+// UNVERIFIED-ON-APPLE.
+enum SheetListUncrushPolicy {
+    static let primaryListMinHeightPt: CGFloat =
+        CGFloat(
+            CompactHeightSheetScrollPolicy
+                .compactMinBodyHeight)
+    static let primaryListMaxHeightPt: CGFloat = 360
+    static let trailingMetadataMaxWidthPt: CGFloat =
+        180
+    static let trailingMetadataMaxLines = 2
+
+    struct Decision: Equatable {
+        let listHeightPt: CGFloat
+        let metadataWidthPt: CGFloat
+        let titleWidthPt: CGFloat
+        let titleStarved: Bool
+    }
+
+    static func sanitised(
+        _ value: CGFloat?
+    ) -> CGFloat? {
+        guard let value, value.isFinite, value >= 0
+        else { return nil }
+        return value
+    }
+
+    static func clampedListHeight(
+        proposedPt: CGFloat?
+    ) -> CGFloat {
+        guard let proposed = sanitised(proposedPt)
+        else { return primaryListMinHeightPt }
+        return min(
+            max(proposed, primaryListMinHeightPt),
+            primaryListMaxHeightPt)
+    }
+
+    static func metadataWidth(
+        intrinsicPt: CGFloat?
+    ) -> CGFloat {
+        guard let intrinsic = sanitised(intrinsicPt)
+        else { return trailingMetadataMaxWidthPt }
+        return min(
+            intrinsic, trailingMetadataMaxWidthPt)
+    }
+
+    static func decision(
+        rowWidthPt: CGFloat?,
+        metadataIntrinsicPt: CGFloat?,
+        spacingPt: CGFloat = 0,
+        listProposedHeightPt: CGFloat? = nil
+    ) -> Decision {
+        let metadata = metadataWidth(
+            intrinsicPt: metadataIntrinsicPt)
+        let row = sanitised(rowWidthPt) ?? 0
+        let spacing = sanitised(spacingPt) ?? 0
+        let title = max(0, row - spacing - metadata)
+        return Decision(
+            listHeightPt: clampedListHeight(
+                proposedPt: listProposedHeightPt),
+            metadataWidthPt: metadata,
+            titleWidthPt: title,
+            titleStarved: title <= 0)
+    }
+}
