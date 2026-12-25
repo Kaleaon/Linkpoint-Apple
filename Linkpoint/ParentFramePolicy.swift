@@ -299,3 +299,90 @@ enum ParentFramePolicy {
         }
     }
 }
+
+/// Session 1918: Android 12bd6b27 parent-local prim
+/// transforms (LocalScenePrimTransforms.kt), for
+/// offline/studio prim lists. Live SceneStore objects
+/// keep composing in worldTransformLocked; this is
+/// the pure resolver grid-sync / drift-hash callers
+/// feed a prim list into. Host wiring owed.
+enum LocalScenePrimTransformPolicy {
+    typealias Vec3 = ParentFramePolicy.Vec3
+    typealias Quat = ParentFramePolicy.Quat
+
+    /// Android MAX_LOCAL_SCENE_PRIM_PARENT_DEPTH.
+    static let maxParentDepth = 8
+
+    struct Prim: Equatable {
+        var localId: Int64
+        var parentId: Int64
+        var position: Vec3
+        var rotation: Quat
+    }
+
+    struct WorldTransform: Equatable {
+        var position: Vec3
+        var rotation: Quat
+    }
+
+    /// Unit form; a degenerate rotation resolves as
+    /// identity (ParentFramePolicy.Quat.rotate already
+    /// leaves vectors unchanged for one), never NaN.
+    private static func unit(_ q: Quat) -> Quat {
+        q.normalized ?? .identity
+    }
+
+    /// Hamilton product a * b (applies b, then a),
+    /// matching Android parentRot * rot composition.
+    private static func multiply(_ a: Quat, _ b: Quat) -> Quat {
+        Quat(
+            x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+            y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+            z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+            w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+        )
+    }
+
+    /// Compose parent-local transforms up the parentId
+    /// chain (parentId 0 = root). Stops safely on a
+    /// missing parent, a cycle (self-parent included),
+    /// or after maxParentDepth hops, keeping whatever
+    /// was composed so far -- Android verbatim.
+    static func resolve(
+        _ prim: Prim, primsByLocalId: [Int64: Prim]
+    ) -> WorldTransform {
+        var pos = prim.position
+        var rot = unit(prim.rotation)
+        var cur = prim
+        var depth = 0
+        var visited: Set<Int64> = [prim.localId]
+        while cur.parentId != 0, depth < maxParentDepth {
+            guard visited.insert(cur.parentId).inserted,
+                  let parent = primsByLocalId[cur.parentId]
+            else { break }
+            let parentRot = unit(parent.rotation)
+            pos = parent.position + parentRot.rotate(pos)
+            rot = unit(multiply(parentRot, rot))
+            cur = parent
+            depth += 1
+        }
+        return WorldTransform(position: pos, rotation: rot)
+    }
+
+    /// Resolve every prim, keyed by localId. A later
+    /// duplicate localId wins the lookup table and the
+    /// result, as Android's HashMap puts do.
+    static func resolveAll(
+        _ prims: [Prim]
+    ) -> [Int64: WorldTransform] {
+        var byLocalId: [Int64: Prim] = [:]
+        for prim in prims { byLocalId[prim.localId] = prim }
+        var resolved: [Int64: WorldTransform] = [:]
+        for prim in prims {
+            resolved[prim.localId] = resolve(
+                prim, primsByLocalId: byLocalId
+            )
+        }
+        return resolved
+    }
+}

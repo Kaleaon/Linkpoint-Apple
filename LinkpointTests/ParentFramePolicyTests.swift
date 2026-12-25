@@ -325,3 +325,81 @@ final class ParentFramePolicyTests: XCTestCase {
         XCTAssertNotNil(views)
     }
 }
+
+final class LocalScenePrimTransform1918Tests: XCTestCase {
+    private typealias T = LocalScenePrimTransformPolicy
+    private typealias V = ParentFramePolicy.Vec3
+    private typealias Q = ParentFramePolicy.Quat
+
+    private func zRot(_ degrees: Double) -> Q {
+        let half = degrees * Double.pi / 360
+        return Q(x: 0, y: 0, z: Float(sin(half)),
+                 w: Float(cos(half)))
+    }
+
+    private func prim(
+        _ id: Int64, parent: Int64 = 0,
+        _ x: Float, _ y: Float, _ z: Float,
+        rot: Q = .identity
+    ) -> T.Prim {
+        T.Prim(localId: id, parentId: parent,
+               position: V(x: x, y: y, z: z), rotation: rot)
+    }
+
+    private func assertPos(
+        _ t: T.WorldTransform?,
+        _ x: Float, _ y: Float, _ z: Float
+    ) {
+        XCTAssertEqual(t?.position.x ?? -999, x, accuracy: 1e-4)
+        XCTAssertEqual(t?.position.y ?? -999, y, accuracy: 1e-4)
+        XCTAssertEqual(t?.position.z ?? -999, z, accuracy: 1e-4)
+    }
+
+    func testRootAndRotatedLinkedChild1918() {
+        let root = prim(1, 128, 128, 25, rot: zRot(90))
+        let child = prim(2, parent: 1, 2, 0, 1, rot: zRot(-45))
+        let resolved = T.resolveAll([child, root])
+        assertPos(resolved[1], 128, 128, 25)
+        // +90 deg Z rotates local (2, 0, 1) to (0, 2, 1);
+        // composed rotation is +45 deg Z.
+        assertPos(resolved[2], 128, 130, 26)
+        let expected = zRot(45)
+        let got = resolved[2]?.rotation ?? .identity
+        let dot = abs(expected.x * got.x + expected.y * got.y
+            + expected.z * got.z + expected.w * got.w)
+        XCTAssertGreaterThanOrEqual(dot, 1 - 1e-4)
+    }
+
+    func testMultiLevelChainCapsAtDepth81918() {
+        let prims = (1...10).map { idx in
+            prim(Int64(idx), parent: idx == 1 ? 0 : Int64(idx - 1),
+                 1, 0, 0)
+        }
+        let byId = Dictionary(
+            uniqueKeysWithValues: prims.map { ($0.localId, $0) }
+        )
+        // 8 hops from prim 9 reaches prim 1: x = 9.
+        assertPos(T.resolve(prims[8], primsByLocalId: byId),
+                  9, 0, 0)
+        // Prim 10 has 9 ancestors; cap keeps x = 9.
+        assertPos(T.resolve(prims[9], primsByLocalId: byId),
+                  9, 0, 0)
+        XCTAssertEqual(T.maxParentDepth, 8)
+    }
+
+    func testMissingParentAndCycles1918() {
+        let orphan = prim(10, parent: 999, 5, 6, 7, rot: zRot(30))
+        let selfCycle = prim(20, parent: 20, 3, 4, 5,
+                             rot: zRot(45))
+        let cycleA = prim(30, parent: 31, 1, 0, 0)
+        let cycleB = prim(31, parent: 30, 2, 0, 0)
+        let resolved = T.resolveAll(
+            [orphan, selfCycle, cycleA, cycleB]
+        )
+        assertPos(resolved[10], 5, 6, 7)
+        assertPos(resolved[20], 3, 4, 5)
+        // 2-node cycle stops on revisit, either entry.
+        assertPos(resolved[30], 3, 0, 0)
+        assertPos(resolved[31], 3, 0, 0)
+    }
+}
