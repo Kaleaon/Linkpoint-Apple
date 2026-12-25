@@ -571,4 +571,47 @@ final class SheetArchetypeAssignment1943Tests:
         XCTAssertTrue(narrow.titleStarved)
         XCTAssertEqual(P.trailingMetadataMaxLines, 2)
     }
+
+    func testSheetQuickActionsPlacement1058() {
+        typealias P = SheetQuickActionsPlacementPolicy
+        // No keyboard: bar pinned below the body,
+        // reserving the bottom safe-area inset.
+        let hidden = P.decision(keyboardVisible: false)
+        XCTAssertEqual(hidden.placement, .pinnedFooter)
+        XCTAssertFalse(hidden.showsInScrollableBody)
+        XCTAssertTrue(hidden.showsPinnedFooter)
+        XCTAssertTrue(hidden.footerReservesSafeAreaInset)
+        // Keyboard up: the same bar moves inside
+        // the scrollable body, no pinned copy.
+        let shown = P.decision(
+            keyboardVisible: true,
+            keyboardHeightPt: 300)
+        XCTAssertEqual(shown.placement, .scrollableBody)
+        XCTAssertTrue(shown.showsInScrollableBody)
+        XCTAssertFalse(shown.showsPinnedFooter)
+        XCTAssertFalse(shown.footerReservesSafeAreaInset)
+        // Unknown state plans for no keyboard; a
+        // visible flag with no real height is not
+        // a keyboard.
+        XCTAssertEqual(
+            P.decision(keyboardVisible: nil).placement,
+            .pinnedFooter)
+        XCTAssertEqual(
+            P.decision(
+                keyboardVisible: true,
+                keyboardHeightPt: 0).placement,
+            .pinnedFooter)
+        XCTAssertEqual(
+            P.decision(
+                keyboardVisible: true,
+                keyboardHeightPt: .nan).placement,
+            .pinnedFooter)
+        // Exactly one instance, always.
+        for visible in [true, false] {
+            let d = P.decision(keyboardVisible: visible)
+            XCTAssertNotEqual(
+                d.showsInScrollableBody,
+                d.showsPinnedFooter)
+        }
+    }
 }

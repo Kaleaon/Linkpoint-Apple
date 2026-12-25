@@ -681,3 +681,50 @@ enum SheetListUncrushPolicy {
             titleStarved: title <= 0)
     }
 }
+
+// Mirror cycle 1058 (Android ProfileExtrasDialog
+// in 5687c64f..a74f31fe): when the IME is visible
+// the profile quick-actions bar moves INSIDE the
+// scrollable body; when it is hidden the bar is
+// pinned below the body. Exactly one instance is
+// ever shown -- the Android change renders the
+// same bar under mutually exclusive imeVisible /
+// !imeVisible branches, never both, never none.
+// iOS has no ProfileExtras surface yet, so this
+// is the placement policy that host consults in
+// iOS parameters: the pinned placement reserves
+// the bottom safe-area inset, the scrollable
+// placement does not (the keyboard owns that
+// space and the bar scrolls with the body).
+// Unknown keyboard state plans for no keyboard.
+// UNVERIFIED-ON-APPLE.
+enum SheetQuickActionsPlacementPolicy {
+    enum Placement: Equatable {
+        case pinnedFooter
+        case scrollableBody
+    }
+
+    struct Decision: Equatable {
+        let placement: Placement
+        let showsInScrollableBody: Bool
+        let showsPinnedFooter: Bool
+        let footerReservesSafeAreaInset: Bool
+    }
+
+    static func decision(
+        keyboardVisible: Bool?,
+        keyboardHeightPt: CGFloat? = nil
+    ) -> Decision {
+        var shown = keyboardVisible ?? false
+        if let keyboardHeightPt {
+            shown = shown && keyboardHeightPt.isFinite
+                && keyboardHeightPt > 0
+        }
+        return Decision(
+            placement: shown
+                ? .scrollableBody : .pinnedFooter,
+            showsInScrollableBody: shown,
+            showsPinnedFooter: !shown,
+            footerReservesSafeAreaInset: !shown)
+    }
+}
