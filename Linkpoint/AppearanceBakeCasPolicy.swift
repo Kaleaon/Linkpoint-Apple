@@ -268,3 +268,97 @@ enum AppearanceBakeCasPolicy {
         state.runningGeneration = 0
     }
 }
+
+/// Session 1939 (iOS): stale legacy-bake commit guard,
+/// Android d1d5f561 (SceneStore.commitPersistedVisualParams
+/// expectedAppearanceVersion/expectedCofVersion, fed by
+/// performLegacyBake's bake-start snapshot, -1/-1 when no
+/// appearance existed yet). The bake snapshots persisted
+/// visual params, fetches wearables asynchronously, then
+/// commits snapshot-derived params; an authoritative
+/// AvatarAppearance landing mid-fetch carries newer
+/// clean-slot bytes that the stale commit must not roll
+/// back in either the preview or the persisted baseline.
+///
+/// iOS PARAMETERS: the live store applies this decision
+/// atomically inside its @MainActor mutation (the Android
+/// avatarStates.compute twin) -- check and write are one
+/// step, never check-then-write across an await. A drop
+/// bumps no revision counters. Local preview applies
+/// preserve both stored versions, so they never trip the
+/// guard; the wearable-save caller passes no expectation
+/// and is unchanged. No new entitlement or geometry.
+enum LegacyBakeCommitGuardPolicy {
+    /// Appearance/COF version pair identifying the snapshot
+    /// a caller's parameters were derived from.
+    struct Versions: Equatable {
+        var appearance: Int
+        var cof: Int
+    }
+
+    /// Expectation for a bake-start snapshot: the snapshot's
+    /// versions, or -1/-1 when no appearance existed yet, so
+    /// an appearance arriving mid-fetch trips the guard.
+    static func expectedVersions(
+        snapshot: Versions?
+    ) -> Versions {
+        snapshot ?? Versions(appearance: -1, cof: -1)
+    }
+
+    enum Decision: Equatable {
+        /// Write the supplied params and bump revisions.
+        case commit
+        /// Stored versions moved since the caller's
+        /// snapshot: drop the commit whole, bump nothing.
+        case dropStaleSnapshot
+        /// Both param arrays empty: Android early return,
+        /// checked before the version guard.
+        case ignoreEmpty
+    }
+
+    /// What the store does with one commit attempt.
+    struct Plan: Equatable {
+        var decision: Decision
+        /// Preview params replaced (only when supplied
+        /// non-empty; empty keeps the stored preview).
+        var replacesPreview: Bool
+        /// Persisted baseline replaced (same empty rule).
+        var replacesPersisted: Bool
+        /// Revision/appearance-revision/version bumps run
+        /// only on a real commit.
+        var bumpsRevisions: Bool
+    }
+
+    static func plan(
+        persistedCount: Int,
+        previewCount: Int,
+        stored: Versions?,
+        expected: Versions?
+    ) -> Plan {
+        if persistedCount == 0 && previewCount == 0 {
+            return Plan(
+                decision: .ignoreEmpty,
+                replacesPreview: false,
+                replacesPersisted: false,
+                bumpsRevisions: false)
+        }
+        // No expectation (wearable-save caller) or no stored
+        // state yet (commit creates the base, appearance 1 /
+        // COF 0 on Android): the guard cannot trip.
+        if let expected, let stored,
+            stored.appearance != expected.appearance
+                || stored.cof != expected.cof
+        {
+            return Plan(
+                decision: .dropStaleSnapshot,
+                replacesPreview: false,
+                replacesPersisted: false,
+                bumpsRevisions: false)
+        }
+        return Plan(
+            decision: .commit,
+            replacesPreview: previewCount > 0,
+            replacesPersisted: persistedCount > 0,
+            bumpsRevisions: true)
+    }
+}

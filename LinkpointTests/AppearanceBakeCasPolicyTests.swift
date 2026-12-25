@@ -180,4 +180,86 @@ final class AppearanceBakeCasPolicyTests: XCTestCase {
         XCTAssertTrue(P.explicitSaveMayPublishTerminal(
             s, preemptedGeneration: 1, saveCancelled: false))
     }
+
+    // Session 1939: stale legacy-bake commit guard
+    // (Android d1d5f561).
+    func testLegacyBakeCommitDropsWhenVersionsMoved1939() {
+        typealias G = LegacyBakeCommitGuardPolicy
+        let snap = G.Versions(appearance: 7, cof: 3)
+        // Authoritative appearance landed mid-fetch.
+        XCTAssertEqual(
+            G.plan(persistedCount: 218, previewCount: 218,
+                   stored: G.Versions(appearance: 8, cof: 3),
+                   expected: snap).decision,
+            .dropStaleSnapshot)
+        // COF-only move also trips.
+        XCTAssertEqual(
+            G.plan(persistedCount: 218, previewCount: 218,
+                   stored: G.Versions(appearance: 7, cof: 4),
+                   expected: snap).decision,
+            .dropStaleSnapshot)
+        // No appearance at bake start (-1/-1), one arrived.
+        let absent = G.expectedVersions(snapshot: nil)
+        XCTAssertEqual(absent, G.Versions(appearance: -1, cof: -1))
+        let dropped = G.plan(
+            persistedCount: 218, previewCount: 218,
+            stored: G.Versions(appearance: 1, cof: 0),
+            expected: absent)
+        XCTAssertEqual(dropped.decision, .dropStaleSnapshot)
+        XCTAssertFalse(dropped.bumpsRevisions)
+        XCTAssertFalse(dropped.replacesPreview)
+        XCTAssertFalse(dropped.replacesPersisted)
+    }
+
+    func testLegacyBakeCommitProceedsWhenGuardClear1939() {
+        typealias G = LegacyBakeCommitGuardPolicy
+        let snap = G.Versions(appearance: 7, cof: 3)
+        XCTAssertEqual(G.expectedVersions(snapshot: snap), snap)
+        // Versions unchanged (local preview applies preserve
+        // both, so they land here too).
+        XCTAssertEqual(
+            G.plan(persistedCount: 218, previewCount: 218,
+                   stored: snap, expected: snap).decision,
+            .commit)
+        // Wearable-save caller: no expectation, never trips.
+        XCTAssertEqual(
+            G.plan(persistedCount: 218, previewCount: 218,
+                   stored: G.Versions(appearance: 9, cof: 9),
+                   expected: nil).decision,
+            .commit)
+        // Nothing stored yet: commit creates the base.
+        XCTAssertEqual(
+            G.plan(persistedCount: 218, previewCount: 218,
+                   stored: nil,
+                   expected: G.expectedVersions(snapshot: nil)
+            ).decision,
+            .commit)
+    }
+
+    func testLegacyBakeCommitEmptyAndFieldRules1939() {
+        typealias G = LegacyBakeCommitGuardPolicy
+        let snap = G.Versions(appearance: 7, cof: 3)
+        // Both empty is ignored before the version guard,
+        // even against moved stored versions.
+        XCTAssertEqual(
+            G.plan(persistedCount: 0, previewCount: 0,
+                   stored: G.Versions(appearance: 8, cof: 3),
+                   expected: snap).decision,
+            .ignoreEmpty)
+        // Empty preview keeps stored preview; persisted
+        // baseline still replaces, revisions bump.
+        let plan = G.plan(
+            persistedCount: 218, previewCount: 0,
+            stored: snap, expected: snap)
+        XCTAssertEqual(plan.decision, .commit)
+        XCTAssertFalse(plan.replacesPreview)
+        XCTAssertTrue(plan.replacesPersisted)
+        XCTAssertTrue(plan.bumpsRevisions)
+        // Preview-only commit leaves the baseline alone.
+        let previewOnly = G.plan(
+            persistedCount: 0, previewCount: 218,
+            stored: snap, expected: snap)
+        XCTAssertTrue(previewOnly.replacesPreview)
+        XCTAssertFalse(previewOnly.replacesPersisted)
+    }
 }
