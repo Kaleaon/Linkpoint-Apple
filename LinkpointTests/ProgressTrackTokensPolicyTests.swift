@@ -269,4 +269,70 @@ final class ProgressTrackTokensPolicyTests: XCTestCase {
                 usesOwnScroll: false,
                 parentOwnsScroll: true))
     }
+
+    func testStateBlockScrollHost1060() {
+        typealias H = StateBlockScrollHostPolicy
+        // Bounded sheet: own-scroll, capped to
+        // measured minus safe area.
+        XCTAssertEqual(
+            H.plan(
+                host: .boundedSheet, scrollable: true,
+                measuredHeightPt: 400,
+                safeAreaBottomPt: 34),
+            H.Plan(
+                usesOwnScroll: true,
+                parentOwnsScroll: false,
+                effectiveBoundedHeightPt: 366,
+                showsScrollIndicators: true,
+                capsHeightToEffectiveBound: true,
+                scrollGestureEnabled: true,
+                accessibilityAdjustable: true))
+        // Keyboard shrinks the effective bound.
+        XCTAssertEqual(
+            H.plan(
+                host: .boundedSheet, scrollable: true,
+                measuredHeightPt: 400,
+                safeAreaBottomPt: 34,
+                keyboardHeightPt: 300
+            ).effectiveBoundedHeightPt, 66)
+        // Keyboard + safe area consume the host:
+        // unbounded, parent owns scrolling.
+        XCTAssertFalse(
+            H.plan(
+                host: .boundedSheet, scrollable: true,
+                measuredHeightPt: 400,
+                safeAreaBottomPt: 34,
+                keyboardHeightPt: 400).usesOwnScroll)
+        // Lazy-list / unknown hosts are unbounded
+        // by declaration even with a finite
+        // measurement.
+        for host in [H.HostContext.lazyListRow, .unknown] {
+            let plan = H.plan(
+                host: host, scrollable: true,
+                measuredHeightPt: 400)
+            XCTAssertFalse(plan.usesOwnScroll)
+            XCTAssertTrue(plan.parentOwnsScroll)
+            XCTAssertNil(plan.effectiveBoundedHeightPt)
+            XCTAssertFalse(plan.showsScrollIndicators)
+            XCTAssertFalse(plan.scrollGestureEnabled)
+        }
+        // Not scrollable: never own-scrolls.
+        XCTAssertFalse(
+            H.plan(
+                host: .boundedSheet, scrollable: false,
+                measuredHeightPt: 400).usesOwnScroll)
+        // Garbage measured height is unbounded;
+        // garbage insets count as zero.
+        XCTAssertFalse(
+            H.plan(
+                host: .boundedSheet, scrollable: true,
+                measuredHeightPt: .nan).usesOwnScroll)
+        XCTAssertEqual(
+            H.plan(
+                host: .boundedSheet, scrollable: true,
+                measuredHeightPt: 400,
+                safeAreaBottomPt: .nan,
+                keyboardHeightPt: -5
+            ).effectiveBoundedHeightPt, 400)
+    }
 }

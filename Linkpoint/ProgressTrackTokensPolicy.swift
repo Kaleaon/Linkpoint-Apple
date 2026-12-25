@@ -328,3 +328,85 @@ enum StateBlockScrollPolicy {
             parentOwnsScroll: !own)
     }
 }
+
+// Mirror cycle 1060 — state-block host wiring
+// seam over StateBlockScrollPolicy (s1948).
+// Hosts declare their context instead of
+// passing a raw height: a lazy-list row or an
+// unknown host is unbounded by declaration, so
+// a stray finite measurement there must not
+// re-enable a nested ScrollView. Only a
+// bounded sheet host may own-scroll, and its
+// effective height is the measured height
+// minus the bottom safe-area inset and the
+// keyboard height (iOS single-window params:
+// safe areas and keyboard are shell-owned, the
+// block never insets itself). Garbage insets
+// count as zero; an effective height at or
+// below zero is unbounded. Scroll indicators,
+// the height cap, the scroll gesture, and the
+// VoiceOver adjustable action exist only when
+// the block own-scrolls; otherwise the parent
+// list/sheet gesture and scrolling apply.
+// UNVERIFIED-ON-APPLE.
+enum StateBlockScrollHostPolicy {
+    enum HostContext: Equatable {
+        /// Sheet/pane host that measured a
+        /// bounded height for the block.
+        case boundedSheet
+        /// List / LazyVStack row: unbounded,
+        /// parent owns scrolling.
+        case lazyListRow
+        /// Host did not declare a bound:
+        /// treated as unbounded.
+        case unknown
+    }
+
+    struct Plan: Equatable {
+        let usesOwnScroll: Bool
+        let parentOwnsScroll: Bool
+        /// Height the block may cap itself to
+        /// when own-scrolling; nil = intrinsic.
+        let effectiveBoundedHeightPt: Double?
+        let showsScrollIndicators: Bool
+        let capsHeightToEffectiveBound: Bool
+        let scrollGestureEnabled: Bool
+        let accessibilityAdjustable: Bool
+    }
+
+    private static func sanitisedInset(
+        _ value: Double
+    ) -> Double {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    static func plan(
+        host: HostContext,
+        scrollable: Bool,
+        measuredHeightPt: Double?,
+        safeAreaBottomPt: Double = 0,
+        keyboardHeightPt: Double = 0
+    ) -> Plan {
+        var effective: Double?
+        if host == .boundedSheet,
+           let measured = measuredHeightPt,
+           measured.isFinite, measured > 0 {
+            let remaining = measured
+                - sanitisedInset(safeAreaBottomPt)
+                - sanitisedInset(keyboardHeightPt)
+            effective = remaining > 0 ? remaining : nil
+        }
+        let decision = StateBlockScrollPolicy.decision(
+            scrollable: scrollable,
+            boundedHeightPt: effective)
+        let own = decision.usesOwnScroll
+        return Plan(
+            usesOwnScroll: own,
+            parentOwnsScroll: decision.parentOwnsScroll,
+            effectiveBoundedHeightPt: effective,
+            showsScrollIndicators: own,
+            capsHeightToEffectiveBound: own,
+            scrollGestureEnabled: own,
+            accessibilityAdjustable: own)
+    }
+}
