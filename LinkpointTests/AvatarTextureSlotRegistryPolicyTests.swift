@@ -59,6 +59,37 @@ final class AvatarTextureSlotRegistryPolicyTests: XCTestCase {
         XCTAssertEqual(P.slots(kind: .alpha).count, 5)
     }
 
+    func testWearableSlotRegistryInvariants1034() {
+        // Android 67eb6dc7 registry invariants, iOS parameters:
+        // 34 slots across exactly the 15 textured wearable kinds,
+        // every baked layer in 0...10, non-blank unique labels
+        // for the touch editor sheet, and exactly the five alpha
+        // slots flagged as masks so baking never treats a tattoo,
+        // universal, or fabric slot as a mask.
+        XCTAssertEqual(TextureWearableKind.allCases.count, 15)
+        XCTAssertEqual(
+            Set(P.wearableSlots.map(\.kind)).count, 15
+        )
+        XCTAssertTrue(P.wearableSlots.allSatisfy {
+            (0 ... 10).contains($0.bakedIndex)
+        })
+        XCTAssertTrue(P.wearableSlots.allSatisfy {
+            !$0.label.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ).isEmpty
+        })
+        XCTAssertEqual(
+            Set(P.wearableSlots.filter(\.isAlphaMask)
+                .map(\.teIndex)),
+            [23, 22, 21, 24, 25]
+        )
+        XCTAssertTrue(P.wearableSlots.filter(\.isAlphaMask)
+            .allSatisfy { $0.kind == .alpha })
+        XCTAssertFalse(P.wearableSlots.filter {
+            $0.kind == .tattoo || $0.kind == .universal
+        }.contains(where: \.isAlphaMask))
+    }
+
     func testEveryKindHasSlotsAndLabelsAreUnique() {
         for kind in TextureWearableKind.allCases {
             XCTAssertFalse(P.slots(kind: kind).isEmpty, "\(kind)")

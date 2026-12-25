@@ -148,8 +148,11 @@ enum AvatarTextureSlotRegistryPolicy {
     /// can never alias an 11-channel bake.
     static let bakeHashVersionPrefix = "linkpoint-legacy-bake-v3"
 
-    /// All 34 wearable slots. Together with bakedIndexToSlot this
-    /// covers 0...44 exactly once (pinned by XCTest).
+    /// All 34 wearable slots across the 15 textured wearable
+    /// kinds. Together with bakedIndexToSlot this covers 0...44
+    /// exactly once; bakedIndex stays in 0...10, labels are
+    /// non-blank and unique, and only the five alpha slots are
+    /// alpha masks (pinned by XCTest, mirror cycle 1034).
     static let wearableSlots: [WearableTextureSlotEntry] = [
         .init(0, .skin, 0, "Head Texture"),
         .init(5, .skin, 1, "Upper Body Texture"),
