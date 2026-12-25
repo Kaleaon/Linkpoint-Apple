@@ -1438,3 +1438,106 @@ final class ClientAoTypingOverride1760Tests: XCTestCase {
         ))
     }
 }
+
+// Session 1930: AO simulator-reconcile decisions
+// (Android 53f3391c).
+final class ClientAoReconcile1930Tests: XCTestCase {
+    private typealias Policy = ClientAoReconcilePolicy
+    private let clip = UUID(
+        uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+    private let other = UUID(
+        uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+
+    func testVerdictConfirmedWithinGraceAndStopped() {
+        XCTAssertEqual(
+            Policy.verdict(
+                playingAssetId: clip,
+                simulatorActiveAnimations: [clip],
+                playbackConfirmed: false,
+                startEmittedAtMs: 1_000, nowMs: 1_100),
+            .confirmed)
+        // Unconfirmed and inside the 1.5 s grace.
+        XCTAssertEqual(
+            Policy.verdict(
+                playingAssetId: clip,
+                simulatorActiveAnimations: [other],
+                playbackConfirmed: false,
+                startEmittedAtMs: 1_000, nowMs: 2_499),
+            .withinGrace)
+        // Grace boundary counts as elapsed.
+        XCTAssertEqual(
+            Policy.verdict(
+                playingAssetId: clip,
+                simulatorActiveAnimations: [],
+                playbackConfirmed: false,
+                startEmittedAtMs: 1_000, nowMs: 2_500),
+            .externallyStopped)
+        // Confirmed-then-missing stops at once.
+        XCTAssertEqual(
+            Policy.verdict(
+                playingAssetId: clip,
+                simulatorActiveAnimations: [],
+                playbackConfirmed: true,
+                startEmittedAtMs: 1_000, nowMs: 1_100),
+            .externallyStopped)
+        // Nothing to reconcile without sim data/clip.
+        XCTAssertNil(Policy.verdict(
+            playingAssetId: clip,
+            simulatorActiveAnimations: nil,
+            playbackConfirmed: true,
+            startEmittedAtMs: 0, nowMs: 9_999))
+        XCTAssertNil(Policy.verdict(
+            playingAssetId: nil,
+            simulatorActiveAnimations: [],
+            playbackConfirmed: true,
+            startEmittedAtMs: 0, nowMs: 9_999))
+    }
+
+    func testBackoffTableAndRetryGate() {
+        XCTAssertEqual(Policy.backoffMs(
+            consecutiveExternalStops: 0), 0)
+        XCTAssertEqual(Policy.backoffMs(
+            consecutiveExternalStops: 1), 0)
+        XCTAssertEqual(Policy.backoffMs(
+            consecutiveExternalStops: 2), 1_000)
+        XCTAssertEqual(Policy.backoffMs(
+            consecutiveExternalStops: 3), 2_000)
+        XCTAssertNil(Policy.backoffMs(
+            consecutiveExternalStops: 4))
+        XCTAssertTrue(Policy.retryAllowed(
+            consecutiveExternalStops: 1,
+            lastExternalStopMs: 5_000, nowMs: 5_000))
+        XCTAssertFalse(Policy.retryAllowed(
+            consecutiveExternalStops: 2,
+            lastExternalStopMs: 5_000, nowMs: 5_999))
+        XCTAssertTrue(Policy.retryAllowed(
+            consecutiveExternalStops: 2,
+            lastExternalStopMs: 5_000, nowMs: 6_000))
+        XCTAssertFalse(Policy.retryAllowed(
+            consecutiveExternalStops: 4,
+            lastExternalStopMs: 5_000, nowMs: 999_999))
+    }
+
+    func testManualStopSuppression() {
+        XCTAssertTrue(Policy.suppressedByManualStop(
+            allowManualStopRestart: false,
+            manuallyStoppedAssetId: clip,
+            manuallyStoppedSlot: .stand,
+            desiredAssetId: clip, slot: .stand))
+        XCTAssertFalse(Policy.suppressedByManualStop(
+            allowManualStopRestart: true,
+            manuallyStoppedAssetId: clip,
+            manuallyStoppedSlot: .stand,
+            desiredAssetId: clip, slot: .stand))
+        XCTAssertFalse(Policy.suppressedByManualStop(
+            allowManualStopRestart: false,
+            manuallyStoppedAssetId: clip,
+            manuallyStoppedSlot: .stand,
+            desiredAssetId: clip, slot: .walk))
+        XCTAssertFalse(Policy.suppressedByManualStop(
+            allowManualStopRestart: false,
+            manuallyStoppedAssetId: other,
+            manuallyStoppedSlot: .stand,
+            desiredAssetId: clip, slot: .stand))
+    }
+}

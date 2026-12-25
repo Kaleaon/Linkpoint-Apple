@@ -1417,3 +1417,108 @@ enum ClientAoTypingOverridePolicy {
         return animations.first?.assetId
     }
 }
+
+// MARK: - Simulator reconcile (s1930)
+
+// Session 1930: client-AO desync reconcile decision
+// layer (Android 53f3391c). Android reconciles the
+// tracked AO clip against simulator-authoritative
+// active animations: a clip seen active is confirmed;
+// a confirmed clip (or one past the 1.5 s start grace
+// window) missing from the simulator set was stopped
+// externally, and restarts back off exponentially
+// (immediate, 1 s, 2 s) then pause after 3 retries
+// so a fighting script is not spammed. A manually
+// stopped clip is not restarted for the same slot
+// unless restart is allowed or the user acts. This
+// is the pure decision layer; feeding simulator
+// active animations into evaluate() is host wiring.
+// UNVERIFIED-ON-APPLE.
+
+enum ClientAoReconcilePolicy {
+    static let startGraceWindowMs: Int64 = 1_500
+    static let retryBaseBackoffMs: Int64 = 1_000
+    static let maxRestartRetries = 3
+
+    enum PlaybackVerdict: Equatable {
+        /// Simulator reports the tracked clip active.
+        case confirmed
+        /// Missing but unconfirmed and inside the
+        /// start grace window: keep waiting.
+        case withinGrace
+        /// Confirmed-then-missing, or missing past
+        /// the grace window: stopped externally.
+        case externallyStopped
+    }
+
+    /// Nil when there is nothing to reconcile (no
+    /// simulator data, or no tracked clip) — Android
+    /// only reconciles when both are present.
+    static func verdict(
+        playingAssetId: UUID?,
+        simulatorActiveAnimations: Set<UUID>?,
+        playbackConfirmed: Bool,
+        startEmittedAtMs: Int64,
+        nowMs: Int64
+    ) -> PlaybackVerdict? {
+        guard let playingAssetId,
+              let simulatorActiveAnimations
+        else { return nil }
+        if simulatorActiveAnimations.contains(playingAssetId) {
+            return .confirmed
+        }
+        let graceElapsedMs = max(nowMs - startEmittedAtMs, 0)
+        if playbackConfirmed
+            || graceElapsedMs >= startGraceWindowMs {
+            return .externallyStopped
+        }
+        return .withinGrace
+    }
+
+    /// Restart delay after `consecutiveExternalStops`
+    /// external stops of the same clip/slot: first
+    /// stop restarts immediately, then exponential
+    /// backoff from the 1 s base. Nil means paused —
+    /// more stops than the retry budget allows.
+    static func backoffMs(
+        consecutiveExternalStops: Int
+    ) -> Int64? {
+        if consecutiveExternalStops <= 1 { return 0 }
+        if consecutiveExternalStops > maxRestartRetries {
+            return nil
+        }
+        let shift = min(consecutiveExternalStops - 2, 10)
+        return retryBaseBackoffMs << Int64(shift)
+    }
+
+    /// Whether a restart may be emitted now: not
+    /// paused, and the backoff since the last
+    /// external stop has elapsed.
+    static func retryAllowed(
+        consecutiveExternalStops: Int,
+        lastExternalStopMs: Int64,
+        nowMs: Int64
+    ) -> Bool {
+        guard let backoff = backoffMs(
+            consecutiveExternalStops:
+                consecutiveExternalStops)
+        else { return false }
+        return max(nowMs - lastExternalStopMs, 0) >= backoff
+    }
+
+    /// A clip the user stopped manually (e.g. in
+    /// Animation Explorer) stays stopped for that
+    /// slot until restart is allowed or the user
+    /// takes an explicit action (host clears it).
+    static func suppressedByManualStop(
+        allowManualStopRestart: Bool,
+        manuallyStoppedAssetId: UUID?,
+        manuallyStoppedSlot: ClientAoSlot?,
+        desiredAssetId: UUID,
+        slot: ClientAoSlot
+    ) -> Bool {
+        !allowManualStopRestart
+            && manuallyStoppedAssetId == desiredAssetId
+            && manuallyStoppedSlot == slot
+    }
+}
