@@ -276,3 +276,117 @@ final class TextureUploadFrameCoordinator {
         budget.canPreload(estimatedBytes: estimatedBytes)
     }
 }
+
+// MARK: - Pending texture upload index (cycle 1047)
+
+// Android f2247af9: every successful GLES asset
+// upload (direct get, prewarm, particle/HUD/terrain
+// pass, priority-queue drain) is routed to retained
+// draw patching, not only uploads the scene drain
+// returns. iOS audit @ebaf8c0b: no pending-texture
+// index exists (search PendingTexture/pendingTexture/
+// awaitedTexture/collectAffected all empty), so a
+// texture uploaded by another pass could not mark
+// the retained draw items waiting on it. This is
+// the pure index the Filament Metal texture cache
+// wires to: the cache reports each successful asset
+// upload (non-zero GPU handle only, Android glId!=0)
+// via recordUploadedTexture, and the retained-draw
+// pass consumes collectRecordedUploads once per
+// frame. Semantics exact from GlesPendingTextureIndex:
+// only currently-awaited textures are remembered
+// (unrelated uploads cannot grow the set), recorded
+// notifications are consumed once, collect does not
+// drop pending entries (the host clearObject()s an
+// object once its items are patched), clear() resets
+// all three maps. Single-window touch shell: the
+// index is owned by the one scene renderer, no
+// cross-window sharing. UNVERIFIED-ON-APPLE.
+
+/// Retained draw items waiting on texture uploads,
+/// keyed both ways (texture -> objects, object ->
+/// textures) plus the recorded-upload notifications.
+final class PendingTextureUploadIndex {
+    private var textureToObjects: [UUID: Set<Int64>] = [:]
+    private var objectToTextures: [Int64: Set<UUID>] = [:]
+    private var recordedUploadedTextures: Set<UUID> = []
+
+    var isNotEmpty: Bool { !textureToObjects.isEmpty }
+
+    var trackedTextureCount: Int { textureToObjects.count }
+
+    /// A retained draw item for `localId` is waiting
+    /// on `textureId`.
+    func record(textureId: UUID, localId: Int64) {
+        textureToObjects[textureId, default: []]
+            .insert(localId)
+        objectToTextures[localId, default: []]
+            .insert(textureId)
+    }
+
+    /// Drop every pending entry for one object
+    /// (patched, removed, or rebuilt).
+    func clearObject(_ localId: Int64) {
+        guard let texSet = objectToTextures
+            .removeValue(forKey: localId) else { return }
+        for texId in texSet {
+            textureToObjects[texId]?.remove(localId)
+            if textureToObjects[texId]?.isEmpty == true {
+                textureToObjects.removeValue(forKey: texId)
+            }
+        }
+    }
+
+    /// Scene teardown / context loss: forget pending
+    /// entries and unconsumed notifications alike.
+    func clear() {
+        textureToObjects.removeAll()
+        objectToTextures.removeAll()
+        recordedUploadedTextures.removeAll()
+    }
+
+    /// Record a successful asset upload regardless of
+    /// which renderer pass triggered it. Only textures
+    /// currently awaited by retained draw items are
+    /// remembered; unrelated uploads need no object
+    /// patch and cannot grow this set.
+    func recordUploadedTexture(_ textureId: UUID) {
+        if textureToObjects[textureId] != nil {
+            recordedUploadedTextures.insert(textureId)
+        }
+    }
+
+    /// Consume pending upload notifications once,
+    /// after their GPU uploads have completed.
+    /// Returns true if at least one object matched.
+    @discardableResult
+    func collectRecordedUploads(
+        into outLocalIds: inout Set<Int64>
+    ) -> Bool {
+        let matched = collectAffectedObjects(
+            uploadedIds: recordedUploadedTextures,
+            into: &outLocalIds)
+        recordedUploadedTextures.removeAll()
+        return matched
+    }
+
+    /// Collect every object waiting on any texture in
+    /// `uploadedIds`. Pending entries survive the
+    /// collect; the host clears patched objects.
+    @discardableResult
+    func collectAffectedObjects(
+        uploadedIds: Set<UUID>,
+        into outLocalIds: inout Set<Int64>
+    ) -> Bool {
+        if uploadedIds.isEmpty
+            || textureToObjects.isEmpty { return false }
+        var matched = false
+        for texId in uploadedIds {
+            guard let objSet = textureToObjects[texId]
+            else { continue }
+            outLocalIds.formUnion(objSet)
+            matched = true
+        }
+        return matched
+    }
+}

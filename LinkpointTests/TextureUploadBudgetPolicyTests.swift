@@ -172,3 +172,73 @@ final class TextureUploadBudgetPolicyTests: XCTestCase {
         XCTAssertTrue(budget.canUpload(estimatedBytes: 1024))
     }
 }
+
+// Mirror cycle 1047: pending texture upload index
+// (Android f2247af9 retained draw patching).
+final class PendingTextureUploadIndex1047Tests: XCTestCase {
+    private let baked = UUID(
+        uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+    private let attachment = UUID(
+        uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+    private let unrelated = UUID(
+        uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!
+
+    func testUploadOutsideSceneDrainNotifiesWaiters() {
+        let index = PendingTextureUploadIndex()
+        index.record(textureId: baked, localId: 10)
+        index.record(textureId: attachment, localId: 11)
+        XCTAssertTrue(index.isNotEmpty)
+        XCTAssertEqual(index.trackedTextureCount, 2)
+        // Another pass uploads baked; unrelated too.
+        index.recordUploadedTexture(baked)
+        index.recordUploadedTexture(unrelated)
+        var affected: Set<Int64> = []
+        XCTAssertTrue(
+            index.collectRecordedUploads(into: &affected))
+        XCTAssertEqual(affected, [10])
+        // Consumed once: no repeat notification.
+        affected.removeAll()
+        XCTAssertFalse(
+            index.collectRecordedUploads(into: &affected))
+        XCTAssertTrue(affected.isEmpty)
+        // Pending entries survive collect until cleared.
+        XCTAssertEqual(index.trackedTextureCount, 2)
+    }
+
+    func testCollectAffectedAndClearObject() {
+        let index = PendingTextureUploadIndex()
+        index.record(textureId: baked, localId: 10)
+        index.record(textureId: baked, localId: 12)
+        index.record(textureId: attachment, localId: 12)
+        var affected: Set<Int64> = []
+        XCTAssertTrue(index.collectAffectedObjects(
+            uploadedIds: [baked, unrelated],
+            into: &affected))
+        XCTAssertEqual(affected, [10, 12])
+        XCTAssertFalse(index.collectAffectedObjects(
+            uploadedIds: [], into: &affected))
+        index.clearObject(12)
+        XCTAssertEqual(index.trackedTextureCount, 1)
+        affected.removeAll()
+        XCTAssertTrue(index.collectAffectedObjects(
+            uploadedIds: [baked], into: &affected))
+        XCTAssertEqual(affected, [10])
+        index.clearObject(999)
+        XCTAssertEqual(index.trackedTextureCount, 1)
+    }
+
+    func testClearResetsRecordedNotifications() {
+        let index = PendingTextureUploadIndex()
+        index.record(textureId: baked, localId: 10)
+        index.recordUploadedTexture(baked)
+        index.clear()
+        XCTAssertFalse(index.isNotEmpty)
+        var affected: Set<Int64> = []
+        XCTAssertFalse(
+            index.collectRecordedUploads(into: &affected))
+        // Upload after clear is unrelated: not remembered.
+        index.recordUploadedTexture(baked)
+        XCTAssertFalse(
+            index.collectRecordedUploads(into: &affected))
+    }
+}
