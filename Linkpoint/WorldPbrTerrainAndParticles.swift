@@ -644,8 +644,9 @@ struct WorldParticleEmitterSpec: Equatable {
 
     // PSYS_PART_BF_* blend factors (extended block,
     // gated by dataFlagBlendExtension). 6 and 8 are
-    // not valid factors. Blend-ext decode into spec
-    // fields is still owed; this is the wire table.
+    // not valid factors. Decoded into the spec
+    // fields below (mirror c1040, Android
+    // Particles.kt:219-224).
     static let blendFuncOne: Int = 0
     static let blendFuncZero: Int = 1
     static let blendFuncDestColor: Int = 2
@@ -675,6 +676,40 @@ struct WorldParticleEmitterSpec: Equatable {
         _ value: Int, fallback: Int
     ) -> Int {
         isValidBlendFunc(value) ? value : fallback
+    }
+
+    /// Packed (source, dest) batching key, Android
+    /// packBlendMode: both factors sanitized first.
+    static var defaultBlendMode: Int {
+        packBlendMode(
+            blendFuncSource: blendFuncSourceAlpha,
+            blendFuncDest: blendFuncOneMinusSourceAlpha)
+    }
+
+    static func packBlendMode(
+        blendFuncSource: Int, blendFuncDest: Int
+    ) -> Int {
+        let src = sanitizeBlendFunc(
+            blendFuncSource, fallback: blendFuncSourceAlpha)
+        let dst = sanitizeBlendFunc(
+            blendFuncDest,
+            fallback: blendFuncOneMinusSourceAlpha)
+        return (src & 0xFF) | ((dst & 0xFF) << 8)
+    }
+
+    static func unpackBlendFuncSource(
+        _ blendMode: Int
+    ) -> Int {
+        sanitizeBlendFunc(
+            blendMode & 0xFF, fallback: blendFuncSourceAlpha)
+    }
+
+    static func unpackBlendFuncDest(
+        _ blendMode: Int
+    ) -> Int {
+        sanitizeBlendFunc(
+            (blendMode >> 8) & 0xFF,
+            fallback: blendFuncOneMinusSourceAlpha)
     }
 
     static let sysSize: UInt32 = 68
@@ -720,6 +755,31 @@ struct WorldParticleEmitterSpec: Equatable {
     var endScaleY: Float
     var startGlow: Float
     var endGlow: Float
+    /// Extended-block blend factors; invalid values
+    /// sanitize to source-alpha / one-minus-source-
+    /// alpha on every write, however the spec was
+    /// built or later mutated.
+    var blendFuncSource: Int {
+        didSet {
+            blendFuncSource = Self.sanitizeBlendFunc(
+                blendFuncSource,
+                fallback: Self.blendFuncSourceAlpha)
+        }
+    }
+    var blendFuncDest: Int {
+        didSet {
+            blendFuncDest = Self.sanitizeBlendFunc(
+                blendFuncDest,
+                fallback: Self.blendFuncOneMinusSourceAlpha)
+        }
+    }
+
+    /// Packed batching key for this spec.
+    var blendMode: Int {
+        Self.packBlendMode(
+            blendFuncSource: blendFuncSource,
+            blendFuncDest: blendFuncDest)
+    }
 
     /// Particle texture id: nil for a missing,
     /// null, or BoM sentinel id; blank/invisible
@@ -783,7 +843,12 @@ struct WorldParticleEmitterSpec: Equatable {
         endScaleX: Float = 0.25,
         endScaleY: Float = 0.25,
         startGlow: Float = 0,
-        endGlow: Float = 0
+        endGlow: Float = 0,
+        blendFuncSource: Int =
+            WorldParticleEmitterSpec.blendFuncSourceAlpha,
+        blendFuncDest: Int =
+            WorldParticleEmitterSpec
+                .blendFuncOneMinusSourceAlpha
     ) {
         self.localId = localId
         self.origin = origin
@@ -813,6 +878,11 @@ struct WorldParticleEmitterSpec: Equatable {
         self.endScaleY = endScaleY
         self.startGlow = startGlow.isFinite ? min(max(startGlow, 0), 1) : 0
         self.endGlow = endGlow.isFinite ? min(max(endGlow, 0), 1) : 0
+        self.blendFuncSource = Self.sanitizeBlendFunc(
+            blendFuncSource, fallback: Self.blendFuncSourceAlpha)
+        self.blendFuncDest = Self.sanitizeBlendFunc(
+            blendFuncDest,
+            fallback: Self.blendFuncOneMinusSourceAlpha)
     }
 
     /// Decodes a Second Life binary PSBlock into a `WorldParticleEmitterSpec`.
@@ -927,6 +997,25 @@ struct WorldParticleEmitterSpec: Equatable {
                 endGlow = Float(egByte) / 255.0
             }
         }
+        // Blend extension follows glow (Android
+        // Particles.kt:221): two sanitized factor
+        // bytes, only in an extended block carrying
+        // the flag with both bytes present; anything
+        // else keeps the alpha defaults.
+        var blendFuncSource = Self.blendFuncSourceAlpha
+        var blendFuncDest = Self.blendFuncOneMinusSourceAlpha
+        if size > legacyBlockSize
+            && (dataFlags & Self.dataFlagBlendExtension) != 0
+            && (size - cursor) >= 2 {
+            if let srcByte = readU8(), let dstByte = readU8() {
+                blendFuncSource = Self.sanitizeBlendFunc(
+                    Int(srcByte),
+                    fallback: Self.blendFuncSourceAlpha)
+                blendFuncDest = Self.sanitizeBlendFunc(
+                    Int(dstByte),
+                    fallback: Self.blendFuncOneMinusSourceAlpha)
+            }
+        }
 
         return WorldParticleEmitterSpec(
             localId: localId,
@@ -956,7 +1045,9 @@ struct WorldParticleEmitterSpec: Equatable {
             endScaleX: esx,
             endScaleY: esy,
             startGlow: startGlow,
-            endGlow: endGlow
+            endGlow: endGlow,
+            blendFuncSource: blendFuncSource,
+            blendFuncDest: blendFuncDest
         )
     }
 }

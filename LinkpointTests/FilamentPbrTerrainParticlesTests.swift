@@ -685,4 +685,126 @@ final class Mirror1013ParticleTextureSentinelTests: XCTestCase {
             Spec.blendFuncZero)
     }
 
+    // Mirror c1040: blend-ext decode into spec
+    // fields (Android Particles.kt:219-224).
+    func testParticleBlendExtensionDecode1040() {
+        typealias Spec = WorldParticleEmitterSpec
+        // Defaults + sanitized construction/mutation.
+        var spec = Spec(localId: 1)
+        XCTAssertEqual(
+            spec.blendFuncSource, Spec.blendFuncSourceAlpha)
+        XCTAssertEqual(
+            spec.blendFuncDest,
+            Spec.blendFuncOneMinusSourceAlpha)
+        XCTAssertEqual(spec.blendMode, Spec.defaultBlendMode)
+        spec.blendFuncSource = 6
+        spec.blendFuncDest = 8
+        XCTAssertEqual(
+            spec.blendFuncSource, Spec.blendFuncSourceAlpha)
+        XCTAssertEqual(
+            spec.blendFuncDest,
+            Spec.blendFuncOneMinusSourceAlpha)
+        let custom = Spec(
+            localId: 2,
+            blendFuncSource: Spec.blendFuncOne,
+            blendFuncDest: Spec.blendFuncZero)
+        XCTAssertEqual(custom.blendMode, 0 | (1 << 8))
+        XCTAssertEqual(
+            Spec.unpackBlendFuncSource(custom.blendMode),
+            Spec.blendFuncOne)
+        XCTAssertEqual(
+            Spec.unpackBlendFuncDest(custom.blendMode),
+            Spec.blendFuncZero)
+        XCTAssertEqual(
+            Spec.packBlendMode(
+                blendFuncSource: 6, blendFuncDest: 8),
+            Spec.defaultBlendMode)
+
+        // Extended-block builder: sysSize prefix,
+        // legacy body, legacy-size word, then the
+        // glow/blend extension bytes in wire order.
+        func extendedBlock(
+            flags: UInt32, ext: [UInt8]
+        ) -> Data {
+            var block = Data()
+            func u8(_ v: UInt8) { block.append(v) }
+            func u16(_ v: UInt16) {
+                u8(UInt8(v & 0xFF))
+                u8(UInt8((v >> 8) & 0xFF))
+            }
+            func u32(_ v: UInt32) {
+                u16(UInt16(v & 0xFFFF))
+                u16(UInt16((v >> 16) & 0xFFFF))
+            }
+            u32(UInt32(Spec.sysSize))
+            u32(0)
+            u32(Spec.partFlagObjectRelative)
+            u8(UInt8(Spec.patternExplode))
+            u16(0); u16(0); u8(0); u8(16)
+            u16(26); u16(0); u16(256); u16(512); u8(4)
+            u16(32768); u16(32768); u16(32768)
+            u16(32768); u16(32768); u16(32640)
+            block.append(
+                contentsOf: [UInt8](repeating: 1, count: 16))
+            block.append(
+                contentsOf: [UInt8](repeating: 0, count: 16))
+            u32(UInt32(Spec.legacyBlockSize))
+            u32(flags)
+            u16(512)
+            for _ in 0..<8 { u8(255) }
+            u8(16); u8(16); u8(32); u8(32)
+            block.append(contentsOf: ext)
+            return block
+        }
+        func parsed(
+            _ flags: UInt32, _ ext: [UInt8]
+        ) -> Spec? {
+            Spec.parse(
+                psBlock: extendedBlock(flags: flags, ext: ext),
+                localId: 7, origin: .zero,
+                rotation: simd_quatf(ix: 0, iy: 0, iz: 0, r: 1))
+        }
+        // Glow then blend: factors land after glow.
+        let both = parsed(
+            Spec.dataFlagGlow | Spec.dataFlagBlendExtension,
+            [128, 64, UInt8(Spec.blendFuncOne),
+             UInt8(Spec.blendFuncZero)])
+        XCTAssertEqual(both?.startGlow ?? 0, 128.0 / 255.0,
+                       accuracy: 1e-6)
+        XCTAssertEqual(
+            both?.blendFuncSource, Spec.blendFuncOne)
+        XCTAssertEqual(both?.blendFuncDest, Spec.blendFuncZero)
+        // Blend without glow reads at the same cursor.
+        let blendOnly = parsed(
+            Spec.dataFlagBlendExtension,
+            [UInt8(Spec.blendFuncDestColor),
+             UInt8(Spec.blendFuncSourceColor)])
+        XCTAssertEqual(
+            blendOnly?.blendFuncSource,
+            Spec.blendFuncDestColor)
+        XCTAssertEqual(
+            blendOnly?.blendFuncDest,
+            Spec.blendFuncSourceColor)
+        // Invalid wire factors sanitize to defaults.
+        let invalid = parsed(Spec.dataFlagBlendExtension, [6, 8])
+        XCTAssertEqual(
+            invalid?.blendFuncSource,
+            Spec.blendFuncSourceAlpha)
+        XCTAssertEqual(
+            invalid?.blendFuncDest,
+            Spec.blendFuncOneMinusSourceAlpha)
+        // No flag / truncated pair keep defaults.
+        let noFlag = parsed(0, [0, 1])
+        XCTAssertEqual(
+            noFlag?.blendFuncSource, Spec.blendFuncSourceAlpha)
+        let truncated = parsed(
+            Spec.dataFlagBlendExtension, [0])
+        XCTAssertEqual(
+            truncated?.blendFuncSource,
+            Spec.blendFuncSourceAlpha)
+        XCTAssertEqual(
+            truncated?.blendFuncDest,
+            Spec.blendFuncOneMinusSourceAlpha)
+    }
+
 }
