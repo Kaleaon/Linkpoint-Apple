@@ -844,4 +844,74 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
             P.columnCount(twoColumn: phone.twoColumn), 1)
         XCTAssertNil(P.editorMaxWidthPt(spec: phone))
     }
+
+    func testLinkManagerLayout1964() {
+        typealias P = LinkManagerLayoutPolicy
+        typealias Spec = AdaptiveSheetArchetypePolicy.Spec
+        XCTAssertEqual(P.columnCount(twoColumn: true), 2)
+        XCTAssertEqual(P.columnCount(twoColumn: false), 1)
+        XCTAssertEqual(P.columnCount(spec: Spec(
+            presentation: .centeredModal,
+            maxWidthPt: 860, twoColumn: true)), 2)
+        XCTAssertEqual(P.columnCount(spec: Spec(
+            presentation: .bottomSheet,
+            maxWidthPt: nil, twoColumn: false)), 1)
+        // Flat (Replace): pairing, odd tail spacer,
+        // single column, empty.
+        XCTAssertEqual(
+            P.rows(itemCount: 5, twoColumn: true),
+            [P.LinkRow(groupIndex: 0, indices: [0, 1],
+                       hasTrailingSpacer: false),
+             P.LinkRow(groupIndex: 0, indices: [2, 3],
+                       hasTrailingSpacer: false),
+             P.LinkRow(groupIndex: 0, indices: [4],
+                       hasTrailingSpacer: true)])
+        XCTAssertEqual(
+            P.rows(itemCount: 4, twoColumn: true)
+                .map(\.firstIndex), [0, 2])
+        XCTAssertEqual(
+            P.rows(itemCount: 3, twoColumn: false),
+            [P.LinkRow(groupIndex: 0, indices: [0],
+                       hasTrailingSpacer: false),
+             P.LinkRow(groupIndex: 0, indices: [1],
+                       hasTrailingSpacer: false),
+             P.LinkRow(groupIndex: 0, indices: [2],
+                       hasTrailingSpacer: false)])
+        XCTAssertEqual(
+            P.rows(itemCount: 0, twoColumn: true), [])
+        XCTAssertEqual(
+            P.rows(itemCount: -2, twoColumn: true), [])
+        // Grouped (Find/Broken): chunking never
+        // crosses a folder boundary; each group has
+        // its own odd tail; empty groups vanish.
+        XCTAssertEqual(
+            P.groupedRows(
+                groupCounts: [3, 0, 2, -1, 1],
+                twoColumn: true),
+            [P.LinkRow(groupIndex: 0, indices: [0, 1],
+                       hasTrailingSpacer: false),
+             P.LinkRow(groupIndex: 0, indices: [2],
+                       hasTrailingSpacer: true),
+             P.LinkRow(groupIndex: 2, indices: [0, 1],
+                       hasTrailingSpacer: false),
+             P.LinkRow(groupIndex: 4, indices: [0],
+                       hasTrailingSpacer: true)])
+        XCTAssertEqual(
+            P.groupedRows(
+                groupCounts: [2, 1], twoColumn: false)
+                .map(\.groupIndex), [0, 0, 1])
+        XCTAssertEqual(
+            P.groupedRows(
+                groupCounts: [], twoColumn: true), [])
+        // End to end through the resolved spec:
+        // studio width is two-column, phone is not.
+        let studio = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 1024)
+        XCTAssertEqual(P.columnCount(spec: studio), 2)
+        let phone = AdaptiveSheetArchetypePolicy.resolve(
+            archetype: .creativeStudio,
+            windowWidthPt: 390)
+        XCTAssertEqual(P.columnCount(spec: phone), 1)
+    }
 }

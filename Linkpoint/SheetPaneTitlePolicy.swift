@@ -1316,3 +1316,94 @@ enum PersonaStudioLayoutPolicy {
         return rows
     }
 }
+
+// MARK: - Link Manager layout (s1964)
+//
+// Android 1ae8a68c: InventoryLinkManagerSheet is
+// CREATIVE_STUDIO, so at studio widths it reads the
+// resolved adaptive sheet spec once and threads the
+// column count into all three tabs (Find, Replace,
+// Broken): link rows render two-across in chunked
+// rows, an odd tail keeps its half-width slot via a
+// trailing spacer, broken links chunk within their
+// folder group, and single-column presentations are
+// unchanged. The iOS sheet host
+// (InventoryLinkManagerSheetView) has no spec seam
+// yet -- a grouped List with no AdaptiveSheet /
+// twoColumn / window-width read -- so this policy
+// pins the layout math in iOS parameters and host
+// wiring (spec read + two-across List rows in all
+// three tabs) stays owed, never faked here. Find
+// and Broken are both folder-grouped on iOS, so
+// grouped chunking preserves every group boundary;
+// Replace is flat. Row identity is the row's first
+// item index within its group, matching Android's
+// chunk key (first item id), cards/rows at equal
+// weight, spacer only on a short final row of a
+// group, and never a macOS window copy.
+enum LinkManagerLayoutPolicy {
+    /// Link row columns for the resolved sheet
+    /// spec: two at studio widths, else one.
+    static func columnCount(twoColumn: Bool) -> Int {
+        twoColumn ? 2 : 1
+    }
+
+    /// Column count straight from a resolved spec.
+    static func columnCount(
+        spec: AdaptiveSheetArchetypePolicy.Spec
+    ) -> Int {
+        columnCount(twoColumn: spec.twoColumn)
+    }
+
+    struct LinkRow: Equatable {
+        /// Folder-group index, or 0 for a flat tab.
+        let groupIndex: Int
+        /// Item indices within the group, in order.
+        let indices: [Int]
+        /// True when the row is short of the column
+        /// count and the host must render a trailing
+        /// half-width spacer slot.
+        let hasTrailingSpacer: Bool
+        /// Stable row identity: first item index.
+        var firstIndex: Int { indices.first ?? -1 }
+    }
+
+    /// Chunked rows for one flat list (Replace tab).
+    /// Single column keeps one link per row with no
+    /// spacer; two columns pair links and flag only
+    /// a short final row. Non-positive counts yield
+    /// no rows (the host shows its empty state).
+    static func rows(
+        itemCount: Int, twoColumn: Bool
+    ) -> [LinkRow] {
+        groupedRows(
+            groupCounts: [itemCount],
+            twoColumn: twoColumn)
+    }
+
+    /// Chunked rows per folder group (Find and
+    /// Broken tabs): chunking never crosses a group
+    /// boundary, empty/non-positive groups yield no
+    /// rows, and each group gets its own odd-tail
+    /// spacer decision.
+    static func groupedRows(
+        groupCounts: [Int], twoColumn: Bool
+    ) -> [LinkRow] {
+        let columns = columnCount(twoColumn: twoColumn)
+        var rows: [LinkRow] = []
+        for (group, count) in groupCounts.enumerated() {
+            guard count > 0 else { continue }
+            var start = 0
+            while start < count {
+                let end = min(start + columns, count)
+                rows.append(LinkRow(
+                    groupIndex: group,
+                    indices: Array(start..<end),
+                    hasTrailingSpacer:
+                        end - start < columns))
+                start = end
+            }
+        }
+        return rows
+    }
+}
