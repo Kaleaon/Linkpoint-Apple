@@ -337,7 +337,10 @@ struct FriendsScreenView: View {
                     }
                     .buttonStyle(.bordered)
                     .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-                    .accessibilityIdentifier("friend_call_button_\(friend.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.personIdentifier(
+                            prefix: "friend_call_button",
+                            personId: friend.id.uuidString) ?? "")
                     .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
 
                     Button {
@@ -347,7 +350,10 @@ struct FriendsScreenView: View {
                             .frame(minWidth: 48, minHeight: 48)
                     }
                     .buttonStyle(.bordered)
-                    .accessibilityIdentifier("friend_im_button_\(friend.id.uuidString)")
+                    .accessibilityIdentifier(
+                        GroupRowAccessibilityPolicy.personIdentifier(
+                            prefix: "friend_im_button",
+                            personId: friend.id.uuidString) ?? "")
                     .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
 
                     ResidentSocialQuickMenu(
@@ -359,7 +365,10 @@ struct FriendsScreenView: View {
 
             friendPermissionsStrip(for: friend, displayName: displayName)
         }
-        .accessibilityIdentifier("friend_row_\(friend.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "friend_row",
+                personId: friend.id.uuidString) ?? "")
     }
 
     private func friendPermissionsStrip(for friend: FriendRow, displayName: String) -> some View {
@@ -400,7 +409,10 @@ struct FriendsScreenView: View {
                 )
             }
         }
-        .accessibilityIdentifier("friend_permissions_strip_\(friend.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "friend_permissions_strip",
+                personId: friend.id.uuidString) ?? "")
     }
 
     private func grantedPermissionControls(
@@ -497,7 +509,10 @@ struct FriendsScreenView: View {
         .accessibilityLabel(a11yLabel)
         .accessibilityValue(a11yValue)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-        .accessibilityIdentifier("friend_perm_given_\(idSuffix)_\(friend.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "friend_perm_given_\(idSuffix)",
+                personId: friend.id.uuidString) ?? "")
     }
 
     private func receivedPermissionBadges(
@@ -654,7 +669,10 @@ struct FriendsScreenView: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-                .accessibilityIdentifier("nearby_call_button_\(resident.id.uuidString)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.personIdentifier(
+                        prefix: "nearby_call_button",
+                        personId: resident.id.uuidString) ?? "")
                 .accessibilityLabel(L10n.Shell.Ui.call.formatted(in: locale, ["v1": "\(displayName)"]))
 
                 Button {
@@ -664,7 +682,10 @@ struct FriendsScreenView: View {
                         .frame(minWidth: 48, minHeight: 48)
                 }
                 .buttonStyle(.bordered)
-                .accessibilityIdentifier("nearby_im_button_\(resident.id.uuidString)")
+                .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.personIdentifier(
+                        prefix: "nearby_im_button",
+                        personId: resident.id.uuidString) ?? "")
                 .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": "\(displayName)"]))
 
                 ResidentSocialQuickMenu(
@@ -673,7 +694,10 @@ struct FriendsScreenView: View {
                 )
             }
         }
-        .accessibilityIdentifier("nearby_row_\(resident.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "nearby_row",
+                personId: resident.id.uuidString) ?? "")
     }
 
     private func formattedDistance(_ distanceMetres: Double?) -> String {

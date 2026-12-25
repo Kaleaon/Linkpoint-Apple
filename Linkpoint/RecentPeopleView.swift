@@ -360,7 +360,10 @@ struct RecentPeopleView: View {
             }
             .buttonStyle(.bordered)
             .disabled(person.id == lifecycleStore.selfId)
-            .accessibilityIdentifier("recent_im_button_\(person.id.uuidString)")
+            .accessibilityIdentifier(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: "recent_im_button",
+                    personId: person.id.uuidString) ?? "")
             .accessibilityLabel(L10n.Shell.Ui.message.formatted(in: locale, ["v1": displayName]))
 
             Button {
@@ -370,7 +373,10 @@ struct RecentPeopleView: View {
                     .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.bordered)
-            .accessibilityIdentifier("recent_profile_button_\(person.id.uuidString)")
+            .accessibilityIdentifier(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: "recent_profile_button",
+                    personId: person.id.uuidString) ?? "")
             .accessibilityLabel(
                 L10n.Shell.Ui.openProfile.formatted(in: locale, ["v1": displayName, "v2": sourceText])
             )
@@ -380,7 +386,10 @@ struct RecentPeopleView: View {
                 residentName: displayName
             )
         }
-        .accessibilityIdentifier("recent_person_row_\(person.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "recent_person_row",
+                personId: person.id.uuidString) ?? "")
     }
 
     private func formattedRelativeTime(lastSeenAtMs: Int64) -> String {

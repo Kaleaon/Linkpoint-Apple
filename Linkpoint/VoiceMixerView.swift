@@ -440,7 +440,10 @@ struct VoiceMixerView: View {
                         }
                         .buttonStyle(.bordered)
                         .disabled(voiceStore.voiceConnecting || !voiceStore.voiceAvailability.permitsJoin)
-                        .accessibilityIdentifier("voice_mixer_call_resident_\(resident.id.uuidString)")
+                        .accessibilityIdentifier(
+                            GroupRowAccessibilityPolicy.personIdentifier(
+                                prefix: "voice_mixer_call_resident",
+                                personId: resident.id.uuidString) ?? "")
                         .accessibilityLabel(
                             AppLocalization.string(
                                 .friendsActionCallA11y,

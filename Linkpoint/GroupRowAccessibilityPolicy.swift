@@ -71,6 +71,26 @@ enum GroupRowAccessibilityPolicy {
         return "\(p)_\(id)"
     }
 
+    /// Session 1962 (iOS): Android c3d7e83a added
+    /// personIdTestTag beside the group helpers --
+    /// a nil-UUID participant/person has no identity
+    /// to tag, and prefix_00000000-... would collide
+    /// across every nil-id person. Same core as
+    /// identifier(prefix:groupId:); this spelling
+    /// keeps person hosts (voice call resident,
+    /// recent people, friends/nearby rows and their
+    /// actions) from reading as group surfaces.
+    /// Hosts pass an empty identifier, never a
+    /// shared fallback. Real person ids, including
+    /// partially-zero UUIDs, keep their exact
+    /// previous identifiers.
+    static func personIdentifier(
+        prefix: String,
+        personId: String
+    ) -> String? {
+        identifier(prefix: prefix, groupId: personId)
+    }
+
     enum NameWeight: Equatable {
         case bold
         case semibold

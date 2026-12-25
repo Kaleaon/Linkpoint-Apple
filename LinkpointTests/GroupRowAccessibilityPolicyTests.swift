@@ -124,4 +124,53 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                 "\(prefix)_abc-123", prefix)
         }
     }
+
+    func testPersonIdentifierNilUuid1962() {
+        let nilId =
+            "00000000-0000-0000-0000-000000000000"
+        for prefix in [
+            "voice_mixer_call_resident",
+            "recent_im_button",
+            "recent_profile_button",
+            "recent_person_row",
+            "friend_call_button",
+            "friend_im_button",
+            "friend_row",
+            "friend_permissions_strip",
+            "friend_perm_given_see_online",
+            "nearby_call_button",
+            "nearby_im_button",
+            "nearby_row",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: prefix, personId: nilId),
+                prefix)
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: prefix,
+                    personId: nilId.uppercased()),
+                prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: prefix, personId: "abc-123"),
+                "\(prefix)_abc-123", prefix)
+        }
+        // Partially-zero UUIDs are real ids (Android
+        // PersonIdTestTagTest, c3d7e83a).
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "friend_row",
+                personId:
+                    "00000000-0000-0000-0000-000000000001"),
+            "friend_row_"
+                + "00000000-0000-0000-0000-000000000001")
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "friend_row",
+                personId:
+                    "00000000-0000-0001-0000-000000000000"),
+            "friend_row_"
+                + "00000000-0000-0001-0000-000000000000")
+    }
 }
