@@ -346,6 +346,50 @@ enum PipBoyShellStyle {
     static let cellCornerRadius: CGFloat = 2
     static let cellHorizontalPadding: CGFloat = 8
     static let cellVerticalPadding: CGFloat = 5
+    /// Rail telemetry block (Android ef97aa45): POS,
+    /// LINK gauge, L$ and CRT cells stack label over
+    /// value at full rail width so long values
+    /// (128,128,24 / 255,255,4096) never overflow
+    /// beside their label. Fixed chrome budget:
+    /// header label 28, telemetry block 168 (was
+    /// 128 before stacking), each scaled by font
+    /// scale; stacked cell padding h6 / v3, row
+    /// cell padding v4 (Android PipBoyTelemetryCell).
+    static let railHeaderLabelHeight: CGFloat = 28
+    static let railTelemetryBlockHeight: CGFloat = 168
+    static let stackedCellHorizontalPadding: CGFloat = 6
+    static let stackedCellVerticalPadding: CGFloat = 3
+    static let rowCellVerticalPadding: CGFloat = 4
+    /// Rail cells in Android order; LINK is the
+    /// gauge cell, the rest stacked text cells.
+    static let railTelemetryLabels = ["POS", "LINK", "L$", "CRT"]
+
+    /// Vertical padding for a telemetry cell by form.
+    static func cellVerticalPadding(stacked: Bool) -> CGFloat {
+        stacked ? stackedCellVerticalPadding
+            : rowCellVerticalPadding
+    }
+
+    /// Fixed rail chrome heights at a font scale:
+    /// header 28 x scale, telemetry 168 x scale +
+    /// divider + 2 x base gap (Android budget
+    /// contract). Non-finite/negative inputs
+    /// sanitise to scale 1 / zero extras.
+    static func railChromeHeights(
+        fontScale: CGFloat,
+        divider: CGFloat,
+        baseGap: CGFloat
+    ) -> (header: CGFloat, telemetry: CGFloat) {
+        let scale = fontScale.isFinite && fontScale > 0
+            ? fontScale : 1
+        let div = divider.isFinite ? max(divider, 0) : 0
+        let gap = baseGap.isFinite ? max(baseGap, 0) : 0
+        return (
+            header: railHeaderLabelHeight * scale,
+            telemetry: railTelemetryBlockHeight * scale
+                + div + gap * 2
+        )
+    }
 
     static let railHeaderText = "[ PIP-OS ]"
     static let rootIdentifier = "shell_pipboy_root"
@@ -1516,9 +1560,61 @@ private struct PipBoyTelemetryCellView: View {
     @Environment(\.linkpointTheme) private var theme
     let label: String
     let value: String
+    /// Android ef97aa45 stacked rail form: label over
+    /// value, both leading/full-width, single line,
+    /// so long rail values cannot overflow.
+    var stacked: Bool = false
 
     var body: some View {
         let scheme = theme.scheme
+        if stacked {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(label)
+                    .linkpointFont(
+                        11, weight: .regular,
+                        design: theme.layout.bodyDesign)
+                    .foregroundStyle(
+                        scheme.onSurfaceVariant.color)
+                    .accessibleLineLimit(1)
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: .leading)
+                Text(value)
+                    .linkpointFont(
+                        11, weight: .bold,
+                        design: theme.layout.bodyDesign)
+                    .foregroundStyle(scheme.primary.color)
+                    .accessibleLineLimit(1)
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: .leading)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(
+                .horizontal,
+                PipBoyShellStyle.stackedCellHorizontalPadding)
+            .padding(
+                .vertical,
+                PipBoyShellStyle.cellVerticalPadding(
+                    stacked: true))
+            .background(
+                scheme.primaryContainer.color.opacity(
+                    PipBoyShellStyle.cellBackgroundAlpha))
+            .clipShape(RoundedRectangle(
+                cornerRadius: PipBoyShellStyle.cellCornerRadius))
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius:
+                        PipBoyShellStyle.cellCornerRadius)
+                    .stroke(
+                        scheme.primary.color.opacity(
+                            PipBoyShellStyle.cellBorderAlpha),
+                        lineWidth:
+                            PipBoyShellStyle.cellBorderWidth)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(label), \(value)")
+        } else {
         AccessibleAdaptiveStack(
             horizontalAlignment: .center,
             verticalAlignment: .leading,
@@ -1546,6 +1642,7 @@ private struct PipBoyTelemetryCellView: View {
                     scheme.primary.color.opacity(PipBoyShellStyle.cellBorderAlpha),
                     lineWidth: PipBoyShellStyle.cellBorderWidth
                 )
+        }
         }
     }
 }

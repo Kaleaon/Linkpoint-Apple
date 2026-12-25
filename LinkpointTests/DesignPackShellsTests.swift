@@ -138,6 +138,38 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(PipBoyShellStyle.cellCornerRadius, 2)
     }
 
+    // Session 1928: stacked rail telemetry (ef97aa45).
+    func testPipBoyRailTelemetryStacked1928() {
+        XCTAssertEqual(PipBoyShellStyle.railHeaderLabelHeight, 28)
+        XCTAssertEqual(
+            PipBoyShellStyle.railTelemetryBlockHeight, 168)
+        XCTAssertEqual(
+            PipBoyShellStyle.railTelemetryLabels,
+            ["POS", "LINK", "L$", "CRT"])
+        XCTAssertEqual(
+            PipBoyShellStyle.cellVerticalPadding(stacked: true), 3)
+        XCTAssertEqual(
+            PipBoyShellStyle.cellVerticalPadding(stacked: false), 4)
+        XCTAssertEqual(
+            PipBoyShellStyle.stackedCellHorizontalPadding, 6)
+    }
+
+    func testPipBoyRailChromeHeights1928() {
+        let at1 = PipBoyShellStyle.railChromeHeights(
+            fontScale: 1, divider: 1.5, baseGap: 4)
+        XCTAssertEqual(at1.header, 28)
+        XCTAssertEqual(at1.telemetry, 168 + 1.5 + 8)
+        let at2 = PipBoyShellStyle.railChromeHeights(
+            fontScale: 2, divider: 1.5, baseGap: 4)
+        XCTAssertEqual(at2.header, 56)
+        XCTAssertEqual(at2.telemetry, 336 + 1.5 + 8)
+        // Non-finite/negative inputs sanitise.
+        let bad = PipBoyShellStyle.railChromeHeights(
+            fontScale: .nan, divider: -2, baseGap: .infinity)
+        XCTAssertEqual(bad.header, 28)
+        XCTAssertEqual(bad.telemetry, 168)
+    }
+
     func testPipBoyTitleIsBracketed() {
         XCTAssertEqual(PipBoyShellStyle.bracketedTitle("World"), "[ World ]")
         XCTAssertEqual(PipBoyShellStyle.rootIdentifier, "shell_pipboy_root")
