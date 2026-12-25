@@ -424,3 +424,58 @@ enum SidePaneOptInPolicy {
         visible ? "chevron.forward" : "chevron.backward"
     }
 }
+
+/// Shell/body post-rail split unification (Android
+/// c9f1c854): the outer shell must resolve its split
+/// state from the SAME canonical window geometry the
+/// body measured, not reclassify from its own bounds.
+/// A body-measured post-rail width stays valid across
+/// font-scale / Dynamic Type, floater toggles, and
+/// vertical keyboard height changes; it is reused only
+/// while horizontal geometry matches (width within
+/// 0.5 pt, same orientation, same width size class --
+/// the iOS structural analogue of Android foldable
+/// posture). Any structural change falls back to the
+/// canonical width so shell chrome, shortcuts, and
+/// split hosts never disagree about the split.
+enum ShellPostRailSplitPolicy {
+    static let geometryWidthTolerancePt: CGFloat = 0.5
+
+    struct Geometry: Equatable {
+        var widthPt: CGFloat
+        var isLandscape: Bool
+        var isRegularWidth: Bool
+    }
+
+    private static func sanitised(_ width: CGFloat) -> CGFloat {
+        width.isFinite ? max(width, 0) : 0
+    }
+
+    static func hasMatchingGeometry(
+        measured: Geometry, current: Geometry
+    ) -> Bool {
+        abs(sanitised(measured.widthPt)
+            - sanitised(current.widthPt))
+            <= geometryWidthTolerancePt
+            && measured.isLandscape == current.isLandscape
+            && measured.isRegularWidth
+                == current.isRegularWidth
+    }
+
+    /// Effective post-rail width for the shell: the
+    /// body-measured width while geometry matches,
+    /// else the canonical width. A non-finite or
+    /// negative measured width never propagates.
+    static func effectivePostRailWidth(
+        canonical: Geometry,
+        measuredGeometry: Geometry,
+        measuredPostRailWidthPt: CGFloat
+    ) -> CGFloat {
+        guard hasMatchingGeometry(
+            measured: measuredGeometry, current: canonical),
+            measuredPostRailWidthPt.isFinite,
+            measuredPostRailWidthPt >= 0
+        else { return sanitised(canonical.widthPt) }
+        return measuredPostRailWidthPt
+    }
+}

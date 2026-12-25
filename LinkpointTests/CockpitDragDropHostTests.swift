@@ -267,4 +267,59 @@ final class CockpitDragDropHostTests: XCTestCase {
             .wear
         )
     }
+
+    func testShellPostRailSplit1942() {
+        typealias P = ShellPostRailSplitPolicy
+        let canonical = P.Geometry(
+            widthPt: 1024, isLandscape: true,
+            isRegularWidth: true)
+        // Matching geometry reuses the measured width.
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: canonical,
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: 906), 906)
+        // Width drift inside the 0.5 pt tolerance holds.
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: P.Geometry(
+                    widthPt: 1024.5, isLandscape: true,
+                    isRegularWidth: true),
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: 906), 906)
+        // Past tolerance, rotation, or size-class change
+        // falls back to the canonical width.
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: P.Geometry(
+                    widthPt: 1024.6, isLandscape: true,
+                    isRegularWidth: true),
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: 906), 1024.6)
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: P.Geometry(
+                    widthPt: 768, isLandscape: false,
+                    isRegularWidth: true),
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: 906), 768)
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: P.Geometry(
+                    widthPt: 1024, isLandscape: true,
+                    isRegularWidth: false),
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: 906), 1024)
+        // Garbage measured widths never propagate.
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: canonical,
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: .nan), 1024)
+        XCTAssertEqual(
+            P.effectivePostRailWidth(
+                canonical: canonical,
+                measuredGeometry: canonical,
+                measuredPostRailWidthPt: -10), 1024)
+    }
 }
