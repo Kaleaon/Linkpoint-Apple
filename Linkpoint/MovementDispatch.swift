@@ -184,6 +184,184 @@ enum OwnAvatarAirborneInference {
     }
 }
 
+/// High-level locomotive / posture state derived
+/// from AvatarAnimation UUIDs and motion (Android
+/// AvatarMotionPose, pinned 16cc41cf).
+enum AvatarMotionPose: Equatable {
+    case stand
+    case walk
+    case run
+    case sit
+    case sitGround
+    case fly
+    case hover
+    case crouch
+    case fall
+    case jump
+}
+
+/// Built-in animation variant UUIDs, pose priority,
+/// speed thresholds, and flight inference (Android
+/// AvatarAnimations classify / inferFlightState /
+/// isGroundSitting, read live @16cc41cf). Pure policy:
+/// the single-window touch shell feeds it the active
+/// self-animation set; no host wiring claimed here.
+/// Stand variants have no pose branch -- speed alone
+/// decides -- exactly as Android.
+enum AvatarAnimationPosePolicy {
+    static let typeAnimId = UUID(
+        uuidString: "c541c47f-e0c0-058b-ad1a-d6ae3a4584d9"
+    )!
+    static let standId = UUID(
+        uuidString: "2408fe9e-df1d-1d7d-f4ff-1384fa7b350f"
+    )!
+    static let walkId = UUID(
+        uuidString: "6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0"
+    )!
+    static let runId = UUID(
+        uuidString: "05ddbff8-aaa9-92a1-2b74-8fe77a29b445"
+    )!
+    static let crouchId = UUID(
+        uuidString: "201f3fdf-cb1f-dbec-201f-7333e328ae7c"
+    )!
+    static let crouchWalkId = UUID(
+        uuidString: "47f5f6fb-22e5-ae44-f871-73aaaf4a6022"
+    )!
+    static let jumpId = UUID(
+        uuidString: "2305bd75-1ca9-b03b-1faa-b176b8a8c49e"
+    )!
+    static let fallId = UUID(
+        uuidString: "666307d9-a860-572d-6fd4-c3ab8865c094"
+    )!
+    static let flyId = UUID(
+        uuidString: "aec4610c-757f-bc4e-c092-c6e9caf18daf"
+    )!
+    static let hoverId = UUID(
+        uuidString: "4ae8016b-31b9-03bb-c401-b1ea941db41d"
+    )!
+    static let hoverUpId = UUID(
+        uuidString: "62c5de58-cb33-5743-3d07-9e4cd4352864"
+    )!
+    static let hoverDownId = UUID(
+        uuidString: "20f063ea-8306-2562-0b07-5c853b37b31e"
+    )!
+    static let primSitId = UUID(
+        uuidString: "1a5fe8ac-a804-8a5d-7cbd-56bd83184568"
+    )!
+    static let sitGroundIds: Set<UUID> = [
+        UUID(uuidString: "1c7600d6-661f-b87b-efe2-d7421eb93c86")!,
+        UUID(uuidString: "a2e76fcd-9360-4f6d-a924-000000000003")!,
+    ]
+    private static let standIds: Set<UUID> = [
+        standId,
+        UUID(uuidString: "15468e00-3400-bb66-cecc-646d7c14458e")!,
+        UUID(uuidString: "370f3a20-6ca6-9971-848c-9a01bc42ed3c")!,
+        UUID(uuidString: "42b46214-4b44-79ae-deb8-0df61424ff4b")!,
+        UUID(uuidString: "f22fed8b-a5ed-2c93-64d5-bdd8b93c889f")!,
+        UUID(uuidString: "3da1d753-028a-5446-24f3-9c9b856d9422")!,
+    ]
+    private static let landIds: Set<UUID> = [
+        UUID(uuidString: "7a17b059-12b2-41b1-570a-186368b6aa6f")!,
+        UUID(uuidString: "f4f00d6e-b9fe-9292-f4cb-0ae06ea58d57")!,
+    ]
+    private static let walkIds: Set<UUID> = [
+        walkId,
+        UUID(uuidString: "f5fc7433-043d-e819-8298-f519a119b688")!,
+        UUID(uuidString: "3147d815-6338-b932-f011-16b56d9ac18b")!,
+    ]
+    private static let runIds: Set<UUID> = [
+        runId,
+        UUID(uuidString: "33339176-7ddc-9397-94a4-bf3403cbc8f5")!,
+    ]
+    private static let sitIds: Set<UUID> = [
+        primSitId,
+        UUID(uuidString: "b1709c8d-ecd3-54a1-4f28-d55ac0840782")!,
+        UUID(uuidString: "245f3c54-f1c0-bf2e-811f-4d8eed254016")!,
+    ]
+    private static let flyIds: Set<UUID> = [
+        flyId,
+        UUID(uuidString: "2b5a38b2-5e00-3a97-a495-4c826bc443e6")!,
+    ]
+    private static let hoverIds: Set<UUID> = [
+        hoverId, hoverUpId, hoverDownId,
+    ]
+    private static let crouchIds: Set<UUID> = [
+        crouchId, crouchWalkId,
+    ]
+    private static let jumpIds: Set<UUID> = [
+        jumpId,
+        UUID(uuidString: "7a4e87fe-de39-6fcb-6223-024b00893244")!,
+    ]
+
+    static func isGroundSitting(
+        activeAnimationIds: [UUID]
+    ) -> Bool {
+        !Set(activeAnimationIds)
+            .isDisjoint(with: sitGroundIds)
+    }
+
+    /// nil when no built-in flight/grounded animation
+    /// is present (custom/AO-only), preserving the
+    /// reconciled state -- Android inferFlightState.
+    static func inferFlightState(
+        activeAnimationIds: [UUID]
+    ) -> Bool? {
+        if activeAnimationIds.isEmpty { return nil }
+        let active = Set(activeAnimationIds)
+        if !active.isDisjoint(with: flyIds.union(hoverIds)) {
+            return true
+        }
+        let grounded = standIds.union(landIds)
+            .union(walkIds).union(runIds).union(sitIds)
+            .union(sitGroundIds).union(crouchIds)
+            .union([fallId])
+        if !active.isDisjoint(with: grounded) {
+            return false
+        }
+        return nil
+    }
+
+    /// Priority: ground-sit > sit > fly > hover >
+    /// fall > jump > crouch > run > walk, then the
+    /// strict speed fallback (>3.6 run, >0.25 walk).
+    static func classify(
+        activeAnimationIds: [UUID],
+        horizontalSpeedMps: Float
+    ) -> AvatarMotionPose {
+        if !activeAnimationIds.isEmpty {
+            let active = Set(activeAnimationIds)
+            if !active.isDisjoint(with: sitGroundIds) {
+                return .sitGround
+            }
+            if !active.isDisjoint(with: sitIds) {
+                return .sit
+            }
+            if !active.isDisjoint(with: flyIds) {
+                return .fly
+            }
+            if !active.isDisjoint(with: hoverIds) {
+                return .hover
+            }
+            if active.contains(fallId) { return .fall }
+            if !active.isDisjoint(with: jumpIds) {
+                return .jump
+            }
+            if !active.isDisjoint(with: crouchIds) {
+                return .crouch
+            }
+            if !active.isDisjoint(with: runIds) {
+                return .run
+            }
+            if !active.isDisjoint(with: walkIds) {
+                return .walk
+            }
+        }
+        if horizontalSpeedMps > 3.6 { return .run }
+        if horizontalSpeedMps > 0.25 { return .walk }
+        return .stand
+    }
+}
+
 // MARK: - Wire state (B346-1 honesty)
 
 /// Whether the last dispatched movement actually reached the grid.

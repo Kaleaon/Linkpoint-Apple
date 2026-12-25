@@ -926,3 +926,246 @@ final class FlightExit1799Tests: XCTestCase {
         XCTAssertFalse(applied.locomotion.isFlying)
     }
 }
+
+final class Mirror1036AvatarPoseTests: XCTestCase {
+    private func id(_ value: String) -> UUID {
+        UUID(uuidString: value)!
+    }
+
+    func testAvatarAnimationVariantUuids1036() {
+        typealias Policy = AvatarAnimationPosePolicy
+        XCTAssertEqual(
+            Policy.typeAnimId,
+            id("c541c47f-e0c0-058b-ad1a-d6ae3a4584d9")
+        )
+        XCTAssertEqual(
+            Policy.standId,
+            id("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+        )
+        XCTAssertEqual(
+            Policy.walkId,
+            id("6ed24bd8-91aa-4b12-ccc7-c97c857ab4e0")
+        )
+        XCTAssertEqual(
+            Policy.runId,
+            id("05ddbff8-aaa9-92a1-2b74-8fe77a29b445")
+        )
+        XCTAssertEqual(
+            Policy.crouchWalkId,
+            id("47f5f6fb-22e5-ae44-f871-73aaaf4a6022")
+        )
+        XCTAssertEqual(
+            Policy.hoverUpId,
+            id("62c5de58-cb33-5743-3d07-9e4cd4352864")
+        )
+        XCTAssertEqual(
+            Policy.hoverDownId,
+            id("20f063ea-8306-2562-0b07-5c853b37b31e")
+        )
+        XCTAssertEqual(
+            Policy.sitGroundIds,
+            [
+                id("1c7600d6-661f-b87b-efe2-d7421eb93c86"),
+                id("a2e76fcd-9360-4f6d-a924-000000000003"),
+            ]
+        )
+        XCTAssertTrue(Policy.isGroundSitting(
+            activeAnimationIds: [
+                id("a2e76fcd-9360-4f6d-a924-000000000003"),
+            ]
+        ))
+        XCTAssertFalse(Policy.isGroundSitting(
+            activeAnimationIds: [Policy.primSitId]
+        ))
+        XCTAssertFalse(Policy.isGroundSitting(
+            activeAnimationIds: []
+        ))
+    }
+
+    func testAvatarPoseClassifyVariants1036() {
+        typealias Policy = AvatarAnimationPosePolicy
+        let rows: [(String, AvatarMotionPose)] = [
+            ("1c7600d6-661f-b87b-efe2-d7421eb93c86", .sitGround),
+            ("b1709c8d-ecd3-54a1-4f28-d55ac0840782", .sit),
+            ("245f3c54-f1c0-bf2e-811f-4d8eed254016", .sit),
+            ("2b5a38b2-5e00-3a97-a495-4c826bc443e6", .fly),
+            ("7a4e87fe-de39-6fcb-6223-024b00893244", .jump),
+            ("33339176-7ddc-9397-94a4-bf3403cbc8f5", .run),
+            ("f5fc7433-043d-e819-8298-f519a119b688", .walk),
+            ("3147d815-6338-b932-f011-16b56d9ac18b", .walk),
+        ]
+        for (value, pose) in rows {
+            XCTAssertEqual(
+                Policy.classify(
+                    activeAnimationIds: [id(value)],
+                    horizontalSpeedMps: 0
+                ),
+                pose
+            )
+        }
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [Policy.hoverUpId],
+                horizontalSpeedMps: 0
+            ),
+            .hover
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [Policy.crouchWalkId],
+                horizontalSpeedMps: 0
+            ),
+            .crouch
+        )
+        // Stand variants: speed alone decides.
+        for value in [
+            "15468e00-3400-bb66-cecc-646d7c14458e",
+            "370f3a20-6ca6-9971-848c-9a01bc42ed3c",
+            "42b46214-4b44-79ae-deb8-0df61424ff4b",
+            "f22fed8b-a5ed-2c93-64d5-bdd8b93c889f",
+            "3da1d753-028a-5446-24f3-9c9b856d9422",
+        ] {
+            XCTAssertEqual(
+                Policy.classify(
+                    activeAnimationIds: [id(value)],
+                    horizontalSpeedMps: 0
+                ),
+                .stand
+            )
+            XCTAssertEqual(
+                Policy.classify(
+                    activeAnimationIds: [id(value)],
+                    horizontalSpeedMps: 5
+                ),
+                .run
+            )
+            XCTAssertEqual(
+                Policy.inferFlightState(
+                    activeAnimationIds: [id(value)]
+                ),
+                false
+            )
+        }
+    }
+
+    func testAvatarPosePriorityThresholdsFlight1036() {
+        typealias Policy = AvatarAnimationPosePolicy
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    id("1c7600d6-661f-b87b-efe2-d7421eb93c86"),
+                    Policy.primSitId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .sitGround
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    Policy.flyId, Policy.hoverId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .fly
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    Policy.hoverId, Policy.fallId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .hover
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    Policy.fallId, Policy.jumpId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .fall
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    Policy.jumpId, Policy.crouchId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .jump
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    Policy.crouchId, Policy.runId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .crouch
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [
+                    Policy.runId, Policy.walkId,
+                ],
+                horizontalSpeedMps: 0
+            ),
+            .run
+        )
+        // Strict thresholds: >3.6 run, >0.25 walk.
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [],
+                horizontalSpeedMps: 3.6
+            ),
+            .walk
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [],
+                horizontalSpeedMps: 3.61
+            ),
+            .run
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [],
+                horizontalSpeedMps: 0.25
+            ),
+            .stand
+        )
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [],
+                horizontalSpeedMps: 0.26
+            ),
+            .walk
+        )
+        XCTAssertEqual(
+            Policy.inferFlightState(
+                activeAnimationIds: [Policy.hoverDownId]
+            ),
+            true
+        )
+        XCTAssertEqual(
+            Policy.inferFlightState(activeAnimationIds: [
+                id("2b5a38b2-5e00-3a97-a495-4c826bc443e6"),
+            ]),
+            true
+        )
+        XCTAssertEqual(
+            Policy.inferFlightState(activeAnimationIds: [
+                id("b1709c8d-ecd3-54a1-4f28-d55ac0840782"),
+            ]),
+            false
+        )
+        XCTAssertNil(Policy.inferFlightState(
+            activeAnimationIds: []
+        ))
+        XCTAssertNil(Policy.inferFlightState(
+            activeAnimationIds: [Policy.typeAnimId]
+        ))
+    }
+}
