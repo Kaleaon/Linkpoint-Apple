@@ -465,3 +465,82 @@ final class OutfitUpdatingFolderStatusLabelsTests: XCTestCase {
         )
     }
 }
+
+final class PersonaSwitchFailureTests: XCTestCase {
+    func testKeysAndEnglishFallbacks() {
+        let cases: [(PersonaSwitchFailure, String, String)] = [
+            (.aoSetNotFound(label: "Missing AO"),
+             "roleplay.persona_switch.error.ao_not_found",
+             "AO set \"Missing AO\" not found"),
+            (.titlerZeroChannel,
+             "roleplay.persona_switch.error.titler_zero_channel",
+             "Titler command must use a non-zero channel"),
+            (.titlerNotConnected,
+             "roleplay.persona_switch.error.titler_not_connected",
+             "Not connected to send titler command"),
+            (.titlerCommandFailed(detail: nil),
+             "roleplay.persona_switch.error.titler_failed",
+             "Titler command failed"),
+            (.outfitNotConnected,
+             "roleplay.persona_switch.error.outfit_not_connected",
+             "Not connected to wear outfit"),
+            (.outfitEquipFailed(detail: nil),
+             "roleplay.persona_switch.error.outfit_failed",
+             "Failed to wear outfit"),
+        ]
+        for (failure, key, english) in cases {
+            XCTAssertEqual(failure.localizationKey, key)
+            XCTAssertEqual(failure.englishFallback, english)
+            XCTAssertEqual(
+                failure.message { _, fallback in fallback },
+                english
+            )
+        }
+    }
+
+    func testNonBlankDetailPassesThroughVerbatim() {
+        for failure in [
+            PersonaSwitchFailure.titlerCommandFailed(
+                detail: "Channel busy"
+            ),
+            .outfitEquipFailed(detail: "Outfit equip failed"),
+        ] {
+            XCTAssertNil(failure.localizationKey)
+            XCTAssertEqual(
+                failure.message { _, _ in "localized" },
+                failure.englishFallback
+            )
+        }
+    }
+
+    func testBlankDetailUsesLocalizedFallback() {
+        for failure in [
+            PersonaSwitchFailure.titlerCommandFailed(
+                detail: "  "
+            ),
+            .outfitEquipFailed(detail: ""),
+        ] {
+            XCTAssertNotNil(failure.localizationKey)
+        }
+    }
+
+    func testAoTemplateAndDegradation() {
+        let failure = PersonaSwitchFailure.aoSetNotFound(
+            label: "Missing AO"
+        )
+        XCTAssertEqual(
+            failure.message { _, _ in
+                "AO-Set \"{name}\" nicht gefunden"
+            },
+            "AO-Set \"Missing AO\" nicht gefunden"
+        )
+        for bad in ["", "  ",
+                    "roleplay.persona_switch.error.ao_not_found",
+                    "AO fehlt", "AO {name} {name}"] {
+            XCTAssertEqual(
+                failure.message { _, _ in bad },
+                "AO set \"Missing AO\" not found"
+            )
+        }
+    }
+}

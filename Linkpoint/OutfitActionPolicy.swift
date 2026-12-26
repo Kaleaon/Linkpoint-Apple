@@ -755,3 +755,111 @@ struct OutfitUpdatingFolderStatusLabels: Equatable {
         return trimmed
     }
 }
+
+// MARK: - Persona-switch typed failures (mirror c1091)
+
+// Android 425aa110 localizes controller errors: persona
+// switch failures stop being hardcoded English strings
+// and become a typed PersonaSwitchFailure whose UI text
+// is a string resource, except a non-blank caller detail
+// which passes through verbatim. iOS had no roleplay
+// persona seam at all (code search 0). This lands the
+// typed value + stable localization keys + Android
+// English fallbacks verbatim; host wiring (persona
+// switch coordinator, xcstrings entries for the keys,
+// touch sheet notice) is owed. Pure value policy: no
+// lifecycle/safe-area surface. UNVERIFIED-ON-APPLE.
+
+/// Typed persona-switch failure (Android 425aa110).
+enum PersonaSwitchFailure: Equatable, Sendable {
+    case aoSetNotFound(label: String)
+    case titlerZeroChannel
+    case titlerNotConnected
+    case titlerCommandFailed(detail: String?)
+    case outfitNotConnected
+    case outfitEquipFailed(detail: String?)
+
+    /// Non-blank caller detail, verbatim (Android
+    /// takeIf { isNotBlank } then DynamicString).
+    private var dynamicDetail: String? {
+        switch self {
+        case .titlerCommandFailed(let detail),
+             .outfitEquipFailed(let detail):
+            guard let detail,
+                  !detail.trimmingCharacters(
+                      in: .whitespacesAndNewlines
+                  ).isEmpty
+            else { return nil }
+            return detail
+        default:
+            return nil
+        }
+    }
+
+    /// Stable catalog key, nil when dynamic detail wins.
+    var localizationKey: String? {
+        if dynamicDetail != nil { return nil }
+        switch self {
+        case .aoSetNotFound:
+            return "roleplay.persona_switch.error.ao_not_found"
+        case .titlerZeroChannel:
+            return "roleplay.persona_switch.error.titler_zero_channel"
+        case .titlerNotConnected:
+            return "roleplay.persona_switch.error.titler_not_connected"
+        case .titlerCommandFailed:
+            return "roleplay.persona_switch.error.titler_failed"
+        case .outfitNotConnected:
+            return "roleplay.persona_switch.error.outfit_not_connected"
+        case .outfitEquipFailed:
+            return "roleplay.persona_switch.error.outfit_failed"
+        }
+    }
+
+    /// Android fallbackText verbatim (AO label inlined).
+    var englishFallback: String {
+        if let dynamicDetail { return dynamicDetail }
+        switch self {
+        case .aoSetNotFound(let label):
+            return "AO set \"\(label)\" not found"
+        case .titlerZeroChannel:
+            return "Titler command must use a non-zero channel"
+        case .titlerNotConnected:
+            return "Not connected to send titler command"
+        case .titlerCommandFailed:
+            return "Titler command failed"
+        case .outfitNotConnected:
+            return "Not connected to wear outfit"
+        case .outfitEquipFailed:
+            return "Failed to wear outfit"
+        }
+    }
+
+    /// Resolve via host localize(key, englishFallback).
+    /// Blank / raw-key / control-char results degrade to
+    /// English; the AO template must carry {name} once.
+    func message(
+        localize: (String, String) -> String
+    ) -> String {
+        guard let key = localizationKey else {
+            return englishFallback
+        }
+        let raw = localize(key, englishFallback)
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty, trimmed != key,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters.contains($0)
+              })
+        else { return englishFallback }
+        if case .aoSetNotFound(let label) = self {
+            guard trimmed.components(
+                separatedBy: "{name}"
+            ).count == 2 else { return englishFallback }
+            return trimmed.replacingOccurrences(
+                of: "{name}", with: label
+            )
+        }
+        return trimmed
+    }
+}
