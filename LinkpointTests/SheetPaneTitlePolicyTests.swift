@@ -1268,3 +1268,52 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
         }
     }
 }
+
+final class SegmentedBarWidthPolicyTests: XCTestCase {
+    private func widths(
+        _ intrinsic: [Int], _ available: Int, _ spacing: Int
+    ) -> [Int] {
+        SegmentedBarWidthPolicy.widths(
+            intrinsicWidths: intrinsic,
+            availableWidth: available, spacing: spacing)
+    }
+
+    func testEqualFitFillsTray() {
+        XCTAssertEqual(widths([64, 64, 64], 310, 5),
+                       [100, 100, 100])
+        XCTAssertEqual(widths([64, 70, 80], 310, 4),
+                       [101, 101, 100])
+    }
+
+    func testUnevenFitDistributesLeftover() {
+        XCTAssertEqual(widths([64, 64, 180], 358, 4),
+                       [78, 78, 194])
+    }
+
+    func testExactFitAndOverflowKeepIntrinsic() {
+        XCTAssertEqual(widths([100, 120, 80], 308, 4),
+                       [100, 120, 80])
+        XCTAssertEqual(widths([140, 140, 140], 300, 4),
+                       [140, 140, 140])
+    }
+
+    func testEdges() {
+        XCTAssertEqual(widths([], 300, 4), [])
+        XCTAssertEqual(widths([80, 90], 0, 4), [80, 90])
+        XCTAssertEqual(widths([80, 90], -5, 4), [80, 90])
+        XCTAssertEqual(widths([10], 100, 4), [100])
+        XCTAssertEqual(widths([50, 50], 104, -4), [52, 52])
+    }
+
+    func testFitOrScrollExcludesPivotAndNonScroll() {
+        XCTAssertTrue(SegmentedBarWidthPolicy
+            .usesFitOrScrollLayout(
+                isScrollMode: true, styleIsPivot: false))
+        XCTAssertFalse(SegmentedBarWidthPolicy
+            .usesFitOrScrollLayout(
+                isScrollMode: true, styleIsPivot: true))
+        XCTAssertFalse(SegmentedBarWidthPolicy
+            .usesFitOrScrollLayout(
+                isScrollMode: false, styleIsPivot: false))
+    }
+}

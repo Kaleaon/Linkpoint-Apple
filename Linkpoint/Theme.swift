@@ -3023,3 +3023,59 @@ extension TabInteractiveBorderPolicy {
             && (isPressed || isHovered)
     }
 }
+
+// MARK: - Segmented bar fit-or-scroll widths (s1984)
+
+/// Android `computeSegmentedBarWidthsPx` (b40805ca):
+/// in scroll mode, segments that fit the tray expand to
+/// fill it instead of huddling at intrinsic width; when
+/// they do not fit, intrinsic widths return unchanged so
+/// horizontal scrolling preserves full labels. iOS
+/// parameters: whole points (host rounds measured
+/// intrinsic widths, Dynamic Type included, before
+/// calling); the 44 pt minimum tab height is a separate
+/// host floor, never traded against width here. Pivot
+/// style is excluded on Android and stays excluded.
+enum SegmentedBarWidthPolicy {
+    /// Android `useFitOrScrollLayout`: scroll mode only,
+    /// never the pivot style.
+    static func usesFitOrScrollLayout(
+        isScrollMode: Bool, styleIsPivot: Bool
+    ) -> Bool {
+        isScrollMode && !styleIsPivot
+    }
+
+    static func widths(
+        intrinsicWidths: [Int],
+        availableWidth: Int,
+        spacing: Int
+    ) -> [Int] {
+        if intrinsicWidths.isEmpty { return [] }
+        if availableWidth <= 0 { return intrinsicWidths }
+        let count = intrinsicWidths.count
+        let totalSpacing = max(spacing, 0) * (count - 1)
+        let contentAvailable = availableWidth - totalSpacing
+        let totalIntrinsic = intrinsicWidths.reduce(0, +)
+        if contentAvailable <= 0
+            || totalIntrinsic >= contentAvailable {
+            return intrinsicWidths
+        }
+        let baseEqual = contentAvailable / count
+        let equalRemainder = contentAvailable % count
+        let equalWidths = (0..<count).map { index in
+            baseEqual + (index < equalRemainder ? 1 : 0)
+        }
+        if intrinsicWidths.indices.allSatisfy({
+            intrinsicWidths[$0] <= equalWidths[$0]
+        }) {
+            return equalWidths
+        }
+        let extra = contentAvailable - totalIntrinsic
+        let extraPerItem = extra / count
+        let extraRemainder = extra % count
+        return intrinsicWidths.enumerated().map { index, width in
+            width + extraPerItem
+                + (index < extraRemainder ? 1 : 0)
+        }
+    }
+}
