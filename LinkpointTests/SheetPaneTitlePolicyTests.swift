@@ -1231,4 +1231,40 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
                 layout: LayoutPacks.byKey(key)), key)
         }
     }
+
+    func testTabInteractiveBorderHost1077() {
+        typealias P = TabInteractiveBorderPolicy
+        // Press (touch) or hover (iPad pointer)
+        // strokes only where the gate allows it;
+        // idle never strokes.
+        for key in ["m3_expressive", "polished",
+                    "terminal", "mac_aqua"] {
+            let layout = LayoutPacks.byKey(key)
+            XCTAssertTrue(P.hostShouldStroke(
+                surface: .tab, layout: layout,
+                isPressed: true, isHovered: false), key)
+            XCTAssertTrue(P.hostShouldStroke(
+                surface: .tab, layout: layout,
+                isPressed: false, isHovered: true), key)
+            XCTAssertFalse(P.hostShouldStroke(
+                surface: .tab, layout: layout,
+                isPressed: false, isHovered: false), key)
+            XCTAssertFalse(P.hostShouldStroke(
+                surface: .chip, layout: layout,
+                isPressed: true, isHovered: true), key)
+        }
+        // Fill-only packs stay borderless even
+        // pressed and hovered together.
+        for key in ["metro", "rule_rail", "press",
+                    "win95", "winamp"] {
+            let layout = LayoutPacks.byKey(key)
+            XCTAssertFalse(P.hostShouldStroke(
+                surface: .tab, layout: layout,
+                isPressed: true, isHovered: true), key)
+            XCTAssertFalse(P.hostShouldStroke(
+                surface: .segmentedItem,
+                layout: layout,
+                isPressed: true, isHovered: false), key)
+        }
+    }
 }

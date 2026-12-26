@@ -2872,4 +2872,24 @@ extension TabInteractiveBorderPolicy {
                 .usesSkeuomorphTactileBevel(
                     forLayoutKey: layout.key))
     }
+
+    /// Mirror cycle 1077 host decision: the
+    /// interactive border strokes only while the
+    /// tab / segmented item is actually pressed
+    /// (touch) or hovered (iPad pointer), and
+    /// only where the s1969/s1970 gate allows a
+    /// border at all. Idle, borderless-editorial,
+    /// retro/skeuomorph-bevel, and chip surfaces
+    /// stay fill-only; the keyboard focus ring
+    /// is a separate indicator and never routes
+    /// through here.
+    static func hostShouldStroke(
+        surface: Surface,
+        layout: LayoutPack,
+        isPressed: Bool,
+        isHovered: Bool
+    ) -> Bool {
+        shouldDraw(surface: surface, layout: layout)
+            && (isPressed || isHovered)
+    }
 }

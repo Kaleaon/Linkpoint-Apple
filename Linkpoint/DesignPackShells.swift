@@ -2118,6 +2118,53 @@ struct LiquidGlassShellView<Content: View>: View {
 /// active); dock in surfaceContainerHigh with elevation 4; content
 /// on a background surface with 24 pt top corners. Title is
 /// titleLarge bold; subtitle labelSmall primary semibold.
+/// Mirror cycle 1077: tab interactive-border
+/// host. Press is sampled with a zero-distance
+/// drag (ThemedTopBarIconButton precedent) for
+/// touch; hover covers iPad pointer/trackpad.
+/// The stroke is an inset overlay, so showing
+/// or hiding it never shifts layout, and it
+/// never intercepts touches. Whether it may
+/// stroke at all is TabInteractiveBorderPolicy
+/// (s1969/s1970): fill-only packs (metro /
+/// rule_rail / press / win95 / winamp in the
+/// default shell) stay borderless here too.
+/// Single-window iOS chrome; no macOS copy.
+/// UNVERIFIED-ON-APPLE.
+struct TabInteractiveBorderHostModifier: ViewModifier {
+    let layout: LayoutPack
+    let cornerRadius: CGFloat
+    let strokeColor: Color
+
+    @State private var isPressed = false
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if TabInteractiveBorderPolicy
+                    .hostShouldStroke(
+                        surface: .tab,
+                        layout: layout,
+                        isPressed: isPressed,
+                        isHovered: isHovered) {
+                    RoundedRectangle(
+                        cornerRadius: cornerRadius)
+                        .strokeBorder(
+                            strokeColor.opacity(0.65),
+                            lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onHover { isHovered = $0 }
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in isPressed = true }
+                    .onEnded { _ in isPressed = false }
+            )
+    }
+}
+
 struct M3ExpressiveShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
@@ -2162,6 +2209,9 @@ struct M3ExpressiveShellView<Content: View>: View {
                         isCompressed: true, microSpacingPt: 4)
                 : 8)
         }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout, cornerRadius: 12,
+            strokeColor: scheme.outline.color))
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
         .linkpointSelectableControl(
             label: tab.localizedLabel(in: locale),
@@ -2193,6 +2243,9 @@ struct M3ExpressiveShellView<Content: View>: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 2)
         }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout, cornerRadius: 12,
+            strokeColor: scheme.outline.color))
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
         .linkpointSelectableControl(
             label: tab.localizedLabel(in: locale),
@@ -2359,6 +2412,9 @@ struct DefaultTabShellView<Content: View>: View {
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout, cornerRadius: 10,
+            strokeColor: scheme.outline.color))
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
         .linkpointSelectableControl(
             label: tab.localizedLabel(in: locale),
@@ -2396,6 +2452,9 @@ struct DefaultTabShellView<Content: View>: View {
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout, cornerRadius: 10,
+            strokeColor: scheme.outline.color))
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
         .linkpointSelectableControl(
             label: tab.localizedLabel(in: locale),
