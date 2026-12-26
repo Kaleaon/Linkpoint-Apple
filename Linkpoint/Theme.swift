@@ -3432,3 +3432,83 @@ enum SegmentedBarWidthPolicy {
         }
     }
 }
+
+// MARK: - Segmented label frosted-host scope (s2007)
+
+/// Android 2f76d674 (`ThemedSegmentedSubViewBar`): the
+/// segmented bar's `labelProvider` runs inside the
+/// frosted-host scope the selector will render in, so
+/// labels composed there observe
+/// `LocalFrostedBackdropHost = true` on frosted fill
+/// packs. The selector itself is nested back under the
+/// caller's host value so it still applies its own
+/// liquid-glass container instead of treating itself as
+/// nested. Options and selector share that provider
+/// scope: snapshot reads in the label/enabled providers
+/// subscribe the shared scope, so the selector
+/// recomposes with fresh options when they change
+/// (evaluating options in a scope the selector is
+/// outside of left stale enabled state).
+///
+/// iOS has no frosted-backdrop environment value yet
+/// (code search `FrostedBackdrop` = 0 at 6a2e6a8a), so
+/// this is the scope verdict the segmented host must
+/// consume when it publishes one: evaluate the label
+/// provider under `labelScopeFrostedHost`, render the
+/// selector under `selectorScopeFrostedHost` (the
+/// caller's value, verbatim), and keep both in the
+/// same view-update scope so provider reads (e.g. a
+/// caller-side locked state) invalidate the selector
+/// with the options. Reduce Transparency is not part
+/// of the Android verdict; the material layer resolves
+/// it separately (`translucentSurfaceStyle`), exactly
+/// as Android's glass container does downstream.
+enum SegmentedLabelFrostedHostPolicy {
+    /// Android `labelFrostedHost`, verbatim:
+    /// `inFrostedHost || (navChrome != PIP_BOY &&
+    /// seg == FILL && surfaceTreatment == FROSTED &&
+    /// glassEnabled)`. An unknown surface treatment
+    /// (nil) never promotes the label scope.
+    static func labelScopeFrostedHost(
+        callerInFrostedHost: Bool,
+        navChromeIsPipBoy: Bool,
+        seg: SegStyle,
+        surfaceTreatment: SurfaceTreatment?,
+        glassEffectsEnabled: Bool
+    ) -> Bool {
+        callerInFrostedHost
+            || (!navChromeIsPipBoy
+                && seg == .fill
+                && surfaceTreatment == .frosted
+                && glassEffectsEnabled)
+    }
+
+    /// Keyed convenience over the s1768
+    /// `SurfaceChromePolicy` table: unknown/nil layout
+    /// keys resolve a nil treatment and never promote.
+    static func labelScopeFrostedHost(
+        callerInFrostedHost: Bool,
+        layoutKey: String?,
+        navChromeIsPipBoy: Bool,
+        seg: SegStyle,
+        glassEffectsEnabled: Bool
+    ) -> Bool {
+        labelScopeFrostedHost(
+            callerInFrostedHost: callerInFrostedHost,
+            navChromeIsPipBoy: navChromeIsPipBoy,
+            seg: seg,
+            surfaceTreatment: SurfaceChromePolicy
+                .surfaceTreatment(forLayoutKey: layoutKey),
+            glassEffectsEnabled: glassEffectsEnabled)
+    }
+
+    /// The selector renders under the caller's host
+    /// value, never the promoted label value, so it
+    /// applies its own liquid-glass container instead
+    /// of treating itself as nested in a frosted host.
+    static func selectorScopeFrostedHost(
+        callerInFrostedHost: Bool
+    ) -> Bool {
+        callerInFrostedHost
+    }
+}

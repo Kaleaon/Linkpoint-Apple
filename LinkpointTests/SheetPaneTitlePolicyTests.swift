@@ -2409,3 +2409,95 @@ final class MinimapCollapsedPillPolicyTests:
             pillHeightPt: .nan))
     }
 }
+
+// Session 2007: segmented label frosted-host scope
+// (Android 2f76d674 ThemedSegmentedSubViewBar).
+final class SegmentedLabelFrostedHostPolicyTests:
+    XCTestCase {
+    private typealias Policy =
+        SegmentedLabelFrostedHostPolicy
+
+    func testFrostedFillPackPromotesLabelScope() {
+        XCTAssertTrue(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: false,
+            navChromeIsPipBoy: false,
+            seg: .fill,
+            surfaceTreatment: .frosted,
+            glassEffectsEnabled: true))
+        XCTAssertTrue(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: false,
+            layoutKey: "liquid_glass",
+            navChromeIsPipBoy: false,
+            seg: .fill,
+            glassEffectsEnabled: true))
+    }
+
+    func testCallerHostAlwaysWins() {
+        // Already inside a frosted host: labels observe
+        // it regardless of pack, seg, or glass switch.
+        XCTAssertTrue(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: true,
+            navChromeIsPipBoy: true,
+            seg: .pivot,
+            surfaceTreatment: .standard,
+            glassEffectsEnabled: false))
+    }
+
+    func testPromotionGates() {
+        // PipBoy nav chrome never promotes.
+        XCTAssertFalse(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: false,
+            navChromeIsPipBoy: true,
+            seg: .fill,
+            surfaceTreatment: .frosted,
+            glassEffectsEnabled: true))
+        // Only the fill seg style promotes.
+        for seg in [SegStyle.pivot, .text] {
+            XCTAssertFalse(Policy.labelScopeFrostedHost(
+                callerInFrostedHost: false,
+                navChromeIsPipBoy: false,
+                seg: seg,
+                surfaceTreatment: .frosted,
+                glassEffectsEnabled: true), "\(seg)")
+        }
+        // Only frosted treatment promotes; unknown
+        // (nil) never does.
+        for treatment in [SurfaceTreatment.standard,
+                          .gloss, .aquaPorcelain,
+                          .bevel] {
+            XCTAssertFalse(Policy.labelScopeFrostedHost(
+                callerInFrostedHost: false,
+                navChromeIsPipBoy: false,
+                seg: .fill,
+                surfaceTreatment: treatment,
+                glassEffectsEnabled: true),
+                "\(treatment)")
+        }
+        XCTAssertFalse(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: false,
+            navChromeIsPipBoy: false,
+            seg: .fill,
+            surfaceTreatment: nil,
+            glassEffectsEnabled: true))
+        XCTAssertFalse(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: false,
+            layoutKey: "no_such_pack",
+            navChromeIsPipBoy: false,
+            seg: .fill,
+            glassEffectsEnabled: true))
+        // Glass effects off: no promotion.
+        XCTAssertFalse(Policy.labelScopeFrostedHost(
+            callerInFrostedHost: false,
+            navChromeIsPipBoy: false,
+            seg: .fill,
+            surfaceTreatment: .frosted,
+            glassEffectsEnabled: false))
+    }
+
+    func testSelectorStaysUnderCallerScope() {
+        XCTAssertFalse(Policy.selectorScopeFrostedHost(
+            callerInFrostedHost: false))
+        XCTAssertTrue(Policy.selectorScopeFrostedHost(
+            callerInFrostedHost: true))
+    }
+}
