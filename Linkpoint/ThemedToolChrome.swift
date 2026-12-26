@@ -1047,7 +1047,14 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
             .focusEffectDisabled()
             .focused($isHeaderFocused)
             .accessibilityFocused($isHeaderAccessibilityFocused)
-            .linkpointFocusableHeader(isFocused: headerFocused)
+            .linkpointFocusableHeader(
+                isFocused: headerFocused,
+                shape: RoundedRectangle(
+                    cornerRadius: FocusRingPolicy.headerFocusCornerRadius(
+                        layoutCornerSmall: pack.cornerSmall
+                    )
+                )
+            )
     }
 
     private func subtitleText(_ text: String, style: LinkpointTextStyle = .caption, color: Color? = nil, uppercase: Bool = false) -> some View {

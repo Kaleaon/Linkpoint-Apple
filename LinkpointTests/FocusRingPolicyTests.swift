@@ -338,4 +338,69 @@ final class FocusRingPolicyTests: XCTestCase {
         XCTAssertEqual(customRectangle.ringWidth, 4.0)
         XCTAssertEqual(customRectangle.haloWidth, 1.5)
     }
+
+    /// Mirror cycle 1098 (Android d98fc7a6): header ring
+    /// delegates to the layout tile shape by default.
+    func testHeaderFocusRadiusDelegatesToLayoutCornerSmall() {
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(layoutCornerSmall: 0), 0
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(layoutCornerSmall: 12), 12
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(layoutCornerSmall: 2), 2
+        )
+        for layout in LayoutPacks.all {
+            XCTAssertEqual(
+                FocusRingPolicy.headerFocusCornerRadius(
+                    layoutCornerSmall: layout.cornerSmall
+                ),
+                layout.cornerSmall
+            )
+        }
+    }
+
+    func testHeaderFocusRadiusExplicitCompactOverrideWins() {
+        XCTAssertEqual(FocusRingPolicy.compactHeaderCornerRadius, 4)
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(
+                layoutCornerSmall: 12,
+                explicitOverride: FocusRingPolicy.compactHeaderCornerRadius
+            ),
+            4
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(
+                layoutCornerSmall: 0, explicitOverride: 4
+            ),
+            4
+        )
+    }
+
+    func testHeaderFocusRadiusSanitisesBadValues() {
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(layoutCornerSmall: .nan),
+            FocusRingPolicy.defaultCornerRadius
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(layoutCornerSmall: .infinity),
+            FocusRingPolicy.defaultCornerRadius
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(layoutCornerSmall: -3), 0
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(
+                layoutCornerSmall: 12, explicitOverride: .nan
+            ),
+            12
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headerFocusCornerRadius(
+                layoutCornerSmall: 12, explicitOverride: -1
+            ),
+            0
+        )
+    }
 }

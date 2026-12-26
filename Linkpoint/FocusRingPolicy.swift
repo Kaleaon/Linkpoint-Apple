@@ -226,6 +226,39 @@ enum FocusRingPolicy {
     static func shouldSuppressSystemFocusEffect(rendersCustomFocusRing: Bool) -> Bool {
         rendersCustomFocusRing
     }
+
+    /// Android `FOCUSABLE_HEADER_FOCUS_SHAPE`: the compact
+    /// 4 pt rounded shape a header caller may explicitly
+    /// opt into instead of inheriting the layout shape
+    /// (Android `d98fc7a6`).
+    static let compactHeaderCornerRadius: CGFloat = 4
+
+    /// Header focus-ring corner radius (mirror cycle
+    /// 1098, Android `d98fc7a6`): with no explicit
+    /// override the ring delegates to the layout pack's
+    /// tile shape -- `cornerSmall` here, so sharp packs
+    /// (Metro / Press / Winamp / Win95, cornerSmall 0)
+    /// get a rectangular ring and LCARS inherits its
+    /// 12 pt tile radius -- instead of the previous
+    /// fixed 8 pt for every pack. An explicit finite
+    /// override (e.g. `compactHeaderCornerRadius`) wins;
+    /// a non-finite override is ignored and delegation
+    /// resumes. Negative radii clamp to 0; a non-finite
+    /// layout value falls back to `defaultCornerRadius`.
+    /// The ring is an inset overlay, so a large inherited
+    /// radius never clips the title glyphs themselves.
+    static func headerFocusCornerRadius(
+        layoutCornerSmall: CGFloat,
+        explicitOverride: CGFloat? = nil
+    ) -> CGFloat {
+        if let explicitOverride, explicitOverride.isFinite {
+            return max(explicitOverride, 0)
+        }
+        guard layoutCornerSmall.isFinite else {
+            return defaultCornerRadius
+        }
+        return max(layoutCornerSmall, 0)
+    }
 }
 
 /// Draws the two-colour ring as an inset overlay when the caller
