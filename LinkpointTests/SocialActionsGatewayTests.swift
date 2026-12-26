@@ -638,4 +638,41 @@ final class OwnerIdProvenance941Tests: XCTestCase {
             owner
         )
     }
+
+    func testNilUUIDIsNoResidentMuteIdentity1080() throws {
+        let suite = "social-mute-nil-\(UUID().uuidString)"
+        let defaults = makeIsolatedDefaults(suite: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let nilId = try XCTUnwrap(UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000"))
+        let partial = try XCTUnwrap(UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001"))
+        let real = UUID()
+        let store = ResidentMuteStore(defaults: defaults)
+        store.bindAccount(gridKey: "agni", avatarName: "Alice")
+        _ = store.mute(agentId: nilId, name: "", nowMs: 1)
+        XCTAssertTrue(store.entries.isEmpty)
+        XCTAssertFalse(store.isMuted(agentId: nilId))
+        _ = store.mute(agentId: partial, name: "Partial", nowMs: 2)
+        _ = store.mute(agentId: real, name: "Real", nowMs: 3)
+        XCTAssertEqual(store.entries.count, 2)
+        XCTAssertTrue(store.isMuted(agentId: partial))
+        let merged = store.reconcileFromGrid([
+            MutedResidentRecord(id: nilId, name: "", mutedAtMs: 4),
+            MutedResidentRecord(id: real, name: "Real", mutedAtMs: 5),
+        ])
+        XCTAssertEqual(merged.map(\.id), [real])
+        // Legacy persisted nil entry is dropped on load.
+        let legacy = try JSONEncoder().encode([
+            MutedResidentRecord(id: nilId, name: "", mutedAtMs: 6),
+            MutedResidentRecord(id: real, name: "Real", mutedAtMs: 7),
+        ])
+        defaults.set(
+            legacy,
+            forKey: "linkpoint.muted_residents.v1.agni.alice")
+        let reloaded = ResidentMuteStore(defaults: defaults)
+        reloaded.bindAccount(gridKey: "agni", avatarName: "Alice")
+        XCTAssertEqual(reloaded.entries.map(\.id), [real])
+        XCTAssertFalse(reloaded.isMuted(agentId: nilId))
+    }
 }

@@ -175,7 +175,13 @@ final class ResidentMuteStore {
 
     /// Check whether a resident is muted by UUID (preferred) or case-insensitive name.
     func isMuted(agentId: UUID?, name: String? = nil) -> Bool {
-        if let agentId, entries.contains(where: { $0.id == agentId }) {
+        // Mirror cycle 1080 (Android 4c91bf99 silence
+        // codec): the nil UUID is no identity. A stored
+        // nil entry matched every nil-sender row, so
+        // unattributed chat was filtered as if muted.
+        // Partial-zero UUIDs are real ids and still match.
+        if let agentId, agentId != MuteListPolicy.zeroUUID,
+           entries.contains(where: { $0.id == agentId }) {
             return true
         }
         if let rawName = name?.trimmingCharacters(in: .whitespacesAndNewlines), !rawName.isEmpty {
@@ -197,6 +203,13 @@ final class ResidentMuteStore {
             mutedAtMs: nowMs
         )
         entries.removeAll { $0.id == agentId }
+        guard agentId != MuteListPolicy.zeroUUID else {
+            // Cycle 1080: never store a nil mute; the
+            // returned record is unpersisted. Any legacy
+            // nil entry is dropped above and saved out.
+            persist()
+            return record
+        }
         entries.append(record)
         entries.sort {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
@@ -222,7 +235,8 @@ final class ResidentMuteStore {
     @discardableResult
     func reconcileFromGrid(_ gridEntries: [MutedResidentRecord]) -> [MutedResidentRecord] {
         var byId: [UUID: MutedResidentRecord] = [:]
-        for entry in gridEntries {
+        for entry in gridEntries
+        where entry.id != MuteListPolicy.zeroUUID {
             byId[entry.id] = entry
         }
         entries = byId.values.sorted {
@@ -275,14 +289,19 @@ final class ResidentMuteStore {
               let decoded = try? JSONDecoder().decode([MutedResidentRecord].self, from: data) else {
             return []
         }
-        return decoded.sorted {
+        return decoded
+            .filter { $0.id != MuteListPolicy.zeroUUID }
+            .sorted {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
     }
 
     private func persist() {
         guard let key = accountKey,
-              let data = try? JSONEncoder().encode(entries) else {
+              let data = try? JSONEncoder().encode(
+                  entries.filter {
+                      $0.id != MuteListPolicy.zeroUUID
+                  }) else {
             return
         }
         defaults.set(data, forKey: key)
