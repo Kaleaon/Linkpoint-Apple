@@ -3360,13 +3360,42 @@ enum SegmentedBarWidthPolicy {
     /// intrinsic widths floored at `minSegmentWidth`,
     /// leftover tray width never distributed, so a
     /// compact-density bar can never render wider tabs
-    /// than a standard-density one. Hosts use this
-    /// whenever `usesFitOrScrollLayout` is true; the
-    /// tray width and spacing do not enter the verdict.
+    /// than a standard-density one. This is the
+    /// explicitly-scrollable arm of `fitOrScrollWidths`;
+    /// the tray width and spacing do not enter it.
     static func scrollLayoutWidths(
         intrinsicWidths: [Int]
     ) -> [Int] {
         intrinsicWidths.map { max($0, minSegmentWidth) }
+    }
+
+    /// Android 2f76d674 fit-or-scroll verdict. Intrinsic
+    /// widths are floored at `minSegmentWidth` first.
+    /// Explicitly scrollable bars keep those floored
+    /// widths (leftover never distributed, density
+    /// monotonicity preserved). Bars that only scroll
+    /// because the panel is narrow are fill bars: when
+    /// the floored segments fit the measured inner tray
+    /// width they fill it via `widths`, and on overflow
+    /// `widths` returns them unchanged so scrolling
+    /// preserves full labels. An unmeasured (nil) or
+    /// non-positive tray never fills.
+    static func fitOrScrollWidths(
+        intrinsicWidths: [Int],
+        availableInnerWidth: Int?,
+        spacing: Int,
+        explicitlyScrollable: Bool
+    ) -> [Int] {
+        let floored = scrollLayoutWidths(
+            intrinsicWidths: intrinsicWidths)
+        guard !explicitlyScrollable,
+              let availableInnerWidth,
+              availableInnerWidth > 0
+        else { return floored }
+        return widths(
+            intrinsicWidths: floored,
+            availableWidth: availableInnerWidth,
+            spacing: spacing)
     }
 
     static func widths(

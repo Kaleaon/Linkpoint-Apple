@@ -1339,6 +1339,69 @@ final class SegmentedBarWidthPolicyTests: XCTestCase {
             [])
     }
 
+    // Android 2f76d674: only explicitly scrollable
+    // bars keep intrinsic widths; narrow-panel bars
+    // fill the tray when their segments fit.
+    func testFitOrScrollExplicitKeepsIntrinsic() {
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [64, 64, 64],
+                availableInnerWidth: 310, spacing: 5,
+                explicitlyScrollable: true),
+            [64, 64, 64])
+    }
+
+    func testFitOrScrollNarrowPanelFillsTray() {
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [64, 64, 64],
+                availableInnerWidth: 310, spacing: 5,
+                explicitlyScrollable: false),
+            [100, 100, 100])
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [64, 64, 180],
+                availableInnerWidth: 358, spacing: 4,
+                explicitlyScrollable: false),
+            [78, 78, 194])
+    }
+
+    func testFitOrScrollOverflowAndUnmeasured() {
+        // Overflow keeps floored intrinsic widths so
+        // scrolling preserves full labels; the 64 pt
+        // floor applies before any fill verdict.
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [140, 140, 140],
+                availableInnerWidth: 300, spacing: 4,
+                explicitlyScrollable: false),
+            [140, 140, 140])
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [10, 10],
+                availableInnerWidth: 104, spacing: 4,
+                explicitlyScrollable: false),
+            [64, 64])
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [10, 70, 80],
+                availableInnerWidth: nil, spacing: 4,
+                explicitlyScrollable: false),
+            [64, 70, 80])
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [10, 70, 80],
+                availableInnerWidth: 0, spacing: 4,
+                explicitlyScrollable: false),
+            [64, 70, 80])
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.fitOrScrollWidths(
+                intrinsicWidths: [],
+                availableInnerWidth: 310, spacing: 5,
+                explicitlyScrollable: false),
+            [])
+    }
+
     func testFitOrScrollExcludesPivotAndNonScroll() {
         XCTAssertTrue(SegmentedBarWidthPolicy
             .usesFitOrScrollLayout(
