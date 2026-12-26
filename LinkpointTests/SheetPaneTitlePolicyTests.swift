@@ -2234,3 +2234,67 @@ final class CompactChromeScrollContractPolicyTests:
                 selected: true, isScrollable: false))
     }
 }
+
+// Session 2005: region-debug transcript heights
+// (Android 127758d5 unified 72 floor, pinned 220).
+final class RegionDebugTranscriptHeightTests:
+    XCTestCase {
+    typealias Policy = CompactChromeScrollContractPolicy
+
+    func testUnifiedTranscriptFloorsAt72() {
+        // Crushed viewports measured 63/67/46 on
+        // Android; the floor wins over the clamp.
+        for window in [46.0, 63.0, 67.0, 71.0] {
+            XCTAssertEqual(
+                Policy
+                    .regionDebugTranscriptUnifiedHeightPt(
+                        windowHeightPt: window),
+                72, "window \(window)")
+        }
+    }
+
+    func testUnifiedTranscriptClampsRequestToWindow() {
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: 100), 100)
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: 120), 120)
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: 480), 120)
+    }
+
+    func testUnifiedTranscriptUnknownWindowKeeps120() {
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: nil), 120)
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: .infinity), 120)
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: .nan), 120)
+        XCTAssertEqual(
+            Policy.regionDebugTranscriptUnifiedHeightPt(
+                windowHeightPt: -50), 72)
+    }
+
+    func testPinnedTranscriptBoundsClamp220() {
+        let roomy = Policy
+            .regionDebugTranscriptPinnedBoundsPt(
+                availableHeightPt: 600)
+        XCTAssertEqual(roomy.minHeight, 220)
+        XCTAssertEqual(roomy.maxHeight, 600)
+        let crushed = Policy
+            .regionDebugTranscriptPinnedBoundsPt(
+                availableHeightPt: 150)
+        XCTAssertEqual(crushed.minHeight, 150)
+        XCTAssertEqual(crushed.maxHeight, 150)
+        let unknown = Policy
+            .regionDebugTranscriptPinnedBoundsPt(
+                availableHeightPt: nil)
+        XCTAssertEqual(unknown.minHeight, 220)
+        XCTAssertNil(unknown.maxHeight)
+    }
+}

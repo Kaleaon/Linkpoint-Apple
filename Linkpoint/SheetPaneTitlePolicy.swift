@@ -2741,3 +2741,69 @@ extension CompressedRailItemLayoutPolicy {
             && selected && isScrollable
     }
 }
+
+// MARK: - Region-debug transcript heights (session 2005)
+
+// Android 127758d5 (c03081c0..c10f2f32): in unified
+// scroll the region-debug transcript's fixed height
+// is max(clampHeightBoundsToViewport(windowHeight,
+// minHeight = 120.dp).first, 72.dp). The clamp alone
+// measured 63/67/46dp on crushed viewports -- below
+// the 72dp compact min body floor -- so the floor is
+// applied after clamping, even when it exceeds the
+// visible window: the unified parent scroll absorbs
+// the excess, which is the point of unifying. The
+// pinned (non-unified) branch keeps
+// viewportBoundedHeightIn(minHeight = 220.dp).
+// iOS audit at 6400b344: no region-debug console host
+// exists yet (code search 0); c1100 landed the 56pt
+// header reserve, s1941 the clamp. This is the
+// transcript-height verdict the host will consume:
+// dp -> pt 1:1, touch sheet, safe-area-bounded
+// measured heights fed by the host. Garbage: unknown
+// or non-finite window height keeps the unclamped
+// 120pt request (Android unspecified/infinity), a
+// negative window clamps to 0 then floors to 72.
+// UNVERIFIED-ON-APPLE.
+extension CompactChromeScrollContractPolicy {
+    /// Android unified-branch requested min height.
+    static let regionDebugTranscriptUnifiedMinPt:
+        Double = 120
+    /// Android pinned-branch min height.
+    static let regionDebugTranscriptPinnedMinPt:
+        Double = 220
+
+    /// Fixed transcript height under unified scroll:
+    /// the 120pt request clamped to the window, then
+    /// floored at the 72pt compact min body height.
+    static func regionDebugTranscriptUnifiedHeightPt(
+        windowHeightPt: Double?
+    ) -> Double {
+        let clamped = CompactHeightSheetScrollPolicy
+            .clampHeightBounds(
+                availableHeight: windowHeightPt,
+                minHeight:
+                    regionDebugTranscriptUnifiedMinPt,
+                maxHeight: nil
+            ).minHeight
+            ?? regionDebugTranscriptUnifiedMinPt
+        return max(
+            clamped,
+            CompactHeightSheetScrollPolicy
+                .compactMinBodyHeight)
+    }
+
+    /// Pinned-branch transcript bounds: the 220pt
+    /// request clamped to the available height, so
+    /// the floor never exceeds the visible sheet.
+    static func regionDebugTranscriptPinnedBoundsPt(
+        availableHeightPt: Double?
+    ) -> (minHeight: Double?, maxHeight: Double?) {
+        CompactHeightSheetScrollPolicy
+            .clampHeightBounds(
+                availableHeight: availableHeightPt,
+                minHeight:
+                    regionDebugTranscriptPinnedMinPt,
+                maxHeight: nil)
+    }
+}
