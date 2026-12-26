@@ -757,3 +757,120 @@ public struct ChatDirectReplyDispatcher {
         return .sent(request)
     }
 }
+
+// MARK: - Chat detail inspector message selection (c1087)
+
+/// Active chat thread routed to the tablet detail inspector
+/// (Android ChatDetailSelection, 102a5a7f). iOS parameters:
+/// single-window touch shell — the inspector is a split-view
+/// secondary column on iPad / regular width and a sheet on
+/// compact width; selection state itself is presentation-free.
+public enum ChatDetailSelection: Equatable, Sendable {
+    case local
+    case im(peerId: UUID, peerName: String)
+    case conference(sessionId: UUID, name: String)
+    case group(groupId: UUID, groupName: String)
+
+    /// Stable per-thread draft key (Android draftStorageKey):
+    /// "local" / "im:<peer>" / "conference:<session>" /
+    /// "group:<group>", UUIDs lowercased as Android prints them.
+    public var draftStorageKey: String {
+        switch self {
+        case .local: return "local"
+        case .im(let peerId, _):
+            return "im:\(peerId.uuidString.lowercased())"
+        case .conference(let sessionId, _):
+            return "conference:\(sessionId.uuidString.lowercased())"
+        case .group(let groupId, _):
+            return "group:\(groupId.uuidString.lowercased())"
+        }
+    }
+}
+
+/// One chat-stream entry as the inspector policy sees it.
+/// `kind` mirrors Android ChatKind cases the inspector reads;
+/// other kinds simply never match a selection.
+public struct ChatDetailMessageInput: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case local, objectIm, im, other
+    }
+    public let kind: Kind
+    public let sessionId: UUID?
+    public let fromName: String
+    public let text: String
+    public let timestampMs: Int64
+    public init(kind: Kind, sessionId: UUID?, fromName: String,
+                text: String, timestampMs: Int64) {
+        self.kind = kind
+        self.sessionId = sessionId
+        self.fromName = fromName
+        self.text = text
+        self.timestampMs = timestampMs
+    }
+}
+
+/// Immutable display row for the inspector (Android
+/// ChatDetailMessage).
+public struct ChatDetailMessage: Equatable, Sendable {
+    public let fromName: String
+    public let text: String
+    public let timestampMs: Int64
+    public init(fromName: String, text: String,
+                timestampMs: Int64) {
+        self.fromName = fromName
+        self.text = text
+        self.timestampMs = timestampMs
+    }
+}
+
+/// Android selectChatDetailMessages (102a5a7f): up to
+/// `maxMessages` most recent messages, chronological order.
+/// Local reads LOCAL + OBJECT_IM from the mixed stream; IM
+/// matches kind IM on the derived session id (host supplies
+/// the canonical derivation — never invented here — falling
+/// back to the peer id when disconnected, exactly as
+/// Android); conference/group read their own keyed streams,
+/// NOT the mixed stream (the pre-102a5a7f bug matched IM
+/// entries by session/group id and showed nothing/wrong rows).
+public enum ChatDetailMessageSelectionPolicy {
+    public static let defaultMessageLimit = 8
+
+    public static func select(
+        selection: ChatDetailSelection,
+        chat: [ChatDetailMessageInput],
+        conferenceChat: [UUID: [ChatDetailMessage]],
+        groupChat: [UUID: [ChatDetailMessage]],
+        selfId: UUID?,
+        imSessionId: (UUID, UUID) -> UUID,
+        maxMessages: Int = defaultMessageLimit
+    ) -> [ChatDetailMessage] {
+        guard maxMessages > 0 else { return [] }
+        switch selection {
+        case .local:
+            return Array(chat.filter {
+                $0.kind == .local || $0.kind == .objectIm
+            }.suffix(maxMessages)).map(row)
+        case .im(let peerId, _):
+            let expected = selfId.map {
+                imSessionId($0, peerId)
+            } ?? peerId
+            return Array(chat.filter {
+                $0.kind == .im && $0.sessionId == expected
+            }.suffix(maxMessages)).map(row)
+        case .conference(let sessionId, _):
+            return Array((conferenceChat[sessionId] ?? [])
+                .suffix(maxMessages))
+        case .group(let groupId, _):
+            return Array((groupChat[groupId] ?? [])
+                .suffix(maxMessages))
+        }
+    }
+
+    private static func row(
+        _ entry: ChatDetailMessageInput
+    ) -> ChatDetailMessage {
+        ChatDetailMessage(fromName: entry.fromName,
+                          text: entry.text,
+                          timestampMs: entry.timestampMs)
+    }
+}

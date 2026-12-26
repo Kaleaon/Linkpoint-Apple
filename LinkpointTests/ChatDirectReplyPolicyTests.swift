@@ -567,3 +567,108 @@ final class ChatDirectReplyNilUuid1979Tests: XCTestCase {
             title: "Builders"))
     }
 }
+
+final class ChatDetailMessageSelectionPolicyTests: XCTestCase {
+    private let me = UUID(
+        uuidString: "00000000-0000-0000-0000-0000000000aa")!
+    private let peer = UUID(
+        uuidString: "11111111-2222-3333-4444-555555555555")!
+    private let derived = UUID(
+        uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+    private let conf = UUID(
+        uuidString: "22222222-3333-4444-5555-666666666666")!
+    private let group = UUID(
+        uuidString: "99999999-8888-7777-6666-555555555555")!
+
+    private func entry(
+        _ kind: ChatDetailMessageInput.Kind,
+        _ session: UUID?, _ text: String
+    ) -> ChatDetailMessageInput {
+        ChatDetailMessageInput(kind: kind, sessionId: session,
+                               fromName: "A", text: text,
+                               timestampMs: 1)
+    }
+
+    private func select(
+        _ selection: ChatDetailSelection,
+        chat: [ChatDetailMessageInput],
+        selfId: UUID?,
+        limit: Int = ChatDetailMessageSelectionPolicy
+            .defaultMessageLimit
+    ) -> [String] {
+        ChatDetailMessageSelectionPolicy.select(
+            selection: selection, chat: chat,
+            conferenceChat: [conf: (0..<10).map {
+                ChatDetailMessage(fromName: "C",
+                                  text: "c\($0)",
+                                  timestampMs: Int64($0))
+            }],
+            groupChat: [group: [
+                ChatDetailMessage(fromName: "G", text: "g1",
+                                  timestampMs: 1)]],
+            selfId: selfId,
+            imSessionId: { _, _ in self.derived },
+            maxMessages: limit).map(\.text)
+    }
+
+    func testLocalReadsLocalAndObjectImOnly() {
+        let chat = [entry(.local, nil, "l1"),
+                    entry(.im, derived, "i1"),
+                    entry(.objectIm, nil, "o1"),
+                    entry(.other, nil, "x"),
+                    entry(.local, nil, "l2")]
+        XCTAssertEqual(select(.local, chat: chat, selfId: me),
+                       ["l1", "o1", "l2"])
+        XCTAssertEqual(
+            select(.local, chat: chat, selfId: me, limit: 2),
+            ["o1", "l2"])
+    }
+
+    func testImUsesDerivedSessionThenPeerFallback() {
+        let chat = [entry(.im, derived, "derived"),
+                    entry(.im, peer, "peerkey"),
+                    entry(.local, nil, "l")]
+        let sel = ChatDetailSelection.im(peerId: peer,
+                                         peerName: "P")
+        XCTAssertEqual(select(sel, chat: chat, selfId: me),
+                       ["derived"])
+        XCTAssertEqual(select(sel, chat: chat, selfId: nil),
+                       ["peerkey"])
+    }
+
+    func testConferenceAndGroupReadKeyedStreams() {
+        let chat = [entry(.im, conf, "mixed-conf"),
+                    entry(.im, group, "mixed-group")]
+        XCTAssertEqual(
+            select(.conference(sessionId: conf, name: "C"),
+                   chat: chat, selfId: me),
+            (2..<10).map { "c\($0)" })
+        XCTAssertEqual(
+            select(.group(groupId: group, groupName: "G"),
+                   chat: chat, selfId: me), ["g1"])
+        XCTAssertEqual(
+            select(.conference(sessionId: peer, name: "C"),
+                   chat: chat, selfId: me), [])
+    }
+
+    func testNonPositiveLimitAndDraftKeys() {
+        let chat = [entry(.local, nil, "l")]
+        XCTAssertEqual(
+            select(.local, chat: chat, selfId: me, limit: 0),
+            [])
+        XCTAssertEqual(
+            select(.local, chat: chat, selfId: me, limit: -3),
+            [])
+        XCTAssertEqual(ChatDetailSelection.local.draftStorageKey,
+                       "local")
+        XCTAssertEqual(
+            ChatDetailSelection.im(peerId: peer, peerName: "P")
+                .draftStorageKey,
+            "im:11111111-2222-3333-4444-555555555555")
+        XCTAssertEqual(
+            ChatDetailSelection.group(groupId: group,
+                                      groupName: "G")
+                .draftStorageKey,
+            "group:99999999-8888-7777-6666-555555555555")
+    }
+}
