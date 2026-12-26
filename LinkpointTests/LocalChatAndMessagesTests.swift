@@ -1417,3 +1417,103 @@ final class LocalTypingProducerCallerTests: XCTestCase {
         )
     }
 }
+
+// s2020: ChatOutboundPipeline OOC-per-packet port
+// (Android 3050e14e + b3c9f077, test numbers verbatim).
+final class ChatOutboundPipelineTests: XCTestCase {
+    func testEveryLongOocPacketIndependentlyBracketed() {
+        let payload = Array(
+            repeating: "café\u{6F22}\u{5B57}\u{1F389}",
+            count: 24
+        ).joined(separator: " ")
+        for style in OocBracketStyle.allCases {
+            let options = ChatOutboundOptions(
+                maxUtf8Bytes: 48,
+                wrapOutgoingOoc: true,
+                oocBracketStyle: style)
+            let packets = ChatOutboundPipeline
+                .prepareOutbound(payload, options: options)
+            XCTAssertGreaterThan(packets.count, 1)
+            XCTAssertTrue(packets.allSatisfy {
+                ChatOutboundPipeline
+                    .isWrappedInOocBrackets($0)
+            })
+            XCTAssertTrue(packets.allSatisfy {
+                $0.hasPrefix(style.open)
+                    && $0.hasSuffix(style.close)
+            })
+            XCTAssertTrue(packets.allSatisfy {
+                $0.utf8.count <= 48
+            })
+            XCTAssertEqual(
+                payload,
+                packets.map {
+                    String($0.dropFirst(2).dropLast(2))
+                        .trimmingCharacters(
+                            in: .whitespacesAndNewlines)
+                }.joined(separator: " "))
+            let wrapped =
+                "\(style.open) \(payload) \(style.close)"
+            var manual = options
+            manual.wrapOutgoingOoc = false
+            XCTAssertEqual(
+                packets,
+                ChatOutboundPipeline.prepareOutbound(
+                    wrapped, options: manual))
+            XCTAssertEqual(
+                ChatOutboundPipeline.splitAtUtf8Limit(
+                    wrapped, maxUtf8Bytes: 48),
+                ChatOutboundPipeline.prepareOutbound(
+                    wrapped, channel: 9, options: options))
+        }
+    }
+
+    func testImpossibleOocLimitFailsClosed() {
+        for limit in 4...7 {
+            let options = ChatOutboundOptions(
+                maxUtf8Bytes: limit, wrapOutgoingOoc: true)
+            XCTAssertTrue(ChatOutboundPipeline
+                .prepareOutbound(
+                    "private OOC", options: options).isEmpty)
+            var manual = options
+            manual.wrapOutgoingOoc = false
+            XCTAssertTrue(ChatOutboundPipeline
+                .prepareOutbound(
+                    "(( manually wrapped ))",
+                    options: manual).isEmpty)
+            XCTAssertEqual(
+                ChatOutboundPipeline.splitAtUtf8Limit(
+                    "(( script payload ))",
+                    maxUtf8Bytes: limit),
+                ChatOutboundPipeline.prepareOutbound(
+                    "(( script payload ))",
+                    channel: 9, options: options))
+        }
+    }
+
+    func testSplitBasics2020() {
+        XCTAssertEqual(
+            ChatOutboundPipeline.splitForTransmission(""),
+            [])
+        XCTAssertEqual(
+            ChatOutboundPipeline.splitForTransmission(
+                "(( short ))"),
+            ["(( short ))"])
+        var noSplit = ChatOutboundOptions(
+            maxUtf8Bytes: 4)
+        noSplit.autoSplitLongMessages = false
+        XCTAssertEqual(
+            ChatOutboundPipeline.splitForTransmission(
+                "(( a longer ooc line ))",
+                options: noSplit),
+            ["(( a longer ooc line ))"])
+        XCTAssertEqual(
+            ChatOutboundPipeline.applyExplicitOocWrap(
+                "/me waves"),
+            "/me waves")
+        XCTAssertEqual(
+            ChatOutboundPipeline.applyExplicitOocWrap(
+                "hello", style: .doubleBracket),
+            "[[ hello ]]")
+    }
+}

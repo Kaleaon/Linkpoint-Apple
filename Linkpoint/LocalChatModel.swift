@@ -667,3 +667,227 @@ public struct LocalChatInputHistory: Equatable, Sendable {
         noteManualEdit()
     }
 }
+
+// MARK: - Outbound chat packet splitting (s2020)
+
+// Android ChatOutboundPipeline (core/chat), ported for
+// the split + explicit-OOC arms: 3050e14e keeps every
+// long channel-0 OOC packet independently bracketed,
+// b3c9f077 fails closed when the packet limit cannot
+// hold delimiters plus one codepoint. Auto-close-OOC
+// and MU* pose transforms are NOT ported here; the
+// send-path host wiring is owed. Android `require`
+// on a sub-4-byte limit becomes fail-closed empty
+// here (never crash, never emit bare fragments).
+// UNVERIFIED-ON-APPLE.
+
+/// Android `OocBracketStyle`, same two cases.
+public enum OocBracketStyle: String, Equatable, CaseIterable {
+    case doubleParen
+    case doubleBracket
+
+    public var open: String {
+        self == .doubleParen ? "((" : "[["
+    }
+
+    public var close: String {
+        self == .doubleParen ? "))" : "]]"
+    }
+}
+
+/// Split/wrap subset of Android `ChatOutboundOptions`.
+public struct ChatOutboundOptions: Equatable {
+    public var autoSplitLongMessages: Bool
+    public var maxUtf8Bytes: Int
+    public var wrapOutgoingOoc: Bool
+    public var oocBracketStyle: OocBracketStyle
+
+    public init(
+        autoSplitLongMessages: Bool = true,
+        maxUtf8Bytes: Int = ChatOutboundPipeline.maxChatUtf8Bytes,
+        wrapOutgoingOoc: Bool = false,
+        oocBracketStyle: OocBracketStyle = .doubleParen
+    ) {
+        self.autoSplitLongMessages = autoSplitLongMessages
+        self.maxUtf8Bytes = maxUtf8Bytes
+        self.wrapOutgoingOoc = wrapOutgoingOoc
+        self.oocBracketStyle = oocBracketStyle
+    }
+}
+
+public enum ChatOutboundPipeline {
+    /// SL MAX_MSG_BUF_SIZE - 1 (1024 minus NUL).
+    public static let maxChatUtf8Bytes = 1023
+    /// Smallest limit holding any single UTF-8 codepoint.
+    public static let minUtf8ChunkBytes = 4
+
+    /// True when `trimmed` is enclosed in `(( ... ))`
+    /// or `[[ ... ]]` (Android verbatim).
+    public static func isWrappedInOocBrackets(
+        _ trimmed: String
+    ) -> Bool {
+        guard trimmed.count >= 4 else { return false }
+        return (trimmed.hasPrefix("((")
+            && trimmed.hasSuffix("))"))
+            || (trimmed.hasPrefix("[[")
+                && trimmed.hasSuffix("]]"))
+    }
+
+    /// Android applyExplicitOocWrap: blank, `/me` pose,
+    /// and already-wrapped messages pass unchanged.
+    public static func applyExplicitOocWrap(
+        _ message: String,
+        style: OocBracketStyle = .doubleParen
+    ) -> String {
+        let trimmed = message.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return message }
+        if isMePose(trimmed) { return message }
+        if isWrappedInOocBrackets(trimmed) { return message }
+        return "\(style.open) \(trimmed) \(style.close)"
+    }
+
+    private static func isMePose(_ trimmed: String) -> Bool {
+        guard trimmed.count >= 3 else { return false }
+        guard trimmed.lowercased().hasPrefix("/me") else {
+            return false
+        }
+        if trimmed.count == 3 { return true }
+        let next = trimmed[trimmed.index(
+            trimmed.startIndex, offsetBy: 3)]
+        return next.isWhitespace || next == "'"
+    }
+
+    /// Android splitAtUtf8Limit: ordered non-empty
+    /// chunks at or below `maxUtf8Bytes` UTF-8 bytes,
+    /// preferring whitespace boundaries, never splitting
+    /// a scalar. Sub-4-byte limit fails closed empty.
+    public static func splitAtUtf8Limit(
+        _ message: String,
+        maxUtf8Bytes: Int = maxChatUtf8Bytes
+    ) -> [String] {
+        guard maxUtf8Bytes >= minUtf8ChunkBytes else {
+            return []
+        }
+        if message.isEmpty { return [] }
+        if message.utf8.count <= maxUtf8Bytes {
+            return [message]
+        }
+        let scalars = Array(message.unicodeScalars)
+        func text(_ range: Range<Int>) -> String {
+            var view = String.UnicodeScalarView()
+            view.append(contentsOf: scalars[range])
+            return String(view)
+        }
+        func isWhitespace(_ scalar: Unicode.Scalar) -> Bool {
+            CharacterSet.whitespacesAndNewlines
+                .contains(scalar)
+        }
+        var chunks: [String] = []
+        var start = 0
+        while start < scalars.count {
+            var index = start
+            var byteCount = 0
+            var lastWhitespace = -1
+            while index < scalars.count {
+                let scalar = scalars[index]
+                let scalarBytes = scalar.utf8.count
+                if byteCount + scalarBytes > maxUtf8Bytes {
+                    break
+                }
+                if isWhitespace(scalar), index > start {
+                    lastWhitespace = index
+                }
+                byteCount += scalarBytes
+                index += 1
+            }
+            if index >= scalars.count {
+                let tail = text(start..<scalars.count)
+                if !tail.isEmpty { chunks.append(tail) }
+                break
+            }
+            if lastWhitespace > start {
+                let trimmed = text(start..<lastWhitespace)
+                    .trimmingCharacters(
+                        in: .whitespacesAndNewlines)
+                // Android trimEnd only; leading space of a
+                // chunk is preserved there, so re-derive:
+                let endTrimmed = text(start..<lastWhitespace)
+                var end = endTrimmed.endIndex
+                while end > endTrimmed.startIndex {
+                    let prev = endTrimmed.index(before: end)
+                    guard endTrimmed[prev].isWhitespace else {
+                        break
+                    }
+                    end = prev
+                }
+                let chunk = String(endTrimmed[..<end])
+                _ = trimmed
+                if !chunk.isEmpty {
+                    chunks.append(chunk)
+                    var next = lastWhitespace
+                    while next < scalars.count,
+                          isWhitespace(scalars[next]) {
+                        next += 1
+                    }
+                    start = next
+                    continue
+                }
+            }
+            var splitEnd = index
+            if splitEnd <= start { splitEnd = start + 1 }
+            chunks.append(text(start..<splitEnd))
+            start = splitEnd
+        }
+        return chunks
+    }
+
+    /// Android splitForTransmission: long channel-0 OOC
+    /// text keeps delimiters on every packet (four
+    /// delimiter bytes reserved before splitting the
+    /// body); an impossible limit fails closed empty.
+    /// Non-zero (script) channels split plainly.
+    public static func splitForTransmission(
+        _ text: String,
+        options: ChatOutboundOptions = ChatOutboundOptions(),
+        channel: Int = 0
+    ) -> [String] {
+        if text.isEmpty { return [] }
+        if !options.autoSplitLongMessages { return [text] }
+        let trimmed = text.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if channel == 0,
+           isWrappedInOocBrackets(trimmed),
+           text.utf8.count > options.maxUtf8Bytes {
+            let bodyLimit = options.maxUtf8Bytes - 4
+            if bodyLimit < minUtf8ChunkBytes { return [] }
+            let open = String(trimmed.prefix(2))
+            let close = String(trimmed.suffix(2))
+            let body = String(
+                trimmed.dropFirst(2).dropLast(2))
+            return splitAtUtf8Limit(
+                body, maxUtf8Bytes: bodyLimit
+            ).map { "\(open)\($0)\(close)" }
+        }
+        return splitAtUtf8Limit(
+            text, maxUtf8Bytes: options.maxUtf8Bytes)
+    }
+
+    /// Explicit-OOC wrap (channel 0 only) then split.
+    /// Android prepareOutbound also auto-closes OOC and
+    /// expands MU* poses first; those transforms are
+    /// not ported yet and are not faked here.
+    public static func prepareOutbound(
+        _ text: String,
+        channel: Int = 0,
+        options: ChatOutboundOptions = ChatOutboundOptions()
+    ) -> [String] {
+        var transformed = text
+        if channel == 0, options.wrapOutgoingOoc {
+            transformed = applyExplicitOocWrap(
+                text, style: options.oocBracketStyle)
+        }
+        return splitForTransmission(
+            transformed, options: options, channel: channel)
+    }
+}
