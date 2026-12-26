@@ -2121,4 +2121,53 @@ final class CompactChromeScrollContractPolicyTests:
                 horizontalSpacingPt: 8),
             1)
     }
+
+    func testBadgedIconLeadingOffset() {
+        // Android cdf361c4: badged vertical rail
+        // icons shift 17pt leading-ward so the
+        // top-end badge clears the centered
+        // label; unbadged icons never shift.
+        typealias Rail = CompressedRailItemLayoutPolicy
+        XCTAssertEqual(
+            Rail.badgedIconLeadingOffsetPt(
+                badgeCount: 0), 0)
+        XCTAssertEqual(
+            Rail.badgedIconLeadingOffsetPt(
+                badgeCount: 1), -17)
+        XCTAssertEqual(
+            Rail.badgedIconLeadingOffsetPt(
+                badgeCount: 99), -17)
+        XCTAssertEqual(
+            Rail.badgedIconLeadingOffsetPt(
+                badgeCount: -3), 0)
+    }
+
+    func testRailInitialSelectionNeverScrolls() {
+        // Android cdf361c4: first composition
+        // (no recorded previous selection) never
+        // scrolls the initially selected tab
+        // into view; only false -> true on a
+        // scrollable rail does.
+        typealias Rail = CompressedRailItemLayoutPolicy
+        XCTAssertFalse(
+            Rail.shouldScrollRailItemIntoView(
+                previousSelected: nil,
+                selected: true, isScrollable: true))
+        XCTAssertTrue(
+            Rail.shouldScrollRailItemIntoView(
+                previousSelected: false,
+                selected: true, isScrollable: true))
+        XCTAssertFalse(
+            Rail.shouldScrollRailItemIntoView(
+                previousSelected: true,
+                selected: true, isScrollable: true))
+        XCTAssertFalse(
+            Rail.shouldScrollRailItemIntoView(
+                previousSelected: false,
+                selected: false, isScrollable: true))
+        XCTAssertFalse(
+            Rail.shouldScrollRailItemIntoView(
+                previousSelected: false,
+                selected: true, isScrollable: false))
+    }
 }

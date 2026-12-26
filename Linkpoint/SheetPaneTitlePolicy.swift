@@ -2680,3 +2680,64 @@ enum CompactChromeScrollContractPolicy {
         return max(1, Int(min(quotient, 100000)))
     }
 }
+
+// MARK: - Rail badge offset + initial-selection
+// scroll guard (session 2002)
+//
+// Android cdf361c4 (ShellChromePrimitives.kt):
+// ShellVerticalRailItemContent shifts a badged
+// icon 17dp start-ward so the badge at the
+// icon's top-end clears the centered label
+// below at enlarged font scales, and
+// ScrollableShellRail no longer brings the
+// initially selected tab into view on first
+// composition (that scrolled merged rail
+// headers/wordmarks above the viewport) --
+// only a later false -> true selection change
+// on a scrollable rail scrolls. The iOS audit
+// found neither seam in the rail policy (no
+// badge offset, no previous-selection state;
+// host railItem views carry no such contract),
+// so this lands the pure contract in iOS
+// parameters: touch rail, Dynamic Type label
+// below the icon, ScrollViewReader host owed
+// the wiring, never faked here.
+extension CompressedRailItemLayoutPolicy {
+    /// Leading-ward icon shift in points for a
+    /// badged vertical rail item (Android
+    /// offset(x = -17.dp) when badgeCount > 0,
+    /// no shift otherwise). The value is signed
+    /// in leading coordinates: the host applies
+    /// it toward the leading edge, flipping the
+    /// physical sign under RTL. Android's
+    /// absolute -17dp does not flip, so in RTL
+    /// (badge at top-start) it shifts the icon
+    /// into the badge side; that defect is not
+    /// copied. A non-positive count is unbadged.
+    static func badgedIconLeadingOffsetPt(
+        badgeCount: Int
+    ) -> CGFloat {
+        badgeCount > 0 ? -17 : 0
+    }
+
+    /// Whether a scrollable rail item should be
+    /// scrolled into view (Android
+    /// ScrollableShellRail: previousSelected
+    /// starts null, so first composition never
+    /// scrolls even when the item starts
+    /// selected and the rail scrolls; only a
+    /// recorded false -> true transition on a
+    /// scrollable rail brings it into view).
+    /// A nil previous value is first
+    /// composition; a non-scrollable rail never
+    /// scrolls, matching Android's maxValue
+    /// guard.
+    static func shouldScrollRailItemIntoView(
+        previousSelected: Bool?,
+        selected: Bool,
+        isScrollable: Bool
+    ) -> Bool {
+        previousSelected == false
+            && selected && isScrollable
+    }
+}
