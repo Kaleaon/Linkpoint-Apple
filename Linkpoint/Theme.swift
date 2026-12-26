@@ -517,6 +517,21 @@ struct LayoutPack: Equatable {
             .shadowPolicy(forKey: key)
     }
 
+    /// Density tokens for this pack (session 2012):
+    /// Android densityTokensFor(layout,
+    /// compactDensityEnabled) resolved by canonical
+    /// pack key, since LayoutPack carries no
+    /// densityProfile and its spacingUnit drifts
+    /// from canonical. Nil only for a key outside
+    /// the canonical 21 (never for shipped packs).
+    func densityTokens(
+        compactDensityEnabled: Bool = false
+    ) -> DensityTokenPolicy.Tokens? {
+        DensityTokenPolicy.tokens(
+            forLayoutKey: key,
+            compactDensityEnabled: compactDensityEnabled)
+    }
+
     /// Resolved progress-track shape token for this layout pack (cycle 581).
     var progressTrackShape: ProgressTrackTokensPolicy.TrackShape {
         ProgressTrackTokensPolicy.progressTrackShape(

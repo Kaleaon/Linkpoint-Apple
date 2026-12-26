@@ -3405,3 +3405,137 @@ enum DensityTokenPolicy {
         }
     }
 }
+
+// Session 2012: resolved-layout host feeding the
+// s2011 DensityTokenPolicy producer. Android
+// densityTokensFor(layout, compactDensityEnabled)
+// reads layout.densityProfile, layout.navChrome,
+// layout.look.gap and layout.spacingUnit
+// (LookResolver.kt:1990, read live at 9a22c0f3);
+// the per-pack values below are
+// GeneratedCanonicalLayoutPacks verbatim at the
+// same head, all 21 packs. iOS LayoutPack carries
+// no densityProfile and its spacingUnit drifts
+// from canonical on most packs (e.g. terminal
+// 8 vs 12, frutiger_aero 10 vs 14), and the
+// skeuomorph canonicalLook gap is 12 vs Android
+// 8, so the host resolves from this canonical
+// table by key instead of trusting those fields;
+// aligning LayoutPack itself is owed separately
+// (it would move many existing hosts). Aliases
+// resolve through the canonical alias table;
+// unknown/nil/blank keys return nil, never a
+// guessed profile. UNVERIFIED-ON-APPLE.
+
+extension DensityTokenPolicy {
+    /// Canonical per-pack density inputs (Android
+    /// GeneratedCanonicalLayoutPacks @ 9a22c0f3).
+    struct LayoutInputs: Equatable {
+        var profile: Profile
+        var navOverride: NavOverride
+        var gapPt: Double
+        var spacingUnitPt: Double
+    }
+
+    static func layoutInputs(
+        forLayoutKey key: String?
+    ) -> LayoutInputs? {
+        guard let key else { return nil }
+        let trimmed = key.trimmingCharacters(
+            in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        let resolved = SemanticLookPrimitivesPolicy
+            .canonicalAliases[trimmed] ?? trimmed
+        func inputs(
+            _ profile: Profile,
+            _ nav: NavOverride = .none,
+            _ gap: Double, _ unit: Double
+        ) -> LayoutInputs {
+            LayoutInputs(
+                profile: profile, navOverride: nav,
+                gapPt: gap, spacingUnitPt: unit)
+        }
+        switch resolved {
+        case "terminal":
+            return inputs(.standard, .bottomTerminal, 9, 12)
+        case "pipboy":
+            return inputs(.standard, .none, 10, 12)
+        case "win95":
+            return inputs(.standard, .none, 8, 12)
+        case "swiss":
+            return inputs(.comfortable, .swissGrid, 16, 16)
+        case "brutalist":
+            return inputs(.compact, .none, 4, 8)
+        case "skeuomorph":
+            return inputs(.standard, .none, 8, 12)
+        case "lcars":
+            return inputs(.compact, .none, 6, 10)
+        case "metro":
+            return inputs(.compact, .none, 2, 14)
+        case "frutiger_aero":
+            return inputs(.comfortable, .frutigerAero, 11, 14)
+        case "rule_rail":
+            return inputs(.compact, .none, 0, 11)
+        case "press":
+            return inputs(.compact, .none, 0, 14)
+        case "liquid_glass":
+            return inputs(.comfortable, .none, 12, 14)
+        case "m3_expressive":
+            return inputs(.comfortable, .none, 10, 14)
+        case "cyberpunk":
+            return inputs(.compact, .none, 4, 10)
+        case "polished":
+            return inputs(.comfortable, .none, 12, 14)
+        case "orbital":
+            return inputs(.standard, .none, 10, 12)
+        case "compact":
+            return inputs(.compact, .none, 8, 10)
+        case "stargate":
+            return inputs(.compact, .none, 8, 10)
+        case "winamp":
+            return inputs(.compact, .none, 8, 8)
+        case "psp_xmb":
+            return inputs(.standard, .none, 10, 12)
+        case "mac_aqua":
+            return inputs(.standard, .none, 10, 12)
+        default:
+            return nil
+        }
+    }
+
+    /// Android densityTokensFor(layout,
+    /// compactDensityEnabled) by pack key.
+    static func tokens(
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false
+    ) -> Tokens? {
+        guard let inputs = layoutInputs(
+            forLayoutKey: key) else { return nil }
+        return tokens(
+            profile: inputs.profile,
+            navOverride: inputs.navOverride,
+            compactDensityEnabled: compactDensityEnabled,
+            gapPt: inputs.gapPt,
+            spacingUnitPt: inputs.spacingUnitPt)
+    }
+}
+
+extension PhototoolsPinnedFooterPolicy {
+    /// Drawer-host convenience: footer verdict for a
+    /// resolved layout pack, nil for unknown keys.
+    static func verdict(
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false,
+        captureMode: CaptureMode
+    ) -> Verdict? {
+        guard let inputs = DensityTokenPolicy
+            .layoutInputs(forLayoutKey: key)
+        else { return nil }
+        return verdict(
+            profile: inputs.profile,
+            navOverride: inputs.navOverride,
+            compactDensityEnabled: compactDensityEnabled,
+            captureMode: captureMode,
+            gapPt: inputs.gapPt)
+    }
+}

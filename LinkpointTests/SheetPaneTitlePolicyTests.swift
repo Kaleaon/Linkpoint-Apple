@@ -2955,3 +2955,113 @@ final class PhototoolsPinnedFooterPolicyTests:
                 isQuietOrRuleCard: true), 10)
     }
 }
+
+// Session 2012: resolved-layout density host.
+final class DensityTokenLayoutHost2012Tests: XCTestCase {
+    typealias P = DensityTokenPolicy
+
+    func testAllCanonicalPacksResolve2012() {
+        let keys = [
+            "terminal", "pipboy", "win95", "swiss",
+            "brutalist", "skeuomorph", "lcars", "metro",
+            "frutiger_aero", "rule_rail", "press",
+            "liquid_glass", "m3_expressive", "cyberpunk",
+            "polished", "orbital", "compact", "stargate",
+            "winamp", "psp_xmb", "mac_aqua",
+        ]
+        XCTAssertEqual(keys.count, 21)
+        for key in keys {
+            XCTAssertNotNil(
+                P.tokens(forLayoutKey: key), key)
+            XCTAssertEqual(
+                P.tokens(forLayoutKey: key)?
+                    .minTouchTargetPt, 48, key)
+        }
+    }
+
+    func testNavOverridesByPack2012() {
+        // Swiss: comfortable base, 8/16/24 rhythm.
+        let swiss = P.tokens(forLayoutKey: "swiss")
+        XCTAssertEqual(swiss?.profile, .comfortable)
+        XCTAssertEqual(swiss?.compactSpacingPt, 8)
+        XCTAssertEqual(swiss?.listSpacingPt, 16)
+        XCTAssertEqual(swiss?.sectionSpacingPt, 24)
+        // Frutiger: list = gap 11, screen/card =
+        // canonical spacingUnit 14 (iOS pack says 10).
+        let frut = P.tokens(forLayoutKey: "frutiger_aero")
+        XCTAssertEqual(frut?.microSpacingPt, 4)
+        XCTAssertEqual(frut?.listSpacingPt, 11)
+        XCTAssertEqual(frut?.screenPaddingPt, 14)
+        XCTAssertEqual(frut?.cardPaddingPt, 14)
+        // Terminal: micro 3, compact 6, list = gap 9.
+        let term = P.tokens(forLayoutKey: "terminal")
+        XCTAssertEqual(term?.profile, .standard)
+        XCTAssertEqual(term?.microSpacingPt, 3)
+        XCTAssertEqual(term?.compactSpacingPt, 6)
+        XCTAssertEqual(term?.listSpacingPt, 9)
+    }
+
+    func testCompactPackGapClampByPack2012() {
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "brutalist")?
+                .listSpacingPt, 4)
+        // Metro gap 2 clamps up to the 4 floor.
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "metro")?
+                .listSpacingPt, 4)
+        // Zero-gap compact packs keep base list 6.
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "rule_rail")?
+                .listSpacingPt, 6)
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "press")?
+                .listSpacingPt, 6)
+        // Compact pack gap 8 clamps down to 6.
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "compact")?
+                .listSpacingPt, 6)
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "polished")?
+                .listSpacingPt, 14)
+    }
+
+    func testCompactDensityAndAliases2012() {
+        let forced = P.tokens(
+            forLayoutKey: "frutiger_aero",
+            compactDensityEnabled: true)
+        XCTAssertEqual(forced?.profile, .compact)
+        XCTAssertEqual(forced?.listSpacingPt, 6)
+        // Alias keys resolve to their pack.
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "glass")?
+                .listSpacingPt, 11)
+        XCTAssertEqual(
+            P.tokens(forLayoutKey: "psp-xmb")?
+                .profile, .standard)
+        XCTAssertNil(P.tokens(forLayoutKey: "nope"))
+        XCTAssertNil(P.tokens(forLayoutKey: nil))
+        XCTAssertNil(P.tokens(forLayoutKey: "  "))
+    }
+
+    func testLayoutPackAndPhototoolsHosts2012() {
+        XCTAssertEqual(
+            LayoutPacks.frutigerAero.densityTokens()?
+                .listSpacingPt, 11)
+        XCTAssertEqual(
+            LayoutPacks.terminal.densityTokens()?
+                .compactSpacingPt, 6)
+        XCTAssertEqual(
+            LayoutPacks.polished.densityTokens(
+                compactDensityEnabled: true)?.profile,
+            .compact)
+        let footer = PhototoolsPinnedFooterPolicy
+            .verdict(forLayoutKey: "frutiger_aero",
+                     captureMode: .photo)
+        XCTAssertEqual(footer?.rowSpacingPt, 8)
+        XCTAssertEqual(footer?.listSpacingPt, 11)
+        XCTAssertEqual(footer?.rowCount, 3)
+        XCTAssertNil(PhototoolsPinnedFooterPolicy
+            .verdict(forLayoutKey: "nope",
+                     captureMode: .photo))
+    }
+}
