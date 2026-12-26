@@ -173,3 +173,154 @@ final class WorldHardwareInputAdapterTests: XCTestCase {
         XCTAssertFalse(controller.dispatchKeyDirect(.tab, down: true, shift: true))
     }
 }
+
+/// Mirror cycle 1096 vectors for Android e53210a5 (hardware
+/// soft-key dispatch during text focus when IME hidden),
+/// translated to iOS external-keyboard parameters.
+/// UNVERIFIED-ON-APPLE until Appetize/Xcode.
+final class HardwareCommandTextFocusPolicyTests: XCTestCase {
+    typealias P = HardwareCommandTextFocusPolicy
+
+    func testDispatchesDuringTextFocusWhenSoftwareKeyboardHidden() {
+        XCTAssertTrue(P.shouldDispatch(
+            isCommandKey: true,
+            action: P.Action(),
+            registeredTextInputFocused: true
+        ))
+        XCTAssertTrue(P.shouldDispatch(
+            isCommandKey: true,
+            action: P.Action(),
+            textEditorFocused: true
+        ))
+    }
+
+    func testSoftwareKeyboardVisibleRefusesOutright() {
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            softwareKeyboardVisible: true,
+            action: P.Action()
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            softwareKeyboardVisible: true,
+            action: P.Action(),
+            registeredTextInputFocused: true
+        ))
+    }
+
+    func testOptedOutActionRefusedDuringTextFocusOnly() {
+        let action = P.Action(allowDuringTextInput: false)
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: action,
+            registeredTextInputFocused: true
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: action,
+            externalTextInputFocused: true
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: action,
+            textEditorFocused: true
+        ))
+        XCTAssertTrue(P.shouldDispatch(
+            isCommandKey: true,
+            action: action
+        ))
+    }
+
+    func testIgnoreLockBypassesRegisteredButNotTextEditor() {
+        let action = P.Action(allowDuringTextInput: false)
+        XCTAssertTrue(P.shouldDispatch(
+            isCommandKey: true,
+            action: action,
+            registeredTextInputFocused: true,
+            ignoreTextInputLock: true
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: action,
+            textEditorFocused: true,
+            ignoreTextInputLock: true
+        ))
+    }
+
+    func testNonCommandBlockedMissingDisabledLegendRefuse() {
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: false,
+            action: P.Action()
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            interceptBlocked: true,
+            action: P.Action()
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: nil
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: P.Action(enabled: false)
+        ))
+        XCTAssertFalse(P.shouldDispatch(
+            isCommandKey: true,
+            action: P.Action(legendOnly: true)
+        ))
+    }
+
+    func testSlotTonePrecedence() {
+        XCTAssertEqual(
+            P.slotTone(action: nil, textInputFocused: true),
+            .foreground
+        )
+        XCTAssertEqual(
+            P.slotTone(
+                action: P.Action(enabled: false, legendOnly: true),
+                textInputFocused: true
+            ),
+            .foreground
+        )
+        XCTAssertEqual(
+            P.slotTone(
+                action: P.Action(enabled: false),
+                textInputFocused: false
+            ),
+            .disabled
+        )
+        XCTAssertEqual(
+            P.slotTone(
+                action: P.Action(allowDuringTextInput: false),
+                textInputFocused: true
+            ),
+            .disabled
+        )
+        XCTAssertEqual(
+            P.slotTone(
+                action: P.Action(allowDuringTextInput: false),
+                textInputFocused: false
+            ),
+            .foreground
+        )
+        XCTAssertEqual(
+            P.slotTone(action: P.Action(), textInputFocused: true),
+            .foreground
+        )
+    }
+
+    func testFocusTrackerClampsReleaseAtZero() {
+        var tracker = P.TextInputFocusTracker()
+        XCTAssertFalse(tracker.isFocused)
+        tracker.release()
+        XCTAssertEqual(tracker.count, 0)
+        tracker.acquire()
+        tracker.acquire()
+        XCTAssertTrue(tracker.isFocused)
+        tracker.release()
+        XCTAssertTrue(tracker.isFocused)
+        tracker.release()
+        XCTAssertFalse(tracker.isFocused)
+    }
+}

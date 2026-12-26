@@ -480,3 +480,105 @@ final class WorldInputFocusController {
         return pointerCapture.releaseOnEscape()
     }
 }
+
+// MARK: - Hardware-command dispatch during text focus (mirror cycle 1096)
+
+/// iOS translation of Android e53210a5 ("Allow hardware soft-key
+/// dispatch during text focus when IME is hidden", PR #5647).
+///
+/// iOS has no soft keys and no IME-visibility flag in the Android
+/// sense, so the contract is re-expressed in iOS parameters: a
+/// hardware/external-keyboard command may still dispatch while a
+/// text field holds focus, provided the software keyboard is not
+/// on screen (the external-keyboard case) and the action opted in
+/// via `allowDuringTextInput` (default true, as on Android).
+/// While the software keyboard is visible, dispatch is refused
+/// outright so commands never steal keystrokes from composition.
+/// Touch input is unaffected; the host owns key phase/repeat and
+/// publishing `TextInputFocusTracker.isFocused` to any legend bar.
+enum HardwareCommandTextFocusPolicy {
+    struct Action: Equatable {
+        var enabled: Bool = true
+        var legendOnly: Bool = false
+        var allowDuringTextInput: Bool = true
+    }
+
+    enum SlotTone: Equatable {
+        case foreground
+        case disabled
+    }
+
+    /// Legend-slot tone, Android `softKeySlotColor` precedence:
+    /// empty and legend-only slots stay foreground (even when
+    /// disabled), a disabled action dims, and an enabled action
+    /// that may not run during text input dims while a text
+    /// field is focused so the bar never promises a dead key.
+    static func slotTone(
+        action: Action?,
+        textInputFocused: Bool
+    ) -> SlotTone {
+        guard let action else { return .foreground }
+        if action.legendOnly { return .foreground }
+        if !action.enabled { return .disabled }
+        if textInputFocused && !action.allowDuringTextInput {
+            return .disabled
+        }
+        return .foreground
+    }
+
+    /// Whether a hardware command key may dispatch. Gate order
+    /// matches Android `SoftKeyHost.dispatchKeyEvent`: non-command
+    /// keys, an active intercept block (rebind capture), and a
+    /// visible software keyboard refuse first; then a missing,
+    /// disabled, or legend-only action refuses; then text focus
+    /// refuses only actions that did not opt in. Note the origin
+    /// asymmetry, preserved deliberately: `ignoreTextInputLock`
+    /// bypasses the registered/external focus lock but never a
+    /// focused text editor.
+    static func shouldDispatch(
+        isCommandKey: Bool,
+        interceptBlocked: Bool = false,
+        softwareKeyboardVisible: Bool = false,
+        action: Action?,
+        registeredTextInputFocused: Bool = false,
+        externalTextInputFocused: Bool = false,
+        textEditorFocused: Bool = false,
+        ignoreTextInputLock: Bool = false
+    ) -> Bool {
+        if !isCommandKey { return false }
+        if interceptBlocked || softwareKeyboardVisible {
+            return false
+        }
+        guard let action, action.enabled, !action.legendOnly else {
+            return false
+        }
+        let hasTextInputFocus =
+            (!ignoreTextInputLock
+                && (registeredTextInputFocused
+                    || externalTextInputFocused))
+            || textEditorFocused
+        if hasTextInputFocus && !action.allowDuringTextInput {
+            return false
+        }
+        return true
+    }
+
+    /// Reference count of text inputs holding focus, Android
+    /// `acquireTextInputFocus`/`releaseTextInputFocus`: release
+    /// clamps at zero so a stray blur cannot drive it negative
+    /// and mask a later acquire. The host publishes `isFocused`
+    /// (the origin made this observable for its legend bar).
+    struct TextInputFocusTracker: Equatable {
+        private(set) var count: Int = 0
+
+        var isFocused: Bool { count > 0 }
+
+        mutating func acquire() {
+            count += 1
+        }
+
+        mutating func release() {
+            count = max(0, count - 1)
+        }
+    }
+}
