@@ -463,3 +463,171 @@ private extension Array {
         return self[index]
     }
 }
+
+// MARK: - Script-dialog wireframe chrome
+// (session 1993, Android fe1e84c6 "Align script
+// dialog modal controls with Brutalist layout
+// tokens", SystemDialogSheetHost.kt read live at
+// f9218c0a; opaqueContainerColors Theme.kt:351,
+// statusDotShape LookResolver.kt:5001,
+// usesWireframeHudChrome LookResolver.kt:1086)
+//
+// Android's script-dialog sheet has three modal
+// controls whose fills change under flat
+// wireframe HUD chrome (BRUTALIST / TERMINAL:
+// BOX card, zero shadow -- the predicate iOS
+// already carries in ChatTranscriptRowBorderPolicy):
+// the macro-record toggle, the Active/History tab
+// pills, and the history outcome badge. Under
+// wireframe chrome the translucent container
+// tints (0.28 / 0.26 alpha) become the opaque
+// AA-verified container pairs, and the tab pill
+// + badge gain the default border they otherwise
+// suppress. Non-wireframe packs (Liquid Glass in
+// Android's contract test) keep the translucent
+// fills and no default border, verbatim.
+//
+// iOS has no macro/tab/history host yet
+// (ScriptDialogView is the single-dialog card),
+// so this lands as the pure policy that host
+// will consume: points, single window, the host
+// feeds usesWireframeHudChrome + sharpCorners
+// from its resolved look. The recording dot is
+// 8 pt, clipped rectangle under sharp corners
+// and circle otherwise (Android statusDotShape
+// keys on CornerProfile.SHARP, not on wireframe
+// chrome itself -- the two usually coincide in
+// Brutalist but are separate inputs here, as on
+// Android). Touch targets stay >= 48 pt.
+enum ScriptDialogWireframeChromePolicy {
+    /// Android record-toggle / tab-pill minimum
+    /// height (48 dp; contract-tested >= 48).
+    static let minControlHeightPt: Double = 48
+    /// Android recording-dot size (8 dp).
+    static let recordingDotSizePt: Double = 8
+    /// Android `script_dialog_record_macro_dot`.
+    static let recordingDotIdentifier =
+        "script_dialog_record_macro_dot"
+
+    /// A container fill: either the opaque
+    /// AA pair's container, or a named colour
+    /// at a fixed alpha over the sheet backdrop.
+    enum ContainerFill: Equatable {
+        case opaque(LinkpointRGB)
+        case translucent(LinkpointRGB, alpha: Double)
+    }
+
+    struct RecordingPlan: Equatable {
+        var containerFill: ContainerFill
+        var content: LinkpointRGB
+        var dotColor: LinkpointRGB
+        /// True = rectangle clip (sharp corners),
+        /// false = circle clip.
+        var dotIsRectangle: Bool
+    }
+
+    /// Android macro-record toggle: recording +
+    /// wireframe takes opaque tertiary pair
+    /// (dot = onTertiaryContainer); recording
+    /// alone keeps tertiaryContainer at 0.28
+    /// alpha with tertiary content/dot; idle is
+    /// surfaceContainerHigh / onSurface in both
+    /// chromes (Android only swaps the recording
+    /// arm). The dot shape follows sharpCorners
+    /// in every arm.
+    static func recordingPlan(
+        isRecording: Bool,
+        usesWireframeHudChrome: Bool,
+        sharpCorners: Bool,
+        scheme: LinkpointScheme
+    ) -> RecordingPlan {
+        if isRecording && usesWireframeHudChrome {
+            let pair = scheme.opaqueContainerColors(
+                tone: .tertiary)
+            return RecordingPlan(
+                containerFill: .opaque(pair.container),
+                content: pair.content,
+                dotColor: pair.content,
+                dotIsRectangle: sharpCorners)
+        }
+        if isRecording {
+            return RecordingPlan(
+                containerFill: .translucent(
+                    scheme.tertiaryContainer, alpha: 0.28),
+                content: scheme.tertiary,
+                dotColor: scheme.tertiary,
+                dotIsRectangle: sharpCorners)
+        }
+        return RecordingPlan(
+            containerFill: .opaque(
+                scheme.surfaceContainerHigh),
+            content: scheme.onSurface,
+            dotColor: scheme.tertiary,
+            dotIsRectangle: sharpCorners)
+    }
+
+    struct TabPillPlan: Equatable {
+        var containerFill: ContainerFill
+        var content: LinkpointRGB
+        /// Android `useDefaultBorder =
+        /// look.usesWireframeHudChrome` -- set on
+        /// selected and unselected pills alike.
+        var usesDefaultBorder: Bool
+    }
+
+    /// Android ScriptDialogTabPill: selected +
+    /// wireframe takes the opaque primary pair;
+    /// selected alone keeps primaryContainer at
+    /// 0.26 alpha with primary content;
+    /// unselected is surfaceContainerLow /
+    /// onSurfaceVariant in both chromes.
+    static func tabPillPlan(
+        selected: Bool,
+        usesWireframeHudChrome: Bool,
+        scheme: LinkpointScheme
+    ) -> TabPillPlan {
+        if selected && usesWireframeHudChrome {
+            let pair = scheme.opaqueContainerColors(
+                tone: .primary)
+            return TabPillPlan(
+                containerFill: .opaque(pair.container),
+                content: pair.content,
+                usesDefaultBorder: true)
+        }
+        if selected {
+            return TabPillPlan(
+                containerFill: .translucent(
+                    scheme.primaryContainer, alpha: 0.26),
+                content: scheme.primary,
+                usesDefaultBorder: usesWireframeHudChrome)
+        }
+        return TabPillPlan(
+            containerFill: .opaque(
+                scheme.surfaceContainerLow),
+            content: scheme.onSurfaceVariant,
+            usesDefaultBorder: usesWireframeHudChrome)
+    }
+
+    /// Android history outcome badge:
+    /// `useDefaultBorder =
+    /// look.usesWireframeHudChrome`, fill
+    /// surfaceContainerLowest / onSurfaceVariant
+    /// unchanged in both chromes.
+    static func historyBadgePlan(
+        usesWireframeHudChrome: Bool,
+        scheme: LinkpointScheme
+    ) -> TabPillPlan {
+        TabPillPlan(
+            containerFill: .opaque(
+                scheme.surfaceContainerLowest),
+            content: scheme.onSurfaceVariant,
+            usesDefaultBorder: usesWireframeHudChrome)
+    }
+
+    /// Android `script_dialog_history_outcome_$index`.
+    static func historyOutcomeIdentifier(
+        index: Int
+    ) -> String {
+        "script_dialog_history_outcome_\(index)"
+    }
+}

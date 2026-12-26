@@ -984,7 +984,51 @@ struct SubtleContainerTint: Equatable {
     var alpha: Double
 }
 
+/// Android `ContrastSafeContainerColors`
+/// (Theme.kt:340-345): an opaque container/content
+/// pair verified at >= 4.5:1 WCAG 2.1 AA contrast.
+/// LinkpointRGB carries no alpha, so opacity is
+/// structural here -- a host cannot accidentally
+/// render this pair translucent.
+struct ContrastSafeContainerColors: Equatable {
+    var container: LinkpointRGB
+    var content: LinkpointRGB
+}
+
 extension LinkpointScheme {
+    /// Android `ColorScheme.opaqueContainerColors`
+    /// (Theme.kt:351-375, read live at f9218c0a):
+    /// the tone's container/on-container pair at
+    /// full opacity, for high-emphasis surfaces
+    /// (active shell tabs, alert banners, status
+    /// cards, badges) -- and, since Android
+    /// fe1e84c6, the script-dialog modal controls
+    /// under wireframe HUD chrome. Distinct from
+    /// `subtleContainerTint`, which is the
+    /// translucent arm for non-wireframe packs.
+    func opaqueContainerColors(
+        tone: ContainerTone
+    ) -> ContrastSafeContainerColors {
+        switch tone {
+        case .primary:
+            return ContrastSafeContainerColors(
+                container: primaryContainer,
+                content: onPrimaryContainer)
+        case .secondary:
+            return ContrastSafeContainerColors(
+                container: secondaryContainer,
+                content: onSecondaryContainer)
+        case .tertiary:
+            return ContrastSafeContainerColors(
+                container: tertiaryContainer,
+                content: onTertiaryContainer)
+        case .error:
+            return ContrastSafeContainerColors(
+                container: errorContainer,
+                content: onErrorContainer)
+        }
+    }
+
     /// Android `MAX_SUBTLE_CONTAINER_TINT_ALPHA` (Theme.kt:229).
     static let maxSubtleContainerTintAlpha = 0.22
 

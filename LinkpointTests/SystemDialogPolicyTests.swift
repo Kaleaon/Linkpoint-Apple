@@ -778,3 +778,163 @@ final class SystemDialogPolicyTests: XCTestCase {
         XCTAssertEqual(L10n.Shell.RegionRestart.cancelled.rawValue, RegionRestartCountdownPolicy.cancelledKey)
     }
 }
+
+final class ScriptDialogWireframeChromeTests: XCTestCase {
+    // Distinct slot colours so a swapped pair fails.
+    private func scheme() -> LinkpointScheme {
+        func rgb(_ v: Double) -> LinkpointRGB {
+            LinkpointRGB(red: v, green: v, blue: v)
+        }
+        return LinkpointScheme(
+            primary: rgb(0.11), onPrimary: rgb(0.12),
+            primaryContainer: rgb(0.13),
+            onPrimaryContainer: rgb(0.14),
+            inversePrimary: rgb(0.15),
+            secondary: rgb(0.21), onSecondary: rgb(0.22),
+            secondaryContainer: rgb(0.23),
+            onSecondaryContainer: rgb(0.24),
+            tertiary: rgb(0.31), onTertiary: rgb(0.32),
+            tertiaryContainer: rgb(0.33),
+            onTertiaryContainer: rgb(0.34),
+            background: rgb(0.41), onBackground: rgb(0.42),
+            surface: rgb(0.43), onSurface: rgb(0.44),
+            surfaceVariant: rgb(0.45),
+            onSurfaceVariant: rgb(0.46),
+            surfaceTint: rgb(0.47),
+            inverseSurface: rgb(0.48),
+            inverseOnSurface: rgb(0.49),
+            error: rgb(0.51), onError: rgb(0.52),
+            errorContainer: rgb(0.53),
+            onErrorContainer: rgb(0.54),
+            outline: rgb(0.61), outlineVariant: rgb(0.62),
+            scrim: rgb(0.63), surfaceBright: rgb(0.64),
+            surfaceDim: rgb(0.65),
+            surfaceContainerLowest: rgb(0.66),
+            surfaceContainerLow: rgb(0.67),
+            surfaceContainer: rgb(0.68),
+            surfaceContainerHigh: rgb(0.69),
+            surfaceContainerHighest: rgb(0.70))
+    }
+
+    func testOpaqueContainerColorsAllTones() {
+        let s = scheme()
+        XCTAssertEqual(
+            s.opaqueContainerColors(tone: .primary),
+            ContrastSafeContainerColors(
+                container: s.primaryContainer,
+                content: s.onPrimaryContainer))
+        XCTAssertEqual(
+            s.opaqueContainerColors(tone: .secondary)
+                .container, s.secondaryContainer)
+        XCTAssertEqual(
+            s.opaqueContainerColors(tone: .tertiary)
+                .content, s.onTertiaryContainer)
+        XCTAssertEqual(
+            s.opaqueContainerColors(tone: .error),
+            ContrastSafeContainerColors(
+                container: s.errorContainer,
+                content: s.onErrorContainer))
+    }
+
+    func testRecordingWireframeOpaqueSquareDot() {
+        let s = scheme()
+        let plan = ScriptDialogWireframeChromePolicy
+            .recordingPlan(
+                isRecording: true,
+                usesWireframeHudChrome: true,
+                sharpCorners: true, scheme: s)
+        XCTAssertEqual(
+            plan.containerFill, .opaque(s.tertiaryContainer))
+        XCTAssertEqual(plan.content, s.onTertiaryContainer)
+        XCTAssertEqual(plan.dotColor, s.onTertiaryContainer)
+        XCTAssertTrue(plan.dotIsRectangle)
+    }
+
+    func testRecordingLiquidGlassTranslucentCircleDot() {
+        let s = scheme()
+        let plan = ScriptDialogWireframeChromePolicy
+            .recordingPlan(
+                isRecording: true,
+                usesWireframeHudChrome: false,
+                sharpCorners: false, scheme: s)
+        XCTAssertEqual(
+            plan.containerFill,
+            .translucent(s.tertiaryContainer, alpha: 0.28))
+        XCTAssertEqual(plan.content, s.tertiary)
+        XCTAssertEqual(plan.dotColor, s.tertiary)
+        XCTAssertFalse(plan.dotIsRectangle)
+    }
+
+    func testRecordingIdleSameInBothChromes() {
+        let s = scheme()
+        for wire in [true, false] {
+            let plan = ScriptDialogWireframeChromePolicy
+                .recordingPlan(
+                    isRecording: false,
+                    usesWireframeHudChrome: wire,
+                    sharpCorners: wire, scheme: s)
+            XCTAssertEqual(
+                plan.containerFill,
+                .opaque(s.surfaceContainerHigh))
+            XCTAssertEqual(plan.content, s.onSurface)
+            XCTAssertEqual(plan.dotIsRectangle, wire)
+        }
+    }
+
+    func testTabPillSelectedArmsAndBorder() {
+        let s = scheme()
+        let wire = ScriptDialogWireframeChromePolicy
+            .tabPillPlan(
+                selected: true,
+                usesWireframeHudChrome: true, scheme: s)
+        XCTAssertEqual(
+            wire.containerFill, .opaque(s.primaryContainer))
+        XCTAssertEqual(wire.content, s.onPrimaryContainer)
+        XCTAssertTrue(wire.usesDefaultBorder)
+        let glass = ScriptDialogWireframeChromePolicy
+            .tabPillPlan(
+                selected: true,
+                usesWireframeHudChrome: false, scheme: s)
+        XCTAssertEqual(
+            glass.containerFill,
+            .translucent(s.primaryContainer, alpha: 0.26))
+        XCTAssertEqual(glass.content, s.primary)
+        XCTAssertFalse(glass.usesDefaultBorder)
+    }
+
+    func testTabPillUnselectedAndHistoryBadgeBorder() {
+        let s = scheme()
+        for wire in [true, false] {
+            let pill = ScriptDialogWireframeChromePolicy
+                .tabPillPlan(
+                    selected: false,
+                    usesWireframeHudChrome: wire, scheme: s)
+            XCTAssertEqual(
+                pill.containerFill,
+                .opaque(s.surfaceContainerLow))
+            XCTAssertEqual(pill.content, s.onSurfaceVariant)
+            XCTAssertEqual(pill.usesDefaultBorder, wire)
+            let badge = ScriptDialogWireframeChromePolicy
+                .historyBadgePlan(
+                    usesWireframeHudChrome: wire, scheme: s)
+            XCTAssertEqual(
+                badge.containerFill,
+                .opaque(s.surfaceContainerLowest))
+            XCTAssertEqual(badge.usesDefaultBorder, wire)
+        }
+        XCTAssertEqual(
+            ScriptDialogWireframeChromePolicy
+                .historyOutcomeIdentifier(index: 0),
+            "script_dialog_history_outcome_0")
+        XCTAssertEqual(
+            ScriptDialogWireframeChromePolicy
+                .recordingDotIdentifier,
+            "script_dialog_record_macro_dot")
+        XCTAssertEqual(
+            ScriptDialogWireframeChromePolicy
+                .minControlHeightPt, 48)
+        XCTAssertEqual(
+            ScriptDialogWireframeChromePolicy
+                .recordingDotSizePt, 8)
+    }
+}
