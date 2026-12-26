@@ -459,6 +459,7 @@ final class DockedViewportPolicyTests: XCTestCase {
         XCTAssertEqual(DockedWorldTool.dockedViewportTools, [
             .quickPrefs, .cameraControls, .phototools, .eepEditor,
             .poser, .bodyShape, .buildStudio, .terrainSculpt,
+            .places, .outfits, .scriptDebug,
             .ao, .animationExplorer,
         ])
         XCTAssertEqual(DockedWorldTool.modalSheetTools, [
@@ -472,5 +473,28 @@ final class DockedViewportPolicyTests: XCTestCase {
                 + DockedWorldTool.modalSheetTools.count,
             DockedWorldTool.allCases.count
         )
+    }
+
+    // Session 2013: Android pinned docked set completed.
+    func testPlacesOutfitsScriptDebugDock2013() {
+        for tool in [DockedWorldTool.places, .outfits, .scriptDebug] {
+            XCTAssertEqual(tool.hostKind, .dockedViewport)
+            XCTAssertFalse(tool.presentsScrim)
+            XCTAssertTrue(
+                DockedViewportPolicy.previewRemainsLive(tool: tool))
+            XCTAssertFalse(DockedViewportPolicy.overlayOpen(
+                activeTool: tool, cameraControlsExpanded: false
+            ))
+            let plan = DockedViewportHostPlan.plan(
+                tool: tool, detent: .compact, geometry: plain
+            )
+            XCTAssertFalse(plan.presentsScrim)
+            XCTAssertTrue(plan.viewportRemainsInteractive)
+            XCTAssertEqual(plan.height, 288, accuracy: 0.001)
+        }
+        // Android's pinned twelve, plus cameraControls
+        // (a separate flag on Android, a case here).
+        XCTAssertEqual(DockedWorldTool.dockedViewportTools.count, 13)
+        XCTAssertEqual(DockedWorldTool.allCases.count, 18)
     }
 }

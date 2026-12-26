@@ -57,6 +57,9 @@ enum DockedWorldTool: Equatable, CaseIterable {
     case bodyShape
     case buildStudio
     case terrainSculpt
+    case places
+    case outfits
+    case scriptDebug
     case toolsMenu
     case ao
     case voiceMixer
@@ -69,6 +72,7 @@ enum DockedWorldTool: Equatable, CaseIterable {
         switch self {
         case .quickPrefs, .cameraControls, .phototools, .eepEditor,
              .poser, .bodyShape, .buildStudio, .terrainSculpt,
+             .places, .outfits, .scriptDebug,
              .ao, .animationExplorer:
             return .dockedViewport
         case .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl,
@@ -565,10 +569,11 @@ extension DockedViewportPolicy {
 // non-modally over the live viewport like buildStudio --
 // no scrim, preview live, touch joystick and hardware
 // locomotion ungated, collapse detents as for any docked
-// tool. PLACES/OUTFITS/SCRIPT_DEBUG have no iOS
-// DockedWorldTool cases yet and are NOT claimed here;
-// they stay owed host work, disclosed in
-// docs/MIRROR-CYCLE-1107.md.
+// tool. PLACES/OUTFITS/SCRIPT_DEBUG were not claimed
+// in cycle 1107; session 2013 adds them (below), so
+// the iOS docked set now matches Android's pinned
+// twelve plus cameraControls (a flag there). Host
+// views/menu wiring for the three stay owed.
 
 extension DockedWorldTool {
     /// Exact docked set, pinned like Android's test so a
@@ -582,3 +587,19 @@ extension DockedWorldTool {
         Set(allCases.filter { $0.hostKind == .modalSheet })
     }
 }
+
+// MARK: - Session 2013: places/outfits/scriptDebug dock
+//
+// Completes the Android 4f80484a pinned DOCKED_VIEWPORT
+// set on iOS (cycle 1107 took terrainSculpt and left
+// these three owed). Places (landmarks/teleport
+// preview), outfits (try-on preview) and script debug
+// (console over the live scene) are live-preview tools:
+// in iOS parameters (touch, single-window, safe areas,
+// scene lifecycle) they dock non-modally -- no scrim,
+// preview live, overlay gate open, detents/collapse as
+// for any docked tool. This is classification only:
+// OutfitsView/ScriptDebugConsoleView exist but are not
+// yet mounted in the docked host, and there is no iOS
+// places host view; that wiring stays owed and is not
+// claimed here. UNVERIFIED-ON-APPLE.
