@@ -429,6 +429,36 @@ enum ThemedToolChromeGeometry {
         }
     }
 
+    /// Session 1998 (iOS): opaque HUD chip subtitle
+    /// foreground. Android `28376d3b` replaced alpha-dimmed
+    /// foregrounds (disabled undo `onSurfaceVariant` at
+    /// 0.5, HUD overflow chevron `onSurface` at 0.78) with
+    /// opaque tokens, and `17262523` kept tightening the
+    /// semantic-token guardrail; the iOS chip subtitle was
+    /// still `foreground.opacity(0.8)`, so its contrast
+    /// depended on whatever showed through the translucent
+    /// chip fill. The subtitle hierarchy is preserved as an
+    /// OPAQUE composite of the chip foreground at the same
+    /// 0.8 weight over the chip background token, then
+    /// raised to the AA text floor against that background
+    /// -- no alpha reaches the renderer. Caveat, shared
+    /// with `hudChipColors`: the verdict is against the
+    /// opaque background token, while the rendered fill is
+    /// translucent over the world (reduce-transparency
+    /// hosts render it opaque).
+    static let hudChipSubtitleForegroundAlpha: Double = 0.8
+
+    static func hudChipSubtitleForeground(
+        colors: ChromeColorPair
+    ) -> LinkpointRGB {
+        let dimmed = ColorContrast.compositeOver(
+            colors.foreground,
+            alpha: hudChipSubtitleForegroundAlpha,
+            over: colors.background)
+        return ColorContrast.ensureMinContrast(
+            fg: dimmed, bg: colors.background)
+    }
+
     /// Android `ThemedHudChip` shape `when`
     /// (ThemedToolChrome.kt:737–747). NEW: LIQUID_GLASS +
     /// M3_EXPRESSIVE join the pill set; PIP_BOY joins
@@ -1441,6 +1471,8 @@ struct ThemedHudChipLabel: View {
             baseBackground: colors.background,
             reduceTransparency: reduceTransparency || !theme.glassEffectsEnabled
         )
+        let subtitleForeground = ThemedToolChromeGeometry
+            .hudChipSubtitleForeground(colors: colors)
         let radii = ThemedToolChromeGeometry.hudChipCornerRadii(navChrome: pack.navChrome, pack: pack)
         let shape = radii.shape()
         let border = ThemedToolChromeGeometry.hudChipBorder(
@@ -1463,7 +1495,7 @@ struct ThemedHudChipLabel: View {
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .linkpointFont(.caption2)
-                        .foregroundStyle(colors.foreground.color.opacity(0.8))
+                        .foregroundStyle(subtitleForeground.color)
                         .lineLimit(1)
                 }
             }

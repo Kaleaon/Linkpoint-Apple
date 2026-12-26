@@ -810,4 +810,40 @@ final class HudIconButtonBevel1932Tests: XCTestCase {
             XCTAssertTrue(plan.bevel.raised, key ?? "nil")
         }
     }
+
+    func testHudChipSubtitleForegroundOpaqueS1998() {
+        typealias G = ThemedToolChromeGeometry
+        XCTAssertEqual(G.hudChipSubtitleForegroundAlpha, 0.8)
+        // Every chrome, active and inactive: the subtitle
+        // verdict is an opaque colour meeting the AA text
+        // floor against the chip background token (the
+        // pre-s1998 alpha arm could fall below it over a
+        // bright world showing through the fill).
+        for chrome in NavChrome.allCases {
+            for active in [true, false] {
+                let (_, pair) = chipColors(for: chrome, active: active)
+                let subtitle = G.hudChipSubtitleForeground(colors: pair)
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(subtitle, pair.background),
+                    ColorContrast.wcagAAText,
+                    "\(chrome) active=\(active)")
+            }
+        }
+        // Hierarchy preserved where it already passes:
+        // white on black composites to the 0.8 grey and is
+        // returned untouched (contrast well above AA).
+        let pair = ChromeColorPair(foreground: .white, background: .black)
+        let subtitle = G.hudChipSubtitleForeground(colors: pair)
+        XCTAssertEqual(subtitle.red, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(subtitle.green, 0.8, accuracy: 0.0001)
+        XCTAssertEqual(subtitle.blue, 0.8, accuracy: 0.0001)
+        // A dim composite that would fail AA is raised:
+        // mid-grey on mid-grey cannot stay at the composite.
+        let grey = LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5)
+        let flat = ChromeColorPair(foreground: grey, background: grey)
+        let raised = G.hudChipSubtitleForeground(colors: flat)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(raised, grey),
+            ColorContrast.wcagAAText)
+    }
 }
