@@ -1107,7 +1107,10 @@ struct GroupInfoHubSheet: View {
                             .buttonStyle(.bordered)
                             .frame(minHeight: 48)
                             .disabled(!parcel.directoryCoords.hasPosition)
-                            .accessibilityIdentifier("group_info_parcel_map_\(parcel.id)")
+                            .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.entityIdentifier(
+                                    prefix: "group_info_parcel_map",
+                                    entityId: parcel.id) ?? "")
 
                             Button {
                                 teleportToParcel(parcel)
@@ -1117,12 +1120,18 @@ struct GroupInfoHubSheet: View {
                             .buttonStyle(.borderedProminent)
                             .frame(minHeight: 48)
                             .disabled(!isConnected || !parcel.directoryCoords.hasPosition)
-                            .accessibilityIdentifier("group_info_parcel_teleport_\(parcel.id)")
+                            .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.entityIdentifier(
+                                    prefix: "group_info_parcel_teleport",
+                                    entityId: parcel.id) ?? "")
                         }
                     }
                     .padding(12)
                     .linkpointCardSurface(cornerRadius: 10)
-                    .accessibilityIdentifier("group_info_parcel_row_\(parcel.id)")
+                    .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.entityIdentifier(
+                                    prefix: "group_info_parcel_row",
+                                    entityId: parcel.id) ?? "")
                 }
             }
         }

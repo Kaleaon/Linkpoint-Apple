@@ -72,6 +72,19 @@ import Foundation
 // iOS has no set-badge identifier host yet
 // (ContactSetBadgesRow carries none), so the
 // arm is policy-only until that host lands.
+// Session 1971 (iOS): group-owned parcel
+// identifiers (map/teleport/row in
+// GroupInfoHubView) routed through
+// entityIdentifier(). GroupOwnedParcelRow.id
+// is a String: an explicit parcel id, or the
+// composite "<owner>|<sim>|<x>|<y>|<name>"
+// fallback. A nil-UUID or blank explicit id
+// now omits (empty identifier); composite
+// and real ids keep their exact previous
+// identifiers. Role-ability identifiers
+// deliberately stay raw: ability ids are
+// static slugs (invite_members, ...), never
+// UUID-shaped, so no omission applies.
 // Mirror cycle 1076 (iOS): Android fb3441a0
 // finished its nil-UUID group test-tag sweep
 // (thread chip/unread/overflow, roles group

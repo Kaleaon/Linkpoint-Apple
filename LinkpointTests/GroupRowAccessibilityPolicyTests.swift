@@ -419,4 +419,38 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                 prefix)
         }
     }
+
+    // Session 1971: group-owned parcel surfaces.
+    func testGroupParcelIdentifiers1971() {
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        let real = "123E4567-E89B-12D3-A456-426614174000"
+        let composite = real + "|Sim|256|256|Parcel"
+        for prefix in [
+            "group_info_parcel_map",
+            "group_info_parcel_teleport",
+            "group_info_parcel_row",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix, entityId: nilId),
+                prefix)
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix, entityId: "  "),
+                prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix, entityId: real),
+                "\(prefix)_\(real)", prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix,
+                        entityId: composite),
+                "\(prefix)_\(composite)", prefix)
+        }
+    }
 }
