@@ -1561,3 +1561,107 @@ final class FitRailFontScaleTests: XCTestCase {
                     fontScale: 1.5))
     }
 }
+
+final class FitRailSolverTests: XCTestCase {
+    private typealias Policy =
+        CompressedRailItemLayoutPolicy
+
+    func testFitsUncompressed() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 500, itemCount: 4)
+        XCTAssertEqual(m.compressionPass, 0)
+        XCTAssertEqual(m.itemHeightPt, 52)
+        XCTAssertEqual(m.totalHeightPt, 220)
+        XCTAssertFalse(m.requiresScroll)
+    }
+
+    func testPass1Proportional() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 210, itemCount: 4)
+        XCTAssertEqual(m.compressionPass, 1)
+        XCTAssertEqual(m.itemHeightPt, 49)
+        XCTAssertEqual(m.totalHeightPt, 208)
+    }
+
+    func testPass2GapFloor() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 200, itemCount: 4)
+        XCTAssertEqual(m.compressionPass, 2)
+        XCTAssertEqual(m.itemHeightPt, 48)
+        XCTAssertEqual(m.itemSpacingPt, 2)
+        XCTAssertEqual(m.totalHeightPt, 198)
+    }
+
+    func testPass3Header() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 255, itemCount: 4,
+            baseHeaderHeightPt: 60)
+        XCTAssertEqual(m.compressionPass, 3)
+        XCTAssertEqual(m.headerHeightPt, 55)
+        XCTAssertEqual(m.totalHeightPt, 255)
+    }
+
+    func testPass4SecondaryFits() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 330, itemCount: 10,
+            secondaryItemMinHeightPt: 30)
+        XCTAssertEqual(m.compressionPass, 4)
+        XCTAssertEqual(m.itemHeightPt, 31)
+        XCTAssertEqual(m.totalHeightPt, 328)
+        XCTAssertFalse(m.requiresScroll)
+    }
+
+    func testPass4RequiresScroll() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 300, itemCount: 10,
+            secondaryItemMinHeightPt: 30)
+        XCTAssertEqual(m.compressionPass, 4)
+        XCTAssertEqual(m.itemHeightPt, 30)
+        XCTAssertEqual(m.totalHeightPt, 318)
+        XCTAssertTrue(m.requiresScroll)
+    }
+
+    func testPinnedHoldThroughPass4() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 180, itemCount: 4,
+            secondaryItemMinHeightPt: 30,
+            pinnedPrimaryItemCount: 1)
+        XCTAssertEqual(m.compressionPass, 4)
+        XCTAssertEqual(m.itemHeightPt, 42)
+        XCTAssertEqual(m.totalHeightPt, 180)
+        XCTAssertFalse(m.requiresScroll)
+    }
+
+    func testFontScaleRaisesFloors() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 220, itemCount: 4,
+            fontScale: 1.3)
+        XCTAssertEqual(m.compressionPass, 2)
+        XCTAssertEqual(m.itemHeightPt, 53)
+        XCTAssertEqual(m.itemSpacingPt, 2)
+        XCTAssertEqual(m.totalHeightPt, 218)
+    }
+
+    func testSubItemsPass4() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: 180, itemCount: 2,
+            subItemCount: 2,
+            secondaryItemMinHeightPt: 30,
+            secondarySubItemMinHeightPt: 30)
+        XCTAssertEqual(m.compressionPass, 4)
+        XCTAssertEqual(m.itemHeightPt, 45)
+        XCTAssertEqual(m.subItemHeightPt, 41)
+        XCTAssertEqual(m.totalHeightPt, 178)
+    }
+
+    func testGarbageAvailableIsPass0() {
+        let m = Policy.fitRailMetrics(
+            availableHeightPt: .nan, itemCount: 4)
+        XCTAssertEqual(m.compressionPass, 0)
+        XCTAssertEqual(m.itemHeightPt, 52)
+        let empty = Policy.fitRailMetrics(
+            availableHeightPt: 100, itemCount: -3)
+        XCTAssertEqual(empty.totalHeightPt, 0)
+        XCTAssertEqual(empty.compressionPass, 0)
+    }
+}

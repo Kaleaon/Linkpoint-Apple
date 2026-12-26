@@ -2117,3 +2117,212 @@ extension CompressedRailItemLayoutPolicy {
             itemSpacing: itemSpacing)
     }
 }
+
+// MARK: - Fit-rail four-pass height solver
+// (session 1992, Android ShellRailFitSolver.kt
+// computeFitRailMetrics, queued from 888cdd06)
+//
+// c1075 landed only the compression trigger and
+// c1093 the font-scale metrics; this is the full
+// solver those owed. Four passes, verbatim:
+// pass 1 scales item/sub-item heights
+// proportionally to the primary floors, pass 2
+// shrinks the gap to its floor, pass 3 shrinks
+// the header to its floor, pass 4 scales the
+// non-pinned items to the secondary floors and
+// flags requiresScroll when content still
+// overflows. Font scaling (c1093) applies to
+// base heights (ceil) and raises every positive
+// floor by ceil(16 * (scale - 1)); a zero floor
+// stays zero. Pinned items compress with the
+// rest through pass 3 and hold that height
+// through pass 4 while compressible items
+// shrink further. iOS parameters: points in the
+// single window, safe-area bounded; the host
+// feeds measured available height and the
+// effective text scale. Garbage heights resolve
+// to 0 and a non-finite available height is
+// pass 0, matching Android's unspecified arm.
+extension CompressedRailItemLayoutPolicy {
+    struct FitRailMetrics: Equatable {
+        let itemHeightPt: CGFloat
+        let subItemHeightPt: CGFloat
+        let headerHeightPt: CGFloat
+        let itemSpacingPt: CGFloat
+        let totalHeightPt: CGFloat
+        let requiresScroll: Bool
+        let compressionPass: Int
+    }
+
+    static func fitRailMetrics(
+        availableHeightPt: CGFloat,
+        itemCount: Int,
+        subItemCount: Int = 0,
+        baseItemHeightPt: CGFloat = 52,
+        baseSubItemHeightPt: CGFloat = 48,
+        baseHeaderHeightPt: CGFloat = 0,
+        baseGapPt: CGFloat = 4,
+        primaryItemMinHeightPt: CGFloat = 48,
+        primarySubItemMinHeightPt: CGFloat = 44,
+        minGapPt: CGFloat = 2,
+        minHeaderHeightPt: CGFloat = 28,
+        secondaryItemMinHeightPt: CGFloat? = nil,
+        secondarySubItemMinHeightPt: CGFloat? = nil,
+        extraFixedHeightPt: CGFloat = 0,
+        pinnedPrimaryItemCount: Int = 0,
+        fontScale: CGFloat = 1
+    ) -> FitRailMetrics {
+        func safe(_ v: CGFloat) -> CGFloat {
+            v.isFinite ? max(v, 0) : 0
+        }
+        let items = max(itemCount, 0)
+        let subs = max(subItemCount, 0)
+        let pinned = min(
+            max(pinnedPrimaryItemCount, 0), items)
+        let compressible = items - pinned
+        let scale = safeFontScale(fontScale)
+        let floorIncrement: CGFloat = scale > 1
+            ? ceil(singleLineTextHeightPt
+                * (scale - 1)) : 0
+        func scaledFloor(_ v: CGFloat) -> CGFloat {
+            let raw = safe(v)
+            return raw > 0 ? raw + floorIncrement : 0
+        }
+        let baseItem = fontScaledHeightPt(
+            baseHeightPt: safe(baseItemHeightPt),
+            fontScale: scale)
+        let baseSub = subs > 0
+            ? fontScaledHeightPt(
+                baseHeightPt: safe(baseSubItemHeightPt),
+                fontScale: scale) : 0
+        var itemH = baseItem
+        var subH = baseSub
+        var headerH = safe(baseHeaderHeightPt)
+        var gap = safe(baseGapPt)
+        let extraFixed = safe(extraFixedHeightPt)
+        let slots = items + subs
+            + (headerH > 0 ? 1 : 0)
+        let gapCount = max(slots - 1, 0)
+        func total(
+            pinnedH: CGFloat? = nil
+        ) -> CGFloat {
+            (pinnedH ?? itemH) * CGFloat(pinned)
+                + itemH * CGFloat(compressible)
+                + subH * CGFloat(subs)
+                + headerH
+                + gap * CGFloat(gapCount)
+                + extraFixed
+        }
+        func metrics(
+            _ pass: Int, scroll: Bool = false,
+            pinnedH: CGFloat? = nil
+        ) -> FitRailMetrics {
+            FitRailMetrics(
+                itemHeightPt: itemH,
+                subItemHeightPt: subH,
+                headerHeightPt: headerH,
+                itemSpacingPt: gap,
+                totalHeightPt: total(pinnedH: pinnedH),
+                requiresScroll: scroll,
+                compressionPass: pass)
+        }
+        guard availableHeightPt.isFinite,
+              total() > availableHeightPt
+        else { return metrics(0) }
+        let target = max(availableHeightPt, 0)
+        // Pass 1: proportional to primary floors.
+        let primaryItemFloor = min(
+            baseItem, scaledFloor(primaryItemMinHeightPt))
+        let primarySubFloor = subs > 0 ? min(
+            baseSub,
+            scaledFloor(primarySubItemMinHeightPt)) : 0
+        let pass1Budget = max(
+            target - headerH
+                - gap * CGFloat(gapCount)
+                - extraFixed, 0)
+        let baseItemsTotal = baseItem * CGFloat(items)
+            + baseSub * CGFloat(subs)
+        if baseItemsTotal > 0 {
+            let ratio = min(
+                max(pass1Budget / baseItemsTotal, 0), 1)
+            itemH = min(max(
+                floor(baseItem * ratio),
+                primaryItemFloor), baseItem)
+            if subs > 0 {
+                subH = min(max(
+                    floor(baseSub * ratio),
+                    primarySubFloor), baseSub)
+            }
+        }
+        if total() <= target { return metrics(1) }
+        // Pass 2: gap to its floor.
+        let gapFloor = min(gap, safe(minGapPt))
+        if gapCount > 0, gap > gapFloor {
+            let excess = total() - target
+            gap = min(max(
+                floor(gap - excess / CGFloat(gapCount)),
+                gapFloor), gap)
+        }
+        if total() <= target { return metrics(2) }
+        // Pass 3: header to its floor.
+        let headerFloor = min(
+            headerH, safe(minHeaderHeightPt))
+        if headerH > headerFloor {
+            headerH = min(max(
+                floor(headerH - (total() - target)),
+                headerFloor), headerH)
+        }
+        if total() <= target { return metrics(3) }
+        // Pass 4: non-pinned to secondary floors;
+        // pinned hold their pass-3 height.
+        let pinnedH = itemH
+        let secondaryItemFloor = min(itemH, scaledFloor(
+            secondaryItemMinHeightPt
+                ?? primaryItemMinHeightPt))
+        let secondarySubFloor = subs > 0
+            ? min(subH, scaledFloor(
+                secondarySubItemMinHeightPt
+                    ?? primarySubItemMinHeightPt)) : 0
+        let pass4Budget = max(
+            target - headerH
+                - gap * CGFloat(gapCount)
+                - extraFixed
+                - pinnedH * CGFloat(pinned), 0)
+        let currentTotal = itemH * CGFloat(compressible)
+            + subH * CGFloat(subs)
+        if currentTotal > 0 {
+            let ratio = min(
+                max(pass4Budget / currentTotal, 0), 1)
+            if compressible > 0 {
+                itemH = min(max(
+                    floor(itemH * ratio),
+                    secondaryItemFloor), itemH)
+            }
+            if subs > 0 {
+                subH = min(max(
+                    floor(subH * ratio),
+                    secondarySubFloor), subH)
+            }
+        }
+        if total(pinnedH: pinnedH) > target,
+           compressible > 0,
+           itemH > secondaryItemFloor {
+            let excess = total(pinnedH: pinnedH) - target
+            itemH = min(max(
+                floor(itemH
+                    - excess / CGFloat(compressible)),
+                secondaryItemFloor), itemH)
+        }
+        if total(pinnedH: pinnedH) > target,
+           subs > 0, subH > secondarySubFloor {
+            let excess = total(pinnedH: pinnedH) - target
+            subH = min(max(
+                floor(subH - excess / CGFloat(subs)),
+                secondarySubFloor), subH)
+        }
+        return metrics(
+            4,
+            scroll: total(pinnedH: pinnedH) > target,
+            pinnedH: pinnedH)
+    }
+}
