@@ -801,3 +801,170 @@ enum EffectiveFontScalePolicy {
         return max(fontScale, largeTypeFontScaleFloor)
     }
 }
+
+/// Mirror cycle 1106 (iOS): Android 9a22c0f3 routed the
+/// last raw `LocalDensity.current.fontScale` layout-guard
+/// reads (minimap overlay + viewport host, top-center
+/// banner slot, block-keypad axis stack + preset grid)
+/// through `currentEffectiveFontScale()`, so in-app Large
+/// Type (floor 1.35, s1961 `EffectiveFontScalePolicy`)
+/// actually trips those breakpoints; it also moved chat
+/// top-banner vertical padding from literals to density
+/// tokens (compact/micro, STANDARD-identical 6/4). iOS
+/// audit @a39b7c50: the floor existed but no breakpoint
+/// consumed it (bannerStartPadding / shouldStackAxisButtons
+/// / TwoByTwo / minimapChrome / chat_reconnecting_banner
+/// searches: 0; compactSpacing only in docs). This is the
+/// pure verdict layer; hosts (minimap overlay, top banner
+/// slot, keypad, chat banners) and the density-token
+/// producer remain owed and must feed measured widths
+/// inside the safe area, the shell/Dynamic Type scale the
+/// surface already derives, and the large-type flag --
+/// which setting drives that flag is still the host's
+/// call, never guessed here. Unknown/non-finite width is
+/// never "narrow" (Android always had a measured width;
+/// iOS must not collapse chrome on an unmeasured pass).
+/// Non-finite scale never trips a breakpoint (the s1961
+/// garbage rule, carried through).
+enum LargeTypeBreakpointPolicy {
+    /// Android top-banner + keypad axis-stack threshold.
+    static let largeFontBreakpoint: Double = 1.5
+    /// Android keypad preset-grid threshold. Note the
+    /// 1.35 large-type floor alone trips this arm.
+    static let presetGridFontBreakpoint: Double = 1.3
+    /// Android top-banner narrow-container breakpoint.
+    static let bannerNarrowWidthPt: Double = 340
+    static let bannerWideStartPaddingPt: Double = 64
+    static let bannerStartPaddingPt: Double = 12
+    /// Android keypad narrow screen/container breakpoints.
+    static let keypadNarrowScreenWidthPt: Double = 360
+    static let keypadNarrowContainerWidthPt: Double = 320
+
+    private static func effective(
+        fontScale: Double, largeTypeEnabled: Bool
+    ) -> Double {
+        EffectiveFontScalePolicy.effectiveFontScale(
+            fontScale: fontScale,
+            largeTypeEnabled: largeTypeEnabled)
+    }
+
+    private static func isNarrow(
+        _ widthPt: Double?, below breakpoint: Double
+    ) -> Bool {
+        guard let widthPt, widthPt.isFinite else {
+            return false
+        }
+        return widthPt < breakpoint
+    }
+
+    /// Minimap chrome-metrics font-scale input: the
+    /// effective scale, never the raw system scale. The
+    /// floor is idempotent, so a callee that also pairs
+    /// scale + large-type flag (Android computeMinimap
+    /// ChromeMetrics does) sees no double floor.
+    static func minimapChromeFontScale(
+        fontScale: Double, largeTypeEnabled: Bool
+    ) -> Double {
+        effective(
+            fontScale: fontScale,
+            largeTypeEnabled: largeTypeEnabled)
+    }
+
+    /// Top-center banner leading padding: 64pt when the
+    /// effective scale reaches 1.5 or the container is
+    /// narrower than 340pt, else 12pt.
+    static func topBannerStartPaddingPt(
+        containerWidthPt: Double?,
+        fontScale: Double,
+        largeTypeEnabled: Bool
+    ) -> Double {
+        let scale = effective(
+            fontScale: fontScale,
+            largeTypeEnabled: largeTypeEnabled)
+        if (scale.isFinite && scale >= largeFontBreakpoint)
+            || isNarrow(
+                containerWidthPt,
+                below: bannerNarrowWidthPt) {
+            return bannerWideStartPaddingPt
+        }
+        return bannerStartPaddingPt
+    }
+
+    /// Block-keypad axis buttons stack vertically once
+    /// the effective scale reaches 1.5. Large type alone
+    /// (floor 1.35) does NOT stack them -- verbatim.
+    static func shouldStackKeypadAxisButtons(
+        fontScale: Double, largeTypeEnabled: Bool
+    ) -> Bool {
+        let scale = effective(
+            fontScale: fontScale,
+            largeTypeEnabled: largeTypeEnabled)
+        return scale.isFinite
+            && scale >= largeFontBreakpoint
+    }
+
+    /// Block-keypad preset row uses the two-by-two grid
+    /// for more than three presets when narrow (screen
+    /// <360pt or container <320pt) or the effective
+    /// scale reaches 1.3 -- which the 1.35 large-type
+    /// floor trips on its own. Android dropped its old
+    /// max(raw, effective) here; effective alone governs.
+    static func shouldUseTwoByTwoPresetGrid(
+        screenWidthPt: Double?,
+        containerWidthPt: Double?,
+        fontScale: Double,
+        largeTypeEnabled: Bool,
+        presetCount: Int
+    ) -> Bool {
+        guard presetCount > 3 else { return false }
+        let scale = effective(
+            fontScale: fontScale,
+            largeTypeEnabled: largeTypeEnabled)
+        return isNarrow(
+                screenWidthPt,
+                below: keypadNarrowScreenWidthPt)
+            || isNarrow(
+                containerWidthPt,
+                below: keypadNarrowContainerWidthPt)
+            || (scale.isFinite
+                && scale >= presetGridFontBreakpoint)
+    }
+
+    /// Chat top banners whose vertical padding Android
+    /// moved onto density tokens. Horizontal padding
+    /// stays listSpacing for all three.
+    enum ChatTopBanner {
+        case reconnecting
+        case incomingCall
+        case incomingCallFeedback
+    }
+
+    /// Vertical padding token role per banner:
+    /// reconnecting + incoming-call use compactSpacing,
+    /// incoming-call feedback uses microSpacing.
+    static func chatBannerUsesMicroSpacing(
+        _ banner: ChatTopBanner
+    ) -> Bool {
+        banner == .incomingCallFeedback
+    }
+
+    /// Resolved vertical padding from the host's density
+    /// tokens (producer owed; s2010 profile values are
+    /// the host's to supply). Garbage token values fall
+    /// back to the STANDARD-identical Android literals
+    /// the tokens replaced: compact 6pt, micro 4pt.
+    static func chatBannerVerticalPaddingPt(
+        _ banner: ChatTopBanner,
+        compactSpacingPt: Double,
+        microSpacingPt: Double
+    ) -> Double {
+        if chatBannerUsesMicroSpacing(banner) {
+            return microSpacingPt.isFinite
+                && microSpacingPt >= 0
+                ? microSpacingPt : 4
+        }
+        return compactSpacingPt.isFinite
+            && compactSpacingPt >= 0
+            ? compactSpacingPt : 6
+    }
+}

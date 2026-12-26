@@ -525,4 +525,94 @@ final class UiFontScaleTests: XCTestCase {
         XCTAssertTrue(
             E.effectiveFontScale(fontScale: .nan, largeTypeEnabled: true).isNaN)
     }
+
+    // Mirror cycle 1106: Android 9a22c0f3 effective-scale
+    // breakpoints (minimap/banner/keypad) + density-token
+    // chat banner padding.
+    func testLargeTypeBreakpoints1106() {
+        typealias P = LargeTypeBreakpointPolicy
+        // Minimap input is floored, idempotently.
+        XCTAssertEqual(
+            P.minimapChromeFontScale(
+                fontScale: 1.0, largeTypeEnabled: true),
+            1.35)
+        XCTAssertEqual(
+            P.minimapChromeFontScale(
+                fontScale: 1.35, largeTypeEnabled: true),
+            1.35)
+        XCTAssertEqual(
+            P.minimapChromeFontScale(
+                fontScale: 1.0, largeTypeEnabled: false),
+            1.0)
+        // Top banner: font arm, narrow arm, neither.
+        XCTAssertEqual(
+            P.topBannerStartPaddingPt(
+                containerWidthPt: 800, fontScale: 1.5,
+                largeTypeEnabled: false),
+            64)
+        XCTAssertEqual(
+            P.topBannerStartPaddingPt(
+                containerWidthPt: 339, fontScale: 1.0,
+                largeTypeEnabled: false),
+            64)
+        XCTAssertEqual(
+            P.topBannerStartPaddingPt(
+                containerWidthPt: 800, fontScale: 1.0,
+                largeTypeEnabled: true),
+            12)
+        XCTAssertEqual(
+            P.topBannerStartPaddingPt(
+                containerWidthPt: nil, fontScale: .nan,
+                largeTypeEnabled: true),
+            12)
+        // Keypad axis stack: 1.35 floor alone never stacks.
+        XCTAssertFalse(
+            P.shouldStackKeypadAxisButtons(
+                fontScale: 1.0, largeTypeEnabled: true))
+        XCTAssertTrue(
+            P.shouldStackKeypadAxisButtons(
+                fontScale: 1.5, largeTypeEnabled: false))
+        // Preset grid: floor trips 1.3, count gate, narrow.
+        XCTAssertTrue(
+            P.shouldUseTwoByTwoPresetGrid(
+                screenWidthPt: 800, containerWidthPt: 800,
+                fontScale: 1.0, largeTypeEnabled: true,
+                presetCount: 4))
+        XCTAssertFalse(
+            P.shouldUseTwoByTwoPresetGrid(
+                screenWidthPt: 300, containerWidthPt: 300,
+                fontScale: 2.0, largeTypeEnabled: true,
+                presetCount: 3))
+        XCTAssertTrue(
+            P.shouldUseTwoByTwoPresetGrid(
+                screenWidthPt: 359, containerWidthPt: 800,
+                fontScale: 1.0, largeTypeEnabled: false,
+                presetCount: 4))
+        XCTAssertFalse(
+            P.shouldUseTwoByTwoPresetGrid(
+                screenWidthPt: nil, containerWidthPt: nil,
+                fontScale: 1.0, largeTypeEnabled: false,
+                presetCount: 4))
+        // Chat banner padding tokens + garbage fallback.
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .reconnecting, compactSpacingPt: 8,
+                microSpacingPt: 5),
+            8)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCallFeedback,
+                compactSpacingPt: 8, microSpacingPt: 5),
+            5)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCall, compactSpacingPt: .nan,
+                microSpacingPt: -1),
+            6)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCallFeedback,
+                compactSpacingPt: 8, microSpacingPt: -1),
+            4)
+    }
 }
