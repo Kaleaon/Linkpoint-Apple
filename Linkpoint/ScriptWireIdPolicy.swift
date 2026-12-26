@@ -177,4 +177,113 @@ enum ScriptWireIdPolicy {
             ? .passThroughAlongsideCapture
             : .suppressedByScriptCapture
     }
+
+    // MARK: Cycle 1111 corrected message numbers
+    //
+    // Android a8f10700 (in d03fd759..7be14e1c) aligned
+    // six LLUDP numbers with the Second Life viewer
+    // message_template.msg (cf58687) and renamed
+    // UpdateScriptTask to ScriptDataRequest at Low 337.
+    // iOS audit at 6e8d5659: no Msg/message-ID table in
+    // this shell; Minimap already documents ParcelOverlay
+    // as Low 196, script/group/inventory actions travel
+    // as host callbacks, and ScriptRunningReply /
+    // LeaveGroupRequest / LeaveGroupReply /
+    // ScriptDataRequest have zero code-search hits. So
+    // no iOS copy of the Android defect exists to fix;
+    // these pins stop the base-session bridge wiring
+    // from re-importing the old numbers. Round trips
+    // alone cannot catch a wrong ID shared by viewer
+    // and mock grid (Android SecondLifeMessageNumberTest
+    // rationale), hence literal wire bytes below.
+    //
+    // Old -> corrected:
+    //   ParcelOverlay      High 24  -> Low 196
+    //   ScriptRunningReply Low 245  -> Low 244
+    //   SetScriptRunning   Low 244  -> Low 245
+    //   LeaveGroupRequest  Low 393  -> Low 347
+    //   LeaveGroupReply    Low 394  -> Low 348
+    //   LinkInventoryItem  Low 429  -> Low 426
+    //   UpdateScriptTask   (name)   -> ScriptDataRequest
+    //                                  Low 337
+    // ScriptDataRequest is pinned by name/number only;
+    // no direction is claimed for it here.
+    //
+    // iOS parameters: same vectors on iosArm64 and
+    // iosSimulatorArm64; touch/safe-area/lifecycle do
+    // not change wire identity, and nothing is sent
+    // from a non-active scene (promptRoute above).
+    // UNVERIFIED-ON-APPLE.
+
+    // Simulator -> viewer parcel overlay quadrant.
+    static let parcelOverlay = Message(
+        name: "ParcelOverlay", lowNumber: 196,
+        viewerOutbound: false
+    )
+    // Simulator -> viewer script run-state reply.
+    static let scriptRunningReply = Message(
+        name: "ScriptRunningReply", lowNumber: 244,
+        viewerOutbound: false
+    )
+    // Viewer -> simulator start/stop request. This -
+    // not the reply - is Low 245.
+    static let setScriptRunning = Message(
+        name: "SetScriptRunning", lowNumber: 245,
+        viewerOutbound: true
+    )
+    // Viewer -> simulator leave-group request.
+    static let leaveGroupRequest = Message(
+        name: "LeaveGroupRequest", lowNumber: 347,
+        viewerOutbound: true
+    )
+    // Simulator -> viewer leave-group reply.
+    static let leaveGroupReply = Message(
+        name: "LeaveGroupReply", lowNumber: 348,
+        viewerOutbound: false
+    )
+    // Viewer -> simulator inventory-link creation.
+    static let linkInventoryItem = Message(
+        name: "LinkInventoryItem", lowNumber: 426,
+        viewerOutbound: true
+    )
+
+    static let scriptDataRequestLowNumber: UInt16 = 337
+
+    static let correctedTable: [Message] = [
+        parcelOverlay, scriptRunningReply,
+        setScriptRunning, leaveGroupRequest,
+        leaveGroupReply, linkInventoryItem,
+    ]
+
+    static func classifyCorrected(wireId: UInt32) -> Message? {
+        correctedTable.first { $0.wireId == wireId }
+    }
+
+    // Legacy-wrong IDs from the Android defect, in
+    // context: High 24 (0xFF18) is not ParcelOverlay,
+    // Low 245 is SetScriptRunning (not the reply),
+    // Low 244 is the reply (not the request), and
+    // Low 393/394/429 name none of the corrected set.
+    static func isLegacyWrongWireId(_ wireId: UInt32) -> Bool {
+        [0x0000_FF18, 0xFFFF_0189, 0xFFFF_018A,
+         0xFFFF_01AD].contains(wireId)
+    }
+
+    /// ScriptRunningReply body after ObjectID/ItemID:
+    /// Running BOOL, then an optional Mono BOOL. The
+    /// Second Life UDP Low 244 layout ends after
+    /// Running; some grids append Mono (from LLSD).
+    /// Absent trailing byte reads as Mono = false,
+    /// matching Android `remaining > 0 && bool`.
+    /// Returns nil when Running itself is missing.
+    static func scriptRunningReplyState(
+        trailingBytes: [UInt8]
+    ) -> (running: Bool, mono: Bool)? {
+        guard let running = trailingBytes.first else {
+            return nil
+        }
+        let mono = trailingBytes.count > 1
+            && trailingBytes[1] != 0
+        return (running: running != 0, mono: mono)
+    }
 }
