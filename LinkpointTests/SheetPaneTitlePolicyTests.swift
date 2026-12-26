@@ -1192,4 +1192,43 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
             itemMinHeight: 64, topSpacing: -8,
             itemSpacing: -4))
     }
+
+    func testTabInteractiveBorderHost1970() {
+        typealias P = TabInteractiveBorderPolicy
+        // Every shipped pack: chips never stroke,
+        // and tab / segmented item never drift.
+        for layout in LayoutPacks.all {
+            XCTAssertFalse(P.shouldDraw(
+                surface: .chip, layout: layout),
+                layout.key)
+            XCTAssertEqual(
+                P.shouldDraw(
+                    surface: .tab, layout: layout),
+                P.shouldDraw(
+                    surface: .segmentedItem,
+                    layout: layout),
+                layout.key)
+        }
+        // Filled style, no bevel: strokes.
+        for key in ["terminal", "pipboy", "lcars",
+                    "liquid_glass", "m3_expressive",
+                    "frutiger_aero", "polished",
+                    "orbital", "compact", "stargate",
+                    "psp_xmb", "mac_aqua"] {
+            XCTAssertTrue(P.shouldDraw(
+                surface: .tab,
+                layout: LayoutPacks.byKey(key)), key)
+        }
+        // Borderless editorial styles (pivot /
+        // text) and retro-bevel chrome: fill-only.
+        for key in ["metro", "rule_rail", "press",
+                    "win95", "winamp"] {
+            XCTAssertFalse(P.shouldDraw(
+                surface: .tab,
+                layout: LayoutPacks.byKey(key)), key)
+            XCTAssertFalse(P.shouldDraw(
+                surface: .segmentedItem,
+                layout: LayoutPacks.byKey(key)), key)
+        }
+    }
 }

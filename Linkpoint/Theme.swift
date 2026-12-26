@@ -2837,3 +2837,39 @@ enum TabInteractiveBorderPolicy {
         }
     }
 }
+
+
+/// Session 1970: host resolver for the s1969 gate.
+/// Tab / segmented / chip hosts hold a LayoutPack,
+/// not raw style flags, so the derivation lives
+/// here once: seg style from the pack's semantic
+/// look (canonical table, extension packs take
+/// semanticLook's fill fallback), retro bevel
+/// from the structural nav chrome (Android
+/// usesRetroBevelChrome is bevel surface on the
+/// win95/winamp nav chromes; iOS carries those
+/// chromes directly), skeuomorph tactile bevel
+/// from the key-keyed SurfaceChromePolicy helper
+/// (that pack is not shipped on iOS yet, so the
+/// arm is inert until it lands -- kept so the
+/// gate is complete when it does). No iOS view
+/// strokes a hover overlay yet (onHover search:
+/// tests only), so this is the seam hosts
+/// consult, not a claim a host already does.
+/// UNVERIFIED-ON-APPLE.
+extension TabInteractiveBorderPolicy {
+    static func shouldDraw(
+        surface: Surface,
+        layout: LayoutPack
+    ) -> Bool {
+        shouldDraw(
+            surface: surface,
+            segStyle: layout.semanticLook.seg,
+            isRetroBevel: layout.navChrome
+                == .win95Classic
+                || layout.navChrome == .winampClassic,
+            isSkeuomorphBevel: SurfaceChromePolicy
+                .usesSkeuomorphTactileBevel(
+                    forLayoutKey: layout.key))
+    }
+}
