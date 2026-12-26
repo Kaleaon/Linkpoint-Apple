@@ -161,8 +161,34 @@ public enum NotificationCenterPolicy {
                                doNotDisturb: state.doNotDisturb)
     }
 
+    /// Session 1978 (Android 7dfaf4c8): the sender id a
+    /// persisted record may carry. Nil, blank and
+    /// unparseable legacy values persist/restore as
+    /// nil, matching the identityUUID read gate; real
+    /// and partial-zero ids are kept canonical
+    /// (lowercase). iOS records have no voice-session
+    /// or group id fields, so senderId is the only
+    /// identity field the codec sanitises; id and
+    /// referenceId are untouched, as on Android.
+    /// In-memory records are unchanged -- this gate is
+    /// the persistence boundary only.
+    public static func persistedSenderId(_ raw: String?) -> String? {
+        identityUUID(raw)?.uuidString.lowercased()
+    }
+
+    static func sanitised(_ state: PersistedNotifications) -> PersistedNotifications {
+        PersistedNotifications(
+            items: state.items.map { item in
+                var item = item
+                item.senderId = persistedSenderId(item.senderId)
+                return item
+            },
+            doNotDisturb: state.doNotDisturb)
+    }
+
     public static func encode(_ state: PersistedNotifications) -> String? {
-        guard let data = try? JSONEncoder().encode(capped(state)) else { return nil }
+        guard let data = try? JSONEncoder().encode(sanitised(capped(state)))
+        else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -171,7 +197,7 @@ public enum NotificationCenterPolicy {
         guard let data = raw.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(PersistedNotifications.self, from: data)
         else { return nil }
-        return capped(decoded)
+        return sanitised(capped(decoded))
     }
 
     // MARK: LoadURL validation (http/https with host only)

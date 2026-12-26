@@ -591,4 +591,50 @@ final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
             [], dialog: 41, from: "peer",
             fromGroup: false), ["peer"])
     }
+
+    // Session 1978 (Android 7dfaf4c8): persisted
+    // notification sender ids sanitise on both encode
+    // and decode -- nil/blank/unparseable restore as
+    // nil, real and partial-zero ids canonical.
+    func testPersistedSenderIdSanitised1978() {
+        let nilId = P.nullUUIDString
+        let partialZero = "00000000-0000-0000-0000-000000000001"
+        func record(_ id: String, _ sender: String?) -> NotificationRecord {
+            NotificationRecord(
+                id: id, category: .alerts, kind: .simulatorAlert,
+                title: "T", timestampMs: 1000, senderId: sender)
+        }
+        let encoded = P.encode(PersistedNotifications(items: [
+            record("a", nilId),
+            record("b", " " + nilId + " "),
+            record("c", "legacy-group"),
+            record("d", partialZero),
+            record("e", "123E4567-E89B-12D3-A456-426614174000"),
+        ]))!
+        XCTAssertFalse(encoded.contains(nilId))
+        let restored = P.decode(encoded)!.items
+        XCTAssertNil(restored[0].senderId)
+        XCTAssertNil(restored[1].senderId)
+        XCTAssertNil(restored[2].senderId)
+        XCTAssertEqual(restored[3].senderId, partialZero)
+        XCTAssertEqual(
+            restored[4].senderId,
+            "123e4567-e89b-12d3-a456-426614174000")
+        // Legacy payloads written before the gate
+        // sanitise on decode.
+        let legacy = "{\"items\":[{\"id\":\"alert:2\","
+            + "\"category\":\"ALERTS\","
+            + "\"kind\":\"SIMULATOR_ALERT\","
+            + "\"title\":\"Old\",\"subtitle\":\"\","
+            + "\"body\":\"\",\"timestampMs\":1000,"
+            + "\"status\":\"UNREAD\","
+            + "\"requiresCaution\":false,\"modal\":false,"
+            + "\"senderId\":\"" + nilId + "\","
+            + "\"senderIsObject\":false,"
+            + "\"sessionBound\":false}],"
+            + "\"doNotDisturb\":false}"
+        XCTAssertNil(P.decode(legacy)!.items.first?.senderId)
+        XCTAssertNil(P.persistedSenderId(""))
+        XCTAssertNil(P.persistedSenderId(nil))
+    }
 }
