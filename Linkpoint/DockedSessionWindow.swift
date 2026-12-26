@@ -254,6 +254,33 @@ public final class DockedSessionWindow {
     @ObservationIgnored private let onStateChange: (LpLayoutState) -> Void
     @ObservationIgnored private let onRaiseGroups: () -> Void
 
+    /// Mirror cycle 1092 (Android 1bd79f81): canonical floater
+    /// rects, separate from the transient viewport-clamped rects
+    /// in `state`. A rotation / Split View shrink clamps only the
+    /// displayed rect; expanding restores the canonical rect, and
+    /// persistence always writes the canonical rect — a transient
+    /// shrink never overwrites the saved desktop/tablet layout.
+    @ObservationIgnored private var canonicalFloatRects: [String: LpRect]
+    /// The viewport written with the canonical rects. It only
+    /// grows: a transient shrink must not lower the saved
+    /// viewport the loader clamps canonical rects against.
+    @ObservationIgnored private var persistedViewport: LpViewport
+
+    private static func canonicalRects(
+        of state: LpLayoutState
+    ) -> [String: LpRect] {
+        var rects: [String: LpRect] = [:]
+        for (id, panel) in state.panels {
+            if panel.slot == .floating, let rect = panel.floatRectDp {
+                rects[id] = rect
+            } else if panel.prevSlot == .floating,
+                      let rect = panel.prevFloatRectDp {
+                rects[id] = rect
+            }
+        }
+        return rects
+    }
+
     public init(
         initialState: LpLayoutState,
         panelBuilders: [String: () -> AnyView],
@@ -270,6 +297,8 @@ public final class DockedSessionWindow {
         self.titles = titles
         self.onStateChange = onStateChange
         self.onRaiseGroups = onRaiseGroups
+        self.canonicalFloatRects = Self.canonicalRects(of: initialState)
+        self.persistedViewport = initialState.viewport
         rebuildLegacyStrip()
         syncFloatingPresentation()
     }
@@ -552,12 +581,63 @@ public final class DockedSessionWindow {
 
     // ---- Gestures (D-O2-11: every gesture is a model transition) ----
 
-    private func transition(_ next: LpLayoutState) {
+    private func transition(_ next: LpLayoutState, persist: Bool = true) {
         if next == state { return }
-        state = next
-        onStateChange(next)
+        if persist {
+            // An explicit gesture that moves/floats a panel updates
+            // its canonical rect; an unchanged rect is the transient
+            // clamped one and keeps the canonical rect. Docking
+            // discards the canonical rect (V-O1-4); closing keeps it
+            // for reopen (V-O1-3).
+            for (id, panel) in next.panels {
+                if panel.slot == .floating, let rect = panel.floatRectDp {
+                    if state.panels[id]?.slot != .floating
+                        || state.panels[id]?.floatRectDp != rect {
+                        canonicalFloatRects[id] = rect
+                    }
+                } else if panel.slot != .hidden {
+                    canonicalFloatRects.removeValue(forKey: id)
+                }
+            }
+            persistedViewport = LpViewport(
+                widthPx: max(persistedViewport.widthPx, next.viewport.widthPx),
+                heightPx: max(
+                    persistedViewport.heightPx, next.viewport.heightPx
+                )
+            )
+            state = next
+            onStateChange(canonicalStateForPersistence(next))
+        } else {
+            state = next
+        }
         rebuildLegacyStrip()
         syncFloatingPresentation()
+    }
+
+    /// The state persistence sees: canonical floater rects (and
+    /// canonical previous rects for closed floaters) in place of
+    /// any transient viewport-clamped rects, at the persisted
+    /// (never-shrunk) viewport.
+    private func canonicalStateForPersistence(
+        _ next: LpLayoutState
+    ) -> LpLayoutState {
+        var persisted = next
+        persisted.viewport = persistedViewport
+        for (id, panel) in next.panels {
+            guard let canonical = canonicalFloatRects[id] else { continue }
+            var restored = panel
+            if panel.slot == .floating {
+                restored.floatRectDp = canonical
+                restored.widthDp = canonical.widthDp
+                restored.heightDp = canonical.heightDp
+            } else if panel.prevSlot == .floating {
+                restored.prevFloatRectDp = canonical
+            } else {
+                continue
+            }
+            persisted.panels[id] = restored
+        }
+        return persisted
     }
 
     /// Sheet presentation follows the model: the presented sheet
@@ -663,6 +743,9 @@ public final class DockedSessionWindow {
         carried.zen = state.zen
         carried.paletteKey = paletteKey ?? state.paletteKey
         let next = LpLayoutModel.applyPack(carried, key)
+        // The loaded pack's rects are its canonical rects; the
+        // outgoing pack's transient clamps do not carry over.
+        canonicalFloatRects = Self.canonicalRects(of: next)
         transition(next)
         return state
     }
@@ -813,7 +896,26 @@ public final class DockedSessionWindow {
             || viewport.heightPx != state.viewport.heightPx else { return }
         var next = state
         next.viewport = viewport
-        transition(LpLayoutModel.applyNarrowRule(next))
+        next = LpLayoutModel.applyNarrowRule(next)
+        // Transient clamp only (Android 1bd79f81): displayed
+        // floater rects re-clamp from their CANONICAL rects into
+        // the new post-safe-area viewport, so expanding again
+        // restores the exact saved rect. This transition never
+        // persists — rotation / Split View / Stage Manager
+        // resizes are not layout edits, and the first measured
+        // viewport after a cold start must not overwrite the
+        // stored layout.
+        for (id, panel) in next.panels where panel.slot == .floating {
+            let source = canonicalFloatRects[id] ?? panel.floatRectDp
+            guard let source else { continue }
+            let clamped = LpLayoutModel.clampFloatRect(source, viewport)
+            var displayed = panel
+            displayed.floatRectDp = clamped
+            displayed.widthDp = clamped.widthDp
+            displayed.heightDp = clamped.heightDp
+            next.panels[id] = displayed
+        }
+        transition(next, persist: false)
     }
 
     // ---- Persistence (O1 §7 schema, F122.6) ----
