@@ -305,6 +305,28 @@ enum ColorContrast {
         return blend(fg, target, fraction: hi)
     }
 
+    /// Source-over composite of `foreground` at `alpha` over an
+    /// opaque `background` (Android ColorContrast.compositeOver;
+    /// LinkpointRGB is opaque, so alpha rides separately).
+    static func compositeOver(
+        _ foreground: LinkpointRGB, alpha: Double,
+        over background: LinkpointRGB
+    ) -> LinkpointRGB {
+        blend(background, foreground, fraction: alpha.isFinite ? alpha : 0)
+    }
+
+    /// Contrast of `foreground` at `alpha` composited over
+    /// `background`, against that background (Android
+    /// compositedContrastRatio, s1983).
+    static func compositedContrastRatio(
+        _ foreground: LinkpointRGB, alpha: Double,
+        over background: LinkpointRGB
+    ) -> Double {
+        contrastRatio(
+            compositeOver(foreground, alpha: alpha, over: background),
+            background)
+    }
+
     private static func searchTowardAll(
         _ fg: LinkpointRGB, _ target: LinkpointRGB,
         _ backgrounds: [LinkpointRGB], _ minRatio: Double
@@ -324,6 +346,81 @@ enum ColorContrast {
             }
         }
         return blend(fg, target, fraction: hi)
+    }
+}
+
+/// HUD overlay border/content colour with its resolved alpha
+/// (LinkpointRGB itself is opaque).
+struct HudOverlayResolvedColor: Equatable {
+    var color: LinkpointRGB
+    var alpha: Double
+}
+
+/// Android HudOverlayThemeColors border/content contract
+/// (3ccb4b4e, s1983): clamp the base colour against the HUD
+/// surface composited over worst-case black/white scenes, then
+/// escalate translucent alpha in 0.05 steps until the
+/// composited contrast meets the active floor. High contrast
+/// raises the floors (text 7.0, chrome 4.5) and forces opaque;
+/// glass-off forces opaque; the recessed variant targets
+/// chrome+0.15 outside high contrast. iOS had no HUD overlay
+/// colour resolver at all before this; hosts supply the pack
+/// hudOverlayBorderAlpha/surface tokens (not yet in the iOS
+/// ResolvedLook) and apply `alpha` in SwiftUI.
+enum HudOverlayBorderPolicy {
+    static func backgrounds(
+        surface: LinkpointRGB, surfaceAlpha: Double
+    ) -> [LinkpointRGB] {
+        if surfaceAlpha >= 1 { return [surface] }
+        return [
+            ColorContrast.compositeOver(surface, alpha: surfaceAlpha, over: .black),
+            ColorContrast.compositeOver(surface, alpha: surfaceAlpha, over: .white),
+        ]
+    }
+
+    static func content(
+        base: LinkpointRGB, surface: LinkpointRGB,
+        surfaceAlpha: Double, highContrast: Bool
+    ) -> LinkpointRGB {
+        ColorContrast.ensureMinContrastAgainstAll(
+            base,
+            backgrounds: backgrounds(surface: surface, surfaceAlpha: surfaceAlpha),
+            minRatio: highContrast
+                ? ColorContrast.wcagAAAText : ColorContrast.wcagAAText)
+    }
+
+    static func border(
+        base: LinkpointRGB, requestedAlpha: Double,
+        minAlpha: Double? = nil, surface: LinkpointRGB,
+        surfaceAlpha: Double, highContrast: Bool,
+        glassEnabled: Bool = true, recessed: Bool = false
+    ) -> HudOverlayResolvedColor {
+        let bgs = backgrounds(surface: surface, surfaceAlpha: surfaceAlpha)
+        let target = highContrast
+            ? ColorContrast.wcagHighContrastChrome
+            : ColorContrast.wcagAAChrome + (recessed ? 0.15 : 0)
+        let clamped = ColorContrast.ensureMinContrastAgainstAll(
+            base, backgrounds: bgs, minRatio: target)
+        let requested = requestedAlpha.isFinite ? requestedAlpha : 0
+        var alpha: Double
+        if highContrast || (!recessed && !glassEnabled) {
+            alpha = 1
+        } else if recessed {
+            alpha = min(max(requested, 0), 1)
+        } else {
+            let floor = (minAlpha?.isFinite == true) ? minAlpha! : requested
+            alpha = min(max(max(requested, floor), 0), 1)
+        }
+        while alpha < 1 {
+            if bgs.allSatisfy({
+                ColorContrast.compositedContrastRatio(
+                    clamped, alpha: alpha, over: $0) >= target
+            }) {
+                return HudOverlayResolvedColor(color: clamped, alpha: alpha)
+            }
+            alpha = min(alpha + 0.05, 1)
+        }
+        return HudOverlayResolvedColor(color: clamped, alpha: 1)
     }
 }
 

@@ -1410,4 +1410,55 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
             theme.borderStrokeWidth(
                 requested: .infinity, isTransparent: true), 0)
     }
+
+    func testHudOverlayBorderAlphaEscalation1983() {
+        let surface = LinkpointRGB(red: 0.9, green: 0.9, blue: 0.9)
+        let border = HudOverlayBorderPolicy.border(
+            base: .black, requestedAlpha: 0.3, surface: surface,
+            surfaceAlpha: 0.95, highContrast: false)
+        XCTAssertGreaterThan(border.alpha, 0.3)
+        XCTAssertLessThanOrEqual(border.alpha, 1)
+        for bg in HudOverlayBorderPolicy.backgrounds(
+            surface: surface, surfaceAlpha: 0.95) {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.compositedContrastRatio(
+                    border.color, alpha: border.alpha, over: bg),
+                ColorContrast.wcagAAChrome)
+        }
+        // High contrast and glass-off force opaque.
+        XCTAssertEqual(
+            HudOverlayBorderPolicy.border(
+                base: .black, requestedAlpha: 0.3, surface: surface,
+                surfaceAlpha: 0.95, highContrast: true).alpha, 1)
+        XCTAssertEqual(
+            HudOverlayBorderPolicy.border(
+                base: .black, requestedAlpha: 0.3, surface: surface,
+                surfaceAlpha: 0.95, highContrast: false,
+                glassEnabled: false).alpha, 1)
+        // Recessed targets chrome+0.15: never a lower alpha.
+        let recessed = HudOverlayBorderPolicy.border(
+            base: .black, requestedAlpha: 0.3, surface: surface,
+            surfaceAlpha: 0.95, highContrast: false, recessed: true)
+        XCTAssertGreaterThanOrEqual(recessed.alpha, border.alpha)
+        // Already-opaque surface: single background, no scene split.
+        XCTAssertEqual(
+            HudOverlayBorderPolicy.backgrounds(
+                surface: surface, surfaceAlpha: 1).count, 1)
+        // Content floor: HC result meets 7:1 on both scenes.
+        let content = HudOverlayBorderPolicy.content(
+            base: LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5),
+            surface: surface, surfaceAlpha: 0.95, highContrast: true)
+        for bg in HudOverlayBorderPolicy.backgrounds(
+            surface: surface, surfaceAlpha: 0.95) {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(content, bg),
+                ColorContrast.wcagAAAText)
+        }
+        // Non-finite requested alpha never propagates.
+        let nanBorder = HudOverlayBorderPolicy.border(
+            base: .black, requestedAlpha: .nan, surface: surface,
+            surfaceAlpha: 0.95, highContrast: false)
+        XCTAssertTrue(nanBorder.alpha.isFinite)
+        XCTAssertGreaterThan(nanBorder.alpha, 0)
+    }
 }
