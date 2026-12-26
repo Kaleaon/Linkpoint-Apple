@@ -1047,4 +1047,52 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
         XCTAssertEqual(P.widthPt(
             sheetWidthPt: 390, spec: phone), 390)
     }
+
+    func testCompressedRailItemLayout1074() {
+        typealias P = CompressedRailItemLayoutPolicy
+        // Slot order never changes.
+        XCTAssertEqual(P.slotOrder, [
+            .leadingChrome, .icon, .label,
+            .trailingChrome])
+        for compressed in [true, false] {
+            // Vertical column, full-width label,
+            // two-line cap in both states.
+            XCTAssertTrue(P.isVerticalColumn(
+                isCompressed: compressed))
+            XCTAssertEqual(P.labelWidthFraction(
+                isCompressed: compressed), 1.0)
+            XCTAssertEqual(P.labelMaxLines(
+                isCompressed: compressed), 2)
+        }
+        // Android default icon sizes.
+        XCTAssertEqual(
+            P.iconSizePt(isCompressed: true), 18)
+        XCTAssertEqual(
+            P.iconSizePt(isCompressed: false), 20)
+        // Spacing: compressed 0 by default,
+        // uncompressed micro spacing, explicit
+        // compressed spacing honoured.
+        XCTAssertEqual(P.verticalSpacingPt(
+            isCompressed: true, microSpacingPt: 4), 0)
+        XCTAssertEqual(P.verticalSpacingPt(
+            isCompressed: false, microSpacingPt: 4), 4)
+        XCTAssertEqual(P.verticalSpacingPt(
+            isCompressed: true, microSpacingPt: 4,
+            compressedSpacingPt: 2), 2)
+        // Garbage spacing resolves to centered 0.
+        for bad in [CGFloat(0), -4, .nan, .infinity] {
+            XCTAssertEqual(P.verticalSpacingPt(
+                isCompressed: false,
+                microSpacingPt: bad), 0)
+            XCTAssertEqual(P.horizontalPaddingPt(
+                isCompressed: false,
+                microSpacingPt: bad), 0)
+        }
+        // Horizontal padding: 2 compressed,
+        // micro spacing otherwise.
+        XCTAssertEqual(P.horizontalPaddingPt(
+            isCompressed: true, microSpacingPt: 4), 2)
+        XCTAssertEqual(P.horizontalPaddingPt(
+            isCompressed: false, microSpacingPt: 4), 4)
+    }
 }

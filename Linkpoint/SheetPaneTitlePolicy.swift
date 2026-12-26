@@ -1647,3 +1647,122 @@ enum AreaSearchBuildStudioLayoutPolicy {
             twoColumn: spec.twoColumn)
     }
 }
+
+
+// MARK: - Compressed rail item layout (c1074)
+//
+// Android 60f20b47 (in 575aa526..9472e7e8, the
+// 93-commit viewer-host/compressed-rail merge
+// train): ShellVerticalRailItemColumn/Content
+// unify every narrow-rail shell so a compressed
+// rail item stays a centered vertical column --
+// optional leading chrome, badged icon, centered
+// label, optional trailing chrome -- instead of
+// flipping to a horizontal icon-beside-label row
+// that starves the label of the inner rail
+// width. The iOS audit found no compressed-rail
+// seam (no isCompressed/compressionPass rail
+// state; DesignPackShells railItem hosts carry
+// no compression contract), and the Android
+// RecentPeople nil-UUID arm c481a28f is already
+// covered on iOS (s1962 routed the three recent
+// row identifiers; the detail panel identifiers
+// are static, and GridSearchView has no person
+// row identifiers), so this lands the pure
+// layout contract: touch, single-window,
+// safe-area rail in iOS parameters. Host wiring
+// (a compression state feeding the railItem
+// hosts, never a macOS window copy) stays owed,
+// never faked here.
+enum CompressedRailItemLayoutPolicy {
+    /// Vertical slot order, both states (Android
+    /// leadingChrome, icon, label, trailingChrome;
+    /// the chrome slots are optional, the order
+    /// never changes and never goes horizontal).
+    enum Slot: String, Equatable, CaseIterable {
+        case leadingChrome, icon, label
+        case trailingChrome
+    }
+
+    static var slotOrder: [Slot] { Slot.allCases }
+
+    /// The item is a vertical column in both
+    /// states; compression never selects a
+    /// horizontal row (the defect 60f20b47
+    /// removed from Swiss/Winamp/Stargate/
+    /// Polished/M3 rail items).
+    static func isVerticalColumn(
+        isCompressed: Bool
+    ) -> Bool {
+        _ = isCompressed
+        return true
+    }
+
+    /// Label width as a fraction of the inner
+    /// rail width: full width in both states,
+    /// centered, so narrow-rail labels keep the
+    /// whole column instead of the remainder
+    /// beside an icon.
+    static func labelWidthFraction(
+        isCompressed: Bool
+    ) -> CGFloat {
+        _ = isCompressed
+        return 1.0
+    }
+
+    /// Default icon size in points (Android
+    /// ShellVerticalRailItemContent default
+    /// 18dp compressed / 20dp otherwise; shells
+    /// with their own chrome, e.g. Stargate
+    /// 15dp / Winamp 16dp, keep overriding).
+    static func iconSizePt(
+        isCompressed: Bool
+    ) -> CGFloat {
+        isCompressed ? 18 : 20
+    }
+
+    /// Label line cap, both states (Android
+    /// labelMaxLines 2, softWrap, ellipsis,
+    /// centered labelSmall).
+    static func labelMaxLines(
+        isCompressed: Bool
+    ) -> Int {
+        _ = isCompressed
+        return 2
+    }
+
+    /// Resolved vertical spacing in points:
+    /// compressed defaults to 0, uncompressed to
+    /// the density micro spacing; a non-positive
+    /// or non-finite spacing resolves to 0, which
+    /// is Android's Arrangement.Center arm (a
+    /// spacedBy(0) and Center lay out the same
+    /// centered column here).
+    static func verticalSpacingPt(
+        isCompressed: Bool,
+        microSpacingPt: CGFloat,
+        compressedSpacingPt: CGFloat = 0
+    ) -> CGFloat {
+        let raw = isCompressed
+            ? compressedSpacingPt : microSpacingPt
+        guard raw.isFinite, raw > 0 else { return 0 }
+        return raw
+    }
+
+    /// Shared-helper horizontal padding in
+    /// points: 2 compressed (Android M3 rail
+    /// item and Polished compressed arm),
+    /// otherwise the density micro spacing;
+    /// garbage micro spacing resolves to 0 rather
+    /// than inventing padding.
+    static func horizontalPaddingPt(
+        isCompressed: Bool,
+        microSpacingPt: CGFloat
+    ) -> CGFloat {
+        if isCompressed { return 2 }
+        guard microSpacingPt.isFinite,
+              microSpacingPt > 0
+        else { return 0 }
+        return microSpacingPt
+    }
+}
