@@ -627,3 +627,174 @@ final class ColdStartCue1936Tests: XCTestCase {
         XCTAssertTrue(stop(uiSoundsOn: false, uiVolume: 0.0))
     }
 }
+
+/// Session 1994 -- audioCombinedClickable +
+/// horizontal strip (Android 955b3528).
+final class AudioCombinedClickablePolicyTests:
+    XCTestCase {
+    func testValidChipPlan() {
+        let plan = AudioCombinedClickablePolicy.plan(
+            clickLabel: " Select Yes ",
+            longClickLabel: "Pin Yes",
+            hasLongClickHandler: true)
+        XCTAssertTrue(plan.isValid)
+        XCTAssertEqual(plan.clickLabel, "Select Yes")
+        XCTAssertEqual(plan.longClickLabel, "Pin Yes")
+        XCTAssertTrue(plan.longClickHandlerAttached)
+        XCTAssertTrue(
+            plan.registersLongClickCustomAction)
+        XCTAssertEqual(plan.clickCue, .buttonTap)
+        XCTAssertNil(plan.doubleClickCue)
+        XCTAssertEqual(plan.longClickCue, .buttonTap)
+        XCTAssertTrue(plan.systemLongPressHaptic)
+    }
+
+    func testBlankLabelsInvalid() {
+        XCTAssertEqual(
+            AudioCombinedClickablePolicy.plan(
+                clickLabel: "  ").invalidReason,
+            .blankClickLabel)
+        XCTAssertEqual(
+            AudioCombinedClickablePolicy.plan(
+                clickLabel: "Select Yes",
+                longClickLabel: nil,
+                hasLongClickHandler: true)
+                .invalidReason,
+            .blankLongClickLabel)
+        XCTAssertEqual(
+            AudioCombinedClickablePolicy.plan(
+                clickLabel: "Select Yes",
+                longClickLabel: " ",
+                hasLongClickHandler: true)
+                .invalidReason,
+            .blankLongClickLabel)
+    }
+
+    func testNoLongHandlerDropsLabelAndGesture() {
+        let plan = AudioCombinedClickablePolicy.plan(
+            clickLabel: "Run macro Wave",
+            longClickLabel: "Delete Wave",
+            hasLongClickHandler: false)
+        XCTAssertTrue(plan.isValid)
+        XCTAssertNil(plan.longClickLabel)
+        XCTAssertFalse(plan.longClickHandlerAttached)
+        XCTAssertFalse(
+            plan.registersLongClickCustomAction)
+        XCTAssertNil(plan.longClickCue)
+        XCTAssertFalse(plan.systemLongPressHaptic)
+    }
+
+    func testDisabledDropsCustomActionOnly() {
+        let plan = AudioCombinedClickablePolicy.plan(
+            clickLabel: "Select Yes",
+            enabled: false,
+            longClickLabel: "Pin Yes",
+            hasLongClickHandler: true)
+        XCTAssertTrue(plan.isValid)
+        XCTAssertTrue(plan.longClickHandlerAttached)
+        XCTAssertFalse(
+            plan.registersLongClickCustomAction)
+    }
+
+    func testCueAndHapticArms() {
+        let plan = AudioCombinedClickablePolicy.plan(
+            clickLabel: "Select Yes",
+            longClickLabel: "Pin Yes",
+            hasLongClickHandler: true,
+            hasDoubleClickHandler: true,
+            hapticsEnabled: false,
+            sound: .selectionTick,
+            longClickSoundOverride: .toggleOn,
+            hasHapticEffect: true)
+        XCTAssertEqual(plan.clickCue, .selectionTick)
+        XCTAssertEqual(
+            plan.doubleClickCue, .selectionTick)
+        XCTAssertEqual(plan.longClickCue, .toggleOn)
+        XCTAssertTrue(plan.hapticEffectOnClick)
+        XCTAssertTrue(plan.hapticEffectOnDoubleClick)
+        XCTAssertFalse(plan.systemLongPressHaptic)
+        let quiet = AudioCombinedClickablePolicy.plan(
+            clickLabel: "Select Yes",
+            longClickLabel: "Pin Yes",
+            hasLongClickHandler: true,
+            sound: nil)
+        XCTAssertNil(quiet.clickCue)
+        XCTAssertNil(quiet.longClickCue)
+        let silencedLong =
+            AudioCombinedClickablePolicy.plan(
+                clickLabel: "Select Yes",
+                longClickLabel: "Pin Yes",
+                hasLongClickHandler: true,
+                longClickSoundSilenced: true)
+        XCTAssertEqual(silencedLong.clickCue, .buttonTap)
+        XCTAssertNil(silencedLong.longClickCue)
+    }
+
+    func testStripPlanAndBringIntoView() {
+        let strip = HorizontalScrollStripPolicy
+            .stripPlan()
+        XCTAssertTrue(strip.childrenInsideStrip)
+        XCTAssertTrue(
+            strip.sharedControlsAutoBringIntoView)
+        XCTAssertTrue(strip.customFocusableMustAttach)
+        XCTAssertTrue(strip.centersChildrenVertically)
+        func bring(
+            enabled: Bool = true,
+            focus: Bool = true,
+            placed: Bool = true,
+            width: Double = 80,
+            height: Double = 48
+        ) -> Bool {
+            HorizontalScrollStripPolicy
+                .shouldBringIntoView(
+                    enabled: enabled,
+                    hasFocus: focus,
+                    isPlaced: placed,
+                    widthPt: width,
+                    heightPt: height)
+        }
+        XCTAssertTrue(bring())
+        XCTAssertFalse(bring(enabled: false))
+        XCTAssertFalse(bring(focus: false))
+        XCTAssertFalse(bring(placed: false))
+        XCTAssertFalse(bring(width: 0))
+        XCTAssertFalse(bring(height: -1))
+        XCTAssertFalse(bring(width: .nan))
+        XCTAssertFalse(bring(height: .infinity))
+    }
+
+    func testScriptDialogChipLabelsAndIds() {
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .selectButtonLabel("Yes"),
+            "Select Yes")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .runMacroLabel("Wave"),
+            "Run macro Wave")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .buttonIdentifier(wireIndex: 3),
+            "script_dialog_button_3")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .macroChipIdentifier(index: 0),
+            "script_dialog_macro_chip_0")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .pinnedChipIdentifier(wireIndex: 2),
+            "script_dialog_pinned_chip_2")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .macroRowIdentifier,
+            "script_dialog_macro_row")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .pinnedRowIdentifier,
+            "script_dialog_pinned_row")
+        XCTAssertEqual(
+            ScriptDialogShortcutChipPolicy
+                .minChipHeightPt,
+            48)
+    }
+}

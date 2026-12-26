@@ -603,3 +603,222 @@ struct ColdStartCueSlot<Payload> {
         cancel()
     }
 }
+
+/// Audio-aware combined click (session 1994;
+/// Android 955b3528 migrating script-dialog chips
+/// to `Modifier.audioCombinedClickable`, defined
+/// in LinkpointUiAudio.kt at 33abd6b1).
+///
+/// Android contract, verbatim where it is a rule:
+/// - `onClickLabel` is required and non-blank;
+///   a long-click handler requires a non-blank
+///   `onLongClickLabel` (Android `require` throws;
+///   iOS returns an invalid plan instead of
+///   crashing a chip row).
+/// - Role defaults to Button and is never nil.
+/// - No long-click handler means no long-click
+///   label is exposed and no long-press gesture
+///   is attached, so drag gestures are not
+///   intercepted (Android preserves
+///   `onLongClick = null`).
+/// - The long-click secondary action is also
+///   registered as a named accessibility custom
+///   action, but only while enabled, so
+///   VoiceOver / hardware-keyboard users can
+///   invoke it without a timed touch gesture.
+/// - Cue order: click and double-click play
+///   `sound` (default button tap, nil = quiet)
+///   plus the optional haptic effect, then the
+///   handler; long-click plays `longClickSound`
+///   (defaulting to `sound`) with NO haptic
+///   effect, then the handler. The system
+///   long-press haptic is
+///   `hapticFeedbackEnabled && hapticsEnabled`.
+/// Host wiring (SwiftUI `onTapGesture` count 1/2,
+/// `onLongPressGesture`, `accessibilityAction`
+/// named, cue player + haptic performer) is the
+/// follow-up; this policy decides the plan.
+enum AudioCombinedClickablePolicy {
+    enum InvalidReason: Equatable {
+        case blankClickLabel
+        case blankLongClickLabel
+    }
+
+    struct Plan: Equatable {
+        var invalidReason: InvalidReason?
+        /// Trimmed labels; long label is nil when
+        /// no handler is attached, whatever the
+        /// caller supplied (Android parity).
+        var clickLabel: String?
+        var longClickLabel: String?
+        var longClickHandlerAttached: Bool
+        /// Named accessibility custom action for
+        /// the long-click (enabled + handler only).
+        var registersLongClickCustomAction: Bool
+        var clickCue: UiInteractionCue?
+        var doubleClickCue: UiInteractionCue?
+        var longClickCue: UiInteractionCue?
+        /// Haptic effect fires on click and
+        /// double-click, never on long-click.
+        var hapticEffectOnClick: Bool
+        var hapticEffectOnDoubleClick: Bool
+        var systemLongPressHaptic: Bool
+        var isValid: Bool { invalidReason == nil }
+    }
+
+    private static func trimmed(
+        _ label: String?
+    ) -> String? {
+        guard let label else { return nil }
+        let value = label.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+
+    static func plan(
+        clickLabel: String,
+        enabled: Bool = true,
+        longClickLabel: String? = nil,
+        hasLongClickHandler: Bool = false,
+        hasDoubleClickHandler: Bool = false,
+        hapticFeedbackEnabled: Bool = true,
+        hapticsEnabled: Bool = true,
+        sound: UiInteractionCue? = .buttonTap,
+        longClickSoundOverride: UiInteractionCue? = nil,
+        longClickSoundSilenced: Bool = false,
+        hasHapticEffect: Bool = false
+    ) -> Plan {
+        let click = trimmed(clickLabel)
+        let long = hasLongClickHandler
+            ? trimmed(longClickLabel) : nil
+        let invalid: InvalidReason? =
+            click == nil ? .blankClickLabel
+            : (hasLongClickHandler && long == nil
+                ? .blankLongClickLabel : nil)
+        let longCue: UiInteractionCue? =
+            longClickSoundSilenced ? nil
+            : (longClickSoundOverride ?? sound)
+        return Plan(
+            invalidReason: invalid,
+            clickLabel: click,
+            longClickLabel: long,
+            longClickHandlerAttached:
+                hasLongClickHandler,
+            registersLongClickCustomAction:
+                enabled && hasLongClickHandler
+                && invalid == nil,
+            clickCue: sound,
+            doubleClickCue:
+                hasDoubleClickHandler ? sound : nil,
+            longClickCue:
+                hasLongClickHandler ? longCue : nil,
+            hapticEffectOnClick: hasHapticEffect,
+            hapticEffectOnDoubleClick:
+                hasDoubleClickHandler
+                && hasHapticEffect,
+            systemLongPressHaptic:
+                hasLongClickHandler
+                && hapticFeedbackEnabled
+                && hapticsEnabled)
+    }
+}
+
+/// Focus-safe horizontal strip (session 1994;
+/// Android `LinkpointHorizontalScrollStrip` +
+/// `linkpointBringIntoViewOnFocus` in
+/// AccessibleControls.kt, seven strips migrated
+/// by 955b3528). Children inside the strip know
+/// they are inside one, so shared controls
+/// auto-attach bring-into-view on focus; custom
+/// focusable children must attach it themselves.
+/// Bring-into-view fires only on focus gain
+/// while placed with a non-zero size, and a
+/// not-yet-placed scroll parent failure is
+/// swallowed, never surfaced. iOS host: a
+/// horizontal `ScrollView` + `ScrollViewReader`
+/// scrolling the focused chip id into view;
+/// VoiceOver / hardware-keyboard focus is the
+/// trigger, touch drag never is.
+enum HorizontalScrollStripPolicy {
+    struct StripPlan: Equatable {
+        /// Environment flag for children
+        /// (Android `LocalInsideHorizontalScrollStrip`).
+        var childrenInsideStrip: Bool
+        var sharedControlsAutoBringIntoView: Bool
+        var customFocusableMustAttach: Bool
+        /// Android default vertical alignment.
+        var centersChildrenVertically: Bool
+    }
+
+    static func stripPlan() -> StripPlan {
+        StripPlan(
+            childrenInsideStrip: true,
+            sharedControlsAutoBringIntoView: true,
+            customFocusableMustAttach: true,
+            centersChildrenVertically: true)
+    }
+
+    /// Android guard verbatim: enabled, focus
+    /// gained, placed, attached size > 0 both
+    /// axes. Non-finite sizes never scroll.
+    static func shouldBringIntoView(
+        enabled: Bool = true,
+        hasFocus: Bool,
+        isPlaced: Bool,
+        widthPt: Double,
+        heightPt: Double
+    ) -> Bool {
+        enabled && hasFocus && isPlaced
+            && widthPt.isFinite && heightPt.isFinite
+            && widthPt > 0 && heightPt > 0
+    }
+}
+
+/// Script-dialog shortcut chips (session 1994;
+/// Android 955b3528): the click labels the
+/// migration added, chip identifiers, and the
+/// 48 pt minimum chip height. English
+/// fallbacks verbatim; xcstrings keys are
+/// Android's string names.
+enum ScriptDialogShortcutChipPolicy {
+    static let selectButtonLabelKey =
+        "script_dialog_select_button_cd"
+    static let runMacroLabelKey =
+        "script_dialog_run_macro_cd"
+    static let minChipHeightPt: Double = 48
+
+    static func selectButtonLabel(
+        _ name: String
+    ) -> String {
+        "Select \(name)"
+    }
+
+    static func runMacroLabel(
+        _ name: String
+    ) -> String {
+        "Run macro \(name)"
+    }
+
+    static func buttonIdentifier(
+        wireIndex: Int
+    ) -> String {
+        "script_dialog_button_\(wireIndex)"
+    }
+
+    static func macroChipIdentifier(
+        index: Int
+    ) -> String {
+        "script_dialog_macro_chip_\(index)"
+    }
+
+    static func pinnedChipIdentifier(
+        wireIndex: Int
+    ) -> String {
+        "script_dialog_pinned_chip_\(wireIndex)"
+    }
+
+    static let macroRowIdentifier =
+        "script_dialog_macro_row"
+    static let pinnedRowIdentifier =
+        "script_dialog_pinned_row"
+}
