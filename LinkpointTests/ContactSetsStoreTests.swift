@@ -540,4 +540,71 @@ final class TeleportDefaultMessageLabelsTests: XCTestCase {
             "TP please"
         )
     }
+
+    // Session 1975 (Android c15dd273): the nil UUID is
+    // no contact-set identity -- dropped from members
+    // at init and on decode, never invited, never
+    // aliased; partial-zero ids are real and kept.
+    func testNilUUIDIsNoContactSetIdentity1975() throws {
+        let nilId = try XCTUnwrap(UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000"))
+        let real = try XCTUnwrap(UUID(
+            uuidString: "123e4567-e89b-12d3-a456-426614174000"))
+        let partial = try XCTUnwrap(UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001"))
+        XCTAssertTrue(ContactSet.isNilUUID(nilId))
+        XCTAssertFalse(ContactSet.isNilUUID(partial))
+        XCTAssertFalse(ContactSet.isNilUUID(real))
+        XCTAssertEqual(
+            ContactSet.deduplicated(
+                [nilId, real, nilId, partial, real]),
+            [real, partial])
+        let set = ContactSet(
+            name: "Crew", memberIds: [nilId, real, partial])
+        XCTAssertEqual(set.memberIds, [real, partial])
+        XCTAssertFalse(set.contains(nilId))
+        let selection = ContactSetsPolicy.conferenceSelection(
+            forSet: set)
+        XCTAssertEqual(selection.participantIds, [real, partial])
+        XCTAssertEqual(selection.totalEligibleCount, 2)
+        let json = "{\"colorHex\":123,"
+            + "\"id\":\"123e4567-e89b-12d3-a456-426614174001\","
+            + "\"memberIds\":[\"00000000-0000-0000-0000-000000000000\","
+            + "\"123e4567-e89b-12d3-a456-426614174000\","
+            + "\"00000000-0000-0000-0000-000000000001\"],"
+            + "\"name\":\"Crew\","
+            + "\"updatedAt\":\"2026-12-25T00:00:00Z\"}"
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decoded = try decoder.decode(
+            ContactSet.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.memberIds, [real, partial])
+        XCTAssertEqual(decoded.colorHex, 0xFF00_007B)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let roundTrip = try decoder.decode(
+            ContactSet.self, from: encoder.encode(decoded))
+        XCTAssertEqual(roundTrip, decoded)
+    }
+
+    @MainActor
+    func testStoreRefusesNilMemberAndAlias1975() throws {
+        let root = try makeTempRoot()
+        let nilId = try XCTUnwrap(UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000"))
+        let real = try XCTUnwrap(UUID(
+            uuidString: "123e4567-e89b-12d3-a456-426614174000"))
+        let store = ContactSetsStore(rootDirectory: root)
+        store.setAccount(
+            gridKey: "agni", accountName: "Alice Resident")
+        let set = try XCTUnwrap(store.createSet(
+            name: "Crew", initialMembers: [nilId, real]))
+        XCTAssertEqual(set.memberIds, [real])
+        XCTAssertFalse(store.addMember(nilId, toSet: set.id))
+        XCTAssertFalse(store.toggleMember(nilId, inSet: set.id))
+        XCTAssertFalse(store.isMember(nilId, ofSet: set.id))
+        store.setAlias("Nobody", for: nilId)
+        XCTAssertNil(store.alias(for: nilId))
+        XCTAssertTrue(store.aliases.isEmpty)
+    }
 }

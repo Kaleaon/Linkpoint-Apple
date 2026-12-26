@@ -66,13 +66,56 @@ struct ContactSet: Identifiable, Codable, Equatable, Sendable {
         memberIds.contains(residentId)
     }
 
+    /// Session 1975 (Android c15dd273 storedIdentityUuid):
+    /// the nil UUID is no identity. As a set member it
+    /// sat invisibly in the member list (no friend row
+    /// can deselect it), inflated the member count and
+    /// was saved back on every edit; as an alias key it
+    /// named the nil agent. Partial-zero UUIDs are
+    /// real ids and are kept.
+    static func isNilUUID(_ id: UUID) -> Bool {
+        id.uuidString.lowercased()
+            == "00000000-0000-0000-0000-000000000000"
+    }
+
     static func deduplicated(_ ids: [UUID]) -> [UUID] {
         var seen: Set<UUID> = []
         var result: [UUID] = []
-        for id in ids where seen.insert(id).inserted {
+        for id in ids
+        where !isNilUUID(id) && seen.insert(id).inserted {
             result.append(id)
         }
         return result
+    }
+
+    // Session 1975: synthesized Codable bypassed init,
+    // so a persisted nil member (and a colour without
+    // its alpha byte) decoded straight back in. Decode
+    // through the same sanitisation as init; the wire
+    // shape is unchanged.
+    private enum CodingKeys: String, CodingKey {
+        case id, name, colorHex, memberIds, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(
+            keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        colorHex = try container.decode(
+            UInt32.self, forKey: .colorHex) | 0xFF00_0000
+        memberIds = Self.deduplicated(
+            try container.decode([UUID].self, forKey: .memberIds))
+        updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(colorHex, forKey: .colorHex)
+        try container.encode(memberIds, forKey: .memberIds)
+        try container.encode(updatedAt, forKey: .updatedAt)
     }
 }
 
@@ -238,6 +281,9 @@ enum ContactSetsPolicy {
         var seen: Set<UUID> = []
         var eligible: [UUID] = []
         for id in set.memberIds {
+            // Session 1975: never invite the nil agent,
+            // even if memberIds was mutated directly.
+            if ContactSet.isNilUUID(id) { continue }
             if let selfId, id == selfId { continue }
             guard seen.insert(id).inserted else { continue }
             eligible.append(id)
@@ -448,7 +494,13 @@ final class ContactSetsStore {
         var decodedAliases: [UUID: String] = [:]
         for (rawId, rawAlias) in snapshot.aliases {
             let trimmed = rawAlias.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let uuid = UUID(uuidString: rawId), !trimmed.isEmpty {
+            // Session 1975 (Android storedIdentityUuid):
+            // trim, then nil/blank/garbage alias keys
+            // identify nobody; partial-zero keys keep.
+            let trimmedId = rawId.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+            if let uuid = UUID(uuidString: trimmedId),
+               !ContactSet.isNilUUID(uuid), !trimmed.isEmpty {
                 decodedAliases[uuid] = trimmed
             }
         }
@@ -532,6 +584,8 @@ final class ContactSetsStore {
 
     @discardableResult
     func addMember(_ residentId: UUID, toSet setId: UUID, now: Date = Date()) -> Bool {
+        // Session 1975: the nil UUID is no member.
+        guard !ContactSet.isNilUUID(residentId) else { return false }
         guard let index = sets.firstIndex(where: { $0.id == setId }) else {
             return false
         }
@@ -608,6 +662,13 @@ final class ContactSetsStore {
     }
 
     func setAlias(_ alias: String?, for residentId: UUID) {
+        // Session 1975: no alias for the nil agent;
+        // clearing also drops any legacy nil entry.
+        if ContactSet.isNilUUID(residentId) {
+            aliases.removeValue(forKey: residentId)
+            persist()
+            return
+        }
         let trimmed = alias?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty {
             aliases.removeValue(forKey: residentId)
@@ -650,7 +711,7 @@ final class ContactSetsStore {
             return
         }
         var serializedAliases: [String: String] = [:]
-        for (id, value) in aliases {
+        for (id, value) in aliases where !ContactSet.isNilUUID(id) {
             let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty {
                 serializedAliases[id.uuidString.lowercased()] = trimmed
