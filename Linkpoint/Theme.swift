@@ -2785,3 +2785,55 @@ enum InteractiveBorderStrokePolicy {
             && anyExtraBelowMinRatio
     }
 }
+
+/// Session 1969 (iOS): tab / segmented-item / chip
+/// interactive hover-press border gate, mirroring
+/// Android PR #5143 (`shouldDrawInteractiveBorder
+/// ForTabStyle` + the ThemedChip `drawBorder =
+/// false` arm). Borderless editorial styles
+/// (SegStyle.text / .pivot) and beveled chrome
+/// themes rely on fill-only state overlays, so
+/// pointer interaction never paints a four-sided
+/// box border around hairline or beveled tabs;
+/// only the filled segmented style strokes, and
+/// only when neither bevel family is active.
+/// Chips never stroke an interactive border at
+/// all (Android also re-shapes the chip overlay
+/// to its hairline tokens; the shape itself is a
+/// host value on iOS). The segmented selector
+/// takes the same gate as the tab bar -- Android
+/// #5143 wired the selector's interactive state
+/// through this exact predicate, so the two
+/// surfaces can never drift apart.
+///
+/// iOS parameters: hover exists only with a
+/// pointer (iPad trackpad/mouse); on touch the
+/// same gate governs the press overlay. Single
+/// window, safe-area chrome; no macOS window
+/// copy. Host wiring -- tab/segmented/chip hosts
+/// consulting this gate before stroking their
+/// hover/press overlay -- stays owed, never
+/// faked. UNVERIFIED-ON-APPLE.
+enum TabInteractiveBorderPolicy {
+    enum Surface: Equatable {
+        case tab
+        case segmentedItem
+        case chip
+    }
+
+    static func shouldDraw(
+        surface: Surface,
+        segStyle: SegStyle,
+        isRetroBevel: Bool,
+        isSkeuomorphBevel: Bool
+    ) -> Bool {
+        switch surface {
+        case .chip:
+            return false
+        case .tab, .segmentedItem:
+            return segStyle == .fill
+                && !isRetroBevel
+                && !isSkeuomorphBevel
+        }
+    }
+}

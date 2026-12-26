@@ -1095,4 +1095,47 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
         XCTAssertEqual(P.horizontalPaddingPt(
             isCompressed: false, microSpacingPt: 4), 4)
     }
+
+    func testTabInteractiveBorder1969() {
+        typealias P = TabInteractiveBorderPolicy
+        // Only the filled style strokes, and only
+        // with neither bevel family active; tab
+        // and segmented item share the gate.
+        for surface in [P.Surface.tab, .segmentedItem] {
+            XCTAssertTrue(P.shouldDraw(
+                surface: surface, segStyle: .fill,
+                isRetroBevel: false,
+                isSkeuomorphBevel: false))
+            for style in [SegStyle.text, .pivot] {
+                XCTAssertFalse(P.shouldDraw(
+                    surface: surface, segStyle: style,
+                    isRetroBevel: false,
+                    isSkeuomorphBevel: false))
+            }
+            XCTAssertFalse(P.shouldDraw(
+                surface: surface, segStyle: .fill,
+                isRetroBevel: true,
+                isSkeuomorphBevel: false))
+            XCTAssertFalse(P.shouldDraw(
+                surface: surface, segStyle: .fill,
+                isRetroBevel: false,
+                isSkeuomorphBevel: true))
+            XCTAssertFalse(P.shouldDraw(
+                surface: surface, segStyle: .fill,
+                isRetroBevel: true,
+                isSkeuomorphBevel: true))
+        }
+        // Chips never stroke, whatever the style
+        // or bevel state.
+        for style in SegStyle.allCases {
+            for retro in [true, false] {
+                for skeuo in [true, false] {
+                    XCTAssertFalse(P.shouldDraw(
+                        surface: .chip, segStyle: style,
+                        isRetroBevel: retro,
+                        isSkeuomorphBevel: skeuo))
+                }
+            }
+        }
+    }
 }
