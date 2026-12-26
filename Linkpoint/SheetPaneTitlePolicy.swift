@@ -3539,3 +3539,130 @@ extension PhototoolsPinnedFooterPolicy {
             gapPt: inputs.gapPt)
     }
 }
+
+// MARK: - Session 2014: material editor compact rows
+//
+// Android ef414c6e (in 8ac415b3..93baec5f ahead 38):
+// MaterialEditorDialog gains safe-area + IME insets
+// and adaptive compact rows. iOS has no
+// material_editor_dialog host (code search 0; the
+// docked material panel is a selector that opens
+// Build Studio), so this lands the layout verdict
+// the editor host will consume, in iOS parameters
+// (touch, single-window, safe areas, Dynamic Type
+// effective scale, software keyboard). Header
+// stacking reuses the s1947 entity-header rule
+// (window/pane < 360 pt or effective scale >= 1.5);
+// the Save As / Save action row stacks vertically
+// only under ultra-compact or container < 312 pt,
+// so at 320 pt the header stacks while the actions
+// stay side-by-side equal width. Colour swatches
+// use the two-column grid rule (container < 340 pt
+// or scale >= 1.5 collapses to one column; unknown
+// container width collapses too, verbatim Android
+// shouldUseSingleColumnLayout). Alpha-mode and
+// UV-slot chip rows wrap (flow, 8/8) instead of a
+// fixed row. Content insets never double-count:
+// bottom is max(safe-area bottom, keyboard height).
+// UNVERIFIED-ON-APPLE.
+enum MaterialEditorCompactLayoutPolicy {
+    static let ultraCompactWidthBreakpointPt: CGFloat = 360
+    static let actionRowStackWidthPt: CGFloat = 312
+    static let swatchMinTwoColumnWidthPt: CGFloat = 340
+    static let largeFontThreshold: CGFloat = 1.5
+    static let headerHorizontalPaddingPt: CGFloat = 12
+    static let headerVerticalPaddingPt: CGFloat = 10
+    static let headerSpacingPt: CGFloat = 8
+    static let closeTargetPt: CGFloat = 48
+    static let actionMinHeightPt: CGFloat = 48
+    static let swatchSpacingPt: CGFloat = 12
+    static let flowRowSpacingPt: CGFloat = 8
+    static let textureRowMinHeightPt: CGFloat = 56
+    static let textureRowVerticalPaddingPt: CGFloat = 4
+    static let textureThumbPt: CGFloat = 44
+    static let textureRowHorizontalSpacingPt: CGFloat = 12
+    static let textureRowVerticalSpacingPt: CGFloat = 8
+    static let textureRowTrailingSpacingPt: CGFloat = 8
+    static let contentIdentifier = "material_editor_content"
+    static let dialogIdentifier = "material_editor_dialog"
+
+    struct Verdict: Equatable {
+        let isUltraCompact: Bool
+        let stackHeaderActions: Bool
+        let stackActionRowVertically: Bool
+        let swatchColumns: Int
+        let alphaModeRowWraps: Bool
+        let uvSlotRowWraps: Bool
+    }
+
+    private static func isNarrow(
+        _ widthPt: CGFloat?, below limit: CGFloat
+    ) -> Bool {
+        widthPt.map {
+            $0.isFinite && $0 > 0 && $0 < limit
+        } ?? false
+    }
+
+    static func verdict(
+        windowWidthPt: CGFloat?,
+        containerWidthPt: CGFloat?,
+        effectiveFontScale: CGFloat?
+    ) -> Verdict {
+        let largeFont = effectiveFontScale.map {
+            $0.isFinite && $0 >= largeFontThreshold
+        } ?? false
+        let ultra = isNarrow(
+            windowWidthPt,
+            below: ultraCompactWidthBreakpointPt)
+            || largeFont
+        // Android grid rule: an unmeasured container
+        // sanitises to 0 and collapses to one column,
+        // unlike the header garbage rule above.
+        let safeContainer = containerWidthPt.flatMap {
+            $0.isFinite && $0 > 0 ? $0 : nil
+        } ?? 0
+        let singleColumn = safeContainer
+            < swatchMinTwoColumnWidthPt || largeFont
+        return Verdict(
+            isUltraCompact: ultra,
+            stackHeaderActions: ultra || isNarrow(
+                containerWidthPt,
+                below: ultraCompactWidthBreakpointPt),
+            stackActionRowVertically: ultra || isNarrow(
+                containerWidthPt,
+                below: actionRowStackWidthPt),
+            swatchColumns: singleColumn ? 1 : 2,
+            alphaModeRowWraps: true,
+            uvSlotRowWraps: true)
+    }
+
+    /// Safe-area + keyboard insets, no double count:
+    /// the keyboard already covers the home-indicator
+    /// area, so bottom is the max, never the sum.
+    /// Garbage insets sanitise to 0.
+    static func contentInsetsPt(
+        safeTopPt: CGFloat?,
+        safeBottomPt: CGFloat?,
+        keyboardHeightPt: CGFloat?
+    ) -> (top: CGFloat, bottom: CGFloat) {
+        func clean(_ value: CGFloat?) -> CGFloat {
+            value.flatMap {
+                $0.isFinite && $0 > 0 ? $0 : nil
+            } ?? 0
+        }
+        return (
+            top: clean(safeTopPt),
+            bottom: max(
+                clean(safeBottomPt),
+                clean(keyboardHeightPt)))
+    }
+
+    /// Texture-row clear button: only with an asset
+    /// assigned and the editor enabled (Android
+    /// `assetId != null && enabled`); browse always.
+    static func textureClearVisible(
+        hasAsset: Bool, enabled: Bool
+    ) -> Bool {
+        hasAsset && enabled
+    }
+}

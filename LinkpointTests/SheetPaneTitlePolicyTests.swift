@@ -3065,3 +3065,84 @@ final class DensityTokenLayoutHost2012Tests: XCTestCase {
                      captureMode: .photo))
     }
 }
+
+// Session 2014: material editor compact rows
+// (Android ef414c6e).
+final class MaterialEditorCompactLayoutPolicyTests:
+    XCTestCase {
+    private typealias P = MaterialEditorCompactLayoutPolicy
+
+    func testStandard360At1xStaysInline2014() {
+        let v = P.verdict(
+            windowWidthPt: 360, containerWidthPt: 360,
+            effectiveFontScale: 1.0)
+        XCTAssertFalse(v.isUltraCompact)
+        XCTAssertFalse(v.stackHeaderActions)
+        XCTAssertFalse(v.stackActionRowVertically)
+        XCTAssertEqual(v.swatchColumns, 2)
+        XCTAssertTrue(v.alphaModeRowWraps)
+        XCTAssertTrue(v.uvSlotRowWraps)
+    }
+
+    func testLargeFontStacksEverything2014() {
+        for scale in [CGFloat(1.5), 2.0] {
+            let v = P.verdict(
+                windowWidthPt: 360, containerWidthPt: 360,
+                effectiveFontScale: scale)
+            XCTAssertTrue(v.isUltraCompact)
+            XCTAssertTrue(v.stackHeaderActions)
+            XCTAssertTrue(v.stackActionRowVertically)
+            XCTAssertEqual(v.swatchColumns, 1)
+        }
+    }
+
+    func testUltraCompact320HeaderStacksActionsSideBySide2014() {
+        let v = P.verdict(
+            windowWidthPt: 320, containerWidthPt: 320,
+            effectiveFontScale: 1.0)
+        XCTAssertTrue(v.isUltraCompact)
+        XCTAssertTrue(v.stackHeaderActions)
+        // 320 >= 312: actions stay equal-width side
+        // by side even though the header stacked.
+        // Ultra-compact alone would stack them, so
+        // this pins the container arm only when the
+        // window is wide but the pane is 320.
+        let pane = P.verdict(
+            windowWidthPt: 800, containerWidthPt: 320,
+            effectiveFontScale: 1.0)
+        XCTAssertFalse(pane.isUltraCompact)
+        XCTAssertTrue(pane.stackHeaderActions)
+        XCTAssertFalse(pane.stackActionRowVertically)
+        XCTAssertEqual(pane.swatchColumns, 1)
+        let narrow = P.verdict(
+            windowWidthPt: 800, containerWidthPt: 311,
+            effectiveFontScale: 1.0)
+        XCTAssertTrue(narrow.stackActionRowVertically)
+    }
+
+    func testUnknownContainerAndInsets2014() {
+        let v = P.verdict(
+            windowWidthPt: nil, containerWidthPt: nil,
+            effectiveFontScale: nil)
+        XCTAssertFalse(v.stackHeaderActions)
+        XCTAssertFalse(v.stackActionRowVertically)
+        // Grid rule verbatim: unmeasured collapses.
+        XCTAssertEqual(v.swatchColumns, 1)
+        let insets = P.contentInsetsPt(
+            safeTopPt: 36, safeBottomPt: 48,
+            keyboardHeightPt: 280)
+        XCTAssertEqual(insets.top, 36)
+        XCTAssertEqual(insets.bottom, 280)
+        let noKeyboard = P.contentInsetsPt(
+            safeTopPt: nil, safeBottomPt: 48,
+            keyboardHeightPt: 0)
+        XCTAssertEqual(noKeyboard.top, 0)
+        XCTAssertEqual(noKeyboard.bottom, 48)
+        XCTAssertTrue(P.textureClearVisible(
+            hasAsset: true, enabled: true))
+        XCTAssertFalse(P.textureClearVisible(
+            hasAsset: true, enabled: false))
+        XCTAssertFalse(P.textureClearVisible(
+            hasAsset: false, enabled: true))
+    }
+}
