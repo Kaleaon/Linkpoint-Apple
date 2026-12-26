@@ -245,4 +245,54 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
         XCTAssertEqual(counts.totalCount, 110)
         XCTAssertEqual(counts.tabBadgeText, "99+")
     }
+
+    // s2021: Android 4f9d9589 calibrated badge fill.
+    func testShellTabBadgeSurfaceS2021() {
+        typealias P = ShellTabBadgeSurfacePolicy
+        // Glossy pack + glass on (Android test setup):
+        // verdict is still the opaque calibrated fill.
+        let glossy = P.verdict(
+            count: 1, microSpacingPt: 4,
+            glassEffectsEnabled: true,
+            decorativeSurfaceTreatment: true)
+        XCTAssertTrue(glossy.isVisible)
+        XCTAssertEqual(glossy.badgeText, "1")
+        XCTAssertEqual(glossy.fillAlpha, 1)
+        XCTAssertFalse(glossy.appliesSurfaceTreatment)
+        XCTAssertEqual(glossy.tonalElevationPt, 0)
+        XCTAssertEqual(glossy.shadowElevationPt, 0)
+        XCTAssertEqual(glossy.minWidthPt, 16)
+        XCTAssertEqual(glossy.minHeightPt, 16)
+        XCTAssertEqual(glossy.horizontalPaddingPt, 4)
+        XCTAssertEqual(glossy.verticalPaddingPt, 1)
+        // Glass/treatment inputs never change rendering.
+        let plain = P.verdict(
+            count: 1, microSpacingPt: 4,
+            glassEffectsEnabled: false,
+            decorativeSurfaceTreatment: false)
+        XCTAssertEqual(glossy, plain)
+        // Hidden at zero/negative; text caps at 99+.
+        XCTAssertFalse(P.verdict(
+            count: 0, microSpacingPt: 4,
+            glassEffectsEnabled: true,
+            decorativeSurfaceTreatment: true).isVisible)
+        XCTAssertNil(P.verdict(
+            count: -2, microSpacingPt: 4,
+            glassEffectsEnabled: false,
+            decorativeSurfaceTreatment: false).badgeText)
+        XCTAssertEqual(P.verdict(
+            count: 100, microSpacingPt: 4,
+            glassEffectsEnabled: false,
+            decorativeSurfaceTreatment: false).badgeText, "99+")
+        // Garbage microSpacing sanitises, minimum holds.
+        for bad in [Double.nan, .infinity, -4] {
+            let v = P.verdict(
+                count: 3, microSpacingPt: bad,
+                glassEffectsEnabled: true,
+                decorativeSurfaceTreatment: true)
+            XCTAssertEqual(v.horizontalPaddingPt, 0)
+            XCTAssertEqual(v.minWidthPt, 16)
+            XCTAssertEqual(v.fillAlpha, 1)
+        }
+    }
 }

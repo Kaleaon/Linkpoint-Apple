@@ -570,3 +570,79 @@ struct ChatReadCursorState: Equatable {
         return result
     }
 }
+
+// MARK: - Shell tab badge surface (s2021)
+
+// Android 4f9d9589 "Keep unread badge fill equal to
+// calibrated contrast color": ShellTabBadge now renders
+// ThemedSurface(role: .badge, applySurfaceTreatment:
+// false, tonalElevation: 0, shadowElevation: 0) so a
+// functional count shows the calibrated container /
+// content pair from resolveShellTabBadgeColors, never a
+// decorative glass/card gloss (its Robolectric test uses
+// the frutiger_aero pack with glass effects on and
+// samples the badge interior). iOS had badge text only
+// (ChatUnreadCounts485.badgeText) and no surface policy,
+// so a glossy/frosted host could wash the fill out.
+// This verdict is the iOS form: the host resolves the
+// calibrated pair, this policy pins how it is rendered.
+// Single-window touch parameters; the badge itself is
+// not a touch target (the tab is, >= 44 pt host-side).
+// UNVERIFIED-ON-APPLE.
+enum ShellTabBadgeSurfacePolicy {
+    /// Android defaultMinSize(16.dp, 16.dp).
+    static let minWidthPt: Double = 16
+    static let minHeightPt: Double = 16
+    /// Android inner Box vertical padding 1.dp;
+    /// horizontal padding is the density microSpacing
+    /// token, supplied by the host.
+    static let verticalPaddingPt: Double = 1
+
+    struct Verdict: Equatable {
+        /// Nil badge text hides the badge entirely.
+        var isVisible: Bool
+        var badgeText: String?
+        /// Fill is the calibrated opaque pair, alpha 1;
+        /// no glass, gloss, or card treatment over it.
+        var fillAlpha: Double
+        var appliesSurfaceTreatment: Bool
+        var tonalElevationPt: Double
+        var shadowElevationPt: Double
+        var minWidthPt: Double
+        var minHeightPt: Double
+        var horizontalPaddingPt: Double
+        var verticalPaddingPt: Double
+    }
+
+    /// `glassEffectsEnabled` and
+    /// `decorativeSurfaceTreatment` are accepted so the
+    /// host passes its resolved look through one call;
+    /// neither may change the verdict — that invariance
+    /// is the Android fix. A non-finite or negative
+    /// microSpacing token sanitises to 0 rather than
+    /// collapsing the badge below its 16 pt minimum.
+    static func verdict(
+        count: Int,
+        microSpacingPt: Double,
+        glassEffectsEnabled: Bool,
+        decorativeSurfaceTreatment: Bool
+    ) -> Verdict {
+        _ = glassEffectsEnabled
+        _ = decorativeSurfaceTreatment
+        let text = ChatUnreadCounts485.badgeText(for: count)
+        let horizontal = microSpacingPt.isFinite
+            && microSpacingPt > 0 ? microSpacingPt : 0
+        return Verdict(
+            isVisible: text != nil,
+            badgeText: text,
+            fillAlpha: 1,
+            appliesSurfaceTreatment: false,
+            tonalElevationPt: 0,
+            shadowElevationPt: 0,
+            minWidthPt: minWidthPt,
+            minHeightPt: minHeightPt,
+            horizontalPaddingPt: horizontal,
+            verticalPaddingPt: verticalPaddingPt
+        )
+    }
+}
