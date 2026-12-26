@@ -589,6 +589,30 @@ public enum RootMcpNavPolicy {
         isWorldTab && !isZen && width >= splitMinWidth && !enabled
     }
 
+    /// Desktop floaters host mounts on the WORLD tab outside pocket
+    /// mode in desktop-floaters split mode (Android ba2bfc4f
+    /// `shouldUseDesktopFloaters`). Zen is deliberately NOT an input:
+    /// the host stays mounted while Zen is active so floater state
+    /// survives Zen toggles; the viewport receives the real zen flag
+    /// and hides chrome itself. Contrast `useSplitCockpit`, which
+    /// unmounts in Zen.
+    public static func useDesktopFloaters(
+        isWorldTab: Bool, pocketModeEnabled: Bool,
+        isDesktopFloatersMode: Bool
+    ) -> Bool {
+        isWorldTab && !pocketModeEnabled && isDesktopFloatersMode
+    }
+
+    /// The desktop More modal inside the floaters host is suppressed
+    /// while Zen is active so Zen reveals the unobstructed viewport
+    /// (Android ba2bfc4f `shouldShowDesktopMoreModal`); the open flag
+    /// itself is untouched, so leaving Zen restores the modal.
+    public static func shouldShowDesktopMoreModal(
+        desktopMoreModalOpen: Bool, isZen: Bool
+    ) -> Bool {
+        desktopMoreModalOpen && !isZen
+    }
+
     /// Offers banner always (non-zen); AutoPilot/script banners skip RADAR.
     public static func showsSecondaryBanners(
         isZen: Bool, isRadarTab: Bool

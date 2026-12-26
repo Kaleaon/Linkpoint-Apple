@@ -159,6 +159,38 @@ final class McpControlTeleportUiPolicyTests: XCTestCase {
         XCTAssertFalse(RootMcpNavPolicy.showsSplitExpand(
             isWorldTab: false, isZen: false, width: 1024, enabled: false
         ))
+
+        // ba2bfc4f: floaters host stays mounted in Zen (no zen
+        // input); only tab / pocket / split mode gate it.
+        XCTAssertTrue(RootMcpNavPolicy.useDesktopFloaters(
+            isWorldTab: true, pocketModeEnabled: false,
+            isDesktopFloatersMode: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.useDesktopFloaters(
+            isWorldTab: false, pocketModeEnabled: false,
+            isDesktopFloatersMode: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.useDesktopFloaters(
+            isWorldTab: true, pocketModeEnabled: true,
+            isDesktopFloatersMode: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.useDesktopFloaters(
+            isWorldTab: true, pocketModeEnabled: false,
+            isDesktopFloatersMode: false
+        ))
+        // More modal suppressed in Zen, restored on exit.
+        XCTAssertTrue(RootMcpNavPolicy.shouldShowDesktopMoreModal(
+            desktopMoreModalOpen: true, isZen: false
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.shouldShowDesktopMoreModal(
+            desktopMoreModalOpen: true, isZen: true
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.shouldShowDesktopMoreModal(
+            desktopMoreModalOpen: false, isZen: false
+        ))
+        XCTAssertFalse(RootMcpNavPolicy.shouldShowDesktopMoreModal(
+            desktopMoreModalOpen: false, isZen: true
+        ))
     }
 
     func testPrefsPolicy() {
