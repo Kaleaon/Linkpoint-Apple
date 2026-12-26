@@ -66,6 +66,14 @@ public enum HoverHeightSyncPolicy {
     public static let hoverMax: Float = 3.0
     /// Rig-side resolved-hover clamp (AvatarRig, metres).
     public static let resolvedHoverLimit: Float = 3.0
+    /// Active-hover clamp, metres (Android MIN/MAX_HOVER_HEIGHT
+    /// -2/+2, extracted cycle 1089). Distinct from the touch
+    /// slider entry range above: slider/stepper/numeric hosts
+    /// keep nil-rejecting entry via clampedHover, while the
+    /// active/read path mirrors Android's shape handler, which
+    /// clamps the resolved value instead of rejecting it.
+    public static let activeHoverMin: Float = -2.0
+    public static let activeHoverMax: Float = 2.0
     /// AgentPreferences POST timeout (Android: 15 s).
     public static let postTimeoutMs: Int64 = 15_000
     /// Fallback avatar bounding size (Messages/SceneStore).
@@ -88,6 +96,55 @@ public enum HoverHeightSyncPolicy {
         guard hoverZ.isFinite else { return 0 }
         return min(max(hoverZ, -resolvedHoverLimit),
                    resolvedHoverLimit)
+    }
+
+    /// Android clampAvatarHoverZ (0a6567a1 extraction): clamp a
+    /// raw hover height to the active range; non-finite input
+    /// reads as no hover (0), never a rejected entry. This is
+    /// the read/setter path (activeAvatarHoverZ /
+    /// setLocalHoverHeight), not touch entry: a VoiceOver
+    /// adjustable action, long-press stepper, or slider drag
+    /// still enters through clampedHover above, so a garbage
+    /// gesture value keeps the current local value instead of
+    /// snapping the avatar to the ground.
+    public static func clampAvatarHoverZ(_ raw: Float) -> Float {
+        guard raw.isFinite else { return 0 }
+        return min(max(raw, activeHoverMin), activeHoverMax)
+    }
+
+    /// Android activeAvatarHoverZ selection: the local override
+    /// wins over the appearance hover, absence of both is no
+    /// hover, and the winner is clampAvatarHoverZ-clamped. The
+    /// shell owns where the override/appearance values live
+    /// (single-window lifecycle: backgrounding must not replay
+    /// a stale override); this is only the selection+clamp.
+    public static func activeAvatarHoverZ(
+        localOverride: Float?,
+        appearanceHoverZ: Float?
+    ) -> Float {
+        clampAvatarHoverZ(localOverride ?? appearanceHoverZ ?? 0)
+    }
+
+    /// Android resolveAvatarBoundingSize (0a6567a1 extraction):
+    /// self bounding size from computed visual params when a
+    /// non-empty payload is present, otherwise the scene
+    /// object's scale when every axis is finite and > 0.01,
+    /// otherwise the default avatar size. The closures keep
+    /// Android's short-circuit: sceneScale is only consulted
+    /// when there are no visual params (a negative count is
+    /// garbage and reads as empty), and computed is only
+    /// evaluated when params exist. Unlike boundingSize above
+    /// (AgentSetAppearance: scene first, computed sanity-
+    /// checked), the computed size here is returned verbatim,
+    /// matching Android trusting computeAvatarSize.
+    public static func resolveAvatarBoundingSize(
+        visualParamCount: Int,
+        computed: () -> (x: Float, y: Float, z: Float),
+        sceneScale: () -> (x: Float, y: Float, z: Float)?
+    ) -> (x: Float, y: Float, z: Float) {
+        if visualParamCount > 0 { return computed() }
+        if let scale = sceneScale(), isSane(scale) { return scale }
+        return defaultBoundingSize
     }
 
     /// LLSD XML body for the AgentPreferences POST:

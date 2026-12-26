@@ -175,4 +175,57 @@ final class HoverHeightSyncPolicyTests: XCTestCase {
                        "AgentPreferences")
         XCTAssertEqual(P.postTimeoutMs, 15_000)
     }
+
+    // Mirror cycle 1089: Android AvatarHoverBoundsTest parity.
+    func testClampAvatarHoverZ() {
+        XCTAssertEqual(P.clampAvatarHoverZ(0), 0)
+        XCTAssertEqual(P.clampAvatarHoverZ(-2.0), -2.0)
+        XCTAssertEqual(P.clampAvatarHoverZ(2.0), 2.0)
+        XCTAssertEqual(P.clampAvatarHoverZ(.greatestFiniteMagnitude), 2.0)
+        XCTAssertEqual(P.clampAvatarHoverZ(-.greatestFiniteMagnitude), -2.0)
+        XCTAssertEqual(P.clampAvatarHoverZ(.nan), 0)
+        XCTAssertEqual(P.clampAvatarHoverZ(.infinity), 0)
+        XCTAssertEqual(P.clampAvatarHoverZ(-.infinity), 0)
+        // Active range is narrower than touch entry range.
+        XCTAssertEqual(P.clampAvatarHoverZ(2.75), 2.0)
+        XCTAssertEqual(P.clampedHover(2.75), 2.75)
+    }
+
+    func testActiveAvatarHoverZSelection() {
+        XCTAssertEqual(P.activeAvatarHoverZ(
+            localOverride: 0.5, appearanceHoverZ: 1.5), 0.5)
+        XCTAssertEqual(P.activeAvatarHoverZ(
+            localOverride: nil, appearanceHoverZ: 1.5), 1.5)
+        XCTAssertEqual(P.activeAvatarHoverZ(
+            localOverride: nil, appearanceHoverZ: nil), 0)
+        XCTAssertEqual(P.activeAvatarHoverZ(
+            localOverride: .nan, appearanceHoverZ: 1.5), 0)
+    }
+
+    func testResolveAvatarBoundingSize() {
+        var sceneConsulted = false
+        let computed = P.resolveAvatarBoundingSize(
+            visualParamCount: 3,
+            computed: { (0.5, 0.4, 1.8) },
+            sceneScale: { sceneConsulted = true; return (9, 9, 9) })
+        XCTAssertEqual(computed.x, 0.5)
+        XCTAssertEqual(computed.z, 1.8)
+        XCTAssertFalse(sceneConsulted)
+        let scene = P.resolveAvatarBoundingSize(
+            visualParamCount: 0,
+            computed: { (9, 9, 9) },
+            sceneScale: { (0.5, 0.4, 1.8) })
+        XCTAssertEqual(scene.y, 0.4)
+        for bad: (x: Float, y: Float, z: Float)? in [
+            nil, (0, 0.4, 1.8), (0.5, .nan, 1.8), (0.5, 0.4, 0.01),
+        ] {
+            let fallback = P.resolveAvatarBoundingSize(
+                visualParamCount: 0,
+                computed: { (9, 9, 9) },
+                sceneScale: { bad })
+            XCTAssertEqual(fallback.x, P.defaultBoundingSize.x)
+            XCTAssertEqual(fallback.y, P.defaultBoundingSize.y)
+            XCTAssertEqual(fallback.z, P.defaultBoundingSize.z)
+        }
+    }
 }

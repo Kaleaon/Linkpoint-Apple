@@ -697,10 +697,15 @@
       "HeadTrackedSpatialAudioPolicy.scopeSuffix"
     ],
     "Linkpoint/HoverHeightSyncPolicy.swift": [
+      "HoverHeightSyncPolicy.activeAvatarHoverZ",
+      "HoverHeightSyncPolicy.activeHoverMax",
+      "HoverHeightSyncPolicy.activeHoverMin",
       "HoverHeightSyncPolicy.agentPreferencesPayload",
+      "HoverHeightSyncPolicy.clampAvatarHoverZ",
       "HoverHeightSyncPolicy.defaultBoundingSize",
       "HoverHeightSyncPolicy.isSane",
       "HoverHeightSyncPolicy.minBoundingAxis",
+      "HoverHeightSyncPolicy.resolveAvatarBoundingSize",
       "HoverHeightSyncPolicy.resolvedHoverLimit",
       "HoverHeightSyncPolicy.serverVisualParamsReceived"
     ],
