@@ -1562,3 +1562,122 @@ final class PromotionDispatchStatusTests: XCTestCase {
         )
     }
 }
+
+// Session 1990: material-swatch typed blocks + labels
+// (Android 425aa110). UNVERIFIED-ON-APPLE.
+final class SwatchApplyBlockReasonTests: XCTestCase {
+    func testReasonKeysAndEnglishVerbatim() {
+        XCTAssertEqual(
+            SwatchApplyBlockReason.noChannelsSelected
+                .englishFallback,
+            "Select at least one material channel to apply"
+        )
+        XCTAssertEqual(
+            SwatchApplyBlockReason.objectUuidUnavailable
+                .englishFallback,
+            "Object UUID unavailable"
+        )
+        XCTAssertNotEqual(
+            SwatchApplyBlockReason.noChannelsSelected
+                .localizationKey,
+            SwatchApplyBlockReason.objectUuidUnavailable
+                .localizationKey
+        )
+    }
+
+    func testReasonMessageDegrades() {
+        let reason = SwatchApplyBlockReason
+            .noChannelsSelected
+        XCTAssertEqual(
+            reason.message { _, _ in "Kanal waehlen" },
+            "Kanal waehlen"
+        )
+        for bad in ["", "  ", reason.localizationKey,
+                    "100% Kanal"] {
+            XCTAssertEqual(
+                reason.message { _, _ in bad },
+                reason.englishFallback
+            )
+        }
+    }
+
+    func testStoredAndDisplayLabels() {
+        XCTAssertEqual(
+            MaterialSwatchLabelPolicy.storedLabel("  "),
+            ""
+        )
+        XCTAssertEqual(
+            MaterialSwatchLabelPolicy.storedLabel(
+                " Metal "
+            ),
+            "Metal"
+        )
+        XCTAssertEqual(
+            MaterialSwatchLabelPolicy.displayLabel(
+                label: "Metal", sourceFaceIndex: 3
+            ) { _, _ in "Flaeche {face}" },
+            "Metal"
+        )
+        XCTAssertEqual(
+            MaterialSwatchLabelPolicy.displayLabel(
+                label: "", sourceFaceIndex: 3
+            ) { _, _ in "Flaeche {face}" },
+            "Flaeche 3"
+        )
+        // Nil/negative source face coerces to 0; a
+        // template without {face} degrades to English.
+        XCTAssertEqual(
+            MaterialSwatchLabelPolicy.displayLabel(
+                label: " ", sourceFaceIndex: nil
+            ) { _, _ in "Flaeche" },
+            "Face 0"
+        )
+        XCTAssertEqual(
+            MaterialSwatchLabelPolicy.displayLabel(
+                label: "", sourceFaceIndex: -2
+            ) { _, fallback in fallback },
+            "Face 0"
+        )
+    }
+
+    func testBlockedPrecedence() {
+        let localize: (String, String) -> String = {
+            _, fallback in fallback
+        }
+        XCTAssertEqual(
+            SwatchApplyBlockedPolicy.message(
+                missingCapabilities: ["ModifyMaterial"],
+                reason: .noChannelsSelected,
+                errorMessage: "boom",
+                localize: localize
+            ),
+            "Region does not support required "
+                + "capabilities: ModifyMaterial"
+        )
+        XCTAssertEqual(
+            SwatchApplyBlockedPolicy.message(
+                missingCapabilities: [],
+                reason: .objectUuidUnavailable,
+                errorMessage: "boom",
+                localize: localize
+            ),
+            "Object UUID unavailable"
+        )
+        XCTAssertEqual(
+            SwatchApplyBlockedPolicy.message(
+                missingCapabilities: [], reason: nil,
+                errorMessage: "boom",
+                localize: localize
+            ),
+            "boom"
+        )
+        XCTAssertEqual(
+            SwatchApplyBlockedPolicy.message(
+                missingCapabilities: [], reason: nil,
+                errorMessage: "  ",
+                localize: localize
+            ),
+            "Failed to apply material swatch"
+        )
+    }
+}

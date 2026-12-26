@@ -2882,3 +2882,180 @@ enum PromotionDispatchStatus: Equatable {
         }
     }
 }
+
+// MARK: - Material swatch typed blocks (session 1990)
+
+// Android 425aa110 (rest of the localized-controller-
+// errors commit; persona slice landed mirror c1091):
+// material-swatch apply stops returning hardcoded
+// English for its two logic-owned blocks and returns
+// SwatchApplyBlockReason instead; a sampled swatch
+// stores its trimmed label verbatim (blank stays
+// blank, no baked "Face N") and every display site
+// resolves the localized default face label from
+// sourceFaceIndex. iOS has no material-swatch host
+// (SwatchApply/MaterialSwatch search 0), so this lands
+// the typed values + resolution precedence in the
+// existing Build Studio logic file; tray/texture-tab
+// host wiring + xcstrings entries are owed. Pure value
+// policy: no sheet/safe-area surface.
+// UNVERIFIED-ON-APPLE.
+
+/// Typed material-swatch apply block (Android
+/// SwatchApplyBlockReason, same two cases).
+enum SwatchApplyBlockReason: Equatable, Sendable {
+    case noChannelsSelected
+    case objectUuidUnavailable
+
+    var localizationKey: String {
+        switch self {
+        case .noChannelsSelected:
+            return "world.build_studio.swatch"
+                + ".no_channels_selected"
+        case .objectUuidUnavailable:
+            return "world.build_studio.swatch"
+                + ".object_uuid_unavailable"
+        }
+    }
+
+    /// Android string-resource English, verbatim.
+    var englishFallback: String {
+        switch self {
+        case .noChannelsSelected:
+            return "Select at least one material "
+                + "channel to apply"
+        case .objectUuidUnavailable:
+            return "Object UUID unavailable"
+        }
+    }
+
+    func message(
+        localize: (String, String) -> String
+    ) -> String {
+        SwatchLocalizedText.plain(
+            localize(localizationKey, englishFallback),
+            key: localizationKey
+        ) ?? englishFallback
+    }
+}
+
+/// Shared degradation for swatch localized text: blank,
+/// raw-key, %-bearing or control-char results are
+/// rejected so callers fall back to Android English.
+enum SwatchLocalizedText {
+    static func plain(
+        _ raw: String, key: String
+    ) -> String? {
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        guard !trimmed.isEmpty, trimmed != key,
+              !trimmed.contains("%"),
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return nil }
+        return trimmed
+    }
+
+    /// Template must carry `placeholder` exactly once.
+    static func templated(
+        _ raw: String, key: String, placeholder: String,
+        value: String
+    ) -> String? {
+        guard let trimmed = plain(raw, key: key),
+              trimmed.components(
+                  separatedBy: placeholder
+              ).count == 2
+        else { return nil }
+        return trimmed.replacingOccurrences(
+            of: placeholder, with: value
+        )
+    }
+}
+
+enum MaterialSwatchLabelPolicy {
+    static let defaultFaceKey =
+        "world.build_studio.swatch.default_face_label"
+
+    /// Stored label: trimmed verbatim; blank stays
+    /// blank (Android sampleFaceToSwatch, 425aa110).
+    static func storedLabel(_ label: String) -> String {
+        label.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+    }
+
+    /// Display label: non-blank verbatim, else the
+    /// localized "Face N" default with N =
+    /// max(sourceFaceIndex ?? 0, 0) (Android tray /
+    /// texture-tab display sites, verbatim).
+    static func displayLabel(
+        label: String, sourceFaceIndex: Int?,
+        localize: (String, String) -> String
+    ) -> String {
+        if !label.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty {
+            return label
+        }
+        let face = max(sourceFaceIndex ?? 0, 0)
+        let english = "Face \(face)"
+        return SwatchLocalizedText.templated(
+            localize(defaultFaceKey, "Face {face}"),
+            key: defaultFaceKey, placeholder: "{face}",
+            value: "\(face)"
+        ) ?? english
+    }
+}
+
+/// Blocked-apply status precedence (Android
+/// BuildStudioTextureTab when-chain, verbatim order):
+/// missing capabilities, then typed reason, then a
+/// non-blank caller error verbatim, then the generic
+/// localized apply-failed line.
+enum SwatchApplyBlockedPolicy {
+    static let missingCapsKey =
+        "world.build_studio.swatch.missing_caps_status"
+    static let applyFailedKey =
+        "world.build_studio.swatch.apply_failed"
+
+    static func message(
+        missingCapabilities: [String],
+        reason: SwatchApplyBlockReason?,
+        errorMessage: String?,
+        localize: (String, String) -> String
+    ) -> String {
+        if !missingCapabilities.isEmpty {
+            let joined = missingCapabilities
+                .joined(separator: ", ")
+            let english = "Region does not support "
+                + "required capabilities: \(joined)"
+            return SwatchLocalizedText.templated(
+                localize(
+                    missingCapsKey,
+                    "Region does not support required "
+                        + "capabilities: {capabilities}"
+                ),
+                key: missingCapsKey,
+                placeholder: "{capabilities}",
+                value: joined
+            ) ?? english
+        }
+        if let reason {
+            return reason.message(localize: localize)
+        }
+        if let errorMessage,
+           !errorMessage.trimmingCharacters(
+               in: .whitespacesAndNewlines
+           ).isEmpty {
+            return errorMessage
+        }
+        let english = "Failed to apply material swatch"
+        return SwatchLocalizedText.plain(
+            localize(applyFailedKey, english),
+            key: applyFailedKey
+        ) ?? english
+    }
+}
