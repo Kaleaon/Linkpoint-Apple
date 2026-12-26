@@ -3518,6 +3518,67 @@ extension DensityTokenPolicy {
             gapPt: inputs.gapPt,
             spacingUnitPt: inputs.spacingUnitPt)
     }
+
+    // Mirror cycle 1115: Android dcf175cf
+    // ResolvedLook.compactCardStackSpacing /
+    // sectionCardStackSpacing. Press cards are flush
+    // (quiet card, zero gap) even in stacks whose
+    // non-Press rhythm is the compact or section
+    // density token; every other pack -- including
+    // zero-gap rule_rail -- preserves its caller
+    // token. Unknown/nil/blank keys return nil,
+    // never a guessed spacing. Hosts (gestures list,
+    // link-manager picker, marketplace listings on
+    // Android) consume these instead of the generic
+    // card-stack spacing. UNVERIFIED-ON-APPLE.
+    private static func resolvedLayoutKey(
+        _ key: String?
+    ) -> String? {
+        guard let key else { return nil }
+        let trimmed = key.trimmingCharacters(
+            in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        return SemanticLookPrimitivesPolicy
+            .canonicalAliases[trimmed] ?? trimmed
+    }
+
+    static func compactCardStackSpacingPt(
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false
+    ) -> Double? {
+        guard let inputs = layoutInputs(
+                forLayoutKey: key),
+              let tokens = tokens(
+                forLayoutKey: key,
+                compactDensityEnabled:
+                    compactDensityEnabled)
+        else { return nil }
+        if resolvedLayoutKey(key) == "press" {
+            return cardStackSpacingPt(
+                tokens: tokens, gapPt: inputs.gapPt,
+                isQuietOrRuleCard: true)
+        }
+        return tokens.compactSpacingPt
+    }
+
+    static func sectionCardStackSpacingPt(
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false
+    ) -> Double? {
+        guard let inputs = layoutInputs(
+                forLayoutKey: key),
+              let tokens = tokens(
+                forLayoutKey: key,
+                compactDensityEnabled:
+                    compactDensityEnabled)
+        else { return nil }
+        if resolvedLayoutKey(key) == "press" {
+            return cardStackSpacingPt(
+                tokens: tokens, gapPt: inputs.gapPt,
+                isQuietOrRuleCard: true)
+        }
+        return tokens.sectionSpacingPt
+    }
 }
 
 extension PhototoolsPinnedFooterPolicy {

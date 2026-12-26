@@ -3146,3 +3146,97 @@ final class MaterialEditorCompactLayoutPolicyTests:
             hasAsset: false, enabled: true))
     }
 }
+
+// Mirror cycle 1115: Press compact/section card-stack
+// spacing (Android dcf175cf).
+final class PressCardStackSpacing1115Tests: XCTestCase {
+    typealias P = DensityTokenPolicy
+
+    func testPressFlushOthersPreserveToken1115() {
+        let keys = [
+            "terminal", "pipboy", "win95", "swiss",
+            "brutalist", "skeuomorph", "lcars", "metro",
+            "frutiger_aero", "rule_rail", "press",
+            "liquid_glass", "m3_expressive", "cyberpunk",
+            "polished", "orbital", "compact", "stargate",
+            "winamp", "psp_xmb", "mac_aqua",
+        ]
+        XCTAssertEqual(keys.count, 21)
+        for key in keys {
+            for compact in [false, true] {
+                let tokens = P.tokens(
+                    forLayoutKey: key,
+                    compactDensityEnabled: compact)
+                XCTAssertEqual(
+                    P.compactCardStackSpacingPt(
+                        forLayoutKey: key,
+                        compactDensityEnabled: compact),
+                    key == "press"
+                        ? 0 : tokens?.compactSpacingPt,
+                    key)
+                XCTAssertEqual(
+                    P.sectionCardStackSpacingPt(
+                        forLayoutKey: key,
+                        compactDensityEnabled: compact),
+                    key == "press"
+                        ? 0 : tokens?.sectionSpacingPt,
+                    key)
+            }
+        }
+    }
+
+    func testRuleRailZeroGapKeepsTokens1115() {
+        // Android: only Press is flush here; rule_rail
+        // preserves compact 4 / section 12.
+        XCTAssertEqual(
+            P.compactCardStackSpacingPt(
+                forLayoutKey: "rule_rail"), 4)
+        XCTAssertEqual(
+            P.sectionCardStackSpacingPt(
+                forLayoutKey: "rule_rail"), 12)
+        XCTAssertEqual(
+            P.compactCardStackSpacingPt(
+                forLayoutKey: "rules"), 4)
+        XCTAssertEqual(
+            P.compactCardStackSpacingPt(
+                forLayoutKey: "press",
+                compactDensityEnabled: true), 0)
+        XCTAssertEqual(
+            P.sectionCardStackSpacingPt(
+                forLayoutKey: "press",
+                compactDensityEnabled: true), 0)
+    }
+
+    func testTierNumbersAndUnknown1115() {
+        // Android tier numbers: compact 4/12,
+        // standard 6/16, comfortable 8/20; Swiss
+        // nav override 8/24.
+        XCTAssertEqual(
+            P.compactCardStackSpacingPt(
+                forLayoutKey: "brutalist"), 4)
+        XCTAssertEqual(
+            P.sectionCardStackSpacingPt(
+                forLayoutKey: "brutalist"), 12)
+        XCTAssertEqual(
+            P.compactCardStackSpacingPt(
+                forLayoutKey: "orbital"), 6)
+        XCTAssertEqual(
+            P.sectionCardStackSpacingPt(
+                forLayoutKey: "orbital"), 16)
+        XCTAssertEqual(
+            P.compactCardStackSpacingPt(
+                forLayoutKey: "polished"), 8)
+        XCTAssertEqual(
+            P.sectionCardStackSpacingPt(
+                forLayoutKey: "polished"), 20)
+        XCTAssertEqual(
+            P.sectionCardStackSpacingPt(
+                forLayoutKey: "swiss"), 24)
+        XCTAssertNil(P.compactCardStackSpacingPt(
+            forLayoutKey: "nope"))
+        XCTAssertNil(P.sectionCardStackSpacingPt(
+            forLayoutKey: nil))
+        XCTAssertNil(P.compactCardStackSpacingPt(
+            forLayoutKey: "  "))
+    }
+}
