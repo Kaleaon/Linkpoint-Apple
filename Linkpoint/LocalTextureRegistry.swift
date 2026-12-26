@@ -36,6 +36,11 @@ struct LocalTextureEntry: Equatable, Identifiable {
     let width: Int
     let height: Int
     let hasAlpha: Bool
+    /// Computed from the registered RGBA alpha bytes
+    /// (Android 1990ff57); see textureData.
+    var isFullyTransparent: Bool {
+        textureData.isFullyTransparent
+    }
     let textureData: PooledTextureData
     let pngBytes: Data
     let createdAtMs: Int64
@@ -278,7 +283,9 @@ final class LocalTextureRegistry {
             hasAlpha: hasAlpha,
             levels: [rgbaBytes],
             isPreviewMip: false,
-            targetMaxDimension: max(width, height)
+            targetMaxDimension: max(width, height),
+            isFullyTransparent: Self.isRgbaFullyTransparent(
+                rgbaBytes, hasAlpha: hasAlpha)
         )
 
         lock.lock()
@@ -543,6 +550,24 @@ final class LocalTextureRegistry {
     /// True when `value` is a positive power of two.
     static func isPowerOfTwo(_ value: Int) -> Bool {
         value > 0 && (value & (value - 1)) == 0
+    }
+
+    /// Android `isRgbaFullyTransparent` (1990ff57),
+    /// verbatim semantics: true only when `hasAlpha`
+    /// is enabled and every pixel in the non-empty
+    /// RGBA8 buffer has an alpha byte of 0. A buffer
+    /// under one pixel, or zero alpha bytes with the
+    /// alpha flag off, is never fully transparent.
+    static func isRgbaFullyTransparent(
+        _ rgba: Data, hasAlpha: Bool
+    ) -> Bool {
+        guard hasAlpha, rgba.count >= 4 else { return false }
+        var index = 3
+        while index < rgba.count {
+            if rgba[index] != 0 { return false }
+            index += 4
+        }
+        return true
     }
 
     // MARK: - Private helpers (lock held)

@@ -76,6 +76,12 @@ struct PooledTextureData: Equatable {
     var isPreviewMip: Bool
     var targetMaxDimension: Int
     var pixelFormat: TexturePixelFormat
+    /// Android `TextureData.isFullyTransparent`: every
+    /// alpha byte zero (only meaningful with hasAlpha).
+    /// Defaults false so existing producers that never
+    /// scanned pixels keep their previous verdict;
+    /// local RGBA registration computes it (s2025).
+    var isFullyTransparent: Bool
 
     init(
         width: Int,
@@ -84,7 +90,8 @@ struct PooledTextureData: Equatable {
         levels: [Data],
         isPreviewMip: Bool,
         targetMaxDimension: Int,
-        pixelFormat: TexturePixelFormat = .rgba8
+        pixelFormat: TexturePixelFormat = .rgba8,
+        isFullyTransparent: Bool = false
     ) {
         self.width = width
         self.height = height
@@ -93,6 +100,7 @@ struct PooledTextureData: Equatable {
         self.isPreviewMip = isPreviewMip
         self.targetMaxDimension = targetMaxDimension
         self.pixelFormat = pixelFormat
+        self.isFullyTransparent = isFullyTransparent
     }
 
     /// Expected GPU mip levels for the larger side

@@ -483,3 +483,81 @@ final class LocalTextureAndCaptureTests: XCTestCase {
         XCTAssertEqual(CameraTextureCaptureLogic.nearestPowerOfTwoDimension(2048, maxDimension: 512), 512)
     }
 }
+
+// Session 2025: local RGBA isFullyTransparent
+// (Android 1990ff57 numbers/semantics verbatim).
+final class LocalTextureFullyTransparentTests: XCTestCase {
+    private func solidRgba(
+        width: Int, height: Int, alpha: UInt8
+    ) -> Data {
+        var data = Data()
+        data.reserveCapacity(width * height * 4)
+        for _ in 0 ..< (width * height) {
+            data.append(contentsOf: [210, 160, 130, alpha])
+        }
+        return data
+    }
+
+    func testScanSemantics() {
+        // All-zero alpha + hasAlpha: fully transparent
+        // (classic alpha wearable BoM composite).
+        XCTAssertTrue(LocalTextureRegistry
+            .isRgbaFullyTransparent(
+                solidRgba(width: 16, height: 16, alpha: 0),
+                hasAlpha: true))
+        // Zero alpha bytes but flag off: false.
+        XCTAssertFalse(LocalTextureRegistry
+            .isRgbaFullyTransparent(
+                solidRgba(width: 16, height: 16, alpha: 0),
+                hasAlpha: false))
+        // Opaque: false regardless of flag.
+        XCTAssertFalse(LocalTextureRegistry
+            .isRgbaFullyTransparent(
+                solidRgba(width: 16, height: 16, alpha: 255),
+                hasAlpha: true))
+        // Under one pixel: false.
+        XCTAssertFalse(LocalTextureRegistry
+            .isRgbaFullyTransparent(
+                Data([0, 0, 0]), hasAlpha: true))
+        XCTAssertFalse(LocalTextureRegistry
+            .isRgbaFullyTransparent(
+                Data(), hasAlpha: true))
+    }
+
+    func testSingleNonZeroAlphaPixelDefeatsScan() {
+        var partial = solidRgba(width: 16, height: 16, alpha: 0)
+        partial[(16 * 16 - 1) * 4 + 3] = 128
+        XCTAssertFalse(LocalTextureRegistry
+            .isRgbaFullyTransparent(partial, hasAlpha: true))
+    }
+
+    func testRegisterComputesVerdictOnEntryAndData() throws {
+        let registry = LocalTextureRegistry()
+        let clear = try XCTUnwrap(registry.register(
+            displayName: "Clear Alpha BoM",
+            width: 16, height: 16,
+            rgbaBytes: solidRgba(width: 16, height: 16, alpha: 0),
+            hasAlpha: true))
+        XCTAssertTrue(clear.entry.hasAlpha)
+        XCTAssertTrue(clear.entry.isFullyTransparent)
+        XCTAssertTrue(clear.entry.textureData.isFullyTransparent)
+        let resolved = try XCTUnwrap(
+            registry.resolveTextureData(id: clear.entry.id))
+        XCTAssertTrue(resolved.isFullyTransparent)
+
+        let noFlag = try XCTUnwrap(registry.register(
+            displayName: "Opaque Flagged Zero Alpha",
+            width: 16, height: 16,
+            rgbaBytes: solidRgba(width: 16, height: 16, alpha: 0),
+            hasAlpha: false))
+        XCTAssertFalse(noFlag.entry.isFullyTransparent)
+
+        let opaque = try XCTUnwrap(registry.register(
+            displayName: "Opaque Skin",
+            width: 16, height: 16,
+            rgbaBytes: solidRgba(
+                width: 16, height: 16, alpha: 255),
+            hasAlpha: true))
+        XCTAssertFalse(opaque.entry.isFullyTransparent)
+    }
+}
