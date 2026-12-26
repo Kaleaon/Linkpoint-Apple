@@ -281,3 +281,67 @@ final class TryOnRevertAttachment1042Tests: XCTestCase {
         XCTAssertTrue(worn.fallbackRecords.isEmpty)
     }
 }
+
+// Session 1980: Try-On temporary attachments and
+// moved-point reconcile (Android 695110a2).
+final class TryOnMovedPoint1980Tests: XCTestCase {
+    private let a = UUID(
+        uuidString: "11111111-1111-1111-1111-111111111111")!
+    private let b = UUID(
+        uuidString: "22222222-2222-2222-2222-222222222222")!
+    private let nilId = UUID(
+        uuidString: "00000000-0000-0000-0000-000000000000")!
+
+    func testMovedPointMatrix() {
+        typealias P = TryOnRevertAttachmentPolicy
+        XCTAssertTrue(P.isMovedAttachmentPoint(
+            baselinePointId: 5, currentPointId: 6))
+        XCTAssertFalse(P.isMovedAttachmentPoint(
+            baselinePointId: 5, currentPointId: 5))
+        // Add flag is not part of point identity.
+        XCTAssertFalse(P.isMovedAttachmentPoint(
+            baselinePointId: 0x85, currentPointId: 5))
+        // Unknown on either side is never a move.
+        XCTAssertFalse(P.isMovedAttachmentPoint(
+            baselinePointId: 0, currentPointId: 6))
+        XCTAssertFalse(P.isMovedAttachmentPoint(
+            baselinePointId: 5, currentPointId: 0))
+        XCTAssertFalse(P.isMovedAttachmentPoint(
+            baselinePointId: -3, currentPointId: 6))
+    }
+
+    func testRestorePlanMovedTemporaryAndNil() {
+        typealias P = TryOnRevertAttachmentPolicy
+        // Worn but moved: restores at the baseline point.
+        let moved = P.restorePlan(
+            snapshot: [.init(itemId: a, targetId: a, pointId: 5)],
+            currentAttachmentIds: [a],
+            currentPointByItemId: [a: 6])
+        XCTAssertEqual(moved.entries.map(\.pointId), [5])
+        XCTAssertEqual(moved.pointByItemId[a], 5)
+        XCTAssertEqual(moved.fallbackRecords.count, 1)
+        // Worn at the same point (add flag aside): skipped.
+        let same = P.restorePlan(
+            snapshot: [.init(itemId: a, targetId: a, pointId: 0x85)],
+            currentAttachmentIds: [a],
+            currentPointByItemId: [a: 5])
+        XCTAssertTrue(same.entries.isEmpty)
+        // Worn at an unknown point: old skip behaviour.
+        let unknown = P.restorePlan(
+            snapshot: [.init(itemId: a, targetId: a, pointId: 5)],
+            currentAttachmentIds: [a])
+        XCTAssertTrue(unknown.entries.isEmpty)
+        // Temporary-on-rez never restores; nil is no identity.
+        let filtered = P.restorePlan(
+            snapshot: [
+                .init(itemId: a, targetId: a, pointId: 5,
+                      isTemporaryOnRez: true),
+                .init(itemId: nilId, targetId: b, pointId: 5),
+                .init(itemId: b, targetId: nilId, pointId: 5),
+            ],
+            currentAttachmentIds: [])
+        XCTAssertTrue(filtered.entries.isEmpty)
+        XCTAssertTrue(filtered.pointByItemId.isEmpty)
+        XCTAssertTrue(filtered.fallbackRecords.isEmpty)
+    }
+}

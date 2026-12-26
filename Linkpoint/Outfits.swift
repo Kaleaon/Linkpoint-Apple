@@ -278,6 +278,23 @@ enum TryOnRevertAttachmentPolicy {
         let itemId: UUID
         let targetId: UUID
         let pointId: Int
+        /// Temporary-on-rez attachments are never part of
+        /// the baseline outfit (Android 695110a2): the
+        /// snapshot capture filters them and the restore
+        /// plan drops any that slip through.
+        let isTemporaryOnRez: Bool
+
+        init(
+            itemId: UUID,
+            targetId: UUID,
+            pointId: Int,
+            isTemporaryOnRez: Bool = false
+        ) {
+            self.itemId = itemId
+            self.targetId = targetId
+            self.pointId = pointId
+            self.isTemporaryOnRez = isTemporaryOnRez
+        }
     }
 
     /// One attachment the revert will restore.
@@ -329,20 +346,50 @@ enum TryOnRevertAttachmentPolicy {
         return sanitizedPointId(resolved) | attachmentAddFlag
     }
 
-    /// Snapshot attachments not currently worn, in
-    /// snapshot order, with the per-item point map and
-    /// fallback records Android builds before transmit.
-    /// The caller still runs its attach gate per entry
-    /// (on the sanitized point) and drops blocked ones.
+    /// Android `isMovedAttachmentPoint` (695110a2): both
+    /// points sanitized, both known (> 0), and different.
+    /// An unknown point on either side is never a move.
+    static func isMovedAttachmentPoint(
+        baselinePointId: Int,
+        currentPointId: Int
+    ) -> Bool {
+        let baseline = sanitizedPointId(baselinePointId)
+        let current = sanitizedPointId(currentPointId)
+        return baseline > 0 && current > 0 && current != baseline
+    }
+
+    /// Snapshot attachments not currently worn -- plus
+    /// worn ones that moved to a different point, which
+    /// Android treats as removed from the baseline and
+    /// force-rezzes at the baseline point (695110a2) --
+    /// in snapshot order, with the per-item point map
+    /// and fallback records Android builds before
+    /// transmit. Temporary-on-rez snapshot entries and
+    /// nil-UUID identities never restore. The caller
+    /// still runs its attach gate per entry (on the
+    /// sanitized point) and drops blocked ones.
+    /// `currentPointByItemId` is keyed by item id; an
+    /// item worn at an unknown point keeps the old
+    /// skip-worn behaviour.
     static func restorePlan(
         snapshot: [SnapshotEntry],
-        currentAttachmentIds: Set<UUID>
+        currentAttachmentIds: Set<UUID>,
+        currentPointByItemId: [UUID: Int] = [:]
     ) -> RestorePlan {
+        let nilUUID = UUID(
+            uuid: (0, 0, 0, 0, 0, 0, 0, 0,
+                   0, 0, 0, 0, 0, 0, 0, 0))
         var entries: [RestoreEntry] = []
         var pointByItemId: [UUID: Int] = [:]
         var fallback: [(targetId: UUID, pointId: Int)] = []
         for snap in snapshot
-        where !currentAttachmentIds.contains(snap.itemId) {
+        where !snap.isTemporaryOnRez
+            && snap.itemId != nilUUID
+            && snap.targetId != nilUUID
+            && (!currentAttachmentIds.contains(snap.itemId)
+                || isMovedAttachmentPoint(
+                    baselinePointId: snap.pointId,
+                    currentPointId: currentPointByItemId[snap.itemId] ?? 0)) {
             let pt = sanitizedPointId(snap.pointId)
             entries.append(RestoreEntry(
                 itemId: snap.itemId,
