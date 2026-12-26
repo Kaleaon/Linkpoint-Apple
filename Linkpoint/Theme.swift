@@ -3091,6 +3091,133 @@ enum InteractiveBorderStrokePolicy {
     }
 }
 
+// MARK: - Themed surface border clamp passes (s1997)
+
+/// Android `8dfd313f` (test-only) modelled the two
+/// border-clamp passes a caller border actually goes
+/// through, and iOS had no seam for the composition
+/// (only the single-clamp c1069 plan above):
+/// 1. Policy pass (`resolveContainerAwareCallerBorder`
+///    in ThemedControlStateTokens.kt): a solid caller
+///    stroke clamps against the RAW resolved container
+///    with `clampOpaque = true` only when the container
+///    was explicit (supplied and survived resolution
+///    unchanged); a caller `borderColor` becomes a
+///    stroke against that same raw container with
+///    `clampOpaque = hasExplicitContainerColor`. A
+///    non-solid stroke, and a solid stroke without an
+///    explicit container, pass through unchanged. A
+///    stroke takes precedence over `borderColor`.
+/// 2. Style pass (`resolveThemedSurfaceStyle` in
+///    ThemedControls.kt): the surviving solid stroke
+///    (or, on a direct style call, `borderColor`)
+///    clamps AGAIN with `clampOpaque = true`, now
+///    against the contrast backdrop: transparent
+///    container -> scheme surface, translucent ->
+///    container composited over surface, opaque ->
+///    the container itself. For translucent
+///    VIEWPORT_OVERLAY containers this second pass can
+///    raise border alpha a step (Android retro_os x
+///    metro: 159 -> 160/255) -- modelling only pass 1
+///    under-clamps, which is the defect 8dfd313f
+///    pinned. Garbage alpha (NaN) fails the `< 1`
+///    test, so the backdrop is the container itself:
+///    preserved, not sanitised.
+/// Suppression (flat/sharp-bevel/rule routing, host
+/// resolved) drops the caller border in both passes;
+/// the resolved border is then the role default when
+/// `useDefaultBorder`, else none. No caller border
+/// resolves the same way. Hosts feed kinds/flags;
+/// colours stay host values. UNVERIFIED-ON-APPLE.
+enum ThemedSurfaceBorderClampPolicy {
+    enum CallerBorder: Equatable {
+        case none
+        case solidStroke
+        case nonSolidStroke
+        case borderColor
+    }
+
+    enum Backdrop: Equatable {
+        case rawResolvedContainer
+        case surface
+        case containerCompositedOverSurface
+        case containerItself
+    }
+
+    enum Outcome: Equatable {
+        case clampedCallerBorder
+        case callerStrokeUnchanged
+        case defaultBorder
+        case noBorder
+    }
+
+    struct Pass: Equatable {
+        let clampOpaque: Bool
+        let backdrop: Backdrop
+    }
+
+    struct Plan: Equatable {
+        let outcome: Outcome
+        let policyPass: Pass?
+        let stylePass: Pass?
+    }
+
+    static func contrastBackdrop(
+        containerIsTransparent: Bool,
+        containerAlpha: Double
+    ) -> Backdrop {
+        if containerIsTransparent { return .surface }
+        if containerAlpha < 1 {
+            return .containerCompositedOverSurface
+        }
+        return .containerItself
+    }
+
+    static func plan(
+        callerBorder: CallerBorder,
+        hasExplicitContainer: Bool,
+        containerIsTransparent: Bool,
+        containerAlpha: Double,
+        suppressCallerBorder: Bool = false,
+        useDefaultBorder: Bool = true,
+        viaPolicy: Bool = true
+    ) -> Plan {
+        if suppressCallerBorder || callerBorder == .none {
+            return Plan(
+                outcome: useDefaultBorder
+                    ? .defaultBorder : .noBorder,
+                policyPass: nil, stylePass: nil)
+        }
+        if callerBorder == .nonSolidStroke {
+            return Plan(
+                outcome: .callerStrokeUnchanged,
+                policyPass: nil, stylePass: nil)
+        }
+        let stylePass = Pass(
+            clampOpaque: true,
+            backdrop: contrastBackdrop(
+                containerIsTransparent:
+                    containerIsTransparent,
+                containerAlpha: containerAlpha))
+        let policyPass: Pass?
+        if !viaPolicy {
+            policyPass = nil
+        } else if callerBorder == .solidStroke {
+            policyPass = hasExplicitContainer
+                ? Pass(clampOpaque: true,
+                       backdrop: .rawResolvedContainer)
+                : nil
+        } else {
+            policyPass = Pass(
+                clampOpaque: hasExplicitContainer,
+                backdrop: .rawResolvedContainer)
+        }
+        return Plan(
+            outcome: .clampedCallerBorder,
+            policyPass: policyPass, stylePass: stylePass)
+    }
+}
+
 /// Session 1969 (iOS): tab / segmented-item / chip
 /// interactive hover-press border gate, mirroring
 /// Android PR #5143 (`shouldDrawInteractiveBorder

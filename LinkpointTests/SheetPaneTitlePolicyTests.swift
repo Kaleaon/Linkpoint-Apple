@@ -1822,4 +1822,93 @@ final class PipBoyTelemetryDockTests: XCTestCase {
                 dividerThicknessPt: 1,
                 itemCount: 10))
     }
+
+    // s1997: Android 8dfd313f two-pass border clamp.
+    func testThemedSurfaceBorderClamp1997() {
+        typealias P = ThemedSurfaceBorderClampPolicy
+        // Translucent overlay, no explicit container:
+        // borderColor pass 1 clampOpaque=false against
+        // raw container, pass 2 opaque against the
+        // composited backdrop (the 159->160 step).
+        var plan = P.plan(
+            callerBorder: .borderColor,
+            hasExplicitContainer: false,
+            containerIsTransparent: false,
+            containerAlpha: 0.62)
+        XCTAssertEqual(plan.outcome, .clampedCallerBorder)
+        XCTAssertEqual(plan.policyPass, P.Pass(
+            clampOpaque: false,
+            backdrop: .rawResolvedContainer))
+        XCTAssertEqual(plan.stylePass, P.Pass(
+            clampOpaque: true,
+            backdrop: .containerCompositedOverSurface))
+        // Explicit container: both passes opaque, but
+        // backdrops still differ when translucent.
+        plan = P.plan(
+            callerBorder: .borderColor,
+            hasExplicitContainer: true,
+            containerIsTransparent: false,
+            containerAlpha: 0.62)
+        XCTAssertEqual(plan.policyPass?.clampOpaque, true)
+        XCTAssertEqual(
+            plan.stylePass?.backdrop,
+            .containerCompositedOverSurface)
+        // Solid stroke: policy pass only when explicit.
+        plan = P.plan(
+            callerBorder: .solidStroke,
+            hasExplicitContainer: false,
+            containerIsTransparent: false,
+            containerAlpha: 1)
+        XCTAssertNil(plan.policyPass)
+        XCTAssertEqual(plan.stylePass, P.Pass(
+            clampOpaque: true, backdrop: .containerItself))
+        plan = P.plan(
+            callerBorder: .solidStroke,
+            hasExplicitContainer: true,
+            containerIsTransparent: true,
+            containerAlpha: 0)
+        XCTAssertEqual(plan.policyPass, P.Pass(
+            clampOpaque: true,
+            backdrop: .rawResolvedContainer))
+        XCTAssertEqual(plan.stylePass?.backdrop, .surface)
+        // Direct style call: no policy pass at all.
+        plan = P.plan(
+            callerBorder: .borderColor,
+            hasExplicitContainer: true,
+            containerIsTransparent: false,
+            containerAlpha: 1,
+            viaPolicy: false)
+        XCTAssertNil(plan.policyPass)
+        XCTAssertEqual(plan.stylePass?.clampOpaque, true)
+        // Non-solid stroke never clamps, never defaults.
+        plan = P.plan(
+            callerBorder: .nonSolidStroke,
+            hasExplicitContainer: true,
+            containerIsTransparent: false,
+            containerAlpha: 0.5)
+        XCTAssertEqual(plan.outcome, .callerStrokeUnchanged)
+        XCTAssertNil(plan.policyPass)
+        XCTAssertNil(plan.stylePass)
+        // Suppressed / absent caller border.
+        XCTAssertEqual(P.plan(
+            callerBorder: .solidStroke,
+            hasExplicitContainer: true,
+            containerIsTransparent: false,
+            containerAlpha: 1,
+            suppressCallerBorder: true).outcome,
+            .defaultBorder)
+        XCTAssertEqual(P.plan(
+            callerBorder: .none,
+            hasExplicitContainer: false,
+            containerIsTransparent: false,
+            containerAlpha: 1,
+            useDefaultBorder: false).outcome, .noBorder)
+        // Backdrop arms incl. NaN preserved.
+        XCTAssertEqual(P.contrastBackdrop(
+            containerIsTransparent: true,
+            containerAlpha: 1), .surface)
+        XCTAssertEqual(P.contrastBackdrop(
+            containerIsTransparent: false,
+            containerAlpha: .nan), .containerItself)
+    }
 }
