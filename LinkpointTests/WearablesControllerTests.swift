@@ -2100,3 +2100,52 @@ final class WearablesControllerTests: XCTestCase {
             canDetach: false, add: false))
     }
 }
+
+final class AttachmentItemIdExpansionPolicyTests: XCTestCase {
+    private func id(_ n: UInt8) -> UUID {
+        UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, n))
+    }
+
+    func testExpandWithCofLinksMatchesAndroidVectors() {
+        typealias Policy = AttachmentItemIdExpansionPolicy
+        // Empty input stays empty even with links present.
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [], cofLinks: [(id(1), id(2))]),
+            [])
+        // No COF links passes input through in order.
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [id(3), id(1)], cofLinks: []),
+            [id(3), id(1)])
+        // Link entry in set adds its target; link target in
+        // set adds the link entry.
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [id(1)], cofLinks: [(id(1), id(2))]),
+            [id(1), id(2)])
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [id(2)], cofLinks: [(id(1), id(2))]),
+            [id(2), id(1)])
+        // Non-link entries (nil target) never expand.
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [id(1), id(2)],
+                cofLinks: [(id(1), nil), (id(3), nil)]),
+            [id(1), id(2)])
+        // Unrelated links ignored; matches dedupe.
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [id(1), id(2)],
+                cofLinks: [(id(1), id(2)), (id(1), id(2)), (id(8), id(9))]),
+            [id(1), id(2)])
+        // Single pass: an id added by expansion does not
+        // trigger its own link (Android verbatim).
+        XCTAssertEqual(
+            Policy.expandWithCofLinks(
+                itemIds: [id(1)],
+                cofLinks: [(id(1), id(2)), (id(2), id(3))]),
+            [id(1), id(2)])
+    }
+}

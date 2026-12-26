@@ -1362,7 +1362,45 @@ final class WearablesController {
     /// it keeps working under `@detach=n`. Points are masked to the low
     /// 7 bits (the add-mode bit is not part of the point identity);
     /// a zero/garbage point on either side is unknown, never same-point.
-    enum AttachmentMoveDetachPolicy {
+    /// Pure current-outfit link expansion (Android cbff4914,
+/// extracted there from the group/notecard handler with no
+/// behaviour change): given the COF entries as
+/// (entry id, link target id) pairs -- target nil for
+/// non-link entries -- widen a set of attachment item ids
+/// to include both sides of any COF link it touches. The
+/// host owns session state (COF lookup, inventory
+/// snapshot, AT_LINK classification) and delegates the set
+/// logic here. Single pass over the entries, matching
+/// Android verbatim: ids added by expansion do not
+/// themselves trigger further expansion, and input order
+/// is preserved ahead of added ids.
+enum AttachmentItemIdExpansionPolicy {
+    static func expandWithCofLinks(
+        itemIds: [UUID],
+        cofLinks: [(entryId: UUID, linkTargetId: UUID?)]
+    ) -> [UUID] {
+        if itemIds.isEmpty { return [] }
+        let input = Set(itemIds)
+        var out: [UUID] = []
+        var seen = Set<UUID>()
+        for id in itemIds where seen.insert(id).inserted {
+            out.append(id)
+        }
+        for (entryId, linkTargetId) in cofLinks {
+            if input.contains(entryId) {
+                if let linkTargetId, seen.insert(linkTargetId).inserted {
+                    out.append(linkTargetId)
+                }
+            } else if let linkTargetId, input.contains(linkTargetId),
+                      seen.insert(entryId).inserted {
+                out.append(entryId)
+            }
+        }
+        return out
+    }
+}
+
+enum AttachmentMoveDetachPolicy {
         enum Decision: Equatable {
             case skipSamePoint
             case skipAdditiveDefault
