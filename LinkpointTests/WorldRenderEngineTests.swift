@@ -3801,3 +3801,108 @@ final class ShowHudsInMouselookNoticeTests: XCTestCase {
         )
     }
 }
+
+// Session 2026: pooled isFullyTransparent verdict
+// reaching the two WorldAvatarRigBuilder hide
+// checks (was hardcoded false at both sites).
+final class FullyTransparentFaceHidingTests: XCTestCase {
+    private func prim(
+        textureId: UUID?
+    ) -> (WorldRenderPrim, PrimMesh, MeshSkin) {
+        let identity: [Float] = [
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1,
+        ]
+        let skin = MeshSkin(
+            jointNames: ["mPelvis"],
+            bindShape: identity,
+            inverseBind: [identity],
+            pelvisOffset: 0.2
+        )
+        let face = MeshFace(
+            faceIndex: 0,
+            positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+            normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+            uvs: [0, 0, 1, 0, 0, 1],
+            indices: [0, 1, 2],
+            skinWeights: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+            skinJoints: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        )
+        let prim = WorldRenderPrim(
+            localId: 902,
+            name: "Rigged Clear-Texture Face",
+            position: SIMD3<Float>(128, 128, 22),
+            scale: SIMD3<Float>(1, 1, 1),
+            sculptKind: .mesh,
+            faceAppearances: [
+                0: WorldPrimFaceAppearance(
+                    faceIndex: 0,
+                    textureId: textureId,
+                    color: SIMD4<Float>(1, 1, 1, 1)
+                ),
+            ],
+            hasSkin: true
+        )
+        return (prim, PrimMesh(faces: [face], skin: skin), skin)
+    }
+
+    func testNonBomFullyTransparentFaceHides() {
+        let clearId = UUID()
+        let (prim, mesh, skin) = prim(textureId: clearId)
+        let pose = AvatarPoseState(localId: 902)
+        // Default lookup: previous behaviour, face kept.
+        XCTAssertEqual(
+            WorldAvatarRigBuilder.skinPrimFaces(
+                prim: prim, mesh: mesh, skin: skin,
+                poseState: pose, ownerHeightMeters: 1.8
+            ).count, 1)
+        // Pooled verdict true for this texture: hidden.
+        XCTAssertEqual(
+            WorldAvatarRigBuilder.skinPrimFaces(
+                prim: prim, mesh: mesh, skin: skin,
+                poseState: pose, ownerHeightMeters: 1.8,
+                textureFullyTransparent: { $0 == clearId }
+            ).count, 0)
+        // Verdict true only for some other texture: kept.
+        XCTAssertEqual(
+            WorldAvatarRigBuilder.skinPrimFaces(
+                prim: prim, mesh: mesh, skin: skin,
+                poseState: pose, ownerHeightMeters: 1.8,
+                textureFullyTransparent: { $0 == UUID() }
+            ).count, 1)
+    }
+
+    func testBomFullyTransparentFaceNeverHides() throws {
+        let bomId = try XCTUnwrap(
+            AvatarTextureSlots.bomUUIDToSlot.keys.first)
+        let (prim, mesh, skin) = prim(textureId: bomId)
+        let submeshes = WorldAvatarRigBuilder.skinPrimFaces(
+            prim: prim, mesh: mesh, skin: skin,
+            poseState: AvatarPoseState(localId: 902),
+            ownerHeightMeters: 1.8,
+            textureFullyTransparent: { _ in true })
+        XCTAssertEqual(submeshes.count, 1)
+    }
+
+    func testAvatarChannelClearBakedTextureStaysVisible() {
+        let appearance = WorldPrimFaceAppearance(
+            faceIndex: 8,
+            textureId: UUID(),
+            color: SIMD4<Float>(1, 1, 1, 1))
+        XCTAssertFalse(
+            WorldAvatarRigBuilder.shouldHideAvatarChannel(
+                slot: 8, appearance: appearance,
+                textureFullyTransparent: true))
+        // IMG_INVISIBLE still hides regardless.
+        let invisible = WorldPrimFaceAppearance(
+            faceIndex: 8,
+            textureId: AvatarTextureSlots.imgInvisible,
+            color: SIMD4<Float>(1, 1, 1, 1))
+        XCTAssertTrue(
+            WorldAvatarRigBuilder.shouldHideAvatarChannel(
+                slot: 8, appearance: invisible,
+                textureFullyTransparent: true))
+    }
+}

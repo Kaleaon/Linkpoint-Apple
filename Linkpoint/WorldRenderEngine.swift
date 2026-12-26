@@ -2278,16 +2278,25 @@ enum WorldAvatarRigBuilder {
     /// setting `IMG_INVISIBLE` or near-zero alpha under a mesh body, or unworn skirt).
     static func shouldHideAvatarChannel(
         slot: Int,
-        appearance: WorldPrimFaceAppearance
+        appearance: WorldPrimFaceAppearance,
+        textureFullyTransparent: Bool = false
     ) -> Bool {
         let isInvisible = appearance.textureId == AvatarTextureSlots.imgInvisible
+        // isBom is true for a classic channel, so a
+        // fully-transparent baked texture never hides
+        // via this arm (Android AlphaResolver:
+        // !isBom && textureFullyTransparent); the
+        // verdict is plumbed (s2026, s2025 producer)
+        // so the host passes the pooled value instead
+        // of a hardcoded false, and IMG_INVISIBLE /
+        // near-zero alpha keep hiding as before.
         return GpuSkinningPolicy.shouldHideTransparentFace(
             hud: false,
             isInvisibleTexture: isInvisible,
             alpha: appearance.color.w,
             isBom: true,
             pbrAlphaMode: nil,
-            textureFullyTransparent: false
+            textureFullyTransparent: textureFullyTransparent
         )
     }
 
@@ -2466,7 +2475,8 @@ enum WorldAvatarRigBuilder {
         skin: MeshSkin,
         poseState: AvatarPoseState,
         ownerHeightMeters: Float? = nil,
-        isFlying: Bool = false
+        isFlying: Bool = false,
+        textureFullyTransparent: (UUID?) -> Bool = { _ in false }
     ) -> [WorldBuiltSubmesh] {
         let height = ownerHeightMeters ?? max(prim.scale.z, 0.5)
         let (pelvisMatrix, jointMatrices) = computeJointMatrices(
@@ -2482,13 +2492,20 @@ enum WorldAvatarRigBuilder {
             let appearance = prim.appearance(forFace: face.faceIndex)
             let isInvisible = appearance.textureId == AvatarTextureSlots.imgInvisible
             let isBom = appearance.textureId.map { AvatarTextureSlots.bomUUIDToSlot[$0] != nil } ?? false
+            // s2026: pooled isFullyTransparent verdict
+            // (s2025 producer) via the host lookup,
+            // keyed by face texture id; default false
+            // preserves every existing caller. A
+            // non-BoM fully-transparent face hides;
+            // BoM faces never hide via this arm.
             if GpuSkinningPolicy.shouldHideTransparentFace(
                 hud: false,
                 isInvisibleTexture: isInvisible,
                 alpha: appearance.color.w,
                 isBom: isBom,
                 pbrAlphaMode: nil,
-                textureFullyTransparent: false
+                textureFullyTransparent:
+                    textureFullyTransparent(appearance.textureId)
             ) {
                 continue
             }
