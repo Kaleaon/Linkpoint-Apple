@@ -72,6 +72,20 @@ import Foundation
 // iOS has no set-badge identifier host yet
 // (ContactSetBadgesRow carries none), so the
 // arm is policy-only until that host lands.
+// Session 1968 (iOS): ContactSetsViews set-id
+// identifiers (filter chip, active header,
+// resident set toggle) route through
+// entityIdentifier() -- a nil-UUID set (e.g.
+// imported data) has no identity to tag, and
+// contact_set_chip_00000000-... would collide
+// across every nil-id set. Hosts pass an empty
+// identifier, never a shared fallback; real
+// set ids keep their exact previous
+// identifiers, uppercase uuidString included.
+// ContactSetBadgesRow still carries no badge
+// identifier and receives no person id, so
+// the composite badge host remains unbuilt
+// rather than faked.
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
 

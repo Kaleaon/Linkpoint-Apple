@@ -253,7 +253,10 @@ struct ContactSetFilterBar: View {
         }
         .buttonStyle(.linkpointFocusableCapsule)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("contact_set_chip_\(set.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.entityIdentifier(
+                prefix: "contact_set_chip",
+                entityId: set.id.uuidString) ?? "")
     }
 }
 
@@ -332,7 +335,10 @@ struct ContactSetActiveHeaderBar: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(theme.scheme.surfaceContainerLow.color)
-        .accessibilityIdentifier("contact_set_active_header_\(set.id.uuidString)")
+        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.entityIdentifier(
+                prefix: "contact_set_active_header",
+                entityId: set.id.uuidString) ?? "")
     }
 }
 
@@ -651,7 +657,10 @@ struct ResidentContactSetPickerSheet: View {
                         }
                         .buttonStyle(.linkpointFocusable)
                         .accessibilityAddTraits(isMember ? .isSelected : [])
-                        .accessibilityIdentifier("resident_set_toggle_\(set.id.uuidString)")
+                        .accessibilityIdentifier(
+                            GroupRowAccessibilityPolicy.entityIdentifier(
+                                prefix: "resident_set_toggle",
+                                entityId: set.id.uuidString) ?? "")
                     }
                 }
 

@@ -353,4 +353,37 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                     prefix: "friend_set_badge",
                     personId: "ABC-123", suffix: "  "))
     }
+
+    func testContactSetIdentifierNilUuid1968() {
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        for prefix in [
+            "contact_set_chip",
+            "contact_set_active_header",
+            "resident_set_toggle",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix,
+                        entityId: nilId.uppercased()))
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix, entityId: nilId))
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .entityIdentifier(
+                        prefix: prefix,
+                        entityId: "ABC-123"),
+                "\(prefix)_ABC-123")
+        }
+        XCTAssertEqual(
+            GroupRowAccessibilityPolicy
+                .entityIdentifier(
+                    prefix: "contact_set_chip",
+                    entityId:
+                        "00000000-0000-0000-0000-000000000001"),
+            "contact_set_chip_"
+                + "00000000-0000-0000-0000-000000000001")
+    }
 }
