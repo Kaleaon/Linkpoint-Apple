@@ -3925,3 +3925,84 @@ enum ThemedSurfaceBackdropRimPolicy {
             suppressSurfaceBorder: suppress)
     }
 }
+
+// MARK: - Themed enabled-state alpha (s2028)
+
+/// Android 2a687b26: `themedEnabledState` became
+/// composition-aware -- a null explicit alpha resolves
+/// `LocalHighContrastEnabled` at measure time
+/// (HIGH_CONTRAST_DISABLED_ALPHA 0.65 in HC, else
+/// DISABLED_ALPHA 0.45), an explicit alpha still wins,
+/// and enabled content is never dimmed. The same commit
+/// gave `resolveSkinSliderAlpha(enabled, highContrast)`
+/// and the Mac Aqua segmented-tab gel disabled arm the
+/// HC alpha plus a raised floor (WCAG AA text 4.5 in
+/// HC, AA chrome 3.0 otherwise); switch/checkbox/radio
+/// indicators and the tool-panel close button moved to
+/// `stateTokens.disabledAlpha`. iOS had the s1931 token
+/// table but no enabled-state/slider/gel entry point
+/// (search themedEnabledState / skinSliderAlpha /
+/// MacAquaGel: 0), so hosts could still hardcode 0.45.
+/// This is that seam, iOS parameters: the host feeds
+/// effective high contrast (theme OR Increase Contrast
+/// environment, per s1931), applies the opacity without
+/// double-dimming native controls, and keeps semantics,
+/// focus rings and 44 pt touch targets unchanged.
+/// Explicit overrides are sanitised: finite values clamp
+/// to 0...1, garbage falls back to the resolved alpha
+/// (Android trusts its Float; iOS hosts pass Doubles
+/// from layout math). UNVERIFIED-ON-APPLE.
+enum ThemedEnabledStatePolicy {
+    /// Android `resolveThemedDisabledAlpha`.
+    static func resolveDisabledAlpha(
+        highContrast: Bool
+    ) -> Double {
+        highContrast
+            ? ThemedControlStateTokens.highContrastDisabledAlpha
+            : ThemedControlStateTokens.standardDisabledAlpha
+    }
+
+    /// Android `Modifier.themedEnabledState`: enabled
+    /// is never dimmed (even with an explicit alpha);
+    /// disabled uses the explicit alpha when given,
+    /// else resolves high contrast.
+    static func opacity(
+        enabled: Bool,
+        highContrast: Bool,
+        explicitDisabledAlpha: Double? = nil
+    ) -> Double {
+        if enabled { return 1 }
+        if let explicitDisabledAlpha,
+           explicitDisabledAlpha.isFinite {
+            return min(max(explicitDisabledAlpha, 0), 1)
+        }
+        return resolveDisabledAlpha(highContrast: highContrast)
+    }
+
+    /// Android `resolveSkinSliderAlpha`.
+    static func sliderAlpha(
+        enabled: Bool,
+        highContrast: Bool
+    ) -> Double {
+        opacity(enabled: enabled, highContrast: highContrast)
+    }
+
+    /// Android Mac Aqua segmented-tab gel disabled arm:
+    /// blend alpha and foreground floor both raise in
+    /// high contrast; enabled tabs take neither.
+    struct SegmentedTabGelDisabled: Equatable {
+        let blendAlpha: Double
+        let minContrastRatio: Double
+    }
+
+    static func segmentedTabGelDisabled(
+        highContrast: Bool
+    ) -> SegmentedTabGelDisabled {
+        SegmentedTabGelDisabled(
+            blendAlpha: resolveDisabledAlpha(
+                highContrast: highContrast),
+            minContrastRatio: highContrast
+                ? ColorContrast.wcagAAText
+                : ColorContrast.wcagAAChrome)
+    }
+}

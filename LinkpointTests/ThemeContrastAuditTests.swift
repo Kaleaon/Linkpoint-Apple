@@ -1787,3 +1787,56 @@ final class ThemedSurfaceBackdropRimPolicyTests: XCTestCase {
         }
     }
 }
+
+final class ThemedEnabledStatePolicyTests: XCTestCase {
+    private typealias P = ThemedEnabledStatePolicy
+
+    func testEnabledNeverDimmedEvenInHighContrast() {
+        XCTAssertEqual(P.opacity(enabled: true, highContrast: false), 1)
+        XCTAssertEqual(P.opacity(enabled: true, highContrast: true), 1)
+        XCTAssertEqual(
+            P.opacity(
+                enabled: true, highContrast: true,
+                explicitDisabledAlpha: 0.2), 1)
+        XCTAssertEqual(P.sliderAlpha(enabled: true, highContrast: true), 1)
+    }
+
+    func testDisabledAlphaResolvesHighContrast() {
+        // Android LookTokenAndControlContractTest numbers.
+        XCTAssertEqual(P.opacity(enabled: false, highContrast: false), 0.45)
+        XCTAssertEqual(P.opacity(enabled: false, highContrast: true), 0.65)
+        XCTAssertEqual(P.sliderAlpha(enabled: false, highContrast: false), 0.45)
+        XCTAssertEqual(P.sliderAlpha(enabled: false, highContrast: true), 0.65)
+        XCTAssertEqual(P.resolveDisabledAlpha(highContrast: true), 0.65)
+    }
+
+    func testExplicitAlphaWinsAndIsSanitised() {
+        XCTAssertEqual(
+            P.opacity(
+                enabled: false, highContrast: true,
+                explicitDisabledAlpha: 0.3), 0.3)
+        XCTAssertEqual(
+            P.opacity(
+                enabled: false, highContrast: false,
+                explicitDisabledAlpha: 1.4), 1)
+        XCTAssertEqual(
+            P.opacity(
+                enabled: false, highContrast: false,
+                explicitDisabledAlpha: -0.2), 0)
+        for bad in [Double.nan, .infinity, -.infinity] {
+            XCTAssertEqual(
+                P.opacity(
+                    enabled: false, highContrast: true,
+                    explicitDisabledAlpha: bad), 0.65)
+        }
+    }
+
+    func testSegmentedTabGelDisabledRaisesInHighContrast() {
+        let standard = P.segmentedTabGelDisabled(highContrast: false)
+        XCTAssertEqual(standard.blendAlpha, 0.45)
+        XCTAssertEqual(standard.minContrastRatio, 3.0)
+        let hc = P.segmentedTabGelDisabled(highContrast: true)
+        XCTAssertEqual(hc.blendAlpha, 0.65)
+        XCTAssertEqual(hc.minContrastRatio, 4.5)
+    }
+}
