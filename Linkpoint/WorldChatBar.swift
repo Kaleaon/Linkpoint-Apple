@@ -11,12 +11,17 @@
         @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTextScale) private var textScale
 
         @State private var draftText = ""
         @State private var recalledText: String?
         @State private var range: WorldChatRange = .say
         @State private var feedExpanded = false
         @State private var statusMessage: String?
+        /// Measured bar-row width; 0 until first layout, which
+        /// reads compact (badge hidden) rather than crushing
+        /// the input for one frame (Android 15db9287).
+        @State private var barWidth: CGFloat = 0
         @State private var autoReplaceController = ChatAutoReplaceController()
         @FocusState private var isInputFocused: Bool
 
@@ -102,16 +107,32 @@
 
                     rangeToggleButton(scheme: scheme)
 
-                    Text(
-                        WorldChatChannelLabelPolicy.channelLabel(
-                            raw: draftText, labels: channelLabels
+                    // Channel badge yields when compact
+                    // (Android 15db9287): it is decorative
+                    // (accessibility-hidden; the channel is
+                    // in the input description), and below
+                    // 680 pt it crushes the input under its
+                    // 160 pt floor. Range stays inline —
+                    // iOS has no overflow host for it yet.
+                    if !AdaptiveComposerPolicy
+                        .chatComposerIsCompact(
+                            maxWidth: barWidth,
+                            fontScale: textScale)
+                    {
+                        Text(
+                            WorldChatChannelLabelPolicy
+                                .channelLabel(
+                                    raw: draftText,
+                                    labels: channelLabels
+                                )
                         )
-                    )
-                    .linkpointFont(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(scheme.onSurfaceVariant.color)
-                    .frame(minHeight: 48)
-                    .accessibilityHidden(true)
+                        .linkpointFont(.caption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(
+                            scheme.onSurfaceVariant.color)
+                        .frame(minHeight: 48)
+                        .accessibilityHidden(true)
+                    }
 
                     TextField(range.placeholder, text: $draftText)
                         .focused($isInputFocused)
@@ -127,7 +148,10 @@
                         }
                         .linkpointFont(.body)
                         .foregroundStyle(scheme.onSurface.color)
-                        .frame(minHeight: 48)
+                        .frame(
+                            minWidth: AdaptiveComposerPolicy
+                                .minComposerInputWidth,
+                            minHeight: 48)
                         .accessibilityLabel(
                             WorldChatChannelLabelPolicy.inputDescription(
                                 raw: draftText, range: range,
@@ -166,6 +190,17 @@
                     y: elevation > 0 ? 2 : 0
                 )
                 .accessibilityIdentifier(WorldChatBarGeometry.barTestTag)
+                .background {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .onChange(
+                                of: proxy.size.width,
+                                initial: true
+                            ) { _, width in
+                                barWidth = width
+                            }
+                    }
+                }
             }
             .frame(maxWidth: WorldChatBarGeometry.maxWidth)
             .onChange(of: draftText) { oldValue, newValue in

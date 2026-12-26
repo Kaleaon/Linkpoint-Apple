@@ -956,3 +956,55 @@ enum ChatTranscriptRowBorderPolicy {
         route == .contrastClamped
     }
 }
+
+/// Android `AdaptiveActionBarDefaults` +
+/// `isCompactActionBarSpace` (AdaptiveActionBarPrimitives.kt)
+/// and the chat-composer call site (15db9287): the composer
+/// collapses its leading range/channel pills and secondary
+/// actions into overflow below 680 dp — not the 400 dp
+/// default — because at 412 dp they crushed the weighted
+/// input to 27 dp despite its 160 dp minimum. iOS
+/// parameters: dp -> pt 1:1; `fontScale` is the shell text
+/// scale (`linkpointTextScale`, 1.0/1.25/1.50 — Dynamic
+/// Type rides on top and is not counted, flagged); the
+/// verdict is verbatim Android, so non-finite width/scale
+/// comparisons are false and never collapse on garbage.
+enum AdaptiveComposerPolicy {
+    /// Android `COMPACT_WIDTH_THRESHOLD`.
+    static let defaultCompactWidthThreshold: CGFloat = 400
+    /// Android ChatComposer `compactWidthThreshold = 680.dp`
+    /// (15db9287; same breakpoint WorldChatBar uses to keep
+    /// its input >= 160 dp).
+    static let chatComposerCompactWidthThreshold: CGFloat = 680
+    /// Android `COMPACT_FONT_SCALE_THRESHOLD`.
+    static let compactFontScaleThreshold: CGFloat = 1.3
+    /// Android `MIN_COMPOSER_INPUT_WIDTH`.
+    static let minComposerInputWidth: CGFloat = 160
+
+    /// Android `isCompactActionBarSpace`, verbatim.
+    static func isCompactSpace(
+        maxWidth: CGFloat,
+        fontScale: CGFloat,
+        compactWidthThreshold: CGFloat =
+            defaultCompactWidthThreshold
+    ) -> Bool {
+        maxWidth < compactWidthThreshold
+            || fontScale >= compactFontScaleThreshold
+    }
+
+    /// Chat composer/bar verdict at the 680 pt breakpoint:
+    /// compact collapses leading chrome (range/channel
+    /// pills on Android; the channel badge on iOS, whose
+    /// range toggle stays inline — no overflow host yet)
+    /// so the input keeps its 160 pt floor.
+    static func chatComposerIsCompact(
+        maxWidth: CGFloat,
+        fontScale: CGFloat
+    ) -> Bool {
+        isCompactSpace(
+            maxWidth: maxWidth,
+            fontScale: fontScale,
+            compactWidthThreshold:
+                chatComposerCompactWidthThreshold)
+    }
+}

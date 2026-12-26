@@ -82,6 +82,53 @@ final class WorldViewportInteractionTests: XCTestCase {
         XCTAssertEqual(WorldChatBarGeometry.displaySender(for: unnamedLocal), "Nearby")
     }
 
+    // MARK: - AdaptiveComposerPolicy (Android 15db9287)
+
+    func testChatComposerCollapsesBelow680() {
+        // Press 412 pt case from Android: compact.
+        XCTAssertTrue(AdaptiveComposerPolicy
+            .chatComposerIsCompact(maxWidth: 412, fontScale: 1))
+        XCTAssertTrue(AdaptiveComposerPolicy
+            .chatComposerIsCompact(maxWidth: 679, fontScale: 1))
+        XCTAssertFalse(AdaptiveComposerPolicy
+            .chatComposerIsCompact(maxWidth: 680, fontScale: 1))
+        XCTAssertFalse(AdaptiveComposerPolicy
+            .chatComposerIsCompact(maxWidth: 1024, fontScale: 1))
+        // Unmeasured (0) reads compact, never crushes input.
+        XCTAssertTrue(AdaptiveComposerPolicy
+            .chatComposerIsCompact(maxWidth: 0, fontScale: 1))
+    }
+
+    func testCompactSpaceFontScaleAndDefaultThreshold() {
+        XCTAssertEqual(
+            AdaptiveComposerPolicy
+                .defaultCompactWidthThreshold, 400)
+        XCTAssertEqual(
+            AdaptiveComposerPolicy
+                .chatComposerCompactWidthThreshold, 680)
+        XCTAssertEqual(
+            AdaptiveComposerPolicy.minComposerInputWidth, 160)
+        // Default 400 pt threshold, strict below.
+        XCTAssertTrue(AdaptiveComposerPolicy.isCompactSpace(
+            maxWidth: 399, fontScale: 1))
+        XCTAssertFalse(AdaptiveComposerPolicy.isCompactSpace(
+            maxWidth: 400, fontScale: 1))
+        // Font scale at/above 1.3 collapses at any width;
+        // shell scales 1.25 stays inline, 1.50 collapses.
+        XCTAssertFalse(AdaptiveComposerPolicy
+            .chatComposerIsCompact(
+                maxWidth: 1024, fontScale: 1.25))
+        XCTAssertTrue(AdaptiveComposerPolicy
+            .chatComposerIsCompact(
+                maxWidth: 1024, fontScale: 1.3))
+        XCTAssertTrue(AdaptiveComposerPolicy
+            .chatComposerIsCompact(
+                maxWidth: 1024, fontScale: 1.5))
+        // Non-finite never collapses on garbage (verbatim).
+        XCTAssertFalse(AdaptiveComposerPolicy.isCompactSpace(
+            maxWidth: .nan, fontScale: .nan))
+    }
+
     // MARK: - WorldPickActionResolver
 
     func testObjectPickWithValidUuidResolvesTouchInspectBuildAndObjectPayment() throws {
