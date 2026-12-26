@@ -664,6 +664,19 @@ struct LinkpointApp: App {
                 }
             }
         }
+        .onChange(of: bridge.voiceStore.soundAudioSettings) { _, next in
+            #if os(iOS)
+                // Mirror cycle 1086: disabling UI sounds
+                // or dropping UI volume to inaudible
+                // stops cues already sounding (Android
+                // 5e3ef552 settings-apply host; this one
+                // onChange covers every VoiceStore setter
+                // and any wholesale restore). Desktop
+                // shells keep their own parameters.
+                UiInteractionCuePlayer.shared
+                    .onSettingsChanged(settings: next)
+            #endif
+        }
 
         #if os(macOS)
             Settings {

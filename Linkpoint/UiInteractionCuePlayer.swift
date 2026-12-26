@@ -105,6 +105,22 @@ final class UiInteractionCuePlayer {
         #endif
     }
 
+    /// Settings-change host entry point (mirror
+    /// cycle 1086; Android 5e3ef552
+    /// `onSettingsChanged`): disabling UI sounds or
+    /// dropping UI volume to inaudible silences cues
+    /// already sounding, not just future ones. The
+    /// decision lives in `UiSoundSettingsChangePolicy`;
+    /// master mute and the interaction-only toggle
+    /// deliberately do not stop playback.
+    func onSettingsChanged(settings: SoundAudioSettings) {
+        if UiSoundSettingsChangePolicy.shouldStopEffects(
+            settings: settings
+        ) {
+            stopEffects()
+        }
+    }
+
     private func playTone(_ tone: UiInteractionCueTone, gain: Float = 1.0) {
         #if canImport(AVFoundation)
             guard gain > 0.0, let buffer = makeBuffer(tone: tone) else {

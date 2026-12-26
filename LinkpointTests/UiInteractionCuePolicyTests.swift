@@ -586,4 +586,44 @@ final class ColdStartCue1936Tests: XCTestCase {
         XCTAssertEqual(slot.token, before)
         _ = new
     }
+    /// Mirror cycle 1086 (Android 5e3ef552): a settings
+    /// change that disables UI audio or drops it to
+    /// inaudible stops sounding cues; master mute and
+    /// the interaction-only toggle do not.
+    func testSettingsChangeStopPolicy1086() {
+        func stop(
+            mainMuted: Bool = false,
+            uiSoundsOn: Bool = true,
+            uiInteractionSoundsOn: Bool = true,
+            uiVolume: Float = 0.7
+        ) -> Bool {
+            var s = settings(
+                mainMuted: mainMuted,
+                uiSoundsOn: uiSoundsOn,
+                uiInteractionSoundsOn: uiInteractionSoundsOn
+            )
+            s.uiVolume = uiVolume
+            return UiSoundSettingsChangePolicy
+                .shouldStopEffects(settings: s)
+        }
+        XCTAssertEqual(
+            UiSoundSettingsChangePolicy.minAudibleVolume,
+            0.001
+        )
+        XCTAssertFalse(stop())
+        XCTAssertTrue(stop(uiSoundsOn: false))
+        XCTAssertTrue(stop(uiVolume: 0.0))
+        // Boundary included (Android `<=`).
+        XCTAssertTrue(stop(uiVolume: 0.001))
+        XCTAssertFalse(stop(uiVolume: 0.0011))
+        // Master mute never stops UI cues (c667).
+        XCTAssertFalse(stop(mainMuted: true))
+        // Interaction-only toggle does not stop events.
+        XCTAssertFalse(stop(uiInteractionSoundsOn: false))
+        // Garbage volume clamps to the 0.7 default.
+        XCTAssertFalse(stop(uiVolume: .nan))
+        XCTAssertTrue(stop(uiVolume: -0.5))
+        XCTAssertFalse(stop(uiVolume: 2.0))
+        XCTAssertTrue(stop(uiSoundsOn: false, uiVolume: 0.0))
+    }
 }

@@ -219,6 +219,41 @@ enum UiSoundLifecyclePolicy {
     }
 }
 
+/// Stop already-sounding UI audio when a settings
+/// change disables it or drops it to inaudible
+/// (mirror cycle 1086; Android 5e3ef552
+/// `LocalUiSounds.onSettingsChanged`, wired from its
+/// settings-apply and backup-restore hosts).
+///
+/// Android semantics verbatim: stop when
+/// `!effectiveUiOn || effectiveUiVolume <=
+/// MIN_AUDIBLE_VOLUME` (0.001f, boundary included).
+/// Master mute is NOT a stop trigger --
+/// `effectiveUiOn` deliberately excludes it so the
+/// mute toggle cue itself stays audible (c667) --
+/// and turning interaction cues off alone does not
+/// stop event cues either. Re-enabling never
+/// restarts anything; it only re-arms future cues.
+/// iOS translation: `effectiveUiGain` is the clamped
+/// `effectiveUiVolume` analog (non-finite volume
+/// falls back to the 0.7 default in `clamped()`, so
+/// garbage never silences a sounding cue), and the
+/// stop itself is the existing c742 `stopEffects()`
+/// (pooled event cues + sounding interaction tone;
+/// cooldown state survives, so re-enable cannot
+/// replay a burst).
+enum UiSoundSettingsChangePolicy {
+    /// Android `MIN_AUDIBLE_VOLUME`.
+    static let minAudibleVolume: Float = 0.001
+
+    static func shouldStopEffects(
+        settings: SoundAudioSettings
+    ) -> Bool {
+        !settings.effectiveUiOn
+            || settings.effectiveUiGain <= minAudibleVolume
+    }
+}
+
 /// How a modal presentation is ending (session 1847,
 /// landing mirror cycle 980's staged policy; Android
 /// 733d16bd modal close audio over its
