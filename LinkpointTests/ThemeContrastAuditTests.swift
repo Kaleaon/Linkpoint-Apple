@@ -1615,3 +1615,91 @@ final class CompactDockControlBorderPolicyTests: XCTestCase {
         }
     }
 }
+
+final class ThemedTabRowButtonContrastPolicyTests: XCTestCase {
+    private typealias P = ThemedTabRowButtonContrastPolicy
+    private let white = LinkpointRGB(red: 1, green: 1, blue: 1)
+    private let black = LinkpointRGB(red: 0, green: 0, blue: 0)
+    // ~5.3:1 on white: clears AA text, fails HC text.
+    private let midGrey = LinkpointRGB(red: 0.42, green: 0.42, blue: 0.42)
+    // ~3.5:1 on white: clears AA chrome, fails HC chrome.
+    private let lightGrey = LinkpointRGB(red: 0.55, green: 0.55, blue: 0.55)
+
+    func testFloorsPropagateHighContrast() {
+        XCTAssertEqual(P.textFloor(highContrast: false), 4.5)
+        XCTAssertEqual(P.textFloor(highContrast: true), 7.0)
+        XCTAssertEqual(P.chromeFloor(highContrast: false), 3.0)
+        XCTAssertEqual(P.chromeFloor(highContrast: true), 4.5)
+    }
+
+    func testPlainTabRowKeepsAaColourButRaisesInHighContrast() {
+        let aa = P.tabRowColors(
+            surface: .plain, container: white, content: midGrey,
+            unselectedContent: midGrey, divider: lightGrey,
+            alternateContent: black, highContrast: false)
+        XCTAssertEqual(aa.content, midGrey)
+        let hc = P.tabRowColors(
+            surface: .plain, container: white, content: midGrey,
+            unselectedContent: midGrey, divider: lightGrey,
+            alternateContent: black, highContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(hc.content, white), 7.0)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(hc.unselectedContent, white), 7.0)
+        // Plain divider passthrough pinned (Android-verbatim).
+        XCTAssertEqual(hc.divider, lightGrey)
+    }
+
+    func testFrostedEnvelopeAppliesTextAndChromeFloors() {
+        let envelope = [white, LinkpointRGB(red: 0.9, green: 0.9, blue: 0.9)]
+        let hc = P.tabRowColors(
+            surface: .frostedEnvelope(envelope), container: white,
+            content: midGrey, unselectedContent: midGrey,
+            divider: lightGrey, alternateContent: black,
+            highContrast: true)
+        for bg in envelope {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(hc.content, bg), 7.0)
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(hc.divider, bg), 4.5)
+        }
+    }
+
+    func testGlossTabRowAndButtonUseHighContrastTextFloor() {
+        let aa = P.tabRowColors(
+            surface: .gloss(highlight: white), container: white,
+            content: midGrey, unselectedContent: midGrey,
+            divider: lightGrey, alternateContent: black,
+            highContrast: false)
+        XCTAssertEqual(aa.content, midGrey)
+        let hc = P.tabRowColors(
+            surface: .gloss(highlight: white), container: white,
+            content: midGrey, unselectedContent: midGrey,
+            divider: lightGrey, alternateContent: black,
+            highContrast: true)
+        XCTAssertEqual(hc.content, black)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(hc.divider, white), 4.5)
+        XCTAssertEqual(
+            P.buttonContent(
+                container: white, highlight: white, preferred: midGrey,
+                alternate: black, highContrast: false, isGloss: true),
+            midGrey)
+        XCTAssertEqual(
+            P.buttonContent(
+                container: white, highlight: white, preferred: midGrey,
+                alternate: black, highContrast: true, isGloss: true),
+            black)
+    }
+
+    func testNonGlossButtonContentPassesThrough() {
+        for hc in [false, true] {
+            XCTAssertEqual(
+                P.buttonContent(
+                    container: white, highlight: white,
+                    preferred: midGrey, alternate: black,
+                    highContrast: hc, isGloss: false),
+                midGrey)
+        }
+    }
+}

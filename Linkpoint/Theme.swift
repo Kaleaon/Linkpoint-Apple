@@ -3719,3 +3719,124 @@ enum CompactDockControlBorderPolicy {
             sliderThumbPt: max(resolved, 1.25))
     }
 }
+
+// MARK: - Themed tab-row / button high-contrast floors (c1118)
+
+/// Android 7aa9bb7e: `resolveThemedTabRowStyle` and the gloss
+/// primary/tonal arms of `resolveThemedButtonColors` stopped
+/// hardcoding WCAG AA (4.5 text / 3.0 chrome) and now propagate
+/// `textFloor(highContrast)` (7.0 in HC) / `chromeFloor` (4.5
+/// in HC). iOS had the floor helpers (FrostedRadialPieContrast-
+/// Policy) and gloss/frosted pie consumers, but no tab-row or
+/// button resolver seam, so a themed tab row / gloss button
+/// host had nowhere to get HC-correct colours. This is that
+/// seam, in iOS parameters: one single-window tab row inside
+/// the safe area (above the home indicator), touch labels,
+/// `highContrast` fed from the accessibility setting /
+/// Increase Contrast, no hover or keyboard-focus colour arm.
+/// The host supplies resolved look colours and, for frosted,
+/// the composite envelope (nested host+inset envelopes are
+/// concatenated by the host, exactly as Android builds
+/// `nestedEnvelope`); container/divider geometry, indicator
+/// and shapes stay host-owned. UNVERIFIED-ON-APPLE.
+enum ThemedTabRowButtonContrastPolicy {
+    struct TabRowColors: Equatable {
+        let content: LinkpointRGB
+        let unselectedContent: LinkpointRGB
+        let divider: LinkpointRGB
+    }
+
+    enum TabRowSurface {
+        /// Frosted treatment: every colour must clear its
+        /// floor against every envelope surface.
+        case frostedEnvelope([LinkpointRGB])
+        /// Gloss treatment with the specular highlight.
+        case gloss(highlight: LinkpointRGB)
+        /// Standard treatment on the opaque container.
+        case plain
+    }
+
+    static func textFloor(highContrast: Bool) -> Double {
+        FrostedRadialPieContrastPolicy.textFloor(
+            highContrast: highContrast)
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        FrostedRadialPieContrastPolicy.chromeFloor(
+            highContrast: highContrast)
+    }
+
+    static func tabRowColors(
+        surface: TabRowSurface,
+        container: LinkpointRGB,
+        content: LinkpointRGB,
+        unselectedContent: LinkpointRGB,
+        divider: LinkpointRGB,
+        alternateContent: LinkpointRGB,
+        highContrast: Bool
+    ) -> TabRowColors {
+        let text = textFloor(highContrast: highContrast)
+        let chrome = chromeFloor(highContrast: highContrast)
+        switch surface {
+        case .frostedEnvelope(let envelope):
+            return TabRowColors(
+                content: ColorContrast.ensureMinContrastAgainstAll(
+                    content, backgrounds: envelope, minRatio: text),
+                unselectedContent:
+                    ColorContrast.ensureMinContrastAgainstAll(
+                        unselectedContent, backgrounds: envelope,
+                        minRatio: text),
+                divider: ColorContrast.ensureMinContrastAgainstAll(
+                    divider, backgrounds: envelope, minRatio: chrome))
+        case .gloss(let highlight):
+            let glossed = ColorContrast.aeroGlossCompositedSurface(
+                base: container, highlight: highlight)
+            return TabRowColors(
+                content: ColorContrast.bestOnGlossedColor(
+                    base: container, highlight: highlight,
+                    preferred: content, alternate: alternateContent,
+                    minRatio: text),
+                unselectedContent: ColorContrast.bestOnGlossedColor(
+                    base: container, highlight: highlight,
+                    preferred: unselectedContent,
+                    alternate: alternateContent, minRatio: text),
+                divider: ColorContrast.ensureMinContrastAgainstBoth(
+                    divider, bg1: container, bg2: glossed,
+                    minRatio: chrome))
+        case .plain:
+            // Divider passthrough is Android-verbatim: the plain
+            // arm returns dividerStyle.color unensured (the
+            // divider producer owns its floor there). Flagged,
+            // not silently "fixed" here, so parity stays
+            // auditable; pivot/text tab styles likewise bypass
+            // this resolver on Android and must arrive floored.
+            return TabRowColors(
+                content: ColorContrast.ensureMinContrast(
+                    fg: content, bg: container, minRatio: text),
+                unselectedContent: ColorContrast.ensureMinContrast(
+                    fg: unselectedContent, bg: container,
+                    minRatio: text),
+                divider: divider)
+        }
+    }
+
+    /// Gloss primary/tonal button content (Android
+    /// `resolveThemedButtonColors`): gloss buttons resolve
+    /// through `bestOnGlossedColor` at the HC text floor;
+    /// non-gloss buttons keep the look colour untouched
+    /// (producer-floored), exactly as Android.
+    static func buttonContent(
+        container: LinkpointRGB,
+        highlight: LinkpointRGB,
+        preferred: LinkpointRGB,
+        alternate: LinkpointRGB,
+        highContrast: Bool,
+        isGloss: Bool
+    ) -> LinkpointRGB {
+        guard isGloss else { return preferred }
+        return ColorContrast.bestOnGlossedColor(
+            base: container, highlight: highlight,
+            preferred: preferred, alternate: alternate,
+            minRatio: textFloor(highContrast: highContrast))
+    }
+}
