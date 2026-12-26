@@ -967,6 +967,7 @@ final class Mirror1036AvatarPoseTests: XCTestCase {
             [
                 id("1c7600d6-661f-b87b-efe2-d7421eb93c86"),
                 id("a2e76fcd-9360-4f6d-a924-000000000003"),
+                id("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e"),
             ]
         )
         XCTAssertTrue(Policy.isGroundSitting(
@@ -990,9 +991,13 @@ final class Mirror1036AvatarPoseTests: XCTestCase {
             ("245f3c54-f1c0-bf2e-811f-4d8eed254016", .sit),
             ("2b5a38b2-5e00-3a97-a495-4c826bc443e6", .fly),
             ("7a4e87fe-de39-6fcb-6223-024b00893244", .jump),
-            ("33339176-7ddc-9397-94a4-bf3403cbc8f5", .run),
+            ("33339176-7ddc-9397-94a4-bf3403cbc8f5", .walk),
+            ("d60c41d2-7c24-7074-d3fa-6101cea22a51", .walk),
+            ("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2", .run),
+            ("85995026-eade-5d78-d364-94a64512cb66", .run),
             ("f5fc7433-043d-e819-8298-f519a119b688", .walk),
-            ("3147d815-6338-b932-f011-16b56d9ac18b", .walk),
+            ("245f3c54-f1c0-bf2e-811f-46d8eeb386e7", .sit),
+            ("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e", .sitGround),
         ]
         for (value, pose) in rows {
             XCTAssertEqual(
@@ -1021,6 +1026,7 @@ final class Mirror1036AvatarPoseTests: XCTestCase {
         for value in [
             "15468e00-3400-bb66-cecc-646d7c14458e",
             "370f3a20-6ca6-9971-848c-9a01bc42ed3c",
+            "370f3a20-6ca6-9971-848c-9a01bc42ae3c",
             "42b46214-4b44-79ae-deb8-0df61424ff4b",
             "f22fed8b-a5ed-2c93-64d5-bdd8b93c889f",
             "3da1d753-028a-5446-24f3-9c9b856d9422",
@@ -1046,6 +1052,32 @@ final class Mirror1036AvatarPoseTests: XCTestCase {
                 false
             )
         }
+    }
+
+    // s2019: 3147d815 is not locomotion (Android
+    // cf3828b9/bc8a80d6): stand at rest, no flight
+    // inference; canonical sit ids suppress airborne.
+    func testNonLocomotionAimId2019() {
+        typealias Policy = AvatarAnimationPosePolicy
+        let aim = id("3147d815-6338-b932-f011-16b56d9ac18b")
+        XCTAssertEqual(
+            Policy.classify(
+                activeAnimationIds: [aim],
+                horizontalSpeedMps: 0
+            ),
+            .stand
+        )
+        XCTAssertNil(Policy.inferFlightState(
+            activeAnimationIds: [aim]
+        ))
+        let inferred = OwnAvatarAirborneInference.infer(
+            activeAnimationIds: [
+                OwnAvatarAirborneInference.fallId,
+                id("245f3c54-f1c0-bf2e-811f-46d8eeb386e7"),
+            ]
+        )
+        XCTAssertFalse(inferred.isFalling)
+        XCTAssertFalse(inferred.isJumping)
     }
 
     func testAvatarPosePriorityThresholdsFlight1036() {
