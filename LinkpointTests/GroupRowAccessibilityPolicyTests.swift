@@ -488,4 +488,42 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
             prefix: "contact_set_badge",
             entryId: real, suffix: "  "))
     }
+
+    // Session 1973 (iOS): radar resident identifiers
+    // route through personIdentifier; a nil/blank
+    // resident id omits every radar identifier,
+    // composite action prefixes included, while
+    // real and partially-zero ids keep theirs exact.
+    func testRadarResidentIdentifiers1973() {
+        typealias P = GroupRowAccessibilityPolicy
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        let real = "123E4567-E89B-12D3-A456-426614174000"
+        let prefixes = [
+            "radar_resident_age_badge",
+            "radar_resident_row",
+            "radar_avatar_action_pay",
+            "radar_moderation_toggle",
+            "radar_mod_mute",
+            "radar_mod_unsupported_notice",
+        ]
+        for prefix in prefixes {
+            XCTAssertNil(P.personIdentifier(
+                prefix: prefix, personId: nilId), prefix)
+            XCTAssertNil(P.personIdentifier(
+                prefix: prefix,
+                personId: nilId.uppercased()), prefix)
+            XCTAssertNil(P.personIdentifier(
+                prefix: prefix, personId: "  "), prefix)
+            XCTAssertEqual(P.personIdentifier(
+                prefix: prefix, personId: real),
+                "\(prefix)_\(real)", prefix)
+            XCTAssertEqual(P.personIdentifier(
+                prefix: prefix,
+                personId:
+                    "00000000-0000-0000-0000-000000000001"),
+                "\(prefix)_"
+                    + "00000000-0000-0000-0000-000000000001",
+                prefix)
+        }
+    }
 }

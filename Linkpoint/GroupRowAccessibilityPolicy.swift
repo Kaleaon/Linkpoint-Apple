@@ -115,6 +115,17 @@ import Foundation
 // identifier and receives no person id, so
 // the composite badge host remains unbuilt
 // rather than faked.
+// Session 1973 (iOS): radar resident identifiers
+// (age badge, row, avatar action, moderation
+// toggle/action/unsupported notice in
+// AppContentDispatcher) route through
+// personIdentifier() -- resident.id is a raw
+// string, so a nil-UUID resident emitted
+// radar_resident_row_00000000-... colliding
+// across every nil-id resident. Composite
+// action prefixes keep their exact spelling;
+// hosts pass an empty identifier, never a
+// shared fallback.
 enum GroupRowAccessibilityPolicy {
     static let minRowHeightPt: Double = 48
 

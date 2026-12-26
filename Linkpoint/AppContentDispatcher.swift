@@ -962,7 +962,10 @@ struct RadarScreenView: View {
                                             ? theme.scheme.onErrorContainer.color
                                             : theme.scheme.onSurfaceVariant.color
                                     )
-                                    .accessibilityIdentifier("radar_resident_age_badge_\(resident.id)")
+                                    .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.personIdentifier(
+                                    prefix: "radar_resident_age_badge",
+                                    personId: resident.id) ?? "")
                                 }
                             }
                             if let rowSubtitleGridName {
@@ -1015,7 +1018,10 @@ struct RadarScreenView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(resident.accessibilityLabel)
-                .accessibilityIdentifier("radar_resident_row_\(resident.id)")
+                .accessibilityIdentifier(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: "radar_resident_row",
+                    personId: resident.id) ?? "")
 
                 if isExpanded {
                     avatarInlineActionsBar(
@@ -1076,7 +1082,10 @@ struct RadarScreenView: View {
                         }
                         .buttonStyle(.bordered)
                         .accessibilityLabel("\(action.title(isFollowing: isFollowing)) \(resident.displayName)")
-                        .accessibilityIdentifier("radar_avatar_action_\(action.rawValue)_\(resident.id)")
+                        .accessibilityIdentifier(
+            GroupRowAccessibilityPolicy.personIdentifier(
+                prefix: "radar_avatar_action_\(action.rawValue)",
+                personId: resident.id) ?? "")
                     }
                 }
 
@@ -1098,7 +1107,10 @@ struct RadarScreenView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(theme.scheme.error.color)
-                .accessibilityIdentifier("radar_moderation_toggle_\(resident.id)")
+                .accessibilityIdentifier(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: "radar_moderation_toggle",
+                    personId: resident.id) ?? "")
 
                 if showingModeration {
                     LazyVGrid(
@@ -1123,7 +1135,10 @@ struct RadarScreenView: View {
                             .disabled(!enabled)
                             .accessibilityLabel("\(modAction.title(isBlocked: isBlocked)) \(resident.displayName)")
                             .accessibilityHint(disabledReason ?? "")
-                            .accessibilityIdentifier("radar_mod_\(modAction.rawValue)_\(resident.id)")
+                            .accessibilityIdentifier(
+                GroupRowAccessibilityPolicy.personIdentifier(
+                    prefix: "radar_mod_\(modAction.rawValue)",
+                    personId: resident.id) ?? "")
                         }
                     }
 
@@ -1132,7 +1147,10 @@ struct RadarScreenView: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("radar_mod_unsupported_notice_\(resident.id)")
+                            .accessibilityIdentifier(
+                    GroupRowAccessibilityPolicy.personIdentifier(
+                        prefix: "radar_mod_unsupported_notice",
+                        personId: resident.id) ?? "")
                     }
                 }
             }

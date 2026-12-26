@@ -59,7 +59,17 @@ struct RadarResident: Identifiable, Equatable {
         isYoungAvatarAlert: Bool = false
     ) {
         self.id = id
-        self.uuid = UUID(uuidString: id)
+        // Session 1973 (iOS): the nil UUID parses
+        // successfully, but it is no agent identity
+        // (mirror cycle 1078 contact gate): a nil-id
+        // radar resident must not pass hasValidUUID /
+        // action guards addressed to the nil agent.
+        let parsedUUID = UUID(uuidString: id)
+        self.uuid = parsedUUID.flatMap { parsed in
+            parsed.uuidString.lowercased()
+                == "00000000-0000-0000-0000-000000000000"
+                ? nil : parsed
+        }
         self.name = name
         self.kind = kind
         self.x = x

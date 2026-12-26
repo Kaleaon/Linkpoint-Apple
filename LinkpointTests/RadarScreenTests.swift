@@ -576,4 +576,27 @@ final class RadarScreenTests: XCTestCase {
             "Region radar: 1 avatar nearby, nearest \(Int.max) meters East"
         )
     }
+
+    // Session 1973 (iOS): a nil-UUID radar resident
+    // carries no agent identity -- uuid is nil, so
+    // hasValidUUID/action guards do not address
+    // actions to the nil agent (c1078 contact gate).
+    func testNilIdRadarResidentHasNoUUID1973() {
+        func resident(_ id: String) -> RadarResident {
+            RadarResident(
+                id: id, name: "Nil", kind: .other,
+                x: 0, y: 0, z: 0, distanceMetres: 1,
+                bearingDegrees: 0, altitudeMark: .none)
+        }
+        XCTAssertNil(resident(
+            "00000000-0000-0000-0000-000000000000").uuid)
+        XCTAssertNil(resident(
+            "00000000-0000-0000-0000-000000000000"
+                .uppercased()).uuid)
+        XCTAssertNil(resident("legacy-key").uuid)
+        XCTAssertNotNil(resident(
+            "00000000-0000-0000-0000-000000000001").uuid)
+        XCTAssertNotNil(resident(
+            "123E4567-E89B-12D3-A456-426614174000").uuid)
+    }
 }
