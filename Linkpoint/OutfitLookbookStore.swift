@@ -221,13 +221,28 @@ final class OutfitLookbookStore {
         "\(folderId.uuidString.lowercased()).asset_id"
     }
 
+    /// Session 1977 (Android b70f95be): the nil UUID is no
+    /// outfit folder. A nil-stem thumbnail/sidecar file, a
+    /// persisted nil pin, or a save for the nil folder must
+    /// never list, pin, or persist as a real folder.
+    /// Partial-zero UUIDs are real ids and are kept.
+    static func isNilFolderId(_ id: UUID) -> Bool {
+        id.uuidString.lowercased()
+            == "00000000-0000-0000-0000-000000000000"
+    }
+
+    static func validFolderId(_ id: UUID?) -> UUID? {
+        guard let id, !isNilFolderId(id) else { return nil }
+        return id
+    }
+
     /// Parses a thumbnail or `.asset_id` sidecar file name back to its outfit folder UUID.
     static func folderId(fromSidecarFileName fileName: String) -> UUID? {
         let lower = fileName.lowercased()
         let suffix = ".asset_id"
         guard lower.hasSuffix(suffix) else { return nil }
         let stem = String(lower.dropLast(suffix.count))
-        return UUID(uuidString: stem)
+        return validFolderId(UUID(uuidString: stem))
     }
 
     /// Parses a thumbnail file name back to its outfit folder UUID when valid.
@@ -237,7 +252,7 @@ final class OutfitLookbookStore {
             let suffix = ".\(format.fileExtension)"
             if lower.hasSuffix(suffix) {
                 let stem = String(lower.dropLast(suffix.count))
-                return UUID(uuidString: stem)
+                return validFolderId(UUID(uuidString: stem))
             }
         }
         return nil
@@ -262,18 +277,20 @@ final class OutfitLookbookStore {
     // MARK: - Pinned Favorites
 
     func isPinned(_ folderId: UUID) -> Bool {
-        pinnedFolderIds.contains(folderId)
+        !Self.isNilFolderId(folderId)
+            && pinnedFolderIds.contains(folderId)
     }
 
     @discardableResult
     func togglePin(_ folderId: UUID) -> Bool {
+        guard !Self.isNilFolderId(folderId) else { return false }
         let nowPinned = !pinnedFolderIds.contains(folderId)
         setPinned(folderId, pinned: nowPinned)
         return nowPinned
     }
 
     func setPinned(_ folderId: UUID, pinned: Bool) {
-        if pinned {
+        if pinned, !Self.isNilFolderId(folderId) {
             pinnedFolderIds.insert(folderId)
         } else {
             pinnedFolderIds.remove(folderId)
@@ -378,7 +395,8 @@ final class OutfitLookbookStore {
         for folderId: UUID,
         format: OutfitLookbookThumbnailFormat
     ) -> Bool {
-        guard !data.isEmpty, let account = activeAccount else {
+        guard !data.isEmpty, !Self.isNilFolderId(folderId),
+              let account = activeAccount else {
             return false
         }
         for other in OutfitLookbookThumbnailFormat.allCases where other != format {
@@ -583,6 +601,7 @@ final class OutfitLookbookStore {
         var ids = Set(
             (defaults.stringArray(forKey: Self.pinnedKeyPrefix + accountDirName) ?? [])
                 .compactMap(UUID.init(uuidString:))
+                .filter { !Self.isNilFolderId($0) }
         )
         if let account = activeAccount,
            Self.accountScope(gridKey: account.gridKey, name: account.name) == accountDirName {
@@ -976,7 +995,10 @@ final class OutfitLookbookStore {
         guard let rawStrings = defaults.stringArray(forKey: key) else {
             return []
         }
-        return Set(rawStrings.compactMap(UUID.init(uuidString:)))
+        return Set(
+            rawStrings.compactMap(UUID.init(uuidString:))
+                .filter { !Self.isNilFolderId($0) }
+        )
     }
 
     private func persistPinnedIds() {
@@ -984,7 +1006,9 @@ final class OutfitLookbookStore {
             return
         }
         let key = Self.pinnedDefaultsKey(gridKey: account.gridKey, name: account.name)
-        let sortedStrings = pinnedFolderIds.map { $0.uuidString.lowercased() }.sorted()
+        let sortedStrings = pinnedFolderIds
+            .filter { !Self.isNilFolderId($0) }
+            .map { $0.uuidString.lowercased() }.sorted()
         defaults.set(sortedStrings, forKey: key)
     }
 }

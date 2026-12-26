@@ -503,6 +503,72 @@ final class OutfitLookbookStoreTests: XCTestCase {
         XCTAssertEqual(otherEntry?.hasUnsavedChanges, false)
     }
 
+    // MARK: - Nil Folder Identity (Session 1977)
+
+    func testNilFolderIdIsNoOutfitFolder() {
+        let nilId = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000"
+        )!
+        let partialZero = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001"
+        )!
+        XCTAssertTrue(OutfitLookbookStore.isNilFolderId(nilId))
+        XCTAssertFalse(OutfitLookbookStore.isNilFolderId(partialZero))
+        XCTAssertNil(OutfitLookbookStore.validFolderId(nilId))
+        XCTAssertEqual(
+            OutfitLookbookStore.validFolderId(partialZero),
+            partialZero
+        )
+        // Nil-stem files never list as outfit folders.
+        XCTAssertNil(
+            OutfitLookbookStore.folderId(
+                fromThumbnailFileName: "\(nilId.uuidString.lowercased()).jpg"
+            )
+        )
+        XCTAssertNil(
+            OutfitLookbookStore.folderId(
+                fromSidecarFileName: "\(nilId.uuidString.lowercased()).asset_id"
+            )
+        )
+        XCTAssertEqual(
+            OutfitLookbookStore.folderId(
+                fromThumbnailFileName:
+                    "\(partialZero.uuidString.lowercased()).jpg"
+            ),
+            partialZero
+        )
+        // The nil folder cannot be pinned or saved.
+        let store = OutfitLookbookStore(
+            defaults: defaults,
+            rootDirectory: tempRoot
+        )
+        store.bindAccount(gridKey: "agni", name: "Alice Resident")
+        XCTAssertFalse(store.togglePin(nilId))
+        store.setPinned(nilId, pinned: true)
+        XCTAssertFalse(store.isPinned(nilId))
+        XCTAssertFalse(
+            store.saveThumbnailData(Data([0xFF]), for: nilId)
+        )
+        XCTAssertFalse(store.hasThumbnail(for: nilId))
+        // A persisted legacy nil pin is dropped on load.
+        let key = OutfitLookbookStore.pinnedDefaultsKey(
+            gridKey: "agni",
+            name: "Alice Resident"
+        )
+        defaults.set(
+            [nilId.uuidString.lowercased(),
+             partialZero.uuidString.lowercased()],
+            forKey: key
+        )
+        let reloaded = OutfitLookbookStore(
+            defaults: defaults,
+            rootDirectory: tempRoot
+        )
+        reloaded.bindAccount(gridKey: "agni", name: "Alice Resident")
+        XCTAssertFalse(reloaded.isPinned(nilId))
+        XCTAssertTrue(reloaded.isPinned(partialZero))
+    }
+
     // MARK: - Helpers
 
     private func makeFolder(name: String) -> InventoryFolderInfo {
