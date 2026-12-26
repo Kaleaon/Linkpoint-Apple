@@ -2298,3 +2298,61 @@ final class RegionDebugTranscriptHeightTests:
         XCTAssertNil(unknown.maxHeight)
     }
 }
+
+final class FrutigerAeroHeaderPolicyTests:
+    XCTestCase {
+    private typealias Policy =
+        FrutigerAeroHeaderPolicy
+
+    func testNonWideCollapsesWithoutCompactHeight() {
+        // cdf361c4: non-wide phones collapse even
+        // when the compact-height policy does not.
+        XCTAssertTrue(Policy.collapseToSingleLine(
+            compactHeightCollapse: false,
+            isWide: false))
+        XCTAssertEqual(
+            Policy.topBarVerticalPaddingPt(
+                compactHeightCollapse: false,
+                isWide: false), 0)
+        XCTAssertEqual(
+            Policy.headerRowVerticalPaddingPt(
+                compactHeightCollapse: false,
+                isWide: false), 0)
+    }
+
+    func testCompactHeightCollapsesWhenWide() {
+        XCTAssertTrue(Policy.collapseToSingleLine(
+            compactHeightCollapse: true,
+            isWide: true))
+        XCTAssertEqual(
+            Policy.topBarVerticalPaddingPt(
+                compactHeightCollapse: true,
+                isWide: true), 0)
+        XCTAssertEqual(
+            Policy.headerRowVerticalPaddingPt(
+                compactHeightCollapse: true,
+                isWide: true), 0)
+    }
+
+    func testWideNonCompactKeepsTwoLinePadding() {
+        XCTAssertFalse(Policy.collapseToSingleLine(
+            compactHeightCollapse: false,
+            isWide: true))
+        XCTAssertEqual(
+            Policy.topBarVerticalPaddingPt(
+                compactHeightCollapse: false,
+                isWide: true), 2)
+        XCTAssertEqual(
+            Policy.headerRowVerticalPaddingPt(
+                compactHeightCollapse: false,
+                isWide: true), 1)
+    }
+
+    func testBothArmsAndIdentifier() {
+        XCTAssertTrue(Policy.collapseToSingleLine(
+            compactHeightCollapse: true,
+            isWide: false))
+        XCTAssertEqual(Policy.topBarIdentifier,
+            "shell_frutiger_aero_topbar")
+    }
+}

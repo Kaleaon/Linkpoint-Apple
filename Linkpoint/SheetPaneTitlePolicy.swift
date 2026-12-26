@@ -2807,3 +2807,67 @@ extension CompactChromeScrollContractPolicy {
                 maxHeight: nil)
     }
 }
+
+// MARK: - Frutiger Aero header collapse (session 2006)
+
+// Android cdf361c4 (ClassicAppShells.kt
+// FrutigerAeroShell): the Frutiger Aero header
+// collapses to a single line on non-wide phones,
+// not only under the compact-height policy. The
+// verdict is compactPolicy.collapseHeaderToSingleLine
+// || !state.isWide, applied in three places: the
+// top bar's vertical padding (0 collapsed, 2
+// otherwise), the header's collapseToSingleLine
+// flag (new in cdf361c4), and the header row's
+// top/bottom padding (0 collapsed, 1 otherwise).
+// collapseHeaderToSingleLine itself is
+// isCompactHeight && !mergeHeaderIntoRail
+// (ShellChromePrimitives.kt ShellCompactHeightPolicy).
+// iOS audit at 6c2a7f46: no FrutigerAeroShell host
+// and no shell_frutiger_aero_topbar identifier yet;
+// frutigerAero exists as a look/palette only, and
+// the collapseHeaderToSingleLine name on iOS is the
+// PipBoy forced-dock input (c1094), a different
+// verdict. This is the header verdict the host
+// will consume: dp -> pt 1:1, isWide is the shell's
+// wide-layout verdict (regular width class /
+// start-rail posture), never a raw scene width.
+// UNVERIFIED-ON-APPLE.
+enum FrutigerAeroHeaderPolicy {
+    /// Android testTag on the Frutiger top bar.
+    static let topBarIdentifier =
+        "shell_frutiger_aero_topbar"
+
+    /// Android cdf361c4 verdict, verbatim:
+    /// compact-height collapse OR non-wide.
+    static func collapseToSingleLine(
+        compactHeightCollapse: Bool,
+        isWide: Bool
+    ) -> Bool {
+        compactHeightCollapse || !isWide
+    }
+
+    /// Top-bar vertical padding: 0 collapsed,
+    /// 2 pt otherwise.
+    static func topBarVerticalPaddingPt(
+        compactHeightCollapse: Bool,
+        isWide: Bool
+    ) -> Double {
+        collapseToSingleLine(
+            compactHeightCollapse:
+                compactHeightCollapse,
+            isWide: isWide) ? 0 : 2
+    }
+
+    /// Header-row top (and bottom) padding:
+    /// 0 collapsed, 1 pt otherwise.
+    static func headerRowVerticalPaddingPt(
+        compactHeightCollapse: Bool,
+        isWide: Bool
+    ) -> Double {
+        collapseToSingleLine(
+            compactHeightCollapse:
+                compactHeightCollapse,
+            isWide: isWide) ? 0 : 1
+    }
+}
