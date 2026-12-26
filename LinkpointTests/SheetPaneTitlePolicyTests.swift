@@ -1912,3 +1912,47 @@ final class PipBoyTelemetryDockTests: XCTestCase {
             containerAlpha: .nan), .containerItself)
     }
 }
+
+final class PipBoyTelemetryPlacementTests: XCTestCase {
+    private typealias Policy =
+        CompressedRailItemLayoutPolicy
+
+    private func placement(
+        wide: Bool, keyboard: Bool, height: CGFloat
+    ) -> Policy.PipBoyTelemetryPlacement {
+        Policy.pipBoyTelemetryPlacement(
+            isWide: wide, keyboardVisible: keyboard,
+            availableRailHeightPt: height,
+            baseGapPt: 4, dividerThicknessPt: 1,
+            itemCount: 10)
+    }
+
+    func testPlacementRailBottomHidden1097() {
+        // Wide + tall enough for the docked
+        // budget (c1094 vector: 1000 docks).
+        XCTAssertEqual(
+            placement(wide: true, keyboard: false,
+                      height: 1000), .rail)
+        // Wide but too short (600 requires
+        // scroll): cells stay in the bottom bar.
+        XCTAssertEqual(
+            placement(wide: true, keyboard: false,
+                      height: 600), .bottomBar)
+        // Narrow never docks, however tall.
+        XCTAssertEqual(
+            placement(wide: false, keyboard: false,
+                      height: 1000), .bottomBar)
+        // Keyboard hides telemetry in both forms.
+        XCTAssertEqual(
+            placement(wide: true, keyboard: true,
+                      height: 1000), .hidden)
+        XCTAssertEqual(
+            placement(wide: false, keyboard: true,
+                      height: 1000), .hidden)
+        // Unmeasured rail height docks (Android
+        // unspecified arm, c1094).
+        XCTAssertEqual(
+            placement(wide: true, keyboard: false,
+                      height: .infinity), .rail)
+    }
+}

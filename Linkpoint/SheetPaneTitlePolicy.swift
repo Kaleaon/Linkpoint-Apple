@@ -2471,4 +2471,46 @@ extension CompressedRailItemLayoutPolicy {
             fontScale: fontScale,
             itemCount: itemCount)
     }
+
+    /// Where the PipBoy telemetry cells render
+    /// (mirror cycle 1097 host wiring). Exactly
+    /// one placement is live at a time, so the
+    /// cells are never duplicated between the
+    /// rail and the bottom bar.
+    enum PipBoyTelemetryPlacement: Equatable {
+        case rail
+        case bottomBar
+        case hidden
+    }
+
+    /// Host placement verdict: the software
+    /// keyboard hides telemetry entirely (the
+    /// existing pipBoyTelemetryVisible rule);
+    /// otherwise the c1094 dock solver decides
+    /// rail vs bottom bar. iOS has no merged-
+    /// header or single-line-header arm yet, so
+    /// both forced-dock inputs are false here --
+    /// when those hosts land they feed this
+    /// verdict, not a second copy of it.
+    static func pipBoyTelemetryPlacement(
+        isWide: Bool,
+        keyboardVisible: Bool,
+        availableRailHeightPt: CGFloat,
+        baseGapPt: CGFloat,
+        dividerThicknessPt: CGFloat,
+        fontScale: CGFloat = 1,
+        itemCount: Int
+    ) -> PipBoyTelemetryPlacement {
+        if keyboardVisible { return .hidden }
+        return pipBoyTelemetryDockedInRail(
+            useStartRail: isWide,
+            mergeHeaderIntoRail: false,
+            collapseHeaderToSingleLine: false,
+            availableRailHeightPt:
+                availableRailHeightPt,
+            baseGapPt: baseGapPt,
+            dividerThicknessPt: dividerThicknessPt,
+            fontScale: fontScale,
+            itemCount: itemCount) ? .rail : .bottomBar
+    }
 }

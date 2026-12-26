@@ -396,6 +396,12 @@ enum PipBoyShellStyle {
     static let railIdentifier = "shell_pipboy_rail"
     static let topTabsIdentifier = "shell_pipboy_top_tabs"
     static let telemetryBarIdentifier = "shell_pipboy_telemetry_bar"
+    static let railTelemetryIdentifier =
+        "shell_pipboy_rail_telemetry"
+    /// Rail base gap fed to the dock solver:
+    /// the tab spacing (Android clamps its
+    /// panel-gap half into 2...6; 4 is in range).
+    static let railBaseGap: CGFloat = 4
 
     /// Title is bracketed: "[ $title ]" (DesignPackShells.kt:229).
     static func bracketedTitle(_ title: String) -> String { "[ \(title) ]" }
@@ -1352,6 +1358,8 @@ struct PipBoyConsoleShellView<Content: View>: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.crtEffectsEnabled) private var crtEnabled
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTextScale)
+    private var textScale
 
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
@@ -1363,23 +1371,50 @@ struct PipBoyConsoleShellView<Content: View>: View {
     }
 
     var body: some View {
-        ZStack {
-            HStack(spacing: 0) {
-                if context.isWide {
-                    rail
+        // GeometryReader is safe-area-bounded by
+        // default on iOS, so the measured height
+        // is the rail height the dock solver
+        // budgets against (minus rail padding).
+        GeometryReader { proxy in
+            let placement =
+                CompressedRailItemLayoutPolicy
+                .pipBoyTelemetryPlacement(
+                    isWide: context.isWide,
+                    keyboardVisible:
+                        context.isKeyboardVisible,
+                    availableRailHeightPt: max(
+                        proxy.size.height
+                            - PipBoyShellStyle
+                            .railVerticalPadding * 2,
+                        0),
+                    baseGapPt:
+                        PipBoyShellStyle.railBaseGap,
+                    dividerThicknessPt:
+                        PipBoyShellStyle
+                        .dividerThickness,
+                    fontScale: textScale,
+                    itemCount:
+                        DesignPackTab.allCases.count)
+            ZStack {
+                HStack(spacing: 0) {
+                    if context.isWide {
+                        rail(docked: placement == .rail)
+                    }
+                    mainColumn(placement: placement)
                 }
-                mainColumn
+                CrtScanlineOverlayView(
+                    enabled: crtEnabled)
+                    .allowsHitTesting(false)
             }
-            CrtScanlineOverlayView(enabled: crtEnabled)
-                .allowsHitTesting(false)
         }
         .background(theme.scheme.background.color)
-        .accessibilityIdentifier(PipBoyShellStyle.rootIdentifier)
+        .accessibilityIdentifier(
+            PipBoyShellStyle.rootIdentifier)
     }
 
     // Split out of `body` (Appetize 48952366622): the single
     // expression exceeded the type-checker's time budget.
-    private var rail: some View {
+    private func rail(docked: Bool) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
         return Group {
@@ -1431,6 +1466,47 @@ struct PipBoyConsoleShellView<Content: View>: View {
                         identifier: tab.identifier
                     )
                 }
+                if docked {
+                    Divider()
+                        .background(
+                            scheme.primary.color.opacity(
+                                PipBoyShellStyle
+                                    .dividerAlpha))
+                        .frame(
+                            height: PipBoyShellStyle
+                                .dividerThickness)
+                    // Stacked rail telemetry (Android
+                    // PipBoyRailTelemetryBlock form):
+                    // the same TAB/BAL/STAT cells the
+                    // bottom bar shows, label over
+                    // value at full rail width. POS/
+                    // LINK producers do not exist in
+                    // the iOS shell context yet, so no
+                    // values are invented for them.
+                    VStack(
+                        spacing: PipBoyShellStyle
+                            .tabSpacing
+                    ) {
+                        PipBoyTelemetryCellView(
+                            label: "TAB",
+                            value: context.selectedTab
+                                .localizedLabel(
+                                    in: locale)
+                                .uppercased(),
+                            stacked: true)
+                        PipBoyTelemetryCellView(
+                            label: "BAL",
+                            value: context.balance,
+                            stacked: true)
+                        PipBoyTelemetryCellView(
+                            label: "STAT",
+                            value: telemetryStat,
+                            stacked: true)
+                    }
+                    .accessibilityIdentifier(
+                        PipBoyShellStyle
+                            .railTelemetryIdentifier)
+                }
                 Spacer()
             }
             .frame(width: PipBoyShellStyle.railWidth)
@@ -1444,7 +1520,10 @@ struct PipBoyConsoleShellView<Content: View>: View {
         }
     }
 
-    private var mainColumn: some View {
+    private func mainColumn(
+        placement: CompressedRailItemLayoutPolicy
+            .PipBoyTelemetryPlacement
+    ) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
         return VStack(spacing: 0) {
@@ -1532,11 +1611,13 @@ struct PipBoyConsoleShellView<Content: View>: View {
             content()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Bottom segmented telemetry bar (wide and narrow, hidden only by keyboard).
-            if SplitCockpitHeaderPolicy.pipBoyTelemetryVisible(
-                isWide: context.isWide,
-                keyboardVisible: context.isKeyboardVisible
-            ) {
+            // Bottom segmented telemetry bar: only
+            // when the placement verdict leaves the
+            // cells here (narrow, or a wide rail too
+            // short to dock without scroll). Docked
+            // or keyboard-hidden shows no bottom bar,
+            // so telemetry never renders twice.
+            if placement == .bottomBar {
                 VStack(spacing: 0) {
                     Divider()
                         .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
