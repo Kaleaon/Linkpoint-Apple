@@ -425,8 +425,17 @@ enum SlurlParser {
     }
 
     private static func parseStrictUuid(_ token: String) -> UUID? {
-        guard token.count == 36 else { return nil }
-        return UUID(uuidString: token)
+        guard token.count == 36,
+              let id = UUID(uuidString: token) else { return nil }
+        // Session 1979 (Android a84184e1 launcher-shortcut
+        // parseIdentityUuid): the nil UUID is no identity.
+        // A deep link naming it as agent/group/parcel/
+        // experience/object (or object owner) must not
+        // resolve to an action addressed to nobody;
+        // partial-zero ids are real and kept.
+        return id.uuidString
+            == "00000000-0000-0000-0000-000000000000"
+            ? nil : id
     }
 
     /// Parses any SLurl link supported by `parseUrl`,

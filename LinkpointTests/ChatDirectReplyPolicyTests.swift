@@ -513,3 +513,57 @@ final class ChatDirectReplyPolicyTests: XCTestCase {
         )
     }
 }
+
+// Session 1979: nil UUID is no identity for direct
+// reply targets (Android a84184e1).
+final class ChatDirectReplyNilUuid1979Tests: XCTestCase {
+    private let nilId = "00000000-0000-0000-0000-000000000000"
+
+    func testNilUuidDirectReply1979() {
+        XCTAssertNil(ChatDirectReplyPolicy.parse(
+            userInfo: [
+                ChatDirectReplyPolicy.extraTargetType:
+                    "private_im",
+                ChatDirectReplyPolicy.extraPeerId: nilId,
+            ], rawReplyText: "hi"))
+        XCTAssertNil(ChatDirectReplyPolicy.parse(
+            userInfo: [
+                ChatDirectReplyPolicy.extraTargetType:
+                    "group_chat",
+                ChatDirectReplyPolicy.extraGroupId:
+                    nilId.uppercased(),
+            ], rawReplyText: "hi"))
+        // Nil peer beside a real session still resolves
+        // to the session; partial-zero peer is kept.
+        let session = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        let parsed = ChatDirectReplyPolicy.parse(
+            userInfo: [
+                ChatDirectReplyPolicy.extraTargetType:
+                    "private_im",
+                ChatDirectReplyPolicy.extraPeerId: nilId,
+                ChatDirectReplyPolicy.extraSessionId: session,
+            ], rawReplyText: "hi")
+        XCTAssertEqual(
+            parsed?.target,
+            .privateIm(
+                peerId: nil,
+                sessionId: UUID(uuidString: session),
+                peerName: ""))
+        let partial = "00000000-0000-0000-0000-000000000001"
+        XCTAssertNotNil(ChatDirectReplyPolicy.replyTarget(
+            channelId: "private_im",
+            destination: "private_im",
+            targetId: UUID(uuidString: partial),
+            title: "Alice"))
+        XCTAssertNil(ChatDirectReplyPolicy.replyTarget(
+            channelId: "private_im",
+            destination: "private_im",
+            targetId: UUID(uuidString: nilId),
+            title: "Alice"))
+        XCTAssertNil(ChatDirectReplyPolicy.replyTarget(
+            channelId: "group_chat",
+            destination: "group_chat",
+            targetId: UUID(uuidString: nilId),
+            title: "Builders"))
+    }
+}

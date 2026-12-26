@@ -348,7 +348,17 @@ public enum ChatDirectReplyPolicy {
             in: .whitespacesAndNewlines
         )
         if clean.isEmpty { return nil }
-        return UUID(uuidString: clean)
+        guard let id = UUID(uuidString: clean) else {
+            return nil
+        }
+        // Session 1979 (Android a84184e1): nil UUID is
+        // no identity -- a direct-reply payload naming
+        // it as peer/session/group parses to no target
+        // (a real session id beside a nil peer still
+        // resolves). Partial-zero ids are kept.
+        return id.uuidString
+            == "00000000-0000-0000-0000-000000000000"
+            ? nil : id
     }
 
     private static func trimmedOrNil(
@@ -423,7 +433,10 @@ public enum ChatDirectReplyPolicy {
         channelId: String, destination: String,
         targetId: UUID?, title: String
     ) -> ChatDirectReplyTarget? {
-        guard let targetId = targetId else { return nil }
+        guard let targetId = targetId,
+              targetId.uuidString
+                != "00000000-0000-0000-0000-000000000000"
+        else { return nil }
         if channelId == channelPrivateIm
             && destination == destinationPrivateIm {
             return .privateIm(

@@ -1264,3 +1264,37 @@ final class HopPanelLabels1867Tests: XCTestCase {
             HopPanelLabels.catalogKeys[2])
     }
 }
+
+// Session 1979: nil UUID is no identity in viewer
+// deep links (Android a84184e1 shortcut arm; iOS has
+// no launcher-shortcut host, deep links are the arm).
+final class ViewerUriNilUuid1979Tests: XCTestCase {
+    private let nilId = "00000000-0000-0000-0000-000000000000"
+
+    func testNilUuidViewerUri1979() {
+        for ns in ["agent", "group", "parcel",
+                   "experience", "objectim"] {
+            XCTAssertNil(
+                SlurlParser.parseViewerUri(
+                    "secondlife:///app/\(ns)/\(nilId)"),
+                ns)
+            XCTAssertNil(
+                SlurlParser.parseViewerUri(
+                    "secondlife:///app/\(ns)/\(nilId.uppercased())/about"),
+                ns)
+        }
+        // Nil object owner rejects the whole link, as a
+        // malformed owner already did.
+        let real = "11111111-2222-3333-4444-555555555555"
+        XCTAssertNil(SlurlParser.parseViewerUri(
+            "secondlife:///app/objectim/\(real)?owner=\(nilId)"))
+        // Partial-zero is a real identity and is kept.
+        let partial = "00000000-0000-0000-0000-000000000001"
+        XCTAssertEqual(
+            SlurlParser.parseViewerUri(
+                "secondlife:///app/agent/\(partial)/im"),
+            .agent(
+                id: UUID(uuidString: partial)!,
+                action: .im))
+    }
+}
