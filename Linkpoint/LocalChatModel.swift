@@ -807,11 +807,8 @@ public enum ChatOutboundPipeline {
                 break
             }
             if lastWhitespace > start {
-                let trimmed = text(start..<lastWhitespace)
-                    .trimmingCharacters(
-                        in: .whitespacesAndNewlines)
-                // Android trimEnd only; leading space of a
-                // chunk is preserved there, so re-derive:
+                // Android trimEnd only; a chunk's leading
+                // space is preserved there.
                 let endTrimmed = text(start..<lastWhitespace)
                 var end = endTrimmed.endIndex
                 while end > endTrimmed.startIndex {
@@ -822,7 +819,6 @@ public enum ChatOutboundPipeline {
                     end = prev
                 }
                 let chunk = String(endTrimmed[..<end])
-                _ = trimmed
                 if !chunk.isEmpty {
                     chunks.append(chunk)
                     var next = lastWhitespace
