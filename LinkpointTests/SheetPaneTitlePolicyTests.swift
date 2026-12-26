@@ -1317,3 +1317,122 @@ final class SegmentedBarWidthPolicyTests: XCTestCase {
                 isScrollMode: false, styleIsPivot: false))
     }
 }
+
+final class AdaptiveSheetBodyHeightPolicyTests:
+    XCTestCase {
+    private typealias Policy =
+        AdaptiveSheetBodyHeightPolicy
+
+    func testTrailingSideSheetFillsMaxHeight() {
+        let policy = Policy.resolve(
+            presentation: .trailingSideSheet,
+            unifiedScroll: false,
+            windowHeightPt: 1280, maxHeightPt: 620)
+        XCTAssertEqual(policy.mode, .fillMaxHeight)
+        XCTAssertNil(policy.effectiveMaxHeightPt)
+        XCTAssertEqual(
+            Policy.listSizingMode(
+                presentation: .trailingSideSheet,
+                unifiedScroll: false),
+            .fillWeight)
+    }
+
+    func testCenteredModalOmitsViewportClamp() {
+        let policy = Policy.resolve(
+            presentation: .centeredModal,
+            unifiedScroll: false,
+            windowHeightPt: 800, maxHeightPt: 600)
+        XCTAssertEqual(policy.mode, .unboundedModal)
+        XCTAssertNil(policy.effectiveMaxHeightPt)
+        XCTAssertEqual(
+            Policy.listSizingMode(
+                presentation: .centeredModal,
+                unifiedScroll: false),
+            .wrapWeight)
+    }
+
+    // Android vectors: 640*0.85=544, tall capped at
+    // maxHeight, short floored at 240, unknown
+    // window height falls back to maxHeight.
+    func testBottomSheetClampVectors() {
+        let cases: [(CGFloat, CGFloat, CGFloat)] = [
+            (640, 620, 544), (1000, 620, 620),
+            (250, 620, 240), (0, 760, 760),
+        ]
+        for (window, maxHeight, expected) in cases {
+            let policy = Policy.resolve(
+                presentation: .bottomSheet,
+                unifiedScroll: false,
+                windowHeightPt: window,
+                maxHeightPt: maxHeight,
+                maxViewportHeightFraction: 0.85)
+            XCTAssertEqual(
+                policy.mode, .boundedBottomSheet)
+            XCTAssertEqual(
+                policy.effectiveMaxHeightPt ?? -1,
+                expected, accuracy: 0.0001)
+        }
+        XCTAssertEqual(
+            Policy.listSizingMode(
+                presentation: .bottomSheet,
+                unifiedScroll: false),
+            .boundedHeightCap)
+    }
+
+    func testUnifiedScrollAlwaysBounded() {
+        let presentations: [
+            AdaptiveSheetArchetypePolicy.Presentation
+        ] = [.bottomSheet, .trailingSideSheet,
+             .centeredModal]
+        for presentation in presentations {
+            let policy = Policy.resolve(
+                presentation: presentation,
+                unifiedScroll: true,
+                windowHeightPt: 360,
+                maxHeightPt: 620,
+                maxViewportHeightFraction: 0.85)
+            XCTAssertEqual(
+                policy.mode, .boundedBottomSheet)
+            XCTAssertEqual(
+                policy.effectiveMaxHeightPt ?? -1,
+                306, accuracy: 0.0001)
+            XCTAssertEqual(
+                Policy.listSizingMode(
+                    presentation: presentation,
+                    unifiedScroll: true),
+                .boundedHeightCap)
+        }
+    }
+
+    func testListCapAndWeightArms() {
+        let bottom = Policy.resolveList(
+            presentation: .bottomSheet,
+            unifiedScroll: false,
+            useWeightOnBottomSheet: true)
+        XCTAssertEqual(bottom.mode, .boundedHeightCap)
+        XCTAssertEqual(bottom.maxHeightPt, 360)
+        XCTAssertTrue(bottom.useWrapWeightWithCap)
+        let unified = Policy.resolveList(
+            presentation: .bottomSheet,
+            unifiedScroll: true,
+            useWeightOnBottomSheet: true)
+        XCTAssertFalse(unified.useWrapWeightWithCap)
+        let trailing = Policy.resolveList(
+            presentation: .trailingSideSheet,
+            unifiedScroll: false)
+        XCTAssertEqual(trailing.mode, .fillWeight)
+        XCTAssertNil(trailing.maxHeightPt)
+    }
+
+    func testGarbageInputsUseDefaults() {
+        let policy = Policy.resolve(
+            presentation: .bottomSheet,
+            unifiedScroll: false,
+            windowHeightPt: .nan,
+            maxHeightPt: .infinity,
+            maxViewportHeightFraction: .nan)
+        XCTAssertEqual(
+            policy.effectiveMaxHeightPt ?? -1,
+            620, accuracy: 0.0001)
+    }
+}

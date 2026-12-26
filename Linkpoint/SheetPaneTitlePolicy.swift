@@ -1815,3 +1815,168 @@ extension CompressedRailItemLayoutPolicy {
         return total > availableHeight
     }
 }
+
+
+// MARK: - Adaptive sheet body height + list sizing
+// (session 1989, Android e0f244df)
+
+// Android e0f244df made ViewportBoundedSheetBody
+// presentation-aware: resolveAdaptiveSheetBodyHeight
+// Policy + resolveAdaptiveSheetListSizingMode in
+// CompactLayoutPrimitives.kt. Unified scroll always
+// falls back to the bounded bottom-sheet clamp
+// (windowHeight * fraction, at most maxHeight, at
+// least 240; maxHeight alone when window height is
+// non-positive) so a list inside an ancestor scroll
+// never gets unbounded weight. Without unified
+// scroll a trailing side sheet fills the drawer
+// height, a centered modal is unbounded here (the
+// sheet host's modal ceiling is the single source
+// of truth), and a bottom sheet takes the clamp.
+// Lists mirror it: fill weight (trailing), wrap
+// weight (modal), bounded height cap (bottom or
+// unified; optional wrap weight on bottom sheets
+// only when unified scroll is inactive, so pinned
+// footers stay visible).
+//
+// iOS audit at 1024540e: archetype presentations
+// (c1056) and compact-height unified scroll (s1941)
+// exist, no body-height/list-sizing resolver (code
+// search 0). This is that seam, pure and host-
+// applied: the sheet host feeds its resolved
+// presentation + useUnifiedScroll verdict and maps
+// mode to frame/detent behaviour (fill = maxHeight
+// infinity, unbounded = host modal ceiling only,
+// bounded = frame maxHeight effectiveMaxHeightPt;
+// nil effective height is Android Dp.Unspecified).
+// Points stand in for dp. Non-finite window height
+// takes the non-positive arm; non-finite maxHeight
+// or fraction fall back to the Android defaults
+// (620 / 0.85) rather than propagating NaN into a
+// SwiftUI frame. UNVERIFIED-ON-APPLE.
+enum AdaptiveSheetBodyHeightPolicy {
+    enum Mode: Equatable {
+        case fillMaxHeight
+        case unboundedModal
+        case boundedBottomSheet
+    }
+
+    enum ListSizingMode: Equatable {
+        case fillWeight
+        case wrapWeight
+        case boundedHeightCap
+    }
+
+    struct Resolution: Equatable {
+        let mode: Mode
+        /// Nil when unbounded (Dp.Unspecified).
+        let effectiveMaxHeightPt: CGFloat?
+    }
+
+    struct ListResolution: Equatable {
+        let mode: ListSizingMode
+        /// Height cap for boundedHeightCap, else nil.
+        let maxHeightPt: CGFloat?
+        /// Wrap weight alongside the cap (bottom
+        /// sheet, unified scroll inactive, host
+        /// opted in); fill/wrap modes imply weight.
+        let useWrapWeightWithCap: Bool
+    }
+
+    static let defaultMaxHeightPt: CGFloat = 620
+    static let defaultMaxViewportFraction: CGFloat = 0.85
+    static let boundedFloorPt: CGFloat = 240
+    static let defaultListMaxHeightPt: CGFloat = 360
+
+    static func resolve(
+        presentation: AdaptiveSheetArchetypePolicy
+            .Presentation,
+        unifiedScroll: Bool,
+        windowHeightPt: CGFloat,
+        maxHeightPt: CGFloat = defaultMaxHeightPt,
+        maxViewportHeightFraction: CGFloat =
+            defaultMaxViewportFraction
+    ) -> Resolution {
+        let maxHeight = maxHeightPt.isFinite
+            && maxHeightPt > 0
+            ? maxHeightPt : defaultMaxHeightPt
+        let fraction = maxViewportHeightFraction
+            .isFinite
+            ? maxViewportHeightFraction
+            : defaultMaxViewportFraction
+        let bounded: CGFloat
+        if windowHeightPt.isFinite,
+           windowHeightPt > 0 {
+            bounded = max(
+                min(windowHeightPt * fraction,
+                    maxHeight),
+                boundedFloorPt)
+        } else {
+            bounded = maxHeight
+        }
+        if unifiedScroll {
+            return Resolution(
+                mode: .boundedBottomSheet,
+                effectiveMaxHeightPt: bounded)
+        }
+        switch presentation {
+        case .trailingSideSheet:
+            return Resolution(
+                mode: .fillMaxHeight,
+                effectiveMaxHeightPt: nil)
+        case .centeredModal:
+            return Resolution(
+                mode: .unboundedModal,
+                effectiveMaxHeightPt: nil)
+        case .bottomSheet:
+            return Resolution(
+                mode: .boundedBottomSheet,
+                effectiveMaxHeightPt: bounded)
+        }
+    }
+
+    static func listSizingMode(
+        presentation: AdaptiveSheetArchetypePolicy
+            .Presentation,
+        unifiedScroll: Bool
+    ) -> ListSizingMode {
+        if unifiedScroll { return .boundedHeightCap }
+        switch presentation {
+        case .trailingSideSheet: return .fillWeight
+        case .centeredModal: return .wrapWeight
+        case .bottomSheet: return .boundedHeightCap
+        }
+    }
+
+    /// Android adaptiveSheetListHeight decision:
+    /// bounded lists cap at phoneMaxHeightPt
+    /// (default 360), adding wrap weight only on
+    /// a bottom sheet with unified scroll inactive
+    /// when the host opts in.
+    static func resolveList(
+        presentation: AdaptiveSheetArchetypePolicy
+            .Presentation,
+        unifiedScroll: Bool,
+        phoneMaxHeightPt: CGFloat =
+            defaultListMaxHeightPt,
+        useWeightOnBottomSheet: Bool = false
+    ) -> ListResolution {
+        let mode = listSizingMode(
+            presentation: presentation,
+            unifiedScroll: unifiedScroll)
+        guard mode == .boundedHeightCap else {
+            return ListResolution(
+                mode: mode, maxHeightPt: nil,
+                useWrapWeightWithCap: false)
+        }
+        let cap = phoneMaxHeightPt.isFinite
+            && phoneMaxHeightPt > 0
+            ? phoneMaxHeightPt
+            : defaultListMaxHeightPt
+        return ListResolution(
+            mode: mode, maxHeightPt: cap,
+            useWrapWeightWithCap:
+                useWeightOnBottomSheet
+                && !unifiedScroll)
+    }
+}
