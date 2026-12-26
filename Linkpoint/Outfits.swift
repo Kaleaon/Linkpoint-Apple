@@ -477,3 +477,229 @@ enum TryOnRevertAttachmentPolicy {
             blockedSlots: blocked, proceedItemIds: proceed)
     }
 }
+
+// MARK: - Crowd Diet attachment labels (session 1991)
+
+// Android 425aa110 finishes localizing Crowd Diet: an
+// unnamed attachment with no point label keeps a BLANK
+// stored name (no baked English "Attachment"), the
+// generic label is resolved at display time, the RLVa
+// detach-restricted reason is a string resource, and a
+// disconnected restore reports the typed
+// TryOnRevertFailureReason with no English failure
+// message. iOS had no Crowd Diet seam (code search:
+// docs only). This lands the pure label/reason policy
+// beside TryOnBlockedSlot; host wiring (planner,
+// Avatar Health shed rows, blocked notice, xcstrings)
+// is owed. UNVERIFIED-ON-APPLE.
+
+/// Crowd Diet stored/display attachment labels and the
+/// RLVa detach-restricted reason (Android 425aa110).
+enum CrowdDietAttachmentLabelPolicy {
+    static let genericKey = "enum.attachment_point.generic"
+    static let genericEnglish = "Attachment"
+    static let rlvaDetachKey =
+        "crowd_diet.rlva_detach_restricted"
+    static let rlvaDetachEnglish =
+        "Detaching is restricted by RLVa"
+
+    private static func isBlank(_ value: String?) -> Bool {
+        guard let value else { return true }
+        return value.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty
+    }
+
+    /// Blank / raw-key / control-char localized results
+    /// degrade to the Android English fallback verbatim.
+    private static func localized(
+        key: String, english: String,
+        localize: (String, String) -> String
+    ) -> String {
+        let trimmed = localize(key, english)
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return english }
+        return trimmed
+    }
+
+    /// Android planner candidate name: a non-blank script
+    /// name wins only while the attachment display name
+    /// is blank; else the non-blank display name; else
+    /// the point label, which may itself be blank. The
+    /// generic "Attachment" is never baked in here.
+    static func storedName(
+        displayName: String?, scriptName: String?,
+        pointLabel: String
+    ) -> String {
+        if isBlank(displayName), !isBlank(scriptName),
+           let scriptName {
+            return scriptName
+        }
+        if !isBlank(displayName), let displayName {
+            return displayName
+        }
+        return pointLabel
+    }
+
+    /// Android candidate point label: the formatted point
+    /// label, else the matched script entry's label
+    /// verbatim (empty when there is none).
+    static func storedPointLabel(
+        pointLabel: String, scriptPointLabel: String?
+    ) -> String {
+        isBlank(pointLabel)
+            ? (scriptPointLabel ?? "") : pointLabel
+    }
+
+    /// Display-time generic label (Avatar Health shed
+    /// row): a blank stored name shows the localized
+    /// generic attachment label; anything else verbatim.
+    static func displayName(
+        name: String,
+        localize: (String, String) -> String
+    ) -> String {
+        guard isBlank(name) else { return name }
+        return localized(
+            key: genericKey, english: genericEnglish,
+            localize: localize)
+    }
+
+    /// Locked-slot reason: a host RLVa block reason
+    /// passes through verbatim (Android `?:` only
+    /// replaces nil, so even a blank reason is kept --
+    /// hosts must not feed one); nil resolves the
+    /// localized detach-restricted string.
+    static func rlvaDetachReason(
+        blockReason: String?,
+        localize: (String, String) -> String
+    ) -> String {
+        if let blockReason { return blockReason }
+        return localized(
+            key: rlvaDetachKey, english: rlvaDetachEnglish,
+            localize: localize)
+    }
+
+    /// Android `lockedSlotsFrom`: slot label is the point
+    /// label, else the (possibly blank) candidate name;
+    /// a non-positive point id is unattributed (0 here,
+    /// nil on Android).
+    static func lockedSlot(
+        pointLabel: String, name: String,
+        rlvaBlockReason: String?, pointId: Int,
+        localize: (String, String) -> String
+    ) -> TryOnRevertAttachmentPolicy.BlockedSlot {
+        TryOnRevertAttachmentPolicy.BlockedSlot(
+            slotLabel: isBlank(pointLabel)
+                ? name : pointLabel,
+            reason: rlvaDetachReason(
+                blockReason: rlvaBlockReason,
+                localize: localize),
+            pointId: pointId > 0 ? pointId : 0)
+    }
+
+    /// Blocked-notice slot label precedence (Android
+    /// `formatBlockedNotice`): host-resolved wearable
+    /// label, then point label, then a non-blank slot
+    /// label verbatim, else the localized generic.
+    /// Blank host labels fall through, never display.
+    static func blockedSlotDisplayLabel(
+        wearableLabel: String?, pointLabel: String?,
+        slotLabel: String,
+        localize: (String, String) -> String
+    ) -> String {
+        if !isBlank(wearableLabel), let wearableLabel {
+            return wearableLabel
+        }
+        if !isBlank(pointLabel), let pointLabel {
+            return pointLabel
+        }
+        if !isBlank(slotLabel) { return slotLabel }
+        return localized(
+            key: genericKey, english: genericEnglish,
+            localize: localize)
+    }
+}
+
+/// Typed try-on revert failure (Android
+/// TryOnRevertFailureReason). A disconnected Crowd Diet
+/// restore carries `.notConnected` and NO English
+/// failure message; the notice resolves from the type.
+enum TryOnRevertFailureReason: Equatable, Sendable {
+    case notConnected
+    case cofSyncFailed
+
+    var localizationKey: String {
+        switch self {
+        case .notConnected:
+            return "crowd_diet.notice.not_connected"
+        case .cofSyncFailed:
+            return "try_on.notice.revert_cof_sync_failed"
+        }
+    }
+
+    /// Android fallbackText verbatim.
+    var englishFallback: String {
+        switch self {
+        case .notConnected:
+            return "Connect to Second Life before "
+                + "using Crowd Diet."
+        case .cofSyncFailed:
+            return "Failed to update Current Outfit "
+                + "folder while reverting try-on changes."
+        }
+    }
+
+    func message(
+        localize: (String, String) -> String
+    ) -> String {
+        let trimmed = localize(
+            localizationKey, englishFallback
+        ).trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              trimmed != localizationKey,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return englishFallback }
+        return trimmed
+    }
+
+    /// Android `formatFailureNotice`: the typed reason
+    /// wins, else a non-blank caller message verbatim,
+    /// else the generic outfit-action-failed string.
+    static func failureNotice(
+        reason: TryOnRevertFailureReason?,
+        message: String?,
+        localize: (String, String) -> String
+    ) -> String {
+        if let reason {
+            return reason.message(localize: localize)
+        }
+        if let message,
+           !message.trimmingCharacters(
+               in: .whitespacesAndNewlines
+           ).isEmpty {
+            return message
+        }
+        let key = "outfits.action_failed"
+        let english = "Outfit action failed."
+        let trimmed = localize(key, english)
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != key,
+              !trimmed.unicodeScalars.contains(where: {
+                  CharacterSet.controlCharacters
+                      .contains($0)
+              })
+        else { return english }
+        return trimmed
+    }
+}

@@ -421,3 +421,149 @@ final class TryOnDetachGate1088Tests: XCTestCase {
         XCTAssertEqual(plan.proceedItemIds, [b])
     }
 }
+
+// Session 1991: Crowd Diet labels + typed revert
+// failure (Android 425aa110). UNVERIFIED-ON-APPLE.
+final class CrowdDietAttachmentLabelPolicyTests:
+    XCTestCase {
+    private typealias P = CrowdDietAttachmentLabelPolicy
+    private let english: (String, String) -> String = {
+        _, fallback in fallback
+    }
+
+    func testStoredNameArms() {
+        // Unnamed, no point: blank, never baked English.
+        XCTAssertEqual(
+            P.storedName(
+                displayName: "   ", scriptName: nil,
+                pointLabel: ""),
+            "")
+        XCTAssertEqual(
+            P.storedName(
+                displayName: nil, scriptName: "  ",
+                pointLabel: "Chest"),
+            "Chest")
+        // Script name only while display name is blank.
+        XCTAssertEqual(
+            P.storedName(
+                displayName: " ", scriptName: "Scripty",
+                pointLabel: "Chest"),
+            "Scripty")
+        XCTAssertEqual(
+            P.storedName(
+                displayName: "Hat", scriptName: "Scripty",
+                pointLabel: "Chest"),
+            "Hat")
+        XCTAssertEqual(
+            P.storedPointLabel(
+                pointLabel: "", scriptPointLabel: "Hand"),
+            "Hand")
+        XCTAssertEqual(
+            P.storedPointLabel(
+                pointLabel: "Chest",
+                scriptPointLabel: "Hand"),
+            "Chest")
+        XCTAssertEqual(
+            P.storedPointLabel(
+                pointLabel: " ", scriptPointLabel: nil),
+            "")
+    }
+
+    func testDisplayNameGenericAtDisplayTime() {
+        XCTAssertEqual(
+            P.displayName(name: "", localize: english),
+            "Attachment")
+        XCTAssertEqual(
+            P.displayName(name: "  ") { _, _ in "Anhang" },
+            "Anhang")
+        XCTAssertEqual(
+            P.displayName(name: "Hat") { _, _ in "Anhang" },
+            "Hat")
+        for bad in ["", P.genericKey] {
+            XCTAssertEqual(
+                P.displayName(name: "") { _, _ in bad },
+                "Attachment")
+        }
+    }
+
+    func testLockedSlotAndRlvaReason() {
+        let slot = P.lockedSlot(
+            pointLabel: "", name: "",
+            rlvaBlockReason: nil, pointId: 0,
+            localize: english)
+        XCTAssertEqual(slot.slotLabel, "")
+        XCTAssertEqual(
+            slot.reason,
+            "Detaching is restricted by RLVa")
+        XCTAssertEqual(slot.pointId, 0)
+        let named = P.lockedSlot(
+            pointLabel: "Chest", name: "Hat",
+            rlvaBlockReason: "remoutfit", pointId: 6,
+            localize: english)
+        XCTAssertEqual(named.slotLabel, "Chest")
+        XCTAssertEqual(named.reason, "remoutfit")
+        XCTAssertEqual(named.pointId, 6)
+        // Android ?: keeps even a blank host reason.
+        XCTAssertEqual(
+            P.rlvaDetachReason(
+                blockReason: "", localize: english),
+            "")
+        XCTAssertEqual(
+            P.rlvaDetachReason(blockReason: nil) {
+                _, _ in "RLVa sperrt"
+            },
+            "RLVa sperrt")
+    }
+
+    func testBlockedSlotDisplayPrecedence() {
+        XCTAssertEqual(
+            P.blockedSlotDisplayLabel(
+                wearableLabel: "Shirt",
+                pointLabel: "Chest", slotLabel: "Hat",
+                localize: english),
+            "Shirt")
+        XCTAssertEqual(
+            P.blockedSlotDisplayLabel(
+                wearableLabel: nil,
+                pointLabel: "Chest", slotLabel: "Hat",
+                localize: english),
+            "Chest")
+        XCTAssertEqual(
+            P.blockedSlotDisplayLabel(
+                wearableLabel: nil, pointLabel: nil,
+                slotLabel: "Hat", localize: english),
+            "Hat")
+        XCTAssertEqual(
+            P.blockedSlotDisplayLabel(
+                wearableLabel: nil, pointLabel: nil,
+                slotLabel: "  ", localize: english),
+            "Attachment")
+    }
+
+    func testFailureNoticeTypedFirst() {
+        // Disconnected restore: typed reason, no English
+        // failure message baked into the result.
+        XCTAssertEqual(
+            TryOnRevertFailureReason.failureNotice(
+                reason: .notConnected, message: nil,
+                localize: english),
+            "Connect to Second Life before "
+                + "using Crowd Diet.")
+        XCTAssertEqual(
+            TryOnRevertFailureReason.failureNotice(
+                reason: .cofSyncFailed,
+                message: "ignored", localize: english),
+            "Failed to update Current Outfit folder "
+                + "while reverting try-on changes.")
+        XCTAssertEqual(
+            TryOnRevertFailureReason.failureNotice(
+                reason: nil, message: "boom",
+                localize: english),
+            "boom")
+        XCTAssertEqual(
+            TryOnRevertFailureReason.failureNotice(
+                reason: nil, message: "  ",
+                localize: english),
+            "Outfit action failed.")
+    }
+}
