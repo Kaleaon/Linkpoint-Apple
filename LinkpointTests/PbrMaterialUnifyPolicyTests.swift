@@ -315,4 +315,57 @@ final class PbrMaterialUnifyPolicyTests: XCTestCase {
                 & 0x180, 0
         )
     }
+
+    // Session 1982 (Android 31de1ecd): unlit materials keep
+    // the baseColor Beer-Lambert spectral tint; emissive,
+    // postAdd and caustics stay lit-only inside the guard.
+    func testWaterFogSpectralTint1982() {
+        typealias Tint = WaterFogSpectralTintPolicy
+        XCTAssertEqual(Tint.beerCoefficients, [0.045, 0.0202, 0.014])
+        let shallow = Tint.spectralTint(depth: 0, density: 2)
+        XCTAssertEqual(shallow[2], 1, accuracy: 1e-12)
+        let deep = Tint.spectralTint(depth: 10, density: 2)
+        XCTAssertLessThan(deep[0], deep[1])
+        XCTAssertLessThan(deep[1], deep[2])
+        XCTAssertEqual(deep[2], 1, accuracy: 1e-12)
+        XCTAssertEqual(
+            Tint.spectralTint(depth: .nan, density: 2),
+            Tint.spectralTint(depth: 0.1, density: 2))
+        XCTAssertEqual(
+            Tint.spectralTint(depth: 10, density: .infinity),
+            [1, 1, 1])
+        XCTAssertEqual(
+            Tint.application(lit: false),
+            Tint.Application(
+                baseColor: true, emissive: false,
+                postAdd: false, caustics: false))
+        XCTAssertEqual(
+            Tint.application(lit: true),
+            Tint.Application(
+                baseColor: true, emissive: true,
+                postAdd: true, caustics: true))
+        let fixed = """
+            vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+            //!ifndef PBR_WATER_FOG_UNLIT
+            material.emissive.rgb *= spectralTint;
+            postAdd *= spectralTint;
+            //!endif
+            material.baseColor.rgb *= spectralTint;
+            """
+        XCTAssertTrue(
+            Tint.expandedSourceKeepsUnlitBaseColorTint(fixed))
+        let regressed = """
+            vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+            //!ifndef PBR_WATER_FOG_UNLIT
+            material.baseColor.rgb *= spectralTint;
+            material.emissive.rgb *= spectralTint;
+            postAdd *= spectralTint;
+            //!endif
+            """
+        XCTAssertFalse(
+            Tint.expandedSourceKeepsUnlitBaseColorTint(regressed))
+        XCTAssertFalse(
+            Tint.expandedSourceKeepsUnlitBaseColorTint(
+                "material.baseColor.rgb *= spectralTint;"))
+    }
 }

@@ -534,3 +534,90 @@ enum MaterialVariantWarmupPolicy {
         }
     }
 }
+
+/// Water-fog Beer-Lambert spectral tint (session 1982,
+/// Android 31de1ecd fixing 9aa1b237): the
+/// `PBR_WATER_FOG_UNLIT` guard in pbr_water_fog.glsl covers
+/// only the lit-only tail (underwater caustics, emissive
+/// tint, postAdd tint). The baseColor tint sits AFTER the
+/// guard's `//!endif`, so unlit prims/particles keep their
+/// underwater spectral absorption; lit order is unchanged
+/// (emissive/postAdd tinted inside, baseColor after).
+/// Pure policy: the bundled .mat/.filamat set on iOS does
+/// not yet carry the pbr_water_fog include (only the
+/// shared-include name list above names it), so this pins
+/// the contract the renderer host must verify against the
+/// expanded material source when that include lands here.
+enum WaterFogSpectralTintPolicy {
+    /// RGB absorption coefficients: red attenuates fastest,
+    /// green matches legacy -log(0.98) ~= 0.0202.
+    static let beerCoefficients: [Double] = [0.045, 0.0202, 0.014]
+
+    /// `spectralTint = beerTrans / max(D, 1e-4)` where
+    /// `beerTrans = exp(-l * kd * coefficients)`,
+    /// `l = max(depth, 0.1)`, D the largest transmittance
+    /// channel (so the least-absorbed channel stays 1).
+    /// Non-finite depth resolves to the 0.1 floor and
+    /// non-finite density to 0 (neutral tint) rather than
+    /// propagating NaN into baseColor.
+    static func spectralTint(depth: Double, density: Double) -> [Double] {
+        let l = max(depth.isFinite ? depth : 0.1, 0.1)
+        let kd = density.isFinite ? density : 0
+        let beer = beerCoefficients.map { exp(-l * kd * $0) }
+        let d = max(beer.max() ?? 0, 0.0001)
+        return beer.map { $0 / d }
+    }
+
+    /// Which terms the tint reaches: baseColor always
+    /// (lit and unlit); emissive, postAdd and caustics
+    /// are lit-only, inside the UNLIT guard.
+    struct Application: Equatable {
+        let baseColor: Bool
+        let emissive: Bool
+        let postAdd: Bool
+        let caustics: Bool
+    }
+
+    static func application(lit: Bool) -> Application {
+        Application(
+            baseColor: true, emissive: lit,
+            postAdd: lit, caustics: lit)
+    }
+
+    /// Source contract for the expanded pbr_water_fog
+    /// include: the Beer-Lambert line is present, exactly
+    /// one baseColor tint exists and it sits after the
+    /// `//!endif` closing `//!ifndef PBR_WATER_FOG_UNLIT`,
+    /// and the emissive/postAdd tints stay inside the
+    /// guard. The pre-31de1ecd shape (baseColor tint
+    /// inside the guard, stripped from unlit materials)
+    /// fails this check.
+    static func expandedSourceKeepsUnlitBaseColorTint(
+        _ source: String
+    ) -> Bool {
+        let lines = source.split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard lines.contains(
+            "vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"
+        ) else { return false }
+        guard let guardStart = lines.firstIndex(
+            of: "//!ifndef PBR_WATER_FOG_UNLIT"),
+            let guardEnd = lines[guardStart...].firstIndex(
+                of: "//!endif")
+        else { return false }
+        let base = lines.indices.filter {
+            lines[$0] == "material.baseColor.rgb *= spectralTint;"
+        }
+        guard base.count == 1, base[0] > guardEnd else {
+            return false
+        }
+        for litOnly in ["material.emissive.rgb *= spectralTint;",
+                        "postAdd *= spectralTint;"] {
+            guard let idx = lines.firstIndex(of: litOnly),
+                  idx > guardStart, idx < guardEnd
+            else { return false }
+        }
+        return true
+    }
+}
