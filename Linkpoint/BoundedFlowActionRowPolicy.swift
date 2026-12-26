@@ -288,3 +288,113 @@ struct BoundedFlowActionRow: View {
         .accessibilityAddTraits(item.isSelected ? [.isSelected] : [])
     }
 }
+
+// MARK: - IM thread close sibling (mirror cycle 1102)
+
+// Android 2f76d674: the IM thread close button is a
+// sibling of its selectable chip, never trailing
+// content nested inside it. A nested clickable merges
+// into the chip semantics node, so activating the chip
+// could close the thread instead of switching to it.
+// iOS parameters: chip and close are separate
+// accessibility elements in one HStack (VoiceOver
+// swipes chip -> close), the .isSelected trait lives
+// only on the chip, the close target keeps Android's
+// 48 pt minimum (above the 44 pt iOS floor) with a
+// 16 pt glyph, and identifiers mirror the Android
+// test tags. Overflow-menu rows are a single Menu
+// Button on iOS, so a nested close there would
+// re-create the defect: overflow entries switch only
+// (close stays owed for folded threads, flagged in
+// docs/MIRROR-CYCLE-1102.md). A blank or nil-UUID id
+// cannot target a thread, so no close is offered.
+
+enum ImThreadCloseSiblingPolicy {
+    enum Placement: Equatable {
+        case sibling
+        case omittedOverflow
+        case omittedMissingId
+    }
+
+    enum TapTarget: Equatable {
+        case chip
+        case close
+    }
+
+    enum Action: Equatable {
+        case switchThread
+        case closeThread
+    }
+
+    struct Verdict: Equatable {
+        let placement: Placement
+        let chipIdentifier: String?
+        let closeIdentifier: String?
+        let closeMinTargetPt: Double
+        let closeIconPt: Double
+        let chipHasSelectedTrait: Bool
+        let closeHasSelectedTrait: Bool
+        let separateAccessibilityElements: Bool
+    }
+
+    static let closeMinTargetPt: Double = 48
+    static let closeIconPt: Double = 16
+
+    static func verdict(
+        threadId: String?,
+        isSelected: Bool,
+        isOverflow: Bool
+    ) -> Verdict {
+        let trimmed = (threadId ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let compact = trimmed
+            .replacingOccurrences(of: "-", with: "")
+        let missing = trimmed.isEmpty
+            || (compact.count == 32
+                && compact.allSatisfy { $0 == "0" })
+        if missing {
+            return Verdict(
+                placement: .omittedMissingId,
+                chipIdentifier: nil,
+                closeIdentifier: nil,
+                closeMinTargetPt: closeMinTargetPt,
+                closeIconPt: closeIconPt,
+                chipHasSelectedTrait: isSelected,
+                closeHasSelectedTrait: false,
+                separateAccessibilityElements: true
+            )
+        }
+        let chipId = "im_thread_chip_" + trimmed
+        if isOverflow {
+            return Verdict(
+                placement: .omittedOverflow,
+                chipIdentifier: chipId,
+                closeIdentifier: nil,
+                closeMinTargetPt: closeMinTargetPt,
+                closeIconPt: closeIconPt,
+                chipHasSelectedTrait: isSelected,
+                closeHasSelectedTrait: false,
+                separateAccessibilityElements: true
+            )
+        }
+        return Verdict(
+            placement: .sibling,
+            chipIdentifier: chipId,
+            closeIdentifier: "im_thread_close_chip_" + trimmed,
+            closeMinTargetPt: closeMinTargetPt,
+            closeIconPt: closeIconPt,
+            chipHasSelectedTrait: isSelected,
+            closeHasSelectedTrait: false,
+            separateAccessibilityElements: true
+        )
+    }
+
+    /// Routing is disjoint by construction: the chip can
+    /// never close, the close sibling can never switch.
+    static func action(for target: TapTarget) -> Action {
+        switch target {
+        case .chip: return .switchThread
+        case .close: return .closeThread
+        }
+    }
+}

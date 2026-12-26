@@ -173,4 +173,67 @@ final class BoundedFlowActionRowPolicyTests: XCTestCase {
             44
         )
     }
+
+    // Mirror cycle 1102: IM close sibling (2f76d674).
+    func testImCloseIsSiblingWithSeparateIdentifiers() {
+        let v = ImThreadCloseSiblingPolicy.verdict(
+            threadId: "abc-123", isSelected: true,
+            isOverflow: false
+        )
+        XCTAssertEqual(v.placement, .sibling)
+        XCTAssertEqual(v.chipIdentifier, "im_thread_chip_abc-123")
+        XCTAssertEqual(
+            v.closeIdentifier, "im_thread_close_chip_abc-123"
+        )
+        XCTAssertEqual(v.closeMinTargetPt, 48)
+        XCTAssertEqual(v.closeIconPt, 16)
+        XCTAssertTrue(v.chipHasSelectedTrait)
+        XCTAssertFalse(v.closeHasSelectedTrait)
+        XCTAssertTrue(v.separateAccessibilityElements)
+    }
+
+    func testImCloseRoutingIsDisjoint() {
+        XCTAssertEqual(
+            ImThreadCloseSiblingPolicy.action(for: .chip),
+            .switchThread
+        )
+        XCTAssertEqual(
+            ImThreadCloseSiblingPolicy.action(for: .close),
+            .closeThread
+        )
+    }
+
+    func testImCloseOmittedInOverflow() {
+        let v = ImThreadCloseSiblingPolicy.verdict(
+            threadId: "abc", isSelected: false,
+            isOverflow: true
+        )
+        XCTAssertEqual(v.placement, .omittedOverflow)
+        XCTAssertEqual(v.chipIdentifier, "im_thread_chip_abc")
+        XCTAssertNil(v.closeIdentifier)
+        XCTAssertFalse(v.chipHasSelectedTrait)
+    }
+
+    func testImCloseOmittedForBlankAndNilUuid() {
+        for bad in [nil, "", "   ",
+                    "00000000-0000-0000-0000-000000000000",
+                    "00000000000000000000000000000000"] {
+            let v = ImThreadCloseSiblingPolicy.verdict(
+                threadId: bad, isSelected: false,
+                isOverflow: false
+            )
+            XCTAssertEqual(v.placement, .omittedMissingId)
+            XCTAssertNil(v.chipIdentifier)
+            XCTAssertNil(v.closeIdentifier)
+        }
+    }
+
+    func testImCloseTrimsThreadId() {
+        let v = ImThreadCloseSiblingPolicy.verdict(
+            threadId: "  abc  ", isSelected: false,
+            isOverflow: false
+        )
+        XCTAssertEqual(v.placement, .sibling)
+        XCTAssertEqual(v.closeIdentifier, "im_thread_close_chip_abc")
+    }
 }
