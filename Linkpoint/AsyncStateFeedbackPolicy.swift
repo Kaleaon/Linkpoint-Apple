@@ -448,3 +448,124 @@ public func copyWearDecision571(
                      wornCount: max(0, wornCount))
     }
 }
+
+// MARK: - IM compose resident search (Android 9d37cbb7)
+
+// Android ImComposeSearchAsyncContent.kt: the SEARCH tab
+// of the IM compose sheet, once a valid non-UUID query of
+// at least two characters is active, renders through the
+// async container -- skeleton card list while loading,
+// timeout recovery card with retry, loaded list --
+// instead of plain empty-state text. Idle maps to Empty
+// so the sheet never flashes the short-query prompt
+// during input debounce or offline filtering, while
+// PEOPLE-scoped loading/loaded/timeout are preserved.
+// Retry clears the status line, then re-runs the people
+// search through the connected-session guard (offline
+// retry surfaces the reconnecting message as an error).
+// Touch sheet parameters only; no macOS parameters.
+// UNVERIFIED-ON-APPLE.
+
+public enum ImComposeSearchAsyncPolicy {
+    public static let minimumQueryLength = 2
+    public static let identifierPrefix = "im_compose_search"
+    public static let loadingMessageKey =
+        "chat_im_compose_searching"
+    public static let emptyMessageKey =
+        "chat_im_compose_empty_search_no_results"
+    public static let timeoutMessageKey =
+        "grid_search_timed_out"
+    public static let disconnectedRetryMessageKey =
+        "shell_reconnecting_action_unavailable"
+
+    public static func trimmedQuery(_ query: String) -> String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Android gate: SEARCH tab, no UUID fallback row,
+    /// trimmed query at least two characters.
+    public static func usesAsyncResults(
+        isSearchTab: Bool, hasFallbackUUID: Bool,
+        query: String
+    ) -> Bool {
+        isSearchTab && !hasFallbackUUID
+            && trimmedQuery(query).count >= minimumQueryLength
+    }
+
+    /// Android resolveImComposeSearchLoadState: PEOPLE
+    /// resolution with Idle folded to Empty.
+    public static func resolve<Item>(
+        snapshot: GridSearchSnapshot571, items: [Item]
+    ) -> AsyncLoadState<[Item]> {
+        let state = resolveGridSearchLoadState571(
+            snapshot: snapshot, tab: .people, items: items)
+        if case .idle = state {
+            return .empty(message: nil)
+        }
+        return state
+    }
+
+    public enum Presentation: Equatable {
+        case skeleton
+        case loadedList
+        case emptyNoResults
+        case timeoutRetry
+        case errorRetry
+    }
+
+    public static func presentation<Item>(
+        for state: AsyncLoadState<[Item]>
+    ) -> Presentation {
+        switch state {
+        case .loading: return .skeleton
+        case .loaded: return .loadedList
+        case .timedOut: return .timeoutRetry
+        case .error: return .errorRetry
+        case .idle, .empty: return .emptyNoResults
+        }
+    }
+
+    public enum RetryVerdict: Equatable {
+        /// Clear status, then searchPeople(trimmedQuery).
+        case search(query: String)
+        /// Clear status, then show the reconnecting
+        /// message flagged as an error.
+        case disconnected(messageKey: String)
+    }
+
+    public static func retryVerdict(
+        isConnected: Bool, query: String
+    ) -> RetryVerdict {
+        isConnected
+            ? .search(query: trimmedQuery(query))
+            : .disconnected(
+                messageKey: disconnectedRetryMessageKey)
+    }
+
+    /// Android filterResidentSuggestionsExcluding:
+    /// drop excluded ids, preserve source order; an
+    /// empty exclusion set returns the list untouched.
+    public static func excluding<Item, ID: Hashable>(
+        _ items: [Item], ids: Set<ID>,
+        id: (Item) -> ID
+    ) -> [Item] {
+        if ids.isEmpty { return items }
+        return items.filter { !ids.contains(id($0)) }
+    }
+
+    /// Android residentMonogramInitials: 1-2 character
+    /// uppercase monogram, "?" for a blank name.
+    public static func monogramInitials(
+        name: String
+    ) -> String {
+        let parts = name.split(
+            whereSeparator: { $0.isWhitespace })
+        guard let first = parts.first?.first else {
+            return "?"
+        }
+        if let second = parts.dropFirst().first?.first {
+            return String([first, second]).uppercased()
+        }
+        return String(first).uppercased()
+    }
+}

@@ -322,3 +322,90 @@ final class AsyncStateFeedbackPolicyTests: XCTestCase {
         XCTAssertNotEqual(AsyncLoadState<Int>.empty(message: nil), .error(message: nil))
     }
 }
+
+final class ImComposeSearchAsyncPolicyTests: XCTestCase {
+    private typealias P = ImComposeSearchAsyncPolicy
+
+    func testGate() {
+        XCTAssertTrue(P.usesAsyncResults(
+            isSearchTab: true, hasFallbackUUID: false,
+            query: " Cara "))
+        XCTAssertFalse(P.usesAsyncResults(
+            isSearchTab: false, hasFallbackUUID: false,
+            query: "Cara"))
+        XCTAssertFalse(P.usesAsyncResults(
+            isSearchTab: true, hasFallbackUUID: true,
+            query: "Cara"))
+        XCTAssertFalse(P.usesAsyncResults(
+            isSearchTab: true, hasFallbackUUID: false,
+            query: " C "))
+        XCTAssertFalse(P.usesAsyncResults(
+            isSearchTab: true, hasFallbackUUID: false,
+            query: "  "))
+    }
+
+    func testResolveFoldsIdleToEmpty() {
+        let idle = GridSearchSnapshot571(tab: .people)
+        XCTAssertEqual(
+            P.resolve(snapshot: idle, items: [Int]()).kind,
+            .empty)
+        let searching = GridSearchSnapshot571(
+            tab: .people, searching: true)
+        let loading = P.resolve(
+            snapshot: searching, items: [Int]())
+        XCTAssertEqual(loading.kind, .loading)
+        XCTAssertEqual(
+            P.presentation(for: loading), .skeleton)
+        let timedOut = GridSearchSnapshot571(
+            tab: .people, hasSearched: true,
+            timedOut: true)
+        XCTAssertEqual(
+            P.presentation(for: P.resolve(
+                snapshot: timedOut, items: [Int]())),
+            .timeoutRetry)
+        let done = GridSearchSnapshot571(
+            tab: .people, hasSearched: true)
+        XCTAssertEqual(
+            P.presentation(for: P.resolve(
+                snapshot: done, items: [1, 2])),
+            .loadedList)
+        XCTAssertEqual(
+            P.presentation(for: P.resolve(
+                snapshot: done, items: [Int]())),
+            .emptyNoResults)
+        // Another tab's snapshot is not PEOPLE state:
+        // resolver idles, policy folds to empty.
+        let other = GridSearchSnapshot571(
+            tab: .places, searching: true)
+        XCTAssertEqual(
+            P.resolve(snapshot: other, items: [Int]()).kind,
+            .empty)
+    }
+
+    func testRetryVerdict() {
+        XCTAssertEqual(
+            P.retryVerdict(isConnected: true, query: " Cara "),
+            .search(query: "Cara"))
+        XCTAssertEqual(
+            P.retryVerdict(isConnected: false, query: "Cara"),
+            .disconnected(
+                messageKey:
+                    "shell_reconnecting_action_unavailable"))
+    }
+
+    func testExcludingAndMonogram() {
+        XCTAssertEqual(
+            P.excluding([1, 2, 3], ids: Set<Int>()) { $0 },
+            [1, 2, 3])
+        XCTAssertEqual(
+            P.excluding([1, 2, 3], ids: [2]) { $0 },
+            [1, 3])
+        XCTAssertEqual(
+            P.monogramInitials(name: "Elena Vance"), "EV")
+        XCTAssertEqual(
+            P.monogramInitials(name: "  elena "), "E")
+        XCTAssertEqual(P.monogramInitials(name: "   "), "?")
+        XCTAssertEqual(
+            P.monogramInitials(name: "a  b c"), "AB")
+    }
+}
