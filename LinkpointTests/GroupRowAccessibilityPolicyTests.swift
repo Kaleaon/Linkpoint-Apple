@@ -386,4 +386,37 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
             "contact_set_chip_"
                 + "00000000-0000-0000-0000-000000000001")
     }
+
+    // Mirror cycle 1076: GroupInfoHubView person-id
+    // surfaces (Android fb3441a0 principle).
+    func testGroupInfoPersonIdentifiers1076() {
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        let real = "123E4567-E89B-12D3-A456-426614174000"
+        for prefix in [
+            "group_info_member_row",
+            "group_info_unban",
+            "group_info_ban_row",
+            "group_batch_invite_candidate",
+        ] {
+            XCTAssertNil(
+                GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: prefix, personId: nilId),
+                prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: prefix, personId: real),
+                "\(prefix)_\(real)", prefix)
+            XCTAssertEqual(
+                GroupRowAccessibilityPolicy
+                    .personIdentifier(
+                        prefix: prefix,
+                        personId:
+                            "00000000-0000-0000-0000-000000000001"),
+                "\(prefix)_"
+                    + "00000000-0000-0000-0000-000000000001",
+                prefix)
+        }
+    }
 }

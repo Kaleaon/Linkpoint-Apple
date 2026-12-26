@@ -72,6 +72,22 @@ import Foundation
 // iOS has no set-badge identifier host yet
 // (ContactSetBadgesRow carries none), so the
 // arm is policy-only until that host lands.
+// Mirror cycle 1076 (iOS): Android fb3441a0
+// finished its nil-UUID group test-tag sweep
+// (thread chip/unread/overflow, roles group
+// chip, build group option, profile group
+// invite). iOS thread switcher already routes
+// through identifier() (c1067) and has no
+// build/roles/profile group-chip identifier
+// hosts; the remaining raw person-id
+// identifiers on group surfaces were in
+// GroupInfoHubView (member row, unban, ban
+// row, batch-invite candidate), now routed
+// through personIdentifier(). Role-id
+// identifiers deliberately stay raw: the
+// everyone role's id IS the nil UUID
+// (GroupAdminPowers.everyoneRoleId), a real
+// distinct identity, not a missing one.
 // Session 1968 (iOS): ContactSetsViews set-id
 // identifiers (filter chip, active header,
 // resident set toggle) route through

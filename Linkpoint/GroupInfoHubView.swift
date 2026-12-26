@@ -766,7 +766,10 @@ struct GroupInfoHubSheet: View {
                             .frame(minHeight: 48)
                         }
                         .buttonStyle(.linkpointFocusable)
-                        .accessibilityIdentifier("group_info_member_row_\(member.id.uuidString)")
+                        .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.personIdentifier(
+                                    prefix: "group_info_member_row",
+                                    personId: member.id.uuidString) ?? "")
                     }
 
                     if page.hasMore {
@@ -1019,11 +1022,17 @@ struct GroupInfoHubSheet: View {
                                 .buttonStyle(.bordered)
                                 .frame(minHeight: 48)
                                 .disabled(!isConnected)
-                                .accessibilityIdentifier("group_info_unban_\(ban.residentId.uuidString)")
+                                .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.personIdentifier(
+                                    prefix: "group_info_unban",
+                                    personId: ban.residentId.uuidString) ?? "")
                             }
                         }
                         .frame(minHeight: 48)
-                        .accessibilityIdentifier("group_info_ban_row_\(ban.residentId.uuidString)")
+                        .accessibilityIdentifier(
+                                GroupRowAccessibilityPolicy.personIdentifier(
+                                    prefix: "group_info_ban_row",
+                                    personId: ban.residentId.uuidString) ?? "")
                     }
                 }
             }
@@ -1893,7 +1902,9 @@ private struct GroupBatchInviteSheet: View {
                         }
                     ),
                     enabled: socialChatStore.hasActiveSession,
-                    accessibilityIdentifier: "group_batch_invite_candidate_\(candidate.id.uuidString)"
+                    accessibilityIdentifier: GroupRowAccessibilityPolicy.personIdentifier(
+                                    prefix: "group_batch_invite_candidate",
+                                    personId: candidate.id.uuidString) ?? ""
                 )
             }
             .listStyle(.plain)
