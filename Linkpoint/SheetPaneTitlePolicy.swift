@@ -1766,3 +1766,52 @@ enum CompressedRailItemLayoutPolicy {
         return microSpacingPt
     }
 }
+
+
+// MARK: - Compressed rail host trigger (c1075)
+//
+// Host wiring owed by c1074: Android derives
+// compression from computeFitRailMetrics --
+// compressionPass 0 while total rail content
+// height fits the available height (and for an
+// unspecified / non-finite available height),
+// pass >= 1 once total exceeds available. This
+// is that trigger in iOS parameters: the rail
+// host measures its own height (GeometryReader
+// in the single window, safe-area bounded) and
+// feeds isCompressed to its rail items. It is
+// deliberately only the trigger, not the full
+// four-pass height solver: item heights are
+// not yet solved or scrolled on iOS, so a rail
+// shorter than the compressed items still
+// overflows -- flagged, never faked.
+extension CompressedRailItemLayoutPolicy {
+    /// True when the uncompressed rail content
+    /// (top spacing + items + inter-item gaps)
+    /// exceeds the available height. Garbage
+    /// inputs resolve to uncompressed, matching
+    /// Android's pass-0 arm for unspecified /
+    /// non-finite available height.
+    static func isCompressed(
+        availableHeight: CGFloat,
+        itemCount: Int,
+        itemMinHeight: CGFloat,
+        topSpacing: CGFloat,
+        itemSpacing: CGFloat
+    ) -> Bool {
+        guard availableHeight.isFinite,
+              availableHeight > 0,
+              itemCount > 0,
+              itemMinHeight.isFinite,
+              itemMinHeight > 0
+        else { return false }
+        let top = topSpacing.isFinite
+            ? max(topSpacing, 0) : 0
+        let gap = itemSpacing.isFinite
+            ? max(itemSpacing, 0) : 0
+        let total = top
+            + CGFloat(itemCount) * itemMinHeight
+            + gap * CGFloat(itemCount - 1)
+        return total > availableHeight
+    }
+}

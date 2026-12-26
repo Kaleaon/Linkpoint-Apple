@@ -2125,16 +2125,23 @@ struct M3ExpressiveShellView<Content: View>: View {
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
 
-    private func railItem(_ tab: DesignPackTab) -> some View {
+    private func railItem(
+        _ tab: DesignPackTab,
+        isCompressed: Bool
+    ) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
         let active = context.selectedTab == tab
         return Button {
             context.onSelectTab(tab)
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: CompressedRailItemLayoutPolicy
+                .verticalSpacingPt(
+                    isCompressed: isCompressed,
+                    microSpacingPt: 4)) {
                 Image(systemName: tab.systemImage)
-                    .linkpointFont(20)
+                    .linkpointFont(CompressedRailItemLayoutPolicy
+                        .iconSizePt(isCompressed: isCompressed))
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -2143,10 +2150,17 @@ struct M3ExpressiveShellView<Content: View>: View {
                 Text(tab.localizedLabel(in: locale))
                     .linkpointFont(12, weight: active ? .bold : .medium, design: layout.bodyDesign)
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                    .accessibleLineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibleLineLimit(CompressedRailItemLayoutPolicy
+                        .labelMaxLines(isCompressed: isCompressed))
             }
             .padding(.vertical, 6)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, isCompressed
+                ? CompressedRailItemLayoutPolicy
+                    .horizontalPaddingPt(
+                        isCompressed: true, microSpacingPt: 4)
+                : 8)
         }
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 12))
         .linkpointSelectableControl(
@@ -2192,11 +2206,23 @@ struct M3ExpressiveShellView<Content: View>: View {
         let layout = theme.layout
         HStack(spacing: 0) {
             if context.isWide {
-                VStack(spacing: 4) {
-                    Spacer()
-                        .frame(height: M3ShellStyle.railTopSpacing)
-                    ForEach(DesignPackTab.allCases, id: \.self) { railItem($0) }
-                    Spacer()
+                GeometryReader { proxy in
+                    let compressed = CompressedRailItemLayoutPolicy
+                        .isCompressed(
+                            availableHeight: proxy.size.height,
+                            itemCount: DesignPackTab.allCases.count,
+                            itemMinHeight: 64,
+                            topSpacing: M3ShellStyle.railTopSpacing,
+                            itemSpacing: 4)
+                    VStack(spacing: 4) {
+                        Spacer()
+                            .frame(height: M3ShellStyle.railTopSpacing)
+                        ForEach(DesignPackTab.allCases, id: \.self) {
+                            railItem($0, isCompressed: compressed)
+                        }
+                        Spacer()
+                    }
+                    .frame(width: 80, height: proxy.size.height)
                 }
                 .frame(width: 80)
                 .background(scheme.surfaceContainer.color)
@@ -2290,16 +2316,23 @@ struct DefaultTabShellView<Content: View>: View {
     let context: DesignPackShellContext
     @ViewBuilder let content: () -> Content
 
-    private func railItem(_ tab: DesignPackTab) -> some View {
+    private func railItem(
+        _ tab: DesignPackTab,
+        isCompressed: Bool
+    ) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
         let active = context.selectedTab == tab
         return Button {
             context.onSelectTab(tab)
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: CompressedRailItemLayoutPolicy
+                .verticalSpacingPt(
+                    isCompressed: isCompressed,
+                    microSpacingPt: 4)) {
                 Image(systemName: tab.systemImage)
-                    .linkpointFont(DefaultTabShellStyle.tabIconSize)
+                    .linkpointFont(CompressedRailItemLayoutPolicy
+                        .iconSizePt(isCompressed: isCompressed))
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -2312,10 +2345,17 @@ struct DefaultTabShellView<Content: View>: View {
                         design: layout.bodyDesign
                     )
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
-                    .accessibleLineLimit(1)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .accessibleLineLimit(CompressedRailItemLayoutPolicy
+                        .labelMaxLines(isCompressed: isCompressed))
             }
             .frame(maxWidth: .infinity, minHeight: DefaultTabShellStyle.tabMinHeight)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, isCompressed
+                ? CompressedRailItemLayoutPolicy
+                    .horizontalPaddingPt(
+                        isCompressed: true, microSpacingPt: 4)
+                : 6)
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
@@ -2369,11 +2409,27 @@ struct DefaultTabShellView<Content: View>: View {
         let layout = theme.layout
         HStack(spacing: 0) {
             if context.isWide {
-                VStack(spacing: 4) {
-                    Spacer()
-                        .frame(height: DefaultTabShellStyle.railTopSpacing)
-                    ForEach(DesignPackTab.allCases, id: \.self) { railItem($0) }
-                    Spacer()
+                GeometryReader { proxy in
+                    let compressed = CompressedRailItemLayoutPolicy
+                        .isCompressed(
+                            availableHeight: proxy.size.height,
+                            itemCount: DesignPackTab.allCases.count,
+                            itemMinHeight: DefaultTabShellStyle
+                                .tabMinHeight + 8,
+                            topSpacing: DefaultTabShellStyle
+                                .railTopSpacing,
+                            itemSpacing: 4)
+                    VStack(spacing: 4) {
+                        Spacer()
+                            .frame(height: DefaultTabShellStyle.railTopSpacing)
+                        ForEach(DesignPackTab.allCases, id: \.self) {
+                            railItem($0, isCompressed: compressed)
+                        }
+                        Spacer()
+                    }
+                    .frame(
+                        width: DefaultTabShellStyle.railWidth,
+                        height: proxy.size.height)
                 }
                 .frame(width: DefaultTabShellStyle.railWidth)
                 .background(scheme.surfaceContainer.color)

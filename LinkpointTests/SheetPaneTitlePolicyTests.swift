@@ -1138,4 +1138,58 @@ final class NearbyChatToastBorderPolicyTests: XCTestCase {
             }
         }
     }
+
+    func testCompressedRailHost1075() {
+        typealias P = CompressedRailItemLayoutPolicy
+        // 6 tabs x 64 + top 8 + 5 gaps x 4 = 412:
+        // fits at 412 (Android pass 0, total <=
+        // available), compressed below it.
+        XCTAssertFalse(P.isCompressed(
+            availableHeight: 412, itemCount: 6,
+            itemMinHeight: 64, topSpacing: 8,
+            itemSpacing: 4))
+        XCTAssertTrue(P.isCompressed(
+            availableHeight: 411, itemCount: 6,
+            itemMinHeight: 64, topSpacing: 8,
+            itemSpacing: 4))
+        XCTAssertFalse(P.isCompressed(
+            availableHeight: 800, itemCount: 6,
+            itemMinHeight: 64, topSpacing: 8,
+            itemSpacing: 4))
+        // Default host budget: 6 x 56 + 8 + 20.
+        XCTAssertFalse(P.isCompressed(
+            availableHeight: 364, itemCount: 6,
+            itemMinHeight: 56, topSpacing: 8,
+            itemSpacing: 4))
+        XCTAssertTrue(P.isCompressed(
+            availableHeight: 363, itemCount: 6,
+            itemMinHeight: 56, topSpacing: 8,
+            itemSpacing: 4))
+        // Garbage resolves uncompressed (Android
+        // unspecified / non-finite pass-0 arm).
+        for bad in [CGFloat(0), -100, .nan, .infinity] {
+            XCTAssertFalse(P.isCompressed(
+                availableHeight: bad, itemCount: 6,
+                itemMinHeight: 64, topSpacing: 8,
+                itemSpacing: 4))
+        }
+        XCTAssertFalse(P.isCompressed(
+            availableHeight: 100, itemCount: 0,
+            itemMinHeight: 64, topSpacing: 8,
+            itemSpacing: 4))
+        XCTAssertFalse(P.isCompressed(
+            availableHeight: 100, itemCount: 6,
+            itemMinHeight: 0, topSpacing: 8,
+            itemSpacing: 4))
+        // Negative top/gap sanitise to zero:
+        // total is then exactly 6 x 64 = 384.
+        XCTAssertFalse(P.isCompressed(
+            availableHeight: 384, itemCount: 6,
+            itemMinHeight: 64, topSpacing: -8,
+            itemSpacing: -4))
+        XCTAssertTrue(P.isCompressed(
+            availableHeight: 383, itemCount: 6,
+            itemMinHeight: 64, topSpacing: -8,
+            itemSpacing: -4))
+    }
 }
