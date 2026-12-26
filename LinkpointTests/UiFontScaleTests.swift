@@ -616,3 +616,77 @@ final class UiFontScaleTests: XCTestCase {
             4)
     }
 }
+
+// Session 2015: chat-banner density-token consumer.
+final class ChatBannerDensityTokenConsumerTests2015:
+    XCTestCase {
+    private typealias P = LargeTypeBreakpointPolicy
+
+    func testResolvedPackPadding2015() {
+        // Swiss: comfortable + swissGrid override.
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .reconnecting, forLayoutKey: "swiss"), 8)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCallFeedback,
+                forLayoutKey: "swiss"), 4)
+        XCTAssertEqual(
+            P.chatBannerHorizontalPaddingPt(
+                forLayoutKey: "swiss"), 16)
+        // Terminal: standard + bottomTerminal override.
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCall, forLayoutKey: "terminal"), 6)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCallFeedback,
+                forLayoutKey: "terminal"), 3)
+        XCTAssertEqual(
+            P.chatBannerHorizontalPaddingPt(
+                forLayoutKey: "terminal"), 9)
+        // Liquid glass: comfortable, no override.
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .reconnecting,
+                forLayoutKey: "liquid_glass"), 8)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCallFeedback,
+                forLayoutKey: "liquid_glass"), 6)
+        XCTAssertEqual(
+            P.chatBannerHorizontalPaddingPt(
+                forLayoutKey: "liquid_glass"), 14)
+    }
+
+    func testCompactDensityForcesCompactTier2015() {
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .reconnecting, forLayoutKey: "swiss",
+                compactDensityEnabled: true), 4)
+        XCTAssertEqual(
+            P.chatBannerVerticalPaddingPt(
+                .incomingCallFeedback,
+                forLayoutKey: "swiss",
+                compactDensityEnabled: true), 2)
+        XCTAssertEqual(
+            P.chatBannerHorizontalPaddingPt(
+                forLayoutKey: "swiss",
+                compactDensityEnabled: true), 6)
+    }
+
+    func testUnknownKeyFallsBackToStandard2015() {
+        for key in [nil, "", "no_such_pack"] as [String?] {
+            XCTAssertEqual(
+                P.chatBannerVerticalPaddingPt(
+                    .reconnecting, forLayoutKey: key), 6)
+            XCTAssertEqual(
+                P.chatBannerVerticalPaddingPt(
+                    .incomingCallFeedback,
+                    forLayoutKey: key), 4)
+            XCTAssertEqual(
+                P.chatBannerHorizontalPaddingPt(
+                    forLayoutKey: key), 10)
+        }
+    }
+}

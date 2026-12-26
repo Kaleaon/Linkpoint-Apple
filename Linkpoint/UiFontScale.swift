@@ -949,10 +949,9 @@ enum LargeTypeBreakpointPolicy {
     }
 
     /// Resolved vertical padding from the host's density
-    /// tokens (producer owed; s2010 profile values are
-    /// the host's to supply). Garbage token values fall
-    /// back to the STANDARD-identical Android literals
-    /// the tokens replaced: compact 6pt, micro 4pt.
+    /// tokens. Garbage token values fall back to the
+    /// STANDARD-identical Android literals the tokens
+    /// replaced: compact 6pt, micro 4pt.
     static func chatBannerVerticalPaddingPt(
         _ banner: ChatTopBanner,
         compactSpacingPt: Double,
@@ -966,5 +965,55 @@ enum LargeTypeBreakpointPolicy {
         return compactSpacingPt.isFinite
             && compactSpacingPt >= 0
             ? compactSpacingPt : 6
+    }
+}
+
+// Session 2015: chat-banner density-token consumer.
+// The s2011 producer + s2012 resolved-layout host now
+// feed the c1106 chat top banners directly by layout
+// pack key, so a banner host no longer hand-supplies
+// compact/micro values. Unknown/nil/blank keys keep
+// the STANDARD-identical literals Android replaced
+// (vertical compact 6 / micro 4, horizontal list 10),
+// never a guessed profile. Compact-density forcing is
+// the producer's rule, passed through verbatim.
+// UNVERIFIED-ON-APPLE.
+
+extension LargeTypeBreakpointPolicy {
+    /// Vertical padding for a chat top banner in the
+    /// resolved layout pack: compactSpacing, or
+    /// microSpacing for incoming-call feedback.
+    static func chatBannerVerticalPaddingPt(
+        _ banner: ChatTopBanner,
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false
+    ) -> Double {
+        guard let tokens = DensityTokenPolicy.tokens(
+            forLayoutKey: key,
+            compactDensityEnabled: compactDensityEnabled)
+        else {
+            return chatBannerUsesMicroSpacing(banner)
+                ? 4 : 6
+        }
+        return chatBannerVerticalPaddingPt(
+            banner,
+            compactSpacingPt: tokens.compactSpacingPt,
+            microSpacingPt: tokens.microSpacingPt)
+    }
+
+    /// Horizontal padding for every chat top banner:
+    /// listSpacing in the resolved layout pack
+    /// (Android verbatim), STANDARD 10pt fallback.
+    static func chatBannerHorizontalPaddingPt(
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false
+    ) -> Double {
+        guard let tokens = DensityTokenPolicy.tokens(
+            forLayoutKey: key,
+            compactDensityEnabled: compactDensityEnabled),
+            tokens.listSpacingPt.isFinite,
+            tokens.listSpacingPt >= 0
+        else { return 10 }
+        return tokens.listSpacingPt
     }
 }
