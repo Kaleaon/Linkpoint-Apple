@@ -585,6 +585,7 @@ final class WorldViewportHostController {
         cockpit.outfitsAvailable = true
         cockpit.avatarHealthAvailable = true
         cockpit.animationExplorerAvailable = true
+        cockpit.scriptDebugAvailable = true
         cockpit.visualLensAvailable = true
         cockpit.soundExplorerAvailable = true
         cockpit.mcpAgentAvailable = true
@@ -4451,6 +4452,8 @@ struct WorldViewportHostView: View {
             showingAvatarHealthSheet = true
         case .openDockedAnimationExplorer:
             controller.cockpit.activeTool = .animationExplorer
+        case .openDockedScriptDebug:
+            controller.cockpit.activeTool = .scriptDebug
         case .presentSoundExplorerSheet:
             showingSoundExplorerSheet = true
         case .presentMcpControlCenter:

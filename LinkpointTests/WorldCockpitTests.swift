@@ -187,6 +187,45 @@ final class WorldCockpitTests: XCTestCase {
         )
     }
 
+    // Cycle 1108: script-debug docked host wiring.
+    func testScriptDebugDockedHost1108() {
+        var state = WorldCockpitState()
+        XCTAssertFalse(state.scriptDebugAvailable)
+        XCTAssertFalse(
+            WorldToolsMenu(cockpit: state).visibleItems
+                .contains(.scriptDebug)
+        )
+        state.scriptDebugAvailable = true
+        XCTAssertTrue(
+            WorldToolsMenu(cockpit: state).visibleItems
+                .contains(.scriptDebug)
+        )
+        XCTAssertTrue(
+            WorldToolsMenu.hostSupportedItems.contains(.scriptDebug)
+        )
+        XCTAssertEqual(
+            WorldToolsMenuItem.scriptDebug.testTag,
+            "world_script_debug_chip"
+        )
+        XCTAssertEqual(WorldToolsMenuItem.scriptDebug.label, "Script Debug")
+        state.toggleTool(.scriptDebug)
+        XCTAssertEqual(state.activeTool, .scriptDebug)
+        XCTAssertTrue(state.toolsChipActive)
+        state.toggleTool(.scriptDebug)
+        XCTAssertEqual(state.activeTool, .none)
+        XCTAssertFalse(state.toolsChipActive)
+        let resolution = WorldViewportActionCoordinator
+            .resolveToolsMenuAction(
+                item: .scriptDebug,
+                selectedPick: nil,
+                canOpenEepEditor: false
+            )
+        XCTAssertEqual(resolution.action, .openDockedScriptDebug)
+        XCTAssertEqual(OverlayPaneKind.scriptDebug.defaultTitle, "Script Debug")
+        XCTAssertEqual(OverlayPaneKind.scriptDebug.maxWidthPoints, 420)
+        XCTAssertEqual(OverlayPaneKind.scriptDebug.widthFraction, 0.90)
+    }
+
     func testVisibleItemsRlvaOnlyWhenEnabled() {
         var cockpit = WorldCockpitState()
         cockpit.rlvaEnabled = true

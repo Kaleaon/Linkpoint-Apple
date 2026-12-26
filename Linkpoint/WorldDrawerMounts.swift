@@ -227,6 +227,34 @@ enum WorldDrawerGeometry {
                             restoreTargetPresent: !cockpit.zenMode,
                             onFocusAction: onFocusAction
                         )
+                    case .scriptDebug:
+                        // Cycle 1108: script-debug docked host. Non-modal
+                        // over the live scene (s2013 classification);
+                        // console visibility follows mount/disappear.
+                        ScriptDebugConsoleView(
+                            embeddedInNavigationStack: true,
+                            onClose: {
+                                for cue in UiInteractionCuePolicy
+                                    .drawerCloseCues(owner: .drawer) {
+                                    UiInteractionCuePlayer.shared.play(
+                                        cue,
+                                        settings: voiceStore
+                                            .soundAudioSettings
+                                    )
+                                }
+                                cockpit.closeTool()
+                            }
+                        )
+                        .linkpointScreenSurface()
+                        .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
+                        .linkpointOverlayPane(.scriptDebug)
+                        .linkpointNonModalPanelFocus(
+                            panelId: "world_drawer_script_debug",
+                            focusKey: "scriptDebug",
+                            restoreElementId: "world_script_debug_chip",
+                            restoreTargetPresent: !cockpit.zenMode,
+                            onFocusAction: onFocusAction
+                        )
                     case .beacons:
                         BeaconsPanelView(
                             onClose: {

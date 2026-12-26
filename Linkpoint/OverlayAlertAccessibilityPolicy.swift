@@ -50,6 +50,7 @@ enum OverlayPaneKind: String, CaseIterable, Equatable {
     case ao
     case toolsMenu
     case eepEditor
+    case scriptDebug
 
     /// Fallback spoken title when the caller passes no localized
     /// title (Android resolves R.string.world_map_places /
@@ -65,6 +66,7 @@ enum OverlayPaneKind: String, CaseIterable, Equatable {
         case .ao: return "Animation Override"
         case .toolsMenu: return "World Tools"
         case .eepEditor: return "Environment Editor"
+        case .scriptDebug: return "Script Debug"
         }
     }
 
@@ -75,7 +77,7 @@ enum OverlayPaneKind: String, CaseIterable, Equatable {
     /// wiring; the cap is pinned here so phone and tablet agree.
     var maxWidthPoints: Double {
         switch self {
-        case .places, .notifications, .quickPrefs, .ao: return 420
+        case .places, .notifications, .quickPrefs, .ao, .scriptDebug: return 420
         case .toolsMenu: return 380
         case .eepEditor: return 400
         case .snapshotPreview: return 520
@@ -84,7 +86,7 @@ enum OverlayPaneKind: String, CaseIterable, Equatable {
 
     var widthFraction: Double {
         switch self {
-        case .places, .quickPrefs, .ao, .toolsMenu: return 0.90
+        case .places, .quickPrefs, .ao, .toolsMenu, .scriptDebug: return 0.90
         case .notifications, .eepEditor: return 0.88
         case .snapshotPreview: return 1.0
         }

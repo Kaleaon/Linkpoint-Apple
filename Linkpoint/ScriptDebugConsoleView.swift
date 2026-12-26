@@ -12,6 +12,10 @@ import SwiftUI
 /// and from `LSLEditorSheetView`.
 struct ScriptDebugConsoleView: View {
     var embeddedInNavigationStack: Bool = false
+    /// Docked-host close (cycle 1108); nil in sheet/navigation hosts,
+    /// which keep their own dismissal. When set, the action bar gains
+    /// a Done close button so the non-modal dock can be left directly.
+    var onClose: (() -> Void)? = nil
 
     @Environment(ScriptDebugStore.self) private var scriptDebugStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -185,6 +189,16 @@ struct ScriptDebugConsoleView: View {
             .accessibilityIdentifier("script_debug_clear_button")
 
             Spacer()
+
+            if let onClose {
+                Button(action: onClose) {
+                    Label(L10n.Shell.Common.done.key, systemImage: "xmark")
+                        .linkpointFont(.subheadline)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("script_debug_close_button")
+            }
         }
     }
 

@@ -93,6 +93,7 @@ enum WorldCockpitTool: Equatable {
     case eepEditor
     case places
     case animationExplorer
+    case scriptDebug
     case beacons
 }
 
@@ -186,6 +187,9 @@ struct WorldCockpitState: Equatable {
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
     var animationExplorerAvailable: Bool = false
+    /// Docked Script Debug console availability for WorldToolsMenu
+    /// (cycle 1108). Defaults false; host enables when attached.
+    var scriptDebugAvailable: Bool = false
     /// Visual Lens availability for WorldToolsMenu.
     /// Defaults to false so at-rest cockpit tests stay unchanged;
     /// `WorldViewportHostController` enables it when attached.
@@ -249,6 +253,7 @@ struct WorldCockpitState: Equatable {
         activeTool == .toolsMenu
             || activeTool == .eepEditor
             || activeTool == .animationExplorer
+            || activeTool == .scriptDebug
             || quickTouchEnabled
             || (rlvaEnabled && rlvaRestrictionCount > 0)
             || hasActiveRenderFilterOverrides

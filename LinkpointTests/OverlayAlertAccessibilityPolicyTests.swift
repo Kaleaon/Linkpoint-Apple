@@ -50,7 +50,7 @@ final class OverlayAlertAccessibilityPolicyTests: XCTestCase {
         XCTAssertEqual(
             OverlayPaneKind.eepEditor.defaultTitle, "Environment Editor"
         )
-        XCTAssertEqual(OverlayPaneKind.allCases.count, 7)
+        XCTAssertEqual(OverlayPaneKind.allCases.count, 8)
     }
 
     func testPaneTitleTrimsLocalizedAndFallsBackOnBlank() {
