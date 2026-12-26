@@ -1462,3 +1462,101 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
         XCTAssertGreaterThan(nanBorder.alpha, 0)
     }
 }
+
+final class ThemedClickableSurfaceDisabledPolicyTests: XCTestCase {
+    private typealias Policy =
+        ThemedClickableSurfaceDisabledPolicy
+    private typealias SC = Policy.SurfaceColor
+
+    func testEnabledPassesThrough() {
+        let colors = Policy.resolve(
+            enabled: true,
+            container: SC(rgb: .white, alpha: 1),
+            content: SC(rgb: .black, alpha: 1),
+            border: SC(rgb: .black, alpha: 0.5),
+            backdrop: .white)
+        XCTAssertEqual(colors.container.alpha, 1)
+        XCTAssertEqual(colors.content.rgb, .black)
+        XCTAssertEqual(colors.border?.alpha, 0.5)
+    }
+
+    // Android 05baf9da: unspecified backdrop means
+    // plain alpha dimming, even for an opaque
+    // container -- no self-referential floor.
+    func testUnspecifiedBackdropDimsByAlphaOnly() {
+        let colors = Policy.resolve(
+            enabled: false,
+            container: SC(rgb: .white, alpha: 1),
+            content: SC(rgb: .black, alpha: 1),
+            border: SC(rgb: .black, alpha: 0.8))
+        XCTAssertEqual(
+            colors.container.alpha, 0.45, accuracy: 0.0001)
+        XCTAssertEqual(colors.content.rgb, .black)
+        XCTAssertEqual(
+            colors.content.alpha, 0.45, accuracy: 0.0001)
+        XCTAssertEqual(
+            colors.border?.alpha ?? -1, 0.36,
+            accuracy: 0.0001)
+    }
+
+    func testBackdropBlendsAndFloorsContent() {
+        let colors = Policy.resolve(
+            enabled: false,
+            container: SC(rgb: .white, alpha: 1),
+            content: SC(rgb: .black, alpha: 1),
+            border: nil,
+            backdrop: .white)
+        // Container blends toward backdrop: stays white,
+        // opaque. Content blends to 0.55 grey then the
+        // 3.0 chrome floor holds it there or darker.
+        XCTAssertEqual(colors.container.rgb, .white)
+        XCTAssertEqual(colors.container.alpha, 1)
+        XCTAssertEqual(colors.content.alpha, 1)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                colors.content.rgb, .white),
+            ColorContrast.wcagAAChrome)
+        XCTAssertLessThan(colors.content.rgb.red, 1)
+        XCTAssertNil(colors.border)
+    }
+
+    func testTransparentContainerUsesBackdrop() {
+        let colors = Policy.resolve(
+            enabled: false,
+            container: .transparent,
+            content: SC(rgb: .white, alpha: 1),
+            border: nil,
+            backdrop: .black)
+        XCTAssertTrue(colors.container.isTransparent)
+        XCTAssertEqual(colors.content.alpha, 1)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                colors.content.rgb, .black),
+            ColorContrast.wcagAAChrome)
+    }
+
+    func testHighContrastAlphaAndFloor() {
+        let colors = Policy.resolve(
+            enabled: false,
+            container: SC(rgb: .white, alpha: 1),
+            content: SC(rgb: .black, alpha: 1),
+            border: nil,
+            highContrast: true)
+        XCTAssertEqual(
+            colors.content.alpha, 0.65, accuracy: 0.0001)
+        let floored = Policy.resolve(
+            enabled: false,
+            container: SC(rgb: .white, alpha: 1),
+            content: SC(
+                rgb: LinkpointRGB(
+                    red: 0.9, green: 0.9, blue: 0.9),
+                alpha: 1),
+            border: nil,
+            highContrast: true,
+            backdrop: .white)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                floored.content.rgb, floored.container.rgb),
+            ColorContrast.wcagHighContrastChrome)
+    }
+}

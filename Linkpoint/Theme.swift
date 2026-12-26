@@ -2295,6 +2295,137 @@ extension ThemedControlStateTokens {
     }
 }
 
+// MARK: - Themed clickable surface disabled colours
+// (session 1988)
+//
+// Android resolveThemedClickableSurfaceColors
+// (ThemedClickableSurfaceState.kt), with 05baf9da:
+// when the backdrop is unspecified, contrastBg is
+// unspecified too -- disabled content/border take
+// plain alpha dimming, never a contrast floor
+// computed against the container colour itself
+// (pre-05baf9da an opaque container became its own
+// contrast background, so dimming differed by
+// whether the caller happened to pass a backdrop).
+// With a backdrop, container/content/border blend
+// toward it at the token disabled alpha and content
+// /border are raised to their floors (content
+// WCAG AA chrome 3.0 / HC 4.5, border 2.0 / HC 4.5,
+// via ThemedControlStateTokens). iOS had the tokens
+// (s1931) but no surface resolver (code search 0);
+// hosts pass the effective high-contrast flag and
+// the opaque backdrop they actually render over, or
+// nil when unknown -- nil must not be replaced by a
+// guessed surface. Transparent is black at alpha 0,
+// matching Compose Color.Transparent. Non-finite
+// alphas sanitise to 0 (iOS guard; Android feeds
+// finite). UNVERIFIED-ON-APPLE.
+
+enum ThemedClickableSurfaceDisabledPolicy {
+    struct SurfaceColor: Equatable {
+        let rgb: LinkpointRGB
+        let alpha: Double
+        static let transparent = SurfaceColor(
+            rgb: .black, alpha: 0)
+        var isTransparent: Bool {
+            alpha == 0 && rgb == .black
+        }
+    }
+
+    struct Colors: Equatable {
+        let container: SurfaceColor
+        let content: SurfaceColor
+        let border: SurfaceColor?
+    }
+
+    private static func sanitisedAlpha(
+        _ alpha: Double
+    ) -> Double {
+        alpha.isFinite ? min(max(alpha, 0), 1) : 0
+    }
+
+    static func resolve(
+        enabled: Bool,
+        container: SurfaceColor,
+        content: SurfaceColor,
+        border: SurfaceColor?,
+        highContrast: Bool = false,
+        backdrop: LinkpointRGB? = nil
+    ) -> Colors {
+        if enabled {
+            return Colors(
+                container: container,
+                content: content,
+                border: border)
+        }
+        let tokens = ThemedControlStateTokens.resolve(
+            highContrast: highContrast)
+        let disabledAlpha = tokens.disabledAlpha
+        let containerAlpha = sanitisedAlpha(container.alpha)
+        let dimmedContainer: SurfaceColor
+        if container.isTransparent {
+            dimmedContainer = .transparent
+        } else if let backdrop {
+            let baseOpaque = containerAlpha < 1
+                ? ColorContrast.blend(
+                    backdrop, container.rgb,
+                    fraction: containerAlpha)
+                : container.rgb
+            dimmedContainer = SurfaceColor(
+                rgb: ColorContrast.blend(
+                    backdrop, baseOpaque,
+                    fraction: disabledAlpha),
+                alpha: 1)
+        } else {
+            dimmedContainer = SurfaceColor(
+                rgb: container.rgb,
+                alpha: containerAlpha * disabledAlpha)
+        }
+        // Android 05baf9da: unspecified backdrop means
+        // no contrast background at all.
+        let contrastBg: LinkpointRGB?
+        if let backdrop {
+            if !dimmedContainer.isTransparent
+                && dimmedContainer.alpha >= 1 {
+                contrastBg = dimmedContainer.rgb
+            } else if !dimmedContainer.isTransparent {
+                contrastBg = ColorContrast.blend(
+                    backdrop, dimmedContainer.rgb,
+                    fraction: dimmedContainer.alpha)
+            } else {
+                contrastBg = backdrop
+            }
+        } else {
+            contrastBg = nil
+        }
+        func dimmed(
+            _ color: SurfaceColor, floor: Double
+        ) -> SurfaceColor {
+            if let contrastBg {
+                return SurfaceColor(
+                    rgb: ColorContrast.ensureMinContrast(
+                        fg: ColorContrast.blend(
+                            contrastBg, color.rgb,
+                            fraction: disabledAlpha),
+                        bg: contrastBg,
+                        minRatio: floor),
+                    alpha: 1)
+            }
+            return SurfaceColor(
+                rgb: color.rgb,
+                alpha: sanitisedAlpha(color.alpha)
+                    * disabledAlpha)
+        }
+        return Colors(
+            container: dimmedContainer,
+            content: dimmed(
+                content, floor: tokens.disabledContentFloor),
+            border: border.map {
+                dimmed($0, floor: tokens.disabledBorderFloor)
+            })
+    }
+}
+
 // MARK: - Frosted radial pie high-contrast floors
 // (mirror cycle 1050)
 
