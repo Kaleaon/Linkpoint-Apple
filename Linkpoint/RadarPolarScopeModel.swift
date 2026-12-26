@@ -768,7 +768,7 @@ public enum RadarPolarScopeModel {
         var candidates: [Candidate] = []
         candidates.reserveCapacity(residents.count + objects.count)
 
-        for resident in residents {
+        for resident in residents where !resident.isNilIdentity {
             if let dist = resolveDistance(
                 explicit: resident.distanceMetres,
                 x: resident.x,

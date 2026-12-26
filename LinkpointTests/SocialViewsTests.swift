@@ -223,6 +223,30 @@ final class SocialViewsTests: XCTestCase {
         XCTAssertEqual(FriendsDirectory.filterNearby(nearby, query: "").count, 2)
     }
 
+    // Mirror cycle 1082 (Android 90887b1a
+    // nearbyWithIdentity): nil-UUID nearby rows
+    // are dropped before count/list/actions;
+    // partial-zero ids are kept.
+    func testNearbyWithIdentityDropsNil1082() {
+        let nilId = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000000")!
+        let partialId = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001")!
+        let realId = UUID()
+        func row(_ id: UUID) -> NearbyResidentRow {
+            NearbyResidentRow(
+                id: id, name: "Resident",
+                distanceMetres: 4, isFriend: false)
+        }
+        XCTAssertEqual(
+            FriendsDirectory.nearbyWithIdentity(
+                [row(nilId), row(partialId), row(nilId), row(realId)]
+            ).map(\.id),
+            [partialId, realId])
+        XCTAssertTrue(
+            FriendsDirectory.nearbyWithIdentity([]).isEmpty)
+    }
+
     func testMentionCandidatesFromCanonicalFriendAndNearbyRows() {
         let friends = [
             FriendRow(id: UUID(), name: "Alice Resident", online: true),

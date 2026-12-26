@@ -64,12 +64,8 @@ struct RadarResident: Identifiable, Equatable {
         // (mirror cycle 1078 contact gate): a nil-id
         // radar resident must not pass hasValidUUID /
         // action guards addressed to the nil agent.
-        let parsedUUID = UUID(uuidString: id)
-        self.uuid = parsedUUID.flatMap { parsed in
-            parsed.uuidString.lowercased()
-                == "00000000-0000-0000-0000-000000000000"
-                ? nil : parsed
-        }
+        self.uuid = RadarResident.isNilUUIDString(id)
+            ? nil : UUID(uuidString: id)
         self.name = name
         self.kind = kind
         self.x = x
@@ -100,6 +96,25 @@ struct RadarResident: Identifiable, Equatable {
             ageDays: ageDays,
             isYoungAvatarAlert: isYoungAvatarAlert
         )
+    }
+
+    /// Mirror cycle 1082 (Android 90887b1a
+    /// nearbyWithIdentity): the nil UUID is no
+    /// identity. A nil-id resident cannot be
+    /// counted, keyed, selected or acted on, and
+    /// duplicate nil entries collide on the list
+    /// key, so every radar/people surface drops
+    /// it. Partial-zero ids are real and kept;
+    /// unparseable legacy ids are kept verbatim
+    /// (no invented validation -- s1973 action
+    /// guards still refuse them).
+    static func isNilUUIDString(_ id: String) -> Bool {
+        UUID(uuidString: id)?.uuidString.lowercased()
+            == "00000000-0000-0000-0000-000000000000"
+    }
+
+    var isNilIdentity: Bool {
+        RadarResident.isNilUUIDString(id)
     }
 
     var isFriend: Bool { kind == .friend }
@@ -358,7 +373,10 @@ enum RadarScreenModel {
     /// tie-breaker for deterministic ordering).
     static func residents(from snapshot: MinimapSnapshot) -> [RadarResident] {
         snapshot.markers
-            .filter { residentKinds.contains($0.kind) }
+            .filter {
+                residentKinds.contains($0.kind)
+                    && !RadarResident.isNilUUIDString($0.id)
+            }
             .map { RadarResident(marker: $0) }
             .sorted { lhs, rhs in
                 let ld = lhs.distanceMetres ?? .greatestFiniteMagnitude
@@ -419,7 +437,7 @@ enum RadarScreenModel {
         canvasHeight: Float
     ) -> [RadarCanvasDot] {
         guard canvasWidth > 0, canvasHeight > 0 else { return [] }
-        return residents.map { resident in
+        return residents.filter { !$0.isNilIdentity }.map { resident in
             let offset = RadarMapGeometry.regionCoordsToCanvasOffset(
                 regionX: Float(resident.x),
                 regionY: Float(resident.y),
@@ -450,7 +468,7 @@ enum RadarScreenModel {
         var lookup: [UUID: RadarResident] = [:]
         var nearby: [RadarNearbyAvatar] = []
         nearby.reserveCapacity(residents.count)
-        for resident in residents {
+        for resident in residents where !resident.isNilIdentity {
             let key = resident.uuid ?? UUID()
             lookup[key] = resident
             nearby.append(RadarNearbyAvatar(
@@ -579,6 +597,7 @@ enum RadarScreenModel {
         }
         let avatars = snapshot.markers.filter {
             [.selfMarker, .friend, .other, .party].contains($0.kind)
+                && !RadarResident.isNilUUIDString($0.id)
         }
         if avatars.isEmpty {
             return "Region radar: 0 other avatars nearby"

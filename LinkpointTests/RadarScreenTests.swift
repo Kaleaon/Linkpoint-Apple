@@ -599,4 +599,56 @@ final class RadarScreenTests: XCTestCase {
         XCTAssertNotNil(resident(
             "123E4567-E89B-12D3-A456-426614174000").uuid)
     }
+
+    // Mirror cycle 1082 (Android 90887b1a): nil-id
+    // radar residents are dropped, not merely
+    // action-guarded (s1973) -- they must not be
+    // counted, keyed, plotted or selected, and
+    // duplicate nil entries must not collide.
+    // Partial-zero ids are real and kept.
+    func testNilRadarResidentsDropped1082() {
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        let partialId = "00000000-0000-0000-0000-000000000001"
+        let realId = "123E4567-E89B-12D3-A456-426614174000"
+        let snapshot = makeSnapshot(markers: [
+            makeMarker(id: nilId, name: "Nil", distance: 1),
+            makeMarker(
+                id: nilId.uppercased(), name: "Nil Two",
+                distance: 2),
+            makeMarker(id: partialId, name: "Partial", distance: 5),
+            makeMarker(id: realId, name: "Real", distance: 9),
+        ])
+        XCTAssertEqual(
+            RadarScreenModel.residents(from: snapshot).map(\.id),
+            [partialId, realId])
+        XCTAssertEqual(
+            RadarScreenModel.spatialSummary(from: makeSnapshot(
+                markers: [
+                    makeMarker(id: nilId, name: "Nil", distance: 1),
+                    makeMarker(
+                        id: partialId, name: "Partial", distance: 5),
+                ])),
+            "Region radar: 1 avatar nearby, nearest 5 meters"
+                + " at current position")
+        let nilResident = RadarResident(
+            marker: makeMarker(id: nilId, name: "Nil", distance: 1))
+        let partialResident = RadarResident(
+            marker: makeMarker(
+                id: partialId, name: "Partial", distance: 5))
+        XCTAssertEqual(
+            RadarScreenModel.projectedDots(
+                from: [nilResident, partialResident],
+                canvasWidth: 256, canvasHeight: 256).map(\.id),
+            [partialId])
+        XCTAssertNil(RadarScreenModel.hitTestResident(
+            tapX: 128, tapY: 128,
+            canvasWidth: 256, canvasHeight: 256,
+            residents: [nilResident]))
+        XCTAssertEqual(
+            RadarScreenModel.hitTestResident(
+                tapX: 128, tapY: 128,
+                canvasWidth: 256, canvasHeight: 256,
+                residents: [nilResident, partialResident])?.id,
+            partialId)
+    }
 }

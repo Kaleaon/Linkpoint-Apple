@@ -901,7 +901,7 @@ final class SocialChatStore {
 
     func applyNearbyResidents(_ rows: [NearbyResidentRow]) {
         let friendIds = Set(friendsList.map(\.id))
-        let tagged = rows.map { resident in
+        let tagged = FriendsDirectory.nearbyWithIdentity(rows).map { resident in
             NearbyResidentRow(
                 id: resident.id,
                 name: resident.name,

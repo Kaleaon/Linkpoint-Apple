@@ -98,6 +98,21 @@ enum FriendsDirectory {
         }
     }
 
+    /// Mirror cycle 1082 (Android 90887b1a
+    /// nearbyWithIdentity): drop nil-UUID nearby
+    /// rows -- no identity to count, key, select
+    /// or offer profile/IM/call actions to, and
+    /// duplicate nil rows collide on the list
+    /// key. Partial-zero ids are kept.
+    static func nearbyWithIdentity(
+        _ nearby: [NearbyResidentRow]
+    ) -> [NearbyResidentRow] {
+        nearby.filter {
+            $0.id.uuidString.lowercased()
+                != "00000000-0000-0000-0000-000000000000"
+        }
+    }
+
     /// Sort nearby residents by distance ascending (nil distance last),
     /// then case-insensitive name, then UUID.
     static func sortNearby(_ nearby: [NearbyResidentRow]) -> [NearbyResidentRow] {
