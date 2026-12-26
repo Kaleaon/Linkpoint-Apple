@@ -1980,3 +1980,140 @@ enum AdaptiveSheetBodyHeightPolicy {
                 && !unifiedScroll)
     }
 }
+
+// MARK: - Fit-rail font scaling (c1093)
+//
+// Android 888cdd06 overhauled computeFitRailMetrics
+// for font scaling: the effective font scale is
+// floored at 1 (non-finite resolves to 1), base
+// item/sub-item heights scale by ceil(base * scale),
+// compression floors grow by
+// ceil(16 * (scale - 1)) -- one single-line text
+// height of growth -- while a zero floor stays
+// zero, the scroll-overflow chevron threshold
+// tightens from 12 to 2 once the solver requires
+// scroll, the adaptive rail top spacer is applied
+// only at compression pass 0 and reclaimed
+// completely otherwise, and the classic Win95/PSP
+// rail labels drop from two lines to one when
+// compressed. This is that contract in iOS
+// parameters (touch rail, safe-area bounded,
+// single window; the host feeds the explicit
+// shell text scale / Dynamic Type effective scale
+// and its measured height): the c1075 trigger
+// gains a font-scale arm so a larger text scale
+// compresses the rail instead of silently
+// clipping labels. The full four-pass height
+// solver and chevron host remain owed, flagged
+// in docs/MIRROR-CYCLE-1093.md, never faked.
+extension CompressedRailItemLayoutPolicy {
+    /// Single-line text height in points whose
+    /// font-scale growth widens compression
+    /// floors (Android
+    /// SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT).
+    static let singleLineTextHeightPt: CGFloat = 16
+
+    /// Effective font scale: floored at 1, and a
+    /// non-finite scale resolves to 1 (Android
+    /// safeFontScale). Text never shrinks the
+    /// rail budget below its base metrics.
+    static func safeFontScale(
+        _ fontScale: CGFloat
+    ) -> CGFloat {
+        fontScale.isFinite ? max(fontScale, 1) : 1
+    }
+
+    /// Font-scaled base height in points:
+    /// ceil(base * scale) once the scale exceeds
+    /// 1, the base verbatim at scale 1, and 0 for
+    /// a non-positive or non-finite base.
+    static func fontScaledHeightPt(
+        baseHeightPt: CGFloat,
+        fontScale: CGFloat
+    ) -> CGFloat {
+        guard baseHeightPt.isFinite,
+              baseHeightPt > 0
+        else { return 0 }
+        let scale = safeFontScale(fontScale)
+        guard scale > 1 else { return baseHeightPt }
+        return ceil(baseHeightPt * scale)
+    }
+
+    /// Font-scaled compression floor in points:
+    /// the floor plus ceil(16 * (scale - 1)) once
+    /// the scale exceeds 1; a zero or garbage
+    /// floor stays 0 at every scale.
+    static func scaledFloorPt(
+        minHeightPt: CGFloat,
+        fontScale: CGFloat
+    ) -> CGFloat {
+        guard minHeightPt.isFinite,
+              minHeightPt > 0
+        else { return 0 }
+        let scale = safeFontScale(fontScale)
+        guard scale > 1 else { return minHeightPt }
+        return minHeightPt
+            + ceil(singleLineTextHeightPt
+                * (scale - 1))
+    }
+
+    /// Classic-shell (Win95/PSP) rail label line
+    /// cap: one line compressed, two otherwise,
+    /// soft-wrap with ellipsis either way. The
+    /// generic rail label cap above stays two
+    /// lines in both states.
+    static func classicLabelMaxLines(
+        isCompressed: Bool
+    ) -> Int {
+        isCompressed ? 1 : 2
+    }
+
+    /// Scroll-overflow chevron threshold in
+    /// points: tightens from 12 to 2 once the
+    /// rail requires scroll, so a barely
+    /// overflowing rail still advertises its
+    /// overflow instead of silently clipping.
+    static func overflowThresholdPt(
+        requiresScroll: Bool
+    ) -> CGFloat {
+        requiresScroll ? 2 : 12
+    }
+
+    /// Applied top-spacer height in points: the
+    /// spacer stands only while the rail fits
+    /// uncompressed (compression pass 0) and is
+    /// reclaimed completely once compression is
+    /// needed; garbage spacers resolve to 0.
+    static func appliedTopSpacerPt(
+        topSpacerPt: CGFloat,
+        compressionPass: Int
+    ) -> CGFloat {
+        guard topSpacerPt.isFinite,
+              topSpacerPt > 0,
+              compressionPass == 0
+        else { return 0 }
+        return topSpacerPt
+    }
+
+    /// Font-scale arm of the c1075 trigger: the
+    /// item height is font-scaled before the
+    /// fit check, so raising the text scale can
+    /// compress a rail that fit at scale 1.
+    static func isCompressed(
+        availableHeight: CGFloat,
+        itemCount: Int,
+        itemMinHeight: CGFloat,
+        topSpacing: CGFloat,
+        itemSpacing: CGFloat,
+        fontScale: CGFloat
+    ) -> Bool {
+        isCompressed(
+            availableHeight: availableHeight,
+            itemCount: itemCount,
+            itemMinHeight: fontScaledHeightPt(
+                baseHeightPt: itemMinHeight,
+                fontScale: fontScale),
+            topSpacing: topSpacing,
+            itemSpacing: itemSpacing)
+    }
+}

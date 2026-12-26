@@ -1436,3 +1436,128 @@ final class AdaptiveSheetBodyHeightPolicyTests:
             620, accuracy: 0.0001)
     }
 }
+
+final class FitRailFontScaleTests: XCTestCase {
+    func testSafeFontScaleFloorsAtOne() {
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .safeFontScale(0.8), 1)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .safeFontScale(.nan), 1)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .safeFontScale(.infinity), 1)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .safeFontScale(1.3), 1.3)
+    }
+
+    func testFontScaledHeightCeils() {
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .fontScaledHeightPt(
+                    baseHeightPt: 48,
+                    fontScale: 1), 48)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .fontScaledHeightPt(
+                    baseHeightPt: 48,
+                    fontScale: 1.3), 63)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .fontScaledHeightPt(
+                    baseHeightPt: 0,
+                    fontScale: 1.5), 0)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .fontScaledHeightPt(
+                    baseHeightPt: .nan,
+                    fontScale: 1.5), 0)
+    }
+
+    func testScaledFloorGrowsByTextHeight() {
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .scaledFloorPt(
+                    minHeightPt: 30,
+                    fontScale: 1), 30)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .scaledFloorPt(
+                    minHeightPt: 30,
+                    fontScale: 1.3), 35)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .scaledFloorPt(
+                    minHeightPt: 0,
+                    fontScale: 1.5), 0)
+    }
+
+    func testClassicLabelAndOverflowThreshold() {
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .classicLabelMaxLines(
+                    isCompressed: true), 1)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .classicLabelMaxLines(
+                    isCompressed: false), 2)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .overflowThresholdPt(
+                    requiresScroll: true), 2)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .overflowThresholdPt(
+                    requiresScroll: false), 12)
+    }
+
+    func testTopSpacerOnlyUncompressed() {
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .appliedTopSpacerPt(
+                    topSpacerPt: 24,
+                    compressionPass: 0), 24)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .appliedTopSpacerPt(
+                    topSpacerPt: 24,
+                    compressionPass: 1), 0)
+        XCTAssertEqual(
+            CompressedRailItemLayoutPolicy
+                .appliedTopSpacerPt(
+                    topSpacerPt: .nan,
+                    compressionPass: 0), 0)
+    }
+
+    func testFontScaleCompressesFittingRail() {
+        XCTAssertFalse(
+            CompressedRailItemLayoutPolicy
+                .isCompressed(
+                    availableHeight: 200,
+                    itemCount: 4,
+                    itemMinHeight: 48,
+                    topSpacing: 0,
+                    itemSpacing: 0,
+                    fontScale: 1))
+        XCTAssertTrue(
+            CompressedRailItemLayoutPolicy
+                .isCompressed(
+                    availableHeight: 200,
+                    itemCount: 4,
+                    itemMinHeight: 48,
+                    topSpacing: 0,
+                    itemSpacing: 0,
+                    fontScale: 1.3))
+        XCTAssertFalse(
+            CompressedRailItemLayoutPolicy
+                .isCompressed(
+                    availableHeight: .nan,
+                    itemCount: 4,
+                    itemMinHeight: 48,
+                    topSpacing: 0,
+                    itemSpacing: 0,
+                    fontScale: 1.5))
+    }
+}
