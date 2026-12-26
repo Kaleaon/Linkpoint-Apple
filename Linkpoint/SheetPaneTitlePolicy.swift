@@ -2946,3 +2946,117 @@ enum MinimapCollapsedPillPolicy {
             >= closeButtonTouchTargetPt
     }
 }
+
+// MARK: - LiquidGlass book-compact rail
+// (session 2008, Android cdf361c4)
+//
+// LiquidGlass locally uses its start rail in
+// compact-height book posture (shared compact
+// policy unchanged) so the leading-pane dock
+// flag clears and the canopy fits between rail
+// and hinge; the ultra-compact dock drops its
+// vertical padding to meet the 85% unobstructed
+// floor. iOS audit @9a212370: LiquidGlassShellView
+// switches rail/dock on context.isWide alone --
+// no book leading-pane, compact-height, or
+// ultra-compact seam, and the shell context
+// carries no book/hinge producer yet. This is
+// the verdict in iOS parameters (single-window
+// touch shell, safe-area insets host-owned);
+// host wiring owed. Unknown book width (nil,
+// non-finite, non-positive) never promotes the
+// rail; unknown rail width yields no canopy cap
+// rather than a guessed one. UNVERIFIED-ON-APPLE.
+enum LiquidGlassBookRailPolicy {
+    struct Verdict: Equatable {
+        /// Book posture promoted the rail locally.
+        let useBookCompactRail: Bool
+        /// Effective rail: shared or book-promoted.
+        let useStartRail: Bool
+        /// Bottom dock: hidden by the shared
+        /// policy, the book rail, or the keyboard.
+        let showBottomDock: Bool
+        /// Leading-pane dock width; nil once any
+        /// rail stands (Android bookDockWidthDp).
+        let bookDockWidthPt: Double?
+        /// Canopy cap between rail and hinge:
+        /// book - rail - 2 * panelGap, floored 0.
+        let bookRailCanopyMaxWidthPt: Double?
+        /// Status-bar padding on the top chrome:
+        /// only with no rail and no book pane.
+        let applyStatusBarsPadding: Bool
+        /// Dock outer vertical padding: 0 ultra-
+        /// compact, else max(panelGap / 2, 4).
+        let dockOuterVerticalPaddingPt: Double
+        /// Dock content vertical padding.
+        let dockContentVerticalPaddingPt: Double
+        /// Dock tab vertical padding: 0 ultra-
+        /// compact, else the density micro spacing.
+        let dockTabVerticalPaddingPt: Double
+    }
+
+    private static func sanitised(
+        _ value: Double?
+    ) -> Double? {
+        guard let value, value.isFinite,
+              value > 0 else { return nil }
+        return value
+    }
+
+    private static func sanitisedNonNegative(
+        _ value: Double
+    ) -> Double {
+        value.isFinite && value > 0 ? value : 0
+    }
+
+    static func verdict(
+        sharedUseStartRail: Bool,
+        hideBottomBar: Bool,
+        keyboardVisible: Bool,
+        isCompactHeight: Bool,
+        isUltraCompactWidth: Bool,
+        bookLeadingPaneWidthPt: Double?,
+        startRailWidthPt: Double?,
+        panelGapPt: Double,
+        microSpacingPt: Double
+    ) -> Verdict {
+        let bookWidth = sanitised(
+            bookLeadingPaneWidthPt)
+        let useBookCompactRail = bookWidth != nil
+            && isCompactHeight
+            && !sharedUseStartRail
+        let useStartRail = sharedUseStartRail
+            || useBookCompactRail
+        let gap = sanitisedNonNegative(panelGapPt)
+        let canopy: Double?
+        if let bookWidth, useStartRail,
+           let railWidth = sanitised(
+               startRailWidthPt) {
+            canopy = max(
+                bookWidth - railWidth - gap * 2, 0)
+        } else {
+            canopy = nil
+        }
+        return Verdict(
+            useBookCompactRail: useBookCompactRail,
+            useStartRail: useStartRail,
+            showBottomDock: !hideBottomBar
+                && !useBookCompactRail
+                && !keyboardVisible,
+            bookDockWidthPt: useStartRail
+                ? nil : bookWidth,
+            bookRailCanopyMaxWidthPt: canopy,
+            applyStatusBarsPadding: !useStartRail
+                && bookWidth == nil,
+            dockOuterVerticalPaddingPt:
+                isUltraCompactWidth
+                ? 0 : max(gap * 0.5, 4),
+            dockContentVerticalPaddingPt:
+                isUltraCompactWidth ? 0 : 4,
+            dockTabVerticalPaddingPt:
+                isUltraCompactWidth
+                ? 0
+                : sanitisedNonNegative(
+                    microSpacingPt))
+    }
+}

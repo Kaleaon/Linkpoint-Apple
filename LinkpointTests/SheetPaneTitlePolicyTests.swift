@@ -2576,3 +2576,120 @@ final class SegmentedFrostedHostWiringTests: XCTestCase {
                 label: true, selector: true))
     }
 }
+
+// Session 2008: LiquidGlass book-compact rail
+// verdict (Android cdf361c4).
+final class LiquidGlassBookRailTests: XCTestCase {
+    typealias P = LiquidGlassBookRailPolicy
+
+    private func verdict(
+        sharedRail: Bool = false,
+        hideDock: Bool = false,
+        keyboard: Bool = false,
+        compactHeight: Bool = true,
+        ultraCompact: Bool = false,
+        book: Double? = 400,
+        rail: Double? = 84,
+        gap: Double = 12,
+        micro: Double = 2
+    ) -> P.Verdict {
+        P.verdict(
+            sharedUseStartRail: sharedRail,
+            hideBottomBar: hideDock,
+            keyboardVisible: keyboard,
+            isCompactHeight: compactHeight,
+            isUltraCompactWidth: ultraCompact,
+            bookLeadingPaneWidthPt: book,
+            startRailWidthPt: rail,
+            panelGapPt: gap,
+            microSpacingPt: micro)
+    }
+
+    func testBookCompactHeightPromotesRail() {
+        let v = verdict()
+        XCTAssertTrue(v.useBookCompactRail)
+        XCTAssertTrue(v.useStartRail)
+        XCTAssertFalse(v.showBottomDock)
+        XCTAssertNil(v.bookDockWidthPt)
+        // 400 - 84 - 2 * 12, between rail and hinge.
+        XCTAssertEqual(
+            v.bookRailCanopyMaxWidthPt, 292)
+        XCTAssertFalse(v.applyStatusBarsPadding)
+    }
+
+    func testNoPromotionWithoutBookOrCompact() {
+        for v in [verdict(compactHeight: false),
+                  verdict(book: nil),
+                  verdict(book: .nan),
+                  verdict(book: 0)] {
+            XCTAssertFalse(v.useBookCompactRail)
+            XCTAssertFalse(v.useStartRail)
+            XCTAssertTrue(v.showBottomDock)
+            XCTAssertNil(v.bookRailCanopyMaxWidthPt)
+        }
+        // Book pane without promotion keeps its
+        // leading-pane dock width, no status pad.
+        let book = verdict(compactHeight: false)
+        XCTAssertEqual(book.bookDockWidthPt, 400)
+        XCTAssertFalse(book.applyStatusBarsPadding)
+        XCTAssertTrue(
+            verdict(book: nil).applyStatusBarsPadding)
+    }
+
+    func testSharedRailAndDockGates() {
+        // Shared rail already stands: no local
+        // promotion, dock still shows (Android
+        // clears it only for the book rail).
+        let shared = verdict(sharedRail: true)
+        XCTAssertFalse(shared.useBookCompactRail)
+        XCTAssertTrue(shared.useStartRail)
+        XCTAssertTrue(shared.showBottomDock)
+        XCTAssertNil(shared.bookDockWidthPt)
+        XCTAssertEqual(
+            shared.bookRailCanopyMaxWidthPt, 292)
+        XCTAssertFalse(
+            verdict(hideDock: true).showBottomDock)
+        XCTAssertFalse(
+            verdict(keyboard: true).showBottomDock)
+    }
+
+    func testCanopyFloorAndUnknownRail() {
+        XCTAssertEqual(
+            verdict(book: 100)
+                .bookRailCanopyMaxWidthPt, 0)
+        XCTAssertNil(
+            verdict(rail: nil)
+                .bookRailCanopyMaxWidthPt)
+        XCTAssertNil(
+            verdict(rail: .infinity)
+                .bookRailCanopyMaxWidthPt)
+    }
+
+    func testUltraCompactDockPaddingDrops() {
+        let ultra = verdict(ultraCompact: true)
+        XCTAssertEqual(
+            ultra.dockOuterVerticalPaddingPt, 0)
+        XCTAssertEqual(
+            ultra.dockContentVerticalPaddingPt, 0)
+        XCTAssertEqual(
+            ultra.dockTabVerticalPaddingPt, 0)
+        let normal = verdict()
+        XCTAssertEqual(
+            normal.dockOuterVerticalPaddingPt, 6)
+        XCTAssertEqual(
+            normal.dockContentVerticalPaddingPt, 4)
+        XCTAssertEqual(
+            normal.dockTabVerticalPaddingPt, 2)
+        // Panel-gap floor 4; garbage gap/micro
+        // sanitise to the floor / 0, never NaN.
+        XCTAssertEqual(
+            verdict(gap: 4)
+                .dockOuterVerticalPaddingPt, 4)
+        XCTAssertEqual(
+            verdict(gap: .nan, micro: .nan)
+                .dockOuterVerticalPaddingPt, 4)
+        XCTAssertEqual(
+            verdict(gap: .nan, micro: .nan)
+                .dockTabVerticalPaddingPt, 0)
+    }
+}
