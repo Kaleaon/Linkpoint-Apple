@@ -232,3 +232,118 @@ extension Error {
         )
     }
 }
+
+// MARK: - Mirror cycle 1109: URLError arm + invariant formatting
+
+// s2016 (68fc54e1) landed the raw-message classifier mid-leg;
+// this cycle adds the arms it left owed from Android 10fd2b2e:
+// the throwable-type classification translated to iOS
+// `URLError` codes, cancellation suppression (Android material
+// sites rethrow CancellationException instead of reporting
+// it), the Locale.ROOT hex/UV invariant formatting, and a
+// guard against Android's material save/load fallback
+// conflation. No raw text is surfaced by any of these.
+
+extension UserFacingErrorClassifier {
+    /// iOS-parameter throwable-type arm: Android
+    /// SocketTimeout/Timeout -> timeout; UnknownHost/Connect/
+    /// NoRoute/Socket/SSL -> offline. `URLError` equivalents:
+    /// timedOut -> timeout, notConnectedToInternet ->
+    /// notConnected, host/connect/DNS/TLS -> offline.
+    /// Cancellation returns nil (surface nothing); unmapped
+    /// codes return `.fallback` so the caller can still try
+    /// raw-message classification.
+    static func category(
+        urlErrorCode: URLError.Code
+    ) -> UserFacingErrorCategory? {
+        switch urlErrorCode {
+        case .cancelled:
+            return nil
+        case .timedOut:
+            return .timeout
+        case .notConnectedToInternet:
+            return .notConnected
+        case .cannotFindHost, .cannotConnectToHost,
+             .dnsLookupFailed, .networkConnectionLost,
+             .secureConnectionFailed,
+             .serverCertificateHasBadDate,
+             .serverCertificateUntrusted,
+             .serverCertificateHasUnknownRoot,
+             .serverCertificateNotYetValid,
+             .clientCertificateRejected,
+             .clientCertificateRequired:
+            return .offline
+        default:
+            return .fallback
+        }
+    }
+
+    /// Catalog key for a `URLError`, or nil when cancelled
+    /// (surface nothing). Fallback/unmapped codes yield the
+    /// caller's fallback key, matching `messageKey(rawMessage:)`.
+    static func messageKey(
+        urlErrorCode: URLError.Code,
+        fallbackKey: String = genericKey
+    ) -> String? {
+        guard let category = category(urlErrorCode: urlErrorCode)
+        else { return nil }
+        return category.messageKey ?? fallbackKey
+    }
+
+    /// Material fallback guard: Android 10fd2b2e routes
+    /// material save failures through the load-failed string,
+    /// so a save error reports that loading failed. Here the
+    /// save key must differ from the load key; conflated or
+    /// blank keys return nil so the host must supply a real
+    /// save string instead of silently misreporting.
+    static func materialFallbackKey(
+        isSave: Bool,
+        loadKey: String,
+        saveKey: String
+    ) -> String? {
+        if isSave {
+            if saveKey.isEmpty || saveKey == loadKey { return nil }
+            return saveKey
+        }
+        return loadKey.isEmpty ? nil : loadKey
+    }
+}
+
+/// Locale-invariant material field formatting (Android
+/// Locale.US -> Locale.ROOT arm of 10fd2b2e): hex colour and
+/// UV numeric fields are parsed back, so they must never
+/// follow the user's locale (comma decimals, localised
+/// digits). Origin defects not copied: Android accepts
+/// unbounded decimals and formats non-finite values as
+/// "NaN"/"Infinity", which do not parse back; here decimals
+/// clamp to 0...6 and non-finite values format as zero.
+enum MaterialInvariantFormat {
+    /// "#RRGGBB", channels clamped to 0...1, scaled by 255
+    /// and rounded; non-finite channels clamp to 0.
+    static func hexColor(
+        red: Float, green: Float, blue: Float
+    ) -> String {
+        func channel(_ value: Float) -> Int {
+            guard value.isFinite else { return 0 }
+            let clamped = min(max(value, 0), 1)
+            return min(max(Int((clamped * 255).rounded()), 0), 255)
+        }
+        return String(
+            format: "#%02X%02X%02X",
+            locale: Locale(identifier: "en_US_POSIX"),
+            channel(red), channel(green), channel(blue)
+        )
+    }
+
+    /// Dot-decimal numeric field, POSIX locale, decimals
+    /// clamped to 0...6; non-finite values format as zero.
+    static func uvNumber(value: Float, decimals: Int = 2) -> String {
+        let places = min(max(decimals, 0), 6)
+        let safe = value.isFinite ? value : 0
+        return String(
+            format: "%.*f",
+            locale: Locale(identifier: "en_US_POSIX"),
+            places, Double(safe)
+        )
+    }
+}

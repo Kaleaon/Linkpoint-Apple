@@ -251,3 +251,112 @@ final class UserFacingErrorClassifierTests: XCTestCase {
         XCTAssertNil(UserFacingErrorCategory.fallback.messageKey)
     }
 }
+
+
+/// Mirror cycle 1109: URLError arm, cancellation suppression,
+/// material save/load fallback guard, invariant formatting.
+final class UserFacingErrorURLErrorTests1109: XCTestCase {
+    func testURLErrorCategoryArms() {
+        XCTAssertEqual(
+            UserFacingErrorClassifier.category(urlErrorCode: .timedOut),
+            .timeout
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.category(
+                urlErrorCode: .notConnectedToInternet
+            ), .notConnected
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.category(
+                urlErrorCode: .cannotFindHost
+            ), .offline
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.category(
+                urlErrorCode: .secureConnectionFailed
+            ), .offline
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.category(
+                urlErrorCode: .badURL
+            ), .fallback
+        )
+    }
+
+    func testCancellationSurfacesNothing() {
+        XCTAssertNil(
+            UserFacingErrorClassifier.category(urlErrorCode: .cancelled)
+        )
+        XCTAssertNil(
+            UserFacingErrorClassifier.messageKey(
+                urlErrorCode: .cancelled,
+                fallbackKey: "material_editor_load_failed"
+            )
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.messageKey(
+                urlErrorCode: .timedOut,
+                fallbackKey: "material_editor_load_failed"
+            ), "core_error_timeout"
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.messageKey(
+                urlErrorCode: .badURL,
+                fallbackKey: "material_editor_load_failed"
+            ), "material_editor_load_failed"
+        )
+    }
+
+    func testMaterialSaveLoadFallbackGuard() {
+        XCTAssertEqual(
+            UserFacingErrorClassifier.materialFallbackKey(
+                isSave: false, loadKey: "mat.load_failed",
+                saveKey: "mat.save_failed"
+            ), "mat.load_failed"
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.materialFallbackKey(
+                isSave: true, loadKey: "mat.load_failed",
+                saveKey: "mat.save_failed"
+            ), "mat.save_failed"
+        )
+        // Android defect: save reusing the load string refused.
+        XCTAssertNil(
+            UserFacingErrorClassifier.materialFallbackKey(
+                isSave: true, loadKey: "mat.load_failed",
+                saveKey: "mat.load_failed"
+            )
+        )
+        XCTAssertNil(
+            UserFacingErrorClassifier.materialFallbackKey(
+                isSave: true, loadKey: "mat.load_failed", saveKey: ""
+            )
+        )
+    }
+
+    func testInvariantMaterialFormatting() {
+        XCTAssertEqual(
+            MaterialInvariantFormat.hexColor(
+                red: 1, green: 0.5, blue: 0
+            ), "#FF8000"
+        )
+        XCTAssertEqual(
+            MaterialInvariantFormat.hexColor(
+                red: -1, green: 2, blue: .nan
+            ), "#00FF00"
+        )
+        XCTAssertEqual(
+            MaterialInvariantFormat.uvNumber(value: 1.5), "1.50"
+        )
+        XCTAssertEqual(
+            MaterialInvariantFormat.uvNumber(
+                value: .infinity, decimals: 99
+            ), "0.000000"
+        )
+        XCTAssertEqual(
+            MaterialInvariantFormat.uvNumber(
+                value: 0.25, decimals: -3
+            ), "0"
+        )
+    }
+}
