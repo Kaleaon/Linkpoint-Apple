@@ -3240,3 +3240,83 @@ final class PressCardStackSpacing1115Tests: XCTestCase {
             forLayoutKey: "  "))
     }
 }
+
+// Session 2023: Android 7934b5fd segmented-bar
+// remainder reservation.
+final class SegmentedBarRemainderS2023Tests: XCTestCase {
+    typealias P = SegmentedBarWidthPolicy
+
+    func testSegmentedRemainderReservedForIntrinsicS2023() {
+        // Android SegmentedBarWidthsTest numbers verbatim.
+        let widths = P.widths(
+            intrinsicWidths: [64, 101, 64],
+            availableWidth: 309, spacing: 4)
+        XCTAssertEqual(widths, [100, 101, 100])
+        XCTAssertEqual(widths.reduce(0, +) + 8, 309)
+        XCTAssertEqual(
+            P.widths(
+                intrinsicWidths: [64, 64, 101],
+                availableWidth: 310, spacing: 4),
+            [101, 100, 101])
+        // Two labels need the extra point, one available:
+        // uneven-fill fallback, never below intrinsic.
+        XCTAssertEqual(
+            P.widths(
+                intrinsicWidths: [64, 101, 101],
+                availableWidth: 309, spacing: 4),
+            [76, 113, 112])
+    }
+
+    func testSegmentedBalancedWheneverAllocationExistsS2023() {
+        for a in 1...5 {
+            for b in 1...5 {
+                for c in 1...5 {
+                    let intrinsic = [a, b, c]
+                    for spacing in 0...2 {
+                        for available in 1...24 {
+                            let content =
+                                available - spacing * 2
+                            let widths = P.widths(
+                                intrinsicWidths: intrinsic,
+                                availableWidth: available,
+                                spacing: spacing)
+                            if content
+                                <= intrinsic.reduce(0, +) {
+                                XCTAssertEqual(
+                                    widths, intrinsic)
+                            } else {
+                                XCTAssertEqual(
+                                    widths.reduce(0, +)
+                                        + spacing * 2,
+                                    available)
+                                for i in widths.indices {
+                                    XCTAssertGreaterThanOrEqual(
+                                        widths[i],
+                                        intrinsic[i])
+                                }
+                                let base = content / 3
+                                let remainder = content % 3
+                                let maxSlot = base
+                                    + (remainder > 0 ? 1 : 0)
+                                let canBalance =
+                                    intrinsic.allSatisfy {
+                                        $0 <= maxSlot
+                                    }
+                                    && intrinsic.filter {
+                                        $0 > base
+                                    }.count <= remainder
+                                if canBalance {
+                                    XCTAssertLessThanOrEqual(
+                                        (widths.max() ?? 0)
+                                            - (widths.min()
+                                                ?? 0),
+                                        1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -3430,13 +3430,35 @@ enum SegmentedBarWidthPolicy {
         }
         let baseEqual = contentAvailable / count
         let equalRemainder = contentAvailable % count
-        let equalWidths = (0..<count).map { index in
-            baseEqual + (index < equalRemainder ? 1 : 0)
-        }
-        if intrinsicWidths.indices.allSatisfy({
-            intrinsicWidths[$0] <= equalWidths[$0]
-        }) {
-            return equalWidths
+        // Android 7934b5fd: reserve the remainder
+        // points for labels that cannot fit in
+        // baseEqual first; spend any discretionary
+        // remainder on leading slots to retain stable
+        // ordering. The old leading-slots-first split
+        // could leave a later label one point short
+        // of its intrinsic width and fall through to
+        // the uneven-fill arm even though a balanced
+        // allocation existed.
+        let maxEqual = baseEqual
+            + (equalRemainder > 0 ? 1 : 0)
+        let requiredRemainder = intrinsicWidths
+            .filter { $0 > baseEqual }.count
+        if requiredRemainder <= equalRemainder
+            && intrinsicWidths.allSatisfy({
+                $0 <= maxEqual
+            }) {
+            var discretionaryRemainder =
+                equalRemainder - requiredRemainder
+            return intrinsicWidths.map { intrinsic in
+                if intrinsic > baseEqual {
+                    return baseEqual + 1
+                }
+                if discretionaryRemainder > 0 {
+                    discretionaryRemainder -= 1
+                    return baseEqual + 1
+                }
+                return baseEqual
+            }
         }
         let extra = contentAvailable - totalIntrinsic
         let extraPerItem = extra / count
