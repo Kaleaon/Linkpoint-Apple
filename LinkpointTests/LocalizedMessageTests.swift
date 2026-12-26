@@ -388,3 +388,108 @@ final class UserFacingErrorCatalogKeysTests1110: XCTestCase {
         XCTAssertNil(UserFacingErrorCategory.fallback.messageKey)
     }
 }
+
+/// Session s2016: typed material/pathfinding/region-debug
+/// error specs (Android d7141451) - branch rules and the
+/// emitted catalog-key set.
+final class AuthoringEstateErrorSpecTests2016: XCTestCase {
+    func testMaterialNamedAndPlainVariants() {
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.notAMaterial
+                .spec(itemName: "  Oak  ").key,
+            "material_editor_error_not_a_material_named"
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.notAMaterial
+                .spec(itemName: "  Oak  ").args,
+            ["name": "Oak"]
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.notAMaterial
+                .spec(itemName: "   ").key,
+            "material_editor_error_not_a_material"
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.createTimeout.spec().key,
+            "material_editor_error_create_timeout"
+        )
+    }
+
+    func testMaterialStatusAndDetailVariants() {
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.uploadHttpError
+                .spec(httpStatus: 503).args,
+            ["status": "503"]
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.uploadHttpError.spec().key,
+            "material_editor_error_upload_http"
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.saveFailedState
+                .spec(detail: " quota ").args,
+            ["detail": "quota"]
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.saveFailedState
+                .spec(detail: "").key,
+            "material_editor_error_save_failed_state"
+        )
+        XCTAssertEqual(
+            MaterialAuthoringErrorKind.fallbackKey,
+            "material_editor_save_failed"
+        )
+        XCTAssertEqual(MaterialAuthoringErrorKind.logTag, "MaterialEditor")
+    }
+
+    func testPathfindingSpecsAndBuildStudioResolution() {
+        XCTAssertEqual(
+            PathfindingErrorKind.httpError(
+                capabilityName: "NavMesh", statusCode: 404
+            ).spec.args,
+            ["capability": "NavMesh", "status": "404"]
+        )
+        XCTAssertEqual(
+            PathfindingErrorKind.buildStudioResolution(
+                message: " kept ", lastError: .rebakeFailed
+            ),
+            .literal(" kept ")
+        )
+        XCTAssertEqual(
+            PathfindingErrorKind.buildStudioResolution(
+                message: " ", lastError: .rebakeFailed
+            ),
+            .catalogKey(
+                "settings_estate_pathfinding_error_rebake_failed"
+            )
+        )
+        XCTAssertEqual(
+            PathfindingErrorKind.buildStudioResolution(
+                message: "", lastError: nil
+            ),
+            .catalogKey(
+                "settings_estate_pathfinding_linkset_update_failed"
+            )
+        )
+        XCTAssertEqual(PathfindingErrorKind.logTag, "Pathfinding")
+    }
+
+    func testRegionDebugSpecs() {
+        XCTAssertEqual(
+            RegionDebugConsoleErrorKind.requestFailed(
+                detail: " denied "
+            ).spec.args,
+            ["detail": "denied"]
+        )
+        XCTAssertEqual(
+            RegionDebugConsoleErrorKind.requestFailed(
+                detail: nil
+            ).spec.key,
+            "region_debug_console_error_request_failed"
+        )
+        XCTAssertEqual(
+            RegionDebugConsoleErrorKind.unknown.spec.key,
+            "region_debug_console_error_unknown"
+        )
+    }
+}

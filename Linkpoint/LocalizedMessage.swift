@@ -347,3 +347,280 @@ enum MaterialInvariantFormat {
         )
     }
 }
+
+// MARK: - Session s2016: authoring/estate error specs
+
+// Android d7141451 (in f016491c..7be14e1c) localizes material,
+// pathfinding and region-debug-console errors through typed
+// error -> LocalizedStringSpec mapping
+// (LocalizedCoreAuthoringAndEstateMessages.kt). The iOS shell
+// had the raw-message classifier (above) but no typed spec
+// layer and none of the 43 catalog keys. This is that layer:
+// each typed error resolves to a LocalizedMessage (catalog key
+// + named args) with Android's exact branch rules - a trimmed
+// non-blank name/detail selects the named/detail variant,
+// otherwise the plain variant; an HTTP status selects the
+// status variant. Host call sites (material editor, estate
+// pathfinding tab, region debug console) adopt these specs
+// instead of surfacing raw error text; diagnostic logging
+// stays with the host under the Android log tags below.
+
+/// Android `MaterialAuthoringError` cases.
+enum MaterialAuthoringErrorKind: Equatable, Sendable {
+    case unresolvedItem
+    case notAMaterial
+    case libraryMaterialReadOnly
+    case materialInTrash
+    case noModifyPermission
+    case libraryFolderReadOnly
+    case trashFolderReadOnly
+    case capabilityUnavailable
+    case updateRequestHttpError
+    case malformedUpdateResponse
+    case uploadDeniedByRegion
+    case uploadHttpError
+    case saveFailedState
+    case invalidAssetId
+    case createTimeout
+
+    /// Android fallback for untyped material failures
+    /// (`R.string.material_editor_save_failed`) and the
+    /// diagnostic log tag for the raw error.
+    static let fallbackKey = "material_editor_save_failed"
+    static let logTag = "MaterialEditor"
+
+    func spec(
+        itemName: String? = nil,
+        httpStatus: Int? = nil,
+        detail: String? = nil
+    ) -> LocalizedMessage {
+        let name = itemName?.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let cleanName = (name?.isEmpty == false) ? name : nil
+        let rawDetail = detail?.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+        let cleanDetail = (rawDetail?.isEmpty == false)
+            ? rawDetail : nil
+        switch self {
+        case .unresolvedItem:
+            return .of("material_editor_error_unresolved_item")
+        case .notAMaterial:
+            if let cleanName {
+                return .of(
+                    "material_editor_error_not_a_material_named",
+                    ("name", cleanName)
+                )
+            }
+            return .of("material_editor_error_not_a_material")
+        case .libraryMaterialReadOnly:
+            return .of("material_editor_error_library_read_only")
+        case .materialInTrash:
+            return .of("material_editor_error_in_trash")
+        case .noModifyPermission:
+            if let cleanName {
+                return .of(
+                    "material_editor_error_no_modify_named",
+                    ("name", cleanName)
+                )
+            }
+            return .of("material_editor_error_no_modify")
+        case .libraryFolderReadOnly:
+            return .of(
+                "material_editor_error_library_folder_read_only"
+            )
+        case .trashFolderReadOnly:
+            return .of(
+                "material_editor_error_trash_folder_read_only"
+            )
+        case .capabilityUnavailable:
+            return .of(
+                "material_editor_error_capability_unavailable"
+            )
+        case .updateRequestHttpError:
+            if let httpStatus {
+                return .of(
+                    "material_editor_error_update_request_http_status",
+                    ("status", String(httpStatus))
+                )
+            }
+            return .of(
+                "material_editor_error_update_request_http"
+            )
+        case .malformedUpdateResponse:
+            return .of("material_editor_error_malformed_response")
+        case .uploadDeniedByRegion:
+            if let cleanDetail {
+                return .of(
+                    "material_editor_error_upload_denied_detail",
+                    ("detail", cleanDetail)
+                )
+            }
+            return .of("material_editor_error_upload_denied")
+        case .uploadHttpError:
+            if let httpStatus {
+                return .of(
+                    "material_editor_error_upload_http_status",
+                    ("status", String(httpStatus))
+                )
+            }
+            return .of("material_editor_error_upload_http")
+        case .saveFailedState:
+            if let cleanDetail {
+                return .of(
+                    "material_editor_error_save_failed_state_detail",
+                    ("detail", cleanDetail)
+                )
+            }
+            return .of("material_editor_error_save_failed_state")
+        case .invalidAssetId:
+            return .of("material_editor_error_invalid_asset_id")
+        case .createTimeout:
+            if let cleanName {
+                return .of(
+                    "material_editor_error_create_timeout_named",
+                    ("name", cleanName)
+                )
+            }
+            return .of("material_editor_error_create_timeout")
+        }
+    }
+}
+
+/// Android `PathfindingError` cases.
+enum PathfindingErrorKind: Equatable, Sendable {
+    case unavailableInRegion
+    case permissionDeniedNavMesh
+    case permissionDeniedTerrain
+    case capabilityUnavailable(capabilityName: String)
+    case invalidLinksetUseType
+    case httpError(capabilityName: String, statusCode: Int)
+    case agentStateLoadFailed
+    case navMeshStatusLoadFailed
+    case refreshFailed
+    case rebakeFailed
+    case linksetUpdateFailed
+    case terrainWalkabilityUpdateFailed
+
+    /// Android build-studio fallback key and log tag.
+    static let linksetUpdateFailedKey =
+        "settings_estate_pathfinding_linkset_update_failed"
+    static let logTag = "Pathfinding"
+
+    var spec: LocalizedMessage {
+        switch self {
+        case .unavailableInRegion:
+            return .of(
+                "settings_estate_pathfinding_error_unavailable_in_region"
+            )
+        case .permissionDeniedNavMesh:
+            return .of(
+                "settings_estate_pathfinding_error_permission_denied_navmesh"
+            )
+        case .permissionDeniedTerrain:
+            return .of(
+                "settings_estate_pathfinding_error_permission_denied_terrain"
+            )
+        case .capabilityUnavailable(let capabilityName):
+            return .of(
+                "settings_estate_pathfinding_error_capability_unavailable",
+                ("capability", capabilityName)
+            )
+        case .invalidLinksetUseType:
+            return .of(
+                "settings_estate_pathfinding_error_invalid_linkset_use_type"
+            )
+        case .httpError(let capabilityName, let statusCode):
+            return .of(
+                "settings_estate_pathfinding_error_http",
+                ("capability", capabilityName),
+                ("status", String(statusCode))
+            )
+        case .agentStateLoadFailed:
+            return .of(
+                "settings_estate_pathfinding_error_agent_state_load_failed"
+            )
+        case .navMeshStatusLoadFailed:
+            return .of(
+                "settings_estate_pathfinding_error_navmesh_status_load_failed"
+            )
+        case .refreshFailed:
+            return .of(
+                "settings_estate_pathfinding_error_refresh_failed"
+            )
+        case .rebakeFailed:
+            return .of(
+                "settings_estate_pathfinding_error_rebake_failed"
+            )
+        case .linksetUpdateFailed:
+            return .of(
+                "settings_estate_pathfinding_error_linkset_update_failed"
+            )
+        case .terrainWalkabilityUpdateFailed:
+            return .of(
+                "settings_estate_pathfinding_error_terrain_walkability_update_failed"
+            )
+        }
+    }
+
+    /// Android `resolveBuildStudioPathfindingErrorMessage`:
+    /// a non-blank host message wins verbatim, else the last
+    /// typed error's spec key, else the linkset fallback key.
+    static func buildStudioResolution(
+        message: String,
+        lastError: PathfindingErrorKind?
+    ) -> UserFacingErrorResolution {
+        if !message.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        ).isEmpty {
+            return .literal(message)
+        }
+        if let lastError {
+            return .catalogKey(lastError.spec.key)
+        }
+        return .catalogKey(linksetUpdateFailedKey)
+    }
+}
+
+/// Android `RegionDebugConsoleError` cases.
+enum RegionDebugConsoleErrorKind: Equatable, Sendable {
+    case notConnected
+    case permissionDenied
+    case capabilityUnavailable
+    case httpError(capabilityName: String, statusCode: Int)
+    case requestFailed(detail: String?)
+    case unknown
+
+    var spec: LocalizedMessage {
+        switch self {
+        case .notConnected:
+            return .of("region_debug_console_error_not_connected")
+        case .permissionDenied:
+            return .of("region_debug_console_error_permission_denied")
+        case .capabilityUnavailable:
+            return .of(
+                "region_debug_console_error_capability_unavailable"
+            )
+        case .httpError(let capabilityName, let statusCode):
+            return .of(
+                "region_debug_console_error_http",
+                ("capability", capabilityName),
+                ("status", String(statusCode))
+            )
+        case .requestFailed(let detail):
+            let clean = detail?.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            if let clean, !clean.isEmpty {
+                return .of(
+                    "region_debug_console_error_request_failed_detail",
+                    ("detail", clean)
+                )
+            }
+            return .of("region_debug_console_error_request_failed")
+        case .unknown:
+            return .of("region_debug_console_error_unknown")
+        }
+    }
+}
