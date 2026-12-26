@@ -774,6 +774,55 @@ enum HorizontalScrollStripPolicy {
     }
 }
 
+/// Scrollable shell-rail selection follow
+/// (mirror cycle 1099; Android cdf361c4
+/// `ScrollableShellRail`): never scroll on
+/// initial composition -- bringing the initially
+/// selected tab into view pushed merged rail
+/// headers/wordmarks above the viewport. Only a
+/// later unselected -> selected transition
+/// follows, and only while the rail can scroll.
+/// iOS host: vertical rail `ScrollView` +
+/// `ScrollViewReader`; store the previous
+/// selection per item (nil until first
+/// evaluation), evaluate on selection or
+/// scrollability change, then record the new
+/// selection. Touch drag never triggers this;
+/// VoiceOver focus order is unchanged.
+enum RailSelectionBringIntoViewPolicy {
+    /// Android `scrollState.maxValue in
+    /// 1 until Int.MAX_VALUE`: an unmeasured
+    /// rail (non-finite overflow) is not
+    /// scrollable yet, exactly like a rail
+    /// whose content fits.
+    static func isScrollable(
+        maxScrollOffsetPt: Double
+    ) -> Bool {
+        maxScrollOffsetPt.isFinite
+            && maxScrollOffsetPt > 0
+    }
+
+    /// Android guard verbatim:
+    /// `wasSelected == false && selected &&
+    /// isScrollable`, where a nil previous
+    /// value is the initial composition and
+    /// never scrolls -- even when the item
+    /// starts selected. A scrollability flip
+    /// alone never scrolls either: the host
+    /// records the selection after every
+    /// evaluation, so by then the previous
+    /// value already equals the current one.
+    static func shouldBringIntoView(
+        previousSelected: Bool?,
+        selected: Bool,
+        isScrollable: Bool
+    ) -> Bool {
+        previousSelected == false
+            && selected
+            && isScrollable
+    }
+}
+
 /// Script-dialog shortcut chips (session 1994;
 /// Android 955b3528): the click labels the
 /// migration added, chip identifiers, and the

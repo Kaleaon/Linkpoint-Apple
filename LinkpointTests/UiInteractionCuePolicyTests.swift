@@ -797,4 +797,41 @@ final class AudioCombinedClickablePolicyTests:
                 .minChipHeightPt,
             48)
     }
+
+    func testRailSelectionBringIntoView() {
+        func bring(
+            _ previous: Bool?,
+            _ selected: Bool,
+            _ scrollable: Bool = true
+        ) -> Bool {
+            RailSelectionBringIntoViewPolicy
+                .shouldBringIntoView(
+                    previousSelected: previous,
+                    selected: selected,
+                    isScrollable: scrollable)
+        }
+        // Initial composition never scrolls,
+        // even starting selected (cdf361c4).
+        XCTAssertFalse(bring(nil, true))
+        XCTAssertFalse(bring(nil, false))
+        // Later selection follows when the
+        // rail can scroll.
+        XCTAssertTrue(bring(false, true))
+        XCTAssertFalse(bring(false, true, false))
+        // Staying selected / deselecting
+        // never scrolls.
+        XCTAssertFalse(bring(true, true))
+        XCTAssertFalse(bring(false, false))
+        XCTAssertFalse(bring(true, false))
+        func scrollable(_ offset: Double) -> Bool {
+            RailSelectionBringIntoViewPolicy
+                .isScrollable(
+                    maxScrollOffsetPt: offset)
+        }
+        XCTAssertTrue(scrollable(120))
+        XCTAssertFalse(scrollable(0))
+        XCTAssertFalse(scrollable(-8))
+        XCTAssertFalse(scrollable(.infinity))
+        XCTAssertFalse(scrollable(.nan))
+    }
 }
