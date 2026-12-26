@@ -5780,15 +5780,30 @@ struct RezStudioPlanWizardSheetView: View {
         }
     }
 
-    /// Picker callback (kt:147-182). A picker failure
-    /// is treated as Android's null-uri cancel: strict
-    /// no-op, previous plan/outcome/error survive.
+    /// Picker callback (kt:147-182). A user cancel is
+    /// Android's null-uri cancel: strict no-op, previous
+    /// plan/outcome/error survive. A non-cancel picker
+    /// failure is Android 33abd6b1's safeLaunch arm:
+    /// surface the load-failed status, plan survives.
     private func handlePicker(
         _ result: Result<URL, Error>
     ) {
-        guard case .success(let url) = result else {
+        if case .failure(let error) = result {
             apply(StudioPlanPickerPolicy
                 .effects(for: .cancelled))
+            if DocumentPickerFailurePolicy
+                .shouldSurfaceError(
+                    for: DocumentPickerFailurePolicy
+                        .outcome(for: error)
+                )
+            {
+                loadError = labels.loadErrorMessage(
+                    detail: error.localizedDescription
+                )
+            }
+            return
+        }
+        guard case .success(let url) = result else {
             return
         }
         apply(StudioPlanPickerPolicy

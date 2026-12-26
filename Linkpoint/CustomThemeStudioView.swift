@@ -559,6 +559,12 @@ struct CustomThemeStudioView: View {
     private func handleImportResult(_ result: Result<[URL], Error>) {
         switch result {
         case let .failure(error):
+            guard DocumentPickerFailurePolicy
+                .shouldSurfaceError(
+                    for: DocumentPickerFailurePolicy
+                        .outcome(for: error)
+                )
+            else { return }
             statusMessage = nil
             errorMessage = L10n.Shell.Appearance.errorImportFailed.formatted(
                 in: locale,

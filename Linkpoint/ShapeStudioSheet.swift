@@ -1423,6 +1423,12 @@ struct ShapeStudioSheet: View {
     ) {
         switch result {
         case .failure(let error):
+            guard DocumentPickerFailurePolicy
+                .shouldSurfaceError(
+                    for: DocumentPickerFailurePolicy
+                        .outcome(for: error)
+                )
+            else { return }
             xmlImportError = AppearanceXmlLabels.errorText(
                 .readFailed(reason: error.localizedDescription),
                 resolved: xmlLabelResolved

@@ -36,6 +36,50 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Document-picker failure classification — the iOS
+/// translation of Android 33abd6b1 (local-mesh SAF
+/// pickers routed through `safeLaunch`): a picker that
+/// cannot present / fails must clear the pending request
+/// and surface the host's load-failed status instead of
+/// crashing or hanging, while a user cancellation is a
+/// silent no-op (Android's null-uri cancel), never an
+/// error banner. SwiftUI `fileImporter` cannot throw on
+/// presentation, so the distinction arrives in the
+/// completion `Result`: `CocoaError.userCancelled` is
+/// the cancel arm, every other failure is the
+/// unavailable/failed arm. iOS parameters: single-window
+/// sheet presentation, pending state is host-owned and
+/// cleared on either arm, no macOS open-panel semantics.
+enum DocumentPickerFailurePolicy {
+    enum Outcome: Equatable {
+        case cancelled
+        case failed
+    }
+
+    static func outcome(for error: Error) -> Outcome {
+        (error as? CocoaError)?.code == .userCancelled
+            ? .cancelled : .failed
+    }
+
+    /// Only the failed arm surfaces a status error;
+    /// cancellation leaves prior status untouched.
+    static func shouldSurfaceError(
+        for outcome: Outcome
+    ) -> Bool {
+        outcome == .failed
+    }
+
+    /// Both arms end the pending pick request (Android
+    /// clears `pendingReloadEntry`/`pendingLodPick` on
+    /// launch failure; a cancel likewise must not leave
+    /// a stale pending request for the next presentation).
+    static func clearsPendingRequest(
+        for outcome: Outcome
+    ) -> Bool {
+        true
+    }
+}
+
 struct AssetUploadView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
@@ -2278,7 +2322,12 @@ struct UploadReceiptsCard: View {
     }
 
     private func reportPickerFailure(_ error: Error, onError: (String) -> Void) {
-        if (error as? CocoaError)?.code == .userCancelled { return }
+        guard DocumentPickerFailurePolicy
+            .shouldSurfaceError(
+                for: DocumentPickerFailurePolicy
+                    .outcome(for: error)
+            )
+        else { return }
         onError("Could not read selected files: \(error.localizedDescription)")
     }
 

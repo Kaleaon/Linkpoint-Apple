@@ -938,3 +938,41 @@ final class ScriptDialogWireframeChromeTests: XCTestCase {
                 .recordingDotSizePt, 8)
     }
 }
+
+final class DocumentPickerFailurePolicyTests: XCTestCase {
+    func testUserCancelledIsSilentNoOp() {
+        let outcome = DocumentPickerFailurePolicy
+            .outcome(for: CocoaError(.userCancelled))
+        XCTAssertEqual(outcome, .cancelled)
+        XCTAssertFalse(
+            DocumentPickerFailurePolicy
+                .shouldSurfaceError(for: outcome))
+        XCTAssertTrue(
+            DocumentPickerFailurePolicy
+                .clearsPendingRequest(for: outcome))
+    }
+
+    func testOtherCocoaErrorsSurface() {
+        for code in [CocoaError.Code.fileReadNoSuchFile,
+                     .fileReadNoPermission,
+                     .fileWriteOutOfSpace] {
+            let outcome = DocumentPickerFailurePolicy
+                .outcome(for: CocoaError(code))
+            XCTAssertEqual(outcome, .failed)
+            XCTAssertTrue(
+                DocumentPickerFailurePolicy
+                    .shouldSurfaceError(for: outcome))
+            XCTAssertTrue(
+                DocumentPickerFailurePolicy
+                    .clearsPendingRequest(for: outcome))
+        }
+    }
+
+    func testNonCocoaErrorSurfaces() {
+        let error = NSError(
+            domain: "DocumentPicker", code: 42)
+        XCTAssertEqual(
+            DocumentPickerFailurePolicy
+                .outcome(for: error), .failed)
+    }
+}

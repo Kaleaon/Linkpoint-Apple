@@ -464,6 +464,12 @@
         private func handleXmlImport(_ result: Result<[URL], Error>) {
             switch result {
             case .failure(let error):
+                guard DocumentPickerFailurePolicy
+                    .shouldSurfaceError(
+                        for: DocumentPickerFailurePolicy
+                            .outcome(for: error)
+                    )
+                else { return }
                 statusIsError = true
                 statusBanner = L10n.Shell.AutoReplace.importReadError.formatted(
                     in: locale,

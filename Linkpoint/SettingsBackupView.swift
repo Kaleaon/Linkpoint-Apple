@@ -373,6 +373,12 @@ struct SettingsBackupView: View {
     private func handleImportSelection(_ result: Result<[URL], Error>) {
         switch result {
         case let .failure(error):
+            guard DocumentPickerFailurePolicy
+                .shouldSurfaceError(
+                    for: DocumentPickerFailurePolicy
+                        .outcome(for: error)
+                )
+            else { return }
             statusIsError = true
             statusBanner = L10n.Shell.Backup.importFailed.formatted(
                 in: locale,
