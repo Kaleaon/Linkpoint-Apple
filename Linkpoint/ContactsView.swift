@@ -299,7 +299,8 @@ struct ContactsView: View {
                             .linkpointFont(.caption, monospacedDigit: true)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                    } else if let rawUUID = entry.localContact?.residentUUID, !rawUUID.isEmpty {
+                    } else if let rawUUID = entry.localContact?.residentUUID, !rawUUID.isEmpty,
+                        !LocalContact.isNilResidentUUIDString(rawUUID) {
                         Text(rawUUID)
                             .linkpointFont(.caption, monospacedDigit: true)
                             .foregroundStyle(.secondary)

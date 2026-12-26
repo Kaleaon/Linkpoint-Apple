@@ -1961,4 +1961,51 @@ final class Session1883ParcelMediaTests: XCTestCase {
         let unset = ParcelSnapshot(localId: 7, name: "Parcel")
         XCTAssertNil(unset.mediaId)
     }
+
+    // Mirror cycle 1078 (iOS): Android f9df9782 -- a
+    // nil-id contact carries no agent identity, so no
+    // Profile / IM / Sets / Alias actions are offered
+    // for it; local edit/delete remain.
+    func testNilIdContactHasNoAgentIdentity1078() {
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        XCTAssertNil(LocalContact.contactIdentityUUID(nilId))
+        XCTAssertNil(
+            LocalContact.contactIdentityUUID(nilId.uppercased()))
+        XCTAssertNil(LocalContact.contactIdentityUUID(""))
+        XCTAssertNil(LocalContact.contactIdentityUUID("  "))
+        // A legacy non-UUID key is local identity only.
+        XCTAssertNil(LocalContact.contactIdentityUUID("legacy-key"))
+        XCTAssertTrue(LocalContact.isNilResidentUUIDString(nilId))
+        XCTAssertFalse(
+            LocalContact.isNilResidentUUIDString("legacy-key"))
+        let real = UUID(
+            uuidString: "123E4567-E89B-12D3-A456-426614174000")!
+        XCTAssertEqual(
+            LocalContact.contactIdentityUUID(
+                "123e4567-e89b-12d3-a456-426614174000"), real)
+        let partial = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000001")!
+        XCTAssertEqual(
+            LocalContact.contactIdentityUUID(
+                "00000000-0000-0000-0000-000000000001"), partial)
+        XCTAssertNil(LocalContact.contactIdentityUUID(
+            UUID(uuidString: nilId)!))
+        XCTAssertEqual(LocalContact.contactIdentityUUID(real), real)
+        // Host wiring: parsed id and merged rows.
+        XCTAssertNil(LocalContact(
+            name: "Nil", residentUUID: nilId).parsedResidentUUID)
+        let merged = ContactsDirectoryMerger.merge(
+            friends: [FriendRow(
+                id: UUID(uuidString: nilId)!,
+                name: "Nil Friend", online: true)],
+            localContacts: [LocalContact(
+                name: "Nil Local", residentUUID: nilId)])
+        XCTAssertEqual(merged.count, 2)
+        for entry in merged {
+            XCTAssertNil(entry.residentId, entry.id)
+        }
+        // Local edit/delete stay available for the local row.
+        XCTAssertNotNil(
+            merged.first { !$0.isFriend }?.localContact)
+    }
 }

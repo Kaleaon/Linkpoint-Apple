@@ -30,10 +30,45 @@ struct LocalContact: Identifiable, Codable, Equatable, Sendable {
         self.updatedAt = updatedAt
     }
 
-    var parsedResidentUUID: UUID? {
-        let trimmed = residentUUID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
+    /// The nil UUID: parses successfully, identifies no agent.
+    static let nilResidentUUIDString =
+        "00000000-0000-0000-0000-000000000000"
+
+    /// Mirror cycle 1078 (iOS): Android f9df9782
+    /// contactIdentityUuid. Saved contacts store the
+    /// agent id as text and the nil UUID parses, so a
+    /// plain parse treated a nil-id contact as a real
+    /// agent: ContactsView offered Profile / IM / Sets
+    /// / Alias addressed to the nil agent, and contact
+    /// set / alias resolution ran against the nil UUID.
+    /// The nil UUID, a blank id and a legacy non-UUID
+    /// key carry no agent identity; local edit/delete
+    /// stay available. Any other stored UUID, including
+    /// partially-zero, is returned exactly as parsed.
+    static func contactIdentityUUID(_ raw: String) -> UUID? {
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+            trimmed.lowercased() != nilResidentUUIDString
+        else { return nil }
         return UUID(uuidString: trimmed)
+    }
+
+    /// The same gate for an already-parsed id (a synced
+    /// friend whose id is the nil UUID gets no Profile /
+    /// IM / Sets / Alias row actions either).
+    static func contactIdentityUUID(_ id: UUID) -> UUID? {
+        id.uuidString.lowercased() == nilResidentUUIDString
+            ? nil : id
+    }
+
+    static func isNilResidentUUIDString(_ raw: String) -> Bool {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() == nilResidentUUIDString
+    }
+
+    var parsedResidentUUID: UUID? {
+        Self.contactIdentityUUID(residentUUID)
     }
 
     var validSlurlURL: URL? {
@@ -236,7 +271,7 @@ enum ContactsDirectoryMerger {
             merged.append(ContactDirectoryEntry(
                 id: "friend-\(friend.id.uuidString.lowercased())",
                 displayName: resolvedName,
-                residentId: friend.id,
+                residentId: LocalContact.contactIdentityUUID(friend.id),
                 isFriend: true,
                 isOnline: friend.online,
                 localContact: matchedLocal
