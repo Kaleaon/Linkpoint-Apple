@@ -949,6 +949,15 @@ private struct OutfitsContentView: View {
                 currentPointId: movingAttachmentCurrentPointId,
                 picker: $moveAttachmentPickerModel,
                 accessibilityPrefix: "outfits_move_attach",
+                isDestinationEnabled: { pointId in
+                    WearablesController.AttachmentMoveDetachPolicy
+                        .destinationEnabled(
+                            currentPointId: movingAttachmentCurrentPointId,
+                            destinationPointId: pointId,
+                            canDetach: controller
+                                .attachmentDetachAllowed(item)
+                        )
+                },
                 onSelectPoint: { pointId in
                     let addMode = moveAttachmentPickerModel.addMode
                     let currentPointId = movingAttachmentCurrentPointId

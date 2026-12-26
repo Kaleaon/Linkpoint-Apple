@@ -12,6 +12,11 @@ struct AttachmentPointPickerSheet: View {
     let currentPointId: Int?
     @Binding var picker: OutfitActionPolicy.AttachmentPicker
     let accessibilityPrefix: String
+    /// Per-destination gate (session 1981, Android dc7a0d1c):
+    /// the Move picker disables destinations the RLVa detach
+    /// lock forbids while keeping the current point enabled.
+    /// Attach-to for an unworn item leaves every point enabled.
+    let isDestinationEnabled: (Int) -> Bool
     let onSelectPoint: (Int) -> Void
     let onCancel: () -> Void
 
@@ -20,6 +25,7 @@ struct AttachmentPointPickerSheet: View {
         currentPointId: Int? = nil,
         picker: Binding<OutfitActionPolicy.AttachmentPicker>,
         accessibilityPrefix: String = "inventory_attach",
+        isDestinationEnabled: @escaping (Int) -> Bool = { _ in true },
         onSelectPoint: @escaping (Int) -> Void,
         onCancel: @escaping () -> Void
     ) {
@@ -27,6 +33,7 @@ struct AttachmentPointPickerSheet: View {
         self.currentPointId = currentPointId
         _picker = picker
         self.accessibilityPrefix = accessibilityPrefix
+        self.isDestinationEnabled = isDestinationEnabled
         self.onSelectPoint = onSelectPoint
         self.onCancel = onCancel
     }
@@ -74,6 +81,7 @@ struct AttachmentPointPickerSheet: View {
 
     private func pointRow(_ point: OutfitActionPolicy.AttachmentPointOption) -> some View {
         let isCurrentPoint = currentPointId == point.id
+        let isEnabled = isDestinationEnabled(point.id)
         return Button {
             onSelectPoint(point.id)
         } label: {
@@ -104,6 +112,8 @@ struct AttachmentPointPickerSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.linkpointFocusableRectangle)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1.0 : 0.45)
         .accessibilityAddTraits(isCurrentPoint ? .isSelected : [])
         .accessibilityIdentifier("\(accessibilityPrefix)_point_\(point.id)")
     }

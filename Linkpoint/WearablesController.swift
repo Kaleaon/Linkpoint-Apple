@@ -1375,6 +1375,42 @@ final class WearablesController {
             guard current > 0, destination > 0 else { return .enforceDetach }
             return current == destination ? .skipSamePoint : .enforceDetach
         }
+
+        /// Session 1981 (Android dc7a0d1c): the Attach-to / Move
+        /// entry itself is never detach-gated — a detach-locked
+        /// worn item can still open the picker, because same-point
+        /// re-attach is allowed. Only outfit-mutation state gates
+        /// the entry.
+        static func pickerEntryEnabled(canMutateOutfit: Bool) -> Bool {
+            canMutateOutfit
+        }
+
+        /// The picker gates each destination individually: the
+        /// current point stays enabled under a detach lock, every
+        /// other point follows `canDetach`. An unknown current
+        /// point enforces detach for all destinations.
+        static func destinationEnabled(
+            currentPointId: Int?, destinationPointId: Int,
+            canDetach: Bool
+        ) -> Bool {
+            decision(
+                currentPointId: currentPointId,
+                destinationPointId: destinationPointId
+            ) == .skipSamePoint || canDetach
+        }
+    }
+
+    /// RLVa detach verdict for a worn item, resolved through its
+    /// link target exactly as `moveAttachment` resolves it, so the
+    /// attachment-point picker can gate destinations before a move
+    /// is attempted. No transport / not connected reports allowed:
+    /// the move itself surfaces the not-connected notice.
+    func attachmentDetachAllowed(_ item: InventoryItemInfo) -> Bool {
+        guard let transport, transport.isConnected else { return true }
+        let policyInv = transport.currentInventorySnapshot
+            .toWearablePolicyInventory()
+        let targetId = policyInv.linkTargetId(item.toWearablePolicyItem())
+        return transport.canDetach(itemId: targetId)
     }
 
     /// Move a worn attachment to a new attachment point in place, enforcing RLVa

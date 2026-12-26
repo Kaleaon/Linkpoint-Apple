@@ -2019,4 +2019,31 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertEqual(Policy.decision(currentPointId: 35, destinationPointId: 0), .enforceDetach)
         XCTAssertEqual(Policy.decision(currentPointId: 0x80, destinationPointId: 0x80), .enforceDetach)
     }
+
+    func testAttachmentPickerDestinationGate1981() {
+        typealias Policy = WearablesController.AttachmentMoveDetachPolicy
+        // Entry is outfit-mutation state only, never detach state
+        // (Android dc7a0d1c).
+        XCTAssertTrue(Policy.pickerEntryEnabled(canMutateOutfit: true))
+        XCTAssertFalse(Policy.pickerEntryEnabled(canMutateOutfit: false))
+        // Detach-locked: current point (add-bit either side) stays
+        // enabled, every other point is gated off.
+        XCTAssertTrue(Policy.destinationEnabled(
+            currentPointId: 35, destinationPointId: 35, canDetach: false))
+        XCTAssertTrue(Policy.destinationEnabled(
+            currentPointId: 35 | 0x80, destinationPointId: 35,
+            canDetach: false))
+        XCTAssertFalse(Policy.destinationEnabled(
+            currentPointId: 35, destinationPointId: 36, canDetach: false))
+        // Unknown / zero current point enforces detach everywhere.
+        XCTAssertFalse(Policy.destinationEnabled(
+            currentPointId: nil, destinationPointId: 35, canDetach: false))
+        XCTAssertFalse(Policy.destinationEnabled(
+            currentPointId: 0, destinationPointId: 35, canDetach: false))
+        // Unlocked: all destinations enabled.
+        XCTAssertTrue(Policy.destinationEnabled(
+            currentPointId: 35, destinationPointId: 36, canDetach: true))
+        XCTAssertTrue(Policy.destinationEnabled(
+            currentPointId: nil, destinationPointId: 35, canDetach: true))
+    }
 }
