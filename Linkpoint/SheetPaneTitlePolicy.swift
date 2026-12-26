@@ -3209,41 +3209,15 @@ enum PhototoolsPinnedFooterPolicy {
         captureMode: CaptureMode,
         gapPt: Double? = nil
     ) -> Verdict {
-        // Android densityTokensFor(profile):
-        // compact/list = 4/6, 6/10, 8/14.
-        var compact: Double
-        var list: Double
-        switch profile {
-        case .compact: compact = 4; list = 6
-        case .standard: compact = 6; list = 10
-        case .comfortable: compact = 8; list = 14
-        }
-        let gap = gapPt.flatMap {
-            $0.isFinite && $0 >= 0 ? $0 : nil
-        }
-        if compactDensityEnabled {
-            // Android: compact tokens for every pack;
-            // a compact pack with a positive gap keeps
-            // listSpacing clamped to 4...6.
-            compact = 4
-            list = 6
-            if profile == .compact, let gap, gap > 0 {
-                list = min(max(gap, 4), 6)
-            }
-        } else {
-            switch navOverride {
-            case .none:
-                break
-            case .swissGrid:
-                compact = 8; list = 16
-            case .frutigerAero:
-                compact = 8
-                if let gap { list = gap }
-            case .bottomTerminal:
-                compact = 6
-                if let gap { list = gap }
-            }
-        }
+        // Session 2011: spacing comes from the shared
+        // DensityTokenPolicy producer (Android
+        // densityTokensFor), not a private copy.
+        let tokens = DensityTokenPolicy.tokens(
+            profile: profile, navOverride: navOverride,
+            compactDensityEnabled: compactDensityEnabled,
+            gapPt: gapPt)
+        let compact = tokens.compactSpacingPt
+        let list = tokens.listSpacingPt
         let showsFreeze = captureMode != .video
         // Footer rows: freeze (non-video), stage
         // avatars, capture row for the mode.
@@ -3261,5 +3235,173 @@ enum PhototoolsPinnedFooterPolicy {
                 compactMinBodyHeightPt,
             bodySpacingOverridePt:
                 bodySpacingOverridePt)
+    }
+}
+
+/// Android LookResolver.densityTokensFor producer
+/// (session 2011): the full ResolvedDensityTokens
+/// table the s2010 phototools footer and the c1106
+/// chat-banner padding were waiting on. Profile
+/// tiers compact < standard < comfortable, nav
+/// overrides Swiss Grid / Frutiger Aero / Bottom
+/// Terminal, compact-density forces the compact
+/// tier, and a compact pack's positive gap clamps
+/// listSpacing to 4...6 (both Android branches).
+/// minTouchTarget stays 48pt in every tier
+/// (Android WCAG floor verbatim; iOS hosts may
+/// still apply their own 44pt minimum on top).
+/// Garbage gap/spacingUnit never poisons a token:
+/// the profile value stands (iOS garbage rule).
+/// dp -> pt 1:1. UNVERIFIED-ON-APPLE.
+enum DensityTokenPolicy {
+    typealias Profile =
+        PhototoolsPinnedFooterPolicy.DensityProfile
+    typealias NavOverride =
+        PhototoolsPinnedFooterPolicy.NavOverride
+
+    struct Tokens: Equatable {
+        var profile: Profile
+        var controlHorizontalPaddingPt: Double
+        var controlVerticalPaddingPt: Double
+        var textButtonHorizontalPaddingPt: Double
+        var menuItemHorizontalPaddingPt: Double
+        var menuItemVerticalPaddingPt: Double
+        var rowVerticalPaddingPt: Double
+        var microSpacingPt: Double
+        var compactSpacingPt: Double
+        var listSpacingPt: Double
+        var screenPaddingPt: Double
+        var cardPaddingPt: Double
+        var sectionSpacingPt: Double
+        var minTouchTargetPt: Double
+        var hudChipHorizontalPaddingPt: Double
+        var hudChipIconGapPt: Double
+        /// Android itemSpacing = compactSpacing.
+        var itemSpacingPt: Double { compactSpacingPt }
+    }
+
+    static func tokens(
+        profile: Profile,
+        navOverride: NavOverride = .none,
+        compactDensityEnabled: Bool = false,
+        gapPt: Double? = nil,
+        spacingUnitPt: Double? = nil
+    ) -> Tokens {
+        let gap = gapPt.flatMap {
+            $0.isFinite && $0 >= 0 ? $0 : nil
+        }
+        if compactDensityEnabled {
+            var t = baseTokens(profile: .compact)
+            if profile == .compact, let gap, gap > 0 {
+                t.listSpacingPt = min(max(gap, 4), 6)
+            }
+            return t
+        }
+        var t = baseTokens(profile: profile)
+        switch navOverride {
+        case .swissGrid:
+            t.rowVerticalPaddingPt = 16
+            t.microSpacingPt = 4
+            t.compactSpacingPt = 8
+            t.listSpacingPt = 16
+            t.screenPaddingPt = 16
+            t.cardPaddingPt = 16
+            t.sectionSpacingPt = 24
+        case .frutigerAero:
+            t.microSpacingPt = 4
+            t.compactSpacingPt = 8
+            if let gap { t.listSpacingPt = gap }
+            if let unit = spacingUnitPt.flatMap({
+                $0.isFinite && $0 >= 0 ? $0 : nil
+            }) {
+                t.screenPaddingPt = unit
+                t.cardPaddingPt = unit
+            }
+        case .bottomTerminal:
+            t.microSpacingPt = 3
+            t.compactSpacingPt = 6
+            if let gap { t.listSpacingPt = gap }
+        case .none:
+            if profile == .compact, let gap, gap > 0 {
+                t.listSpacingPt = min(max(gap, 4), 6)
+            }
+        }
+        return t
+    }
+
+    /// Android cardStackSpacingFor: zero-gap quiet /
+    /// ruled stacks keep 0, everything else inherits
+    /// listSpacing. Garbage gap is never zero-gap.
+    static func cardStackSpacingPt(
+        tokens: Tokens,
+        gapPt: Double?,
+        isQuietOrRuleCard: Bool
+    ) -> Double {
+        if isQuietOrRuleCard, let gapPt,
+           gapPt.isFinite, gapPt == 0 {
+            return 0
+        }
+        return tokens.listSpacingPt
+    }
+
+    private static func baseTokens(
+        profile: Profile
+    ) -> Tokens {
+        switch profile {
+        case .compact:
+            return Tokens(
+                profile: .compact,
+                controlHorizontalPaddingPt: 12,
+                controlVerticalPaddingPt: 6,
+                textButtonHorizontalPaddingPt: 6,
+                menuItemHorizontalPaddingPt: 10,
+                menuItemVerticalPaddingPt: 6,
+                rowVerticalPaddingPt: 6,
+                microSpacingPt: 2,
+                compactSpacingPt: 4,
+                listSpacingPt: 6,
+                screenPaddingPt: 8,
+                cardPaddingPt: 8,
+                sectionSpacingPt: 12,
+                minTouchTargetPt: 48,
+                hudChipHorizontalPaddingPt: 5,
+                hudChipIconGapPt: 3)
+        case .standard:
+            return Tokens(
+                profile: .standard,
+                controlHorizontalPaddingPt: 18,
+                controlVerticalPaddingPt: 10,
+                textButtonHorizontalPaddingPt: 8,
+                menuItemHorizontalPaddingPt: 14,
+                menuItemVerticalPaddingPt: 8,
+                rowVerticalPaddingPt: 10,
+                microSpacingPt: 4,
+                compactSpacingPt: 6,
+                listSpacingPt: 10,
+                screenPaddingPt: 12,
+                cardPaddingPt: 12,
+                sectionSpacingPt: 16,
+                minTouchTargetPt: 48,
+                hudChipHorizontalPaddingPt: 6,
+                hudChipIconGapPt: 4)
+        case .comfortable:
+            return Tokens(
+                profile: .comfortable,
+                controlHorizontalPaddingPt: 24,
+                controlVerticalPaddingPt: 12,
+                textButtonHorizontalPaddingPt: 10,
+                menuItemHorizontalPaddingPt: 18,
+                menuItemVerticalPaddingPt: 12,
+                rowVerticalPaddingPt: 14,
+                microSpacingPt: 6,
+                compactSpacingPt: 8,
+                listSpacingPt: 14,
+                screenPaddingPt: 16,
+                cardPaddingPt: 16,
+                sectionSpacingPt: 20,
+                minTouchTargetPt: 48,
+                hudChipHorizontalPaddingPt: 7,
+                hudChipIconGapPt: 5)
+        }
     }
 }

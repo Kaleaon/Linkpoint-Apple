@@ -2851,4 +2851,107 @@ final class PhototoolsPinnedFooterPolicyTests:
         XCTAssertEqual(inf.rowSpacingPt, 6)
         XCTAssertEqual(inf.listSpacingPt, 10)
     }
+
+    // Session 2011: density-token producer.
+    func testDensityTokenTiers2011() {
+        typealias P = DensityTokenPolicy
+        let cmp = P.tokens(profile: .compact)
+        XCTAssertEqual(cmp.microSpacingPt, 2)
+        XCTAssertEqual(cmp.compactSpacingPt, 4)
+        XCTAssertEqual(cmp.listSpacingPt, 6)
+        XCTAssertEqual(cmp.itemSpacingPt, 4)
+        XCTAssertEqual(cmp.hudChipHorizontalPaddingPt, 5)
+        let std = P.tokens(profile: .standard)
+        XCTAssertEqual(std.microSpacingPt, 4)
+        XCTAssertEqual(std.compactSpacingPt, 6)
+        XCTAssertEqual(std.listSpacingPt, 10)
+        XCTAssertEqual(std.controlHorizontalPaddingPt, 18)
+        let com = P.tokens(profile: .comfortable)
+        XCTAssertEqual(com.microSpacingPt, 6)
+        XCTAssertEqual(com.compactSpacingPt, 8)
+        XCTAssertEqual(com.listSpacingPt, 14)
+        XCTAssertEqual(com.sectionSpacingPt, 20)
+        // Touch floor never scales down.
+        for t in [cmp, std, com] {
+            XCTAssertEqual(t.minTouchTargetPt, 48)
+        }
+        // Monotonic micro/compact/list across tiers.
+        XCTAssertLessThan(cmp.compactSpacingPt,
+                          std.compactSpacingPt)
+        XCTAssertLessThan(std.listSpacingPt,
+                          com.listSpacingPt)
+    }
+
+    func testDensityTokenOverrides2011() {
+        typealias P = DensityTokenPolicy
+        let swiss = P.tokens(profile: .standard,
+                             navOverride: .swissGrid)
+        XCTAssertEqual(swiss.compactSpacingPt, 8)
+        XCTAssertEqual(swiss.listSpacingPt, 16)
+        XCTAssertEqual(swiss.sectionSpacingPt, 24)
+        XCTAssertEqual(swiss.rowVerticalPaddingPt, 16)
+        let frut = P.tokens(profile: .comfortable,
+                            navOverride: .frutigerAero,
+                            gapPt: 11, spacingUnitPt: 13)
+        XCTAssertEqual(frut.microSpacingPt, 4)
+        XCTAssertEqual(frut.listSpacingPt, 11)
+        XCTAssertEqual(frut.screenPaddingPt, 13)
+        XCTAssertEqual(frut.cardPaddingPt, 13)
+        let term = P.tokens(profile: .comfortable,
+                            navOverride: .bottomTerminal,
+                            gapPt: 10)
+        XCTAssertEqual(term.microSpacingPt, 3)
+        XCTAssertEqual(term.compactSpacingPt, 6)
+        XCTAssertEqual(term.listSpacingPt, 10)
+        // Compact-density beats every override.
+        let forced = P.tokens(profile: .comfortable,
+                              navOverride: .swissGrid,
+                              compactDensityEnabled: true)
+        XCTAssertEqual(forced.profile, .compact)
+        XCTAssertEqual(forced.compactSpacingPt, 4)
+        XCTAssertEqual(forced.listSpacingPt, 6)
+        // Compact pack gap clamps list 4...6 both ways.
+        XCTAssertEqual(
+            P.tokens(profile: .compact, gapPt: 9)
+                .listSpacingPt, 6)
+        XCTAssertEqual(
+            P.tokens(profile: .compact, gapPt: 2)
+                .listSpacingPt, 4)
+        XCTAssertEqual(
+            P.tokens(profile: .compact,
+                     compactDensityEnabled: true,
+                     gapPt: 2).listSpacingPt, 4)
+        // Garbage never poisons.
+        XCTAssertEqual(
+            P.tokens(profile: .comfortable,
+                     navOverride: .frutigerAero,
+                     gapPt: .nan, spacingUnitPt: -1)
+                .listSpacingPt, 14)
+        XCTAssertEqual(
+            P.tokens(profile: .comfortable,
+                     navOverride: .frutigerAero,
+                     gapPt: .nan, spacingUnitPt: -1)
+                .screenPaddingPt, 16)
+    }
+
+    func testCardStackSpacing2011() {
+        typealias P = DensityTokenPolicy
+        let std = P.tokens(profile: .standard)
+        XCTAssertEqual(
+            P.cardStackSpacingPt(
+                tokens: std, gapPt: 0,
+                isQuietOrRuleCard: true), 0)
+        XCTAssertEqual(
+            P.cardStackSpacingPt(
+                tokens: std, gapPt: 0,
+                isQuietOrRuleCard: false), 10)
+        XCTAssertEqual(
+            P.cardStackSpacingPt(
+                tokens: std, gapPt: .nan,
+                isQuietOrRuleCard: true), 10)
+        XCTAssertEqual(
+            P.cardStackSpacingPt(
+                tokens: std, gapPt: nil,
+                isQuietOrRuleCard: true), 10)
+    }
 }
