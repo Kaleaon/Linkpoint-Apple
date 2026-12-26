@@ -2579,7 +2579,8 @@ enum PanelHeaderCompactPolicy {
 // unpins before the primary list/grid starves
 // -- effective threshold is the 72dp compact
 // min body PLUS the reserve (emoji picker
-// 124dp, region debug console 56dp); (2) under
+// 124dp, region debug console 124dp since
+// e306e79c, was 56dp at c1100); (2) under
 // unified scroll, adaptive lists/grids render
 // non-lazy (plain column / chunked equal rows)
 // instead of LazyColumn/LazyVerticalGrid, which
@@ -2608,9 +2609,26 @@ enum CompactChromeScrollContractPolicy {
     /// Android EMOJI_PICKER_HEADER_RESERVE.
     static let emojiPickerHeaderReservePt:
         Double = 124
-    /// Android region-debug console reserve.
+    /// Android region-debug console reserve
+    /// (e306e79c, mirror c1105): raised 56 -> 124,
+    /// matching the emoji picker reserve. At 56 the
+    /// fixed body content above the transcript
+    /// (48pt quick chips, list spacing, panel body
+    /// padding, optional unavailable banner) already
+    /// exceeded the reserve, so chrome stayed pinned
+    /// while the transcript crushed to 63/67/46pt --
+    /// below the 72pt primary-scroll minimum -- on
+    /// small / keyboard-open viewports. At 124 the
+    /// effective threshold is 196pt and those
+    /// configs unpin into unified scroll, where the
+    /// transcript takes its floored unified height
+    /// (s2005) instead of crushing pinned. iOS
+    /// parameters: dp -> pt 1:1, touch sheet,
+    /// safe-area-bounded measured body height fed
+    /// by the host; no region-debug host exists yet,
+    /// so this updates the verdict seam only.
     static let regionDebugHeaderReservePt:
-        Double = 56
+        Double = 124
 
     /// Android
     /// resolveEffectiveCompactMinBodyHeight,
@@ -2756,7 +2774,8 @@ extension CompressedRailItemLayoutPolicy {
 // pinned (non-unified) branch keeps
 // viewportBoundedHeightIn(minHeight = 220.dp).
 // iOS audit at 6400b344: no region-debug console host
-// exists yet (code search 0); c1100 landed the 56pt
+// exists yet (code search 0); c1100 landed the
+// header reserve (56pt then, 124pt since c1105),
 // header reserve, s1941 the clamp. This is the
 // transcript-height verdict the host will consume:
 // dp -> pt 1:1, touch sheet, safe-area-bounded

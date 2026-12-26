@@ -2122,7 +2122,18 @@ final class CompactChromeScrollContractPolicyTests:
                 compactBodyHeaderReserve:
                     Policy
                     .regionDebugHeaderReservePt),
-            128)
+            196)
+    }
+
+    func testRegionDebugReserveMatchesEmoji1105() {
+        // e306e79c: 56 -> 124, same reserve as the
+        // emoji picker, so crushed configs unpin
+        // before the transcript drops under 72pt.
+        XCTAssertEqual(
+            Policy.regionDebugHeaderReservePt, 124)
+        XCTAssertEqual(
+            Policy.regionDebugHeaderReservePt,
+            Policy.emojiPickerHeaderReservePt)
     }
 
     func testUnspecifiedAndGarbageDefaults() {
