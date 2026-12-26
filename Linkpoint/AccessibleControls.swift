@@ -324,6 +324,75 @@ enum AccessibleControlsDefaults {
         }
     }
 
+    /// Focus handling when a slider's numeric editor
+    /// closes (session 2004, Android `2f76d674`): removing
+    /// the focused editor can hand focus to another text
+    /// field, which would keep `textInputFocused` stuck
+    /// true after IME Done. Returning focus to the
+    /// non-text value chip deterministically blurs any
+    /// text field that grabbed it; clearing focus is only
+    /// the fallback when the chip cannot take focus.
+    /// iOS has no numeric-editor host yet
+    /// (`AccessibleLabeledSlider` shows a read-only value),
+    /// so this is the verdict seam its host will consume:
+    /// `@FocusState` for the editor, a focusable value
+    /// chip as the return target. UNVERIFIED-ON-APPLE.
+    enum SliderNumericEditorFocusPolicy {
+        enum EditorCloseFocusAction: Equatable {
+            case none
+            case returnFocusToValueChip
+            case clearFocus
+        }
+
+        enum CommitStep: Equatable {
+            case closeEditor
+            case clearFocus
+            case commitParsedValue
+        }
+
+        /// The host clears its had-focus latch before
+        /// applying this verdict, so a close fires once.
+        /// An editor that never held focus owes no focus
+        /// move at all (Android's `hadFocus` gate).
+        static func editorCloseFocusAction(
+            editorHadFocus: Bool,
+            valueChipFocusRequestSucceeded: Bool
+        ) -> EditorCloseFocusAction {
+            guard editorHadFocus else { return .none }
+            return valueChipFocusRequestSucceeded
+                ? .returnFocusToValueChip
+                : .clearFocus
+        }
+
+        /// Commit ordering (Android `commitNumericDraft`):
+        /// close the editor before clearing focus, so the
+        /// resulting blur cannot re-enter the commit path;
+        /// the parsed value commits last, and only when it
+        /// parsed. Not editing, or no numeric-input
+        /// config, is a no-op.
+        static func commitSteps(
+            isEditing: Bool,
+            hasNumericInputConfig: Bool,
+            parsedValueIsValid: Bool
+        ) -> [CommitStep] {
+            guard isEditing, hasNumericInputConfig else {
+                return []
+            }
+            var steps: [CommitStep] = [.closeEditor, .clearFocus]
+            if parsedValueIsValid {
+                steps.append(.commitParsedValue)
+            }
+            return steps
+        }
+
+        /// A blur only commits while the editor is still
+        /// open; after the close step above, the blur that
+        /// follows must not commit a second time.
+        static func shouldCommitOnBlur(isEditing: Bool) -> Bool {
+            isEditing
+        }
+    }
+
     /// "1.5 s" (en-US, one decimal) for duration/delay sliders.
     static func formatSeconds(_ seconds: Double) -> String {
         String(format: "%.1f s", locale: Locale(identifier: "en_US"), seconds)

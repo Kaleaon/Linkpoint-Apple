@@ -374,3 +374,85 @@ final class AccessibleTextFieldAuditTests: XCTestCase {
         XCTAssertTrue(violations.contains { $0.contains("Unlabeled password") })
     }
 }
+
+// Session 2004: slider numeric-editor focus return
+// (Android 2f76d674).
+final class SliderNumericEditorFocusPolicyTests: XCTestCase {
+    private typealias Policy =
+        AccessibleControlsDefaults.SliderNumericEditorFocusPolicy
+
+    func testCloseReturnsFocusToValueChip() {
+        XCTAssertEqual(
+            Policy.editorCloseFocusAction(
+                editorHadFocus: true,
+                valueChipFocusRequestSucceeded: true
+            ),
+            .returnFocusToValueChip
+        )
+    }
+
+    func testCloseFallsBackToClearFocus() {
+        XCTAssertEqual(
+            Policy.editorCloseFocusAction(
+                editorHadFocus: true,
+                valueChipFocusRequestSucceeded: false
+            ),
+            .clearFocus
+        )
+    }
+
+    func testCloseWithoutEditorFocusDoesNothing() {
+        for chip in [true, false] {
+            XCTAssertEqual(
+                Policy.editorCloseFocusAction(
+                    editorHadFocus: false,
+                    valueChipFocusRequestSucceeded: chip
+                ),
+                .none
+            )
+        }
+    }
+
+    func testCommitClosesBeforeClearingAndCommitsLast() {
+        XCTAssertEqual(
+            Policy.commitSteps(
+                isEditing: true,
+                hasNumericInputConfig: true,
+                parsedValueIsValid: true
+            ),
+            [.closeEditor, .clearFocus, .commitParsedValue]
+        )
+        XCTAssertEqual(
+            Policy.commitSteps(
+                isEditing: true,
+                hasNumericInputConfig: true,
+                parsedValueIsValid: false
+            ),
+            [.closeEditor, .clearFocus]
+        )
+    }
+
+    func testCommitIsNoOpWhenNotEditingOrUnconfigured() {
+        XCTAssertEqual(
+            Policy.commitSteps(
+                isEditing: false,
+                hasNumericInputConfig: true,
+                parsedValueIsValid: true
+            ),
+            []
+        )
+        XCTAssertEqual(
+            Policy.commitSteps(
+                isEditing: true,
+                hasNumericInputConfig: false,
+                parsedValueIsValid: true
+            ),
+            []
+        )
+    }
+
+    func testBlurCommitsOnlyWhileEditing() {
+        XCTAssertTrue(Policy.shouldCommitOnBlur(isEditing: true))
+        XCTAssertFalse(Policy.shouldCommitOnBlur(isEditing: false))
+    }
+}
