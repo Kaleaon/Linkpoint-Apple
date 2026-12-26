@@ -3676,3 +3676,46 @@ extension View {
                         callerInFrostedHost))
     }
 }
+
+// Mirror cycle 1116: Compact Dock control border
+// widths honour the resolved controlBorderWidth
+// (Android 29a2f275 / 974e2642, SkinNativeControls
+// compact switch/checkbox/radio/slider-thumb). The
+// switch track takes controlBorderWidth verbatim;
+// checkbox, radio and slider thumb keep their
+// baseline floors (1.25, radio 1.75 selected /
+// 1.25 unselected) and rise with it, so high
+// contrast (controlBorderWidth 2) and custom pack
+// widths (3) widen every compact control border
+// instead of only some. Input is the RESOLVED
+// token (LinkpointTheme.controlBorderWidth, already
+// floored at 1 / 2 high-contrast); a non-finite or
+// sub-floor input resolves to the 1 pt producer
+// floor, never to an invisible or unbounded stroke.
+// iOS hosts are native Toggle / SF-symbol rows
+// today (AccessibleControls), so this is the policy
+// seam a custom compact indicator host consumes;
+// touch targets stay 44 pt regardless of stroke.
+// UNVERIFIED-ON-APPLE.
+enum CompactDockControlBorderPolicy {
+    struct Widths: Equatable {
+        let switchPt: Double
+        let checkboxPt: Double
+        let radioPt: Double
+        let sliderThumbPt: Double
+    }
+
+    static func widths(
+        controlBorderWidthPt: Double,
+        radioSelected: Bool
+    ) -> Widths {
+        let resolved = controlBorderWidthPt.isFinite
+            ? max(controlBorderWidthPt, 1) : 1
+        return Widths(
+            switchPt: resolved,
+            checkboxPt: max(resolved, 1.25),
+            radioPt: max(
+                resolved, radioSelected ? 1.75 : 1.25),
+            sliderThumbPt: max(resolved, 1.25))
+    }
+}

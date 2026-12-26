@@ -1560,3 +1560,58 @@ final class ThemedClickableSurfaceDisabledPolicyTests: XCTestCase {
             ColorContrast.wcagHighContrastChrome)
     }
 }
+
+// Mirror cycle 1116: Compact Dock HC border widths
+// (Android 29a2f275 / 974e2642 test numbers verbatim).
+final class CompactDockControlBorderPolicyTests: XCTestCase {
+    private typealias P = CompactDockControlBorderPolicy
+
+    func testDefaultContrastBaselinesUnchanged() {
+        // controlBorderWidth 1: switch 1, checkbox 1.25,
+        // radio 1.75 selected / 1.25 unselected,
+        // slider thumb 1.25.
+        XCTAssertEqual(
+            P.widths(controlBorderWidthPt: 1,
+                     radioSelected: true),
+            .init(switchPt: 1, checkboxPt: 1.25,
+                  radioPt: 1.75, sliderThumbPt: 1.25))
+        XCTAssertEqual(
+            P.widths(controlBorderWidthPt: 1,
+                     radioSelected: false),
+            .init(switchPt: 1, checkboxPt: 1.25,
+                  radioPt: 1.25, sliderThumbPt: 1.25))
+    }
+
+    func testHighContrastWidensEveryControl() {
+        // controlBorderWidth 2 (high contrast): all 2,
+        // both radio states.
+        for selected in [true, false] {
+            XCTAssertEqual(
+                P.widths(controlBorderWidthPt: 2,
+                         radioSelected: selected),
+                .init(switchPt: 2, checkboxPt: 2,
+                      radioPt: 2, sliderThumbPt: 2))
+        }
+    }
+
+    func testCustomPackWidthWidensEveryControl() {
+        // Custom pack borderWidth 3: all 3.
+        for selected in [true, false] {
+            XCTAssertEqual(
+                P.widths(controlBorderWidthPt: 3,
+                         radioSelected: selected),
+                .init(switchPt: 3, checkboxPt: 3,
+                      radioPt: 3, sliderThumbPt: 3))
+        }
+    }
+
+    func testGarbageInputResolvesToProducerFloor() {
+        for bad in [Double.nan, .infinity, -2, 0, 0.5] {
+            XCTAssertEqual(
+                P.widths(controlBorderWidthPt: bad,
+                         radioSelected: true),
+                .init(switchPt: 1, checkboxPt: 1.25,
+                      radioPt: 1.75, sliderThumbPt: 1.25))
+        }
+    }
+}
