@@ -2567,3 +2567,116 @@ enum PanelHeaderCompactPolicy {
                         < largeFontCompactBreakpointPt))
     }
 }
+
+// Mirror cycle 1100 (Android d9231275, merged
+// 6f7c1114 in 6c272961..6f7c1114): shared
+// compact-height sheet / docked-panel scroll
+// contract extracted to
+// CompactChromeScrollContract.kt. The genuinely
+// new verdicts: (1) sheets with a fixed body
+// header (search bar, category tab strip)
+// declare its height as a reserve so chrome
+// unpins before the primary list/grid starves
+// -- effective threshold is the 72dp compact
+// min body PLUS the reserve (emoji picker
+// 124dp, region debug console 56dp); (2) under
+// unified scroll, adaptive lists/grids render
+// non-lazy (plain column / chunked equal rows)
+// instead of LazyColumn/LazyVerticalGrid, which
+// throw on unbounded height inside an ancestor
+// scroll. iOS audit at 613f447e: s1941 already
+// has the 72pt floor, unified verdict and
+// clampHeightBounds; no reserve, no adaptive
+// container verdict existed.
+// iOS parameters: dp -> pt 1:1, touch sheet in
+// a single window, safe-area-bounded measured
+// heights; the host feeds measured fixed-header
+// height (search/tab strip inside the sheet
+// body, never the navigation bar) and switches
+// List/LazyVGrid to VStack/chunked rows when
+// unified. Garbage adaptation: Android
+// unspecified base -> 72, unspecified reserve
+// -> 0, specified values coerce at 0; iOS nil
+// or non-finite takes the same defaults (a
+// NaN reserve must never poison the threshold
+// and pin chrome over a crushed body). Host
+// wiring (emoji/region-debug sheets declaring
+// reserves, adaptive containers, terrain
+// docked scrollable body) is owed; this is the
+// verdict seam. UNVERIFIED-ON-APPLE.
+enum CompactChromeScrollContractPolicy {
+    /// Android EMOJI_PICKER_HEADER_RESERVE.
+    static let emojiPickerHeaderReservePt:
+        Double = 124
+    /// Android region-debug console reserve.
+    static let regionDebugHeaderReservePt:
+        Double = 56
+
+    /// Android
+    /// resolveEffectiveCompactMinBodyHeight,
+    /// verbatim modulo garbage defaults above.
+    static func effectiveCompactMinBodyHeight(
+        compactMinBodyHeight: Double? =
+            CompactHeightSheetScrollPolicy
+                .compactMinBodyHeight,
+        compactBodyHeaderReserve: Double? = 0
+    ) -> Double {
+        let base: Double
+        if let compactMinBodyHeight,
+            compactMinBodyHeight.isFinite {
+            base = max(0, compactMinBodyHeight)
+        } else {
+            base = CompactHeightSheetScrollPolicy
+                .compactMinBodyHeight
+        }
+        let reserve: Double
+        if let compactBodyHeaderReserve,
+            compactBodyHeaderReserve.isFinite {
+            reserve = max(0, compactBodyHeaderReserve)
+        } else {
+            reserve = 0
+        }
+        return base + reserve
+    }
+
+    /// How an adaptive list/grid renders: lazy
+    /// while chrome is pinned, non-lazy inside
+    /// the unified parent scroll.
+    enum AdaptiveContainerMode {
+        case lazy
+        case nonLazyColumn
+        case chunkedRows
+    }
+
+    static func adaptiveListMode(
+        unifiedScroll: Bool
+    ) -> AdaptiveContainerMode {
+        unifiedScroll ? .nonLazyColumn : .lazy
+    }
+
+    static func adaptiveGridMode(
+        unifiedScroll: Bool
+    ) -> AdaptiveContainerMode {
+        unifiedScroll ? .chunkedRows : .lazy
+    }
+
+    /// Android unified-grid column count:
+    /// step = max(minCell + spacing, 1); columns
+    /// = max(1, int((width + spacing) / step));
+    /// unmeasured/non-finite width -> 1 column.
+    static func unifiedGridColumns(
+        widthPt: Double?,
+        minCellSizePt: Double,
+        horizontalSpacingPt: Double
+    ) -> Int {
+        guard let widthPt, widthPt.isFinite
+        else { return 1 }
+        let step = max(
+            minCellSizePt + horizontalSpacingPt, 1)
+        guard step.isFinite else { return 1 }
+        let quotient =
+            (widthPt + horizontalSpacingPt) / step
+        guard quotient.isFinite else { return 1 }
+        return max(1, Int(min(quotient, 100000)))
+    }
+}

@@ -2034,3 +2034,91 @@ final class PanelHeaderCompactPolicyTests:
             twoRow(.infinity, fontScale: 2))
     }
 }
+
+final class CompactChromeScrollContractPolicyTests:
+    XCTestCase {
+    private typealias Policy =
+        CompactChromeScrollContractPolicy
+
+    func testDefaultThresholdIs72() {
+        XCTAssertEqual(
+            Policy.effectiveCompactMinBodyHeight(),
+            72)
+    }
+
+    func testHeaderReserveAddsToThreshold() {
+        XCTAssertEqual(
+            Policy.effectiveCompactMinBodyHeight(
+                compactBodyHeaderReserve:
+                    Policy
+                    .emojiPickerHeaderReservePt),
+            196)
+        XCTAssertEqual(
+            Policy.effectiveCompactMinBodyHeight(
+                compactBodyHeaderReserve:
+                    Policy
+                    .regionDebugHeaderReservePt),
+            128)
+    }
+
+    func testUnspecifiedAndGarbageDefaults() {
+        XCTAssertEqual(
+            Policy.effectiveCompactMinBodyHeight(
+                compactMinBodyHeight: nil,
+                compactBodyHeaderReserve: 56),
+            128)
+        XCTAssertEqual(
+            Policy.effectiveCompactMinBodyHeight(
+                compactMinBodyHeight: -5,
+                compactBodyHeaderReserve: -1),
+            0)
+        XCTAssertEqual(
+            Policy.effectiveCompactMinBodyHeight(
+                compactMinBodyHeight: .nan,
+                compactBodyHeaderReserve: .infinity),
+            72)
+    }
+
+    func testAdaptiveModesFollowUnifiedScroll() {
+        XCTAssertEqual(
+            Policy.adaptiveListMode(
+                unifiedScroll: false),
+            .lazy)
+        XCTAssertEqual(
+            Policy.adaptiveListMode(
+                unifiedScroll: true),
+            .nonLazyColumn)
+        XCTAssertEqual(
+            Policy.adaptiveGridMode(
+                unifiedScroll: false),
+            .lazy)
+        XCTAssertEqual(
+            Policy.adaptiveGridMode(
+                unifiedScroll: true),
+            .chunkedRows)
+    }
+
+    func testUnifiedGridColumns() {
+        XCTAssertEqual(
+            Policy.unifiedGridColumns(
+                widthPt: 320, minCellSizePt: 64,
+                horizontalSpacingPt: 8),
+            4)
+        XCTAssertEqual(
+            Policy.unifiedGridColumns(
+                widthPt: 100, minCellSizePt: 64,
+                horizontalSpacingPt: 8),
+            1)
+        XCTAssertEqual(
+            Policy.unifiedGridColumns(
+                widthPt: nil, minCellSizePt: 64,
+                horizontalSpacingPt: 8),
+            1)
+        XCTAssertEqual(
+            Policy.unifiedGridColumns(
+                widthPt: .infinity,
+                minCellSizePt: 64,
+                horizontalSpacingPt: 8),
+            1)
+    }
+}
