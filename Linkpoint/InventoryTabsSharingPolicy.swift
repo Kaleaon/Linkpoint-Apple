@@ -73,6 +73,23 @@ enum InventoryLinkFilter: String, CaseIterable, Equatable, Hashable, Sendable {
     case include
     case hide
     case onlyLinks
+
+    /// Android `InventoryLinkFilter.matches` (s2017):
+    /// include = SHOW_LINKS, hide = HIDE_LINKS,
+    /// onlyLinks = ONLY_LINKS.
+    func matches(isLink: Bool) -> Bool {
+        switch self {
+        case .include: return true
+        case .hide: return !isLink
+        case .onlyLinks: return isLink
+        }
+    }
+
+    /// Android `defaultFor(tab)`: Recent hides links
+    /// by default, every other tab shows them.
+    static func defaultFor(tab: InventoryTab) -> InventoryLinkFilter {
+        tab == .recent ? .hide : .include
+    }
 }
 
 struct InventoryFilterState: Equatable {
@@ -80,7 +97,33 @@ struct InventoryFilterState: Equatable {
     var assetFilter: InventoryAssetFilter = .all
     var permissionFilters: Set<InventoryPermissionFilter> = []
     var creatorFilter: InventoryCreatorFilter = .all
-    var linkFilter: InventoryLinkFilter = .include
+    /// Explicit link-visibility override (Android
+    /// `linkFilter: InventoryLinkFilter?`, s2017).
+    /// nil means the tab default applies: Recent
+    /// hides links, other tabs include them. An
+    /// explicit `.include` on Recent is therefore a
+    /// real, active choice that shows links there.
+    var linkFilter: InventoryLinkFilter?
+
+    var effectiveLinkFilter: InventoryLinkFilter {
+        linkFilter ?? InventoryLinkFilter.defaultFor(tab: tab)
+    }
+
+    var hasActiveLinkFilter: Bool {
+        effectiveLinkFilter
+            != InventoryLinkFilter.defaultFor(tab: tab)
+    }
+
+    /// Android `selectLinkFilter`: choosing the tab
+    /// default clears the override instead of
+    /// storing it, so the filter reads inactive.
+    mutating func selectLinkFilter(
+        _ selection: InventoryLinkFilter
+    ) {
+        linkFilter = selection
+            == InventoryLinkFilter.defaultFor(tab: tab)
+            ? nil : selection
+    }
     var searchScope: InventorySearchScope = .all
     var includeTrash: Bool = false
     /// Creation-date / Since Logoff filter (cycle 972 policy,
@@ -93,14 +136,14 @@ struct InventoryFilterState: Equatable {
         assetFilter != .all
             || !permissionFilters.isEmpty
             || creatorFilter != .all
-            || linkFilter != .include
+            || hasActiveLinkFilter
             || dateFilter.isActive
     }
 
     var activeFilterCount: Int {
         permissionFilters.count
             + (creatorFilter != .all ? 1 : 0)
-            + (linkFilter != .include ? 1 : 0)
+            + (hasActiveLinkFilter ? 1 : 0)
             + (searchScope != .all ? 1 : 0)
             + (dateFilter.isActive ? 1 : 0)
     }
@@ -110,7 +153,7 @@ struct InventoryFilterState: Equatable {
         next.assetFilter = .all
         next.permissionFilters = []
         next.creatorFilter = .all
-        next.linkFilter = .include
+        next.linkFilter = nil
         next.searchScope = .all
         next.dateFilter = InventoryDateFilter()
         return next
@@ -185,7 +228,7 @@ enum InventoryTabsPolicy {
                                nowEpochSec: Int64 = Int64(Date().timeIntervalSince1970),
                                lastLogoffEpochSec: Int64? = nil,
                                loginEpochSec: Int64? = nil) -> Bool {
-        switch filter.linkFilter {
+        switch filter.effectiveLinkFilter {
         case .include:
             break
         case .hide:
@@ -305,7 +348,11 @@ enum InventoryTabsPolicy {
         case .recent:
             let items = allLoadedItems(state: state, excludeTrash: !filter.includeTrash)
                 .filter {
-                    (filter.linkFilter != .include || !$0.isLink) && matchesFilters(
+                    // s2017: Recent's hide-links default
+                    // now flows through effectiveLinkFilter
+                    // inside matchesFilters; an explicit
+                    // .include override shows links here.
+                    matchesFilters(
                         state: state,
                         item: $0,
                         query: trimmed,

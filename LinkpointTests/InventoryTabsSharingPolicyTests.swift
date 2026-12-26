@@ -1266,3 +1266,68 @@ final class InventoryUndoStateTests: XCTestCase {
     }
 
 }
+
+// Session 2017: inventory link visibility tab
+// defaults (Android 4a01bbe6 InventoryLinkFilter).
+final class InventoryLinkFilterDefaultTests: XCTestCase {
+    func testLinkFilterTabDefaults() {
+        XCTAssertEqual(
+            InventoryLinkFilter.defaultFor(tab: .recent),
+            .hide
+        )
+        for tab in [InventoryTab.all, .worn, .inbox] {
+            XCTAssertEqual(
+                InventoryLinkFilter.defaultFor(tab: tab),
+                .include, "\(tab)"
+            )
+        }
+        XCTAssertTrue(
+            InventoryLinkFilter.include.matches(isLink: true)
+        )
+        XCTAssertFalse(
+            InventoryLinkFilter.hide.matches(isLink: true)
+        )
+        XCTAssertTrue(
+            InventoryLinkFilter.hide.matches(isLink: false)
+        )
+        XCTAssertTrue(
+            InventoryLinkFilter.onlyLinks.matches(isLink: true)
+        )
+        XCTAssertFalse(
+            InventoryLinkFilter.onlyLinks.matches(isLink: false)
+        )
+    }
+
+    func testRecentDefaultHidesAndExplicitIncludeIsActive() {
+        var recent = InventoryFilterState(tab: .recent)
+        XCTAssertEqual(recent.effectiveLinkFilter, .hide)
+        XCTAssertFalse(recent.hasActiveLinkFilter)
+        XCTAssertFalse(recent.hasActiveItemFilter)
+        XCTAssertEqual(recent.activeFilterCount, 0)
+        recent.selectLinkFilter(.include)
+        XCTAssertEqual(recent.linkFilter, .include)
+        XCTAssertEqual(recent.effectiveLinkFilter, .include)
+        XCTAssertTrue(recent.hasActiveLinkFilter)
+        XCTAssertTrue(recent.hasActiveItemFilter)
+        XCTAssertEqual(recent.activeFilterCount, 1)
+        // Choosing the tab default clears the override.
+        recent.selectLinkFilter(.hide)
+        XCTAssertNil(recent.linkFilter)
+        XCTAssertEqual(recent.effectiveLinkFilter, .hide)
+        XCTAssertFalse(recent.hasActiveLinkFilter)
+    }
+
+    func testAllTabDefaultIncludeAndResetClearsOverride() {
+        var all = InventoryFilterState(tab: .all)
+        XCTAssertEqual(all.effectiveLinkFilter, .include)
+        all.selectLinkFilter(.include)
+        XCTAssertNil(all.linkFilter)
+        XCTAssertFalse(all.hasActiveLinkFilter)
+        all.selectLinkFilter(.onlyLinks)
+        XCTAssertTrue(all.hasActiveLinkFilter)
+        let reset = all.resettingItemFilters()
+        XCTAssertNil(reset.linkFilter)
+        XCTAssertEqual(reset.effectiveLinkFilter, .include)
+        XCTAssertFalse(reset.hasActiveLinkFilter)
+    }
+}

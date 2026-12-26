@@ -1733,12 +1733,14 @@ private struct InventoryPaneView: View {
                         filterState.creatorFilter = .all
                     }
                 }
-                if filterState.linkFilter != .include {
+                if filterState.hasActiveLinkFilter {
                     activeFilterChip(
-                        label: linkFilterLabel(filterState.linkFilter),
+                        label: linkFilterLabel(
+                            filterState.effectiveLinkFilter
+                        ),
                         identifier: "inventory_active_filter_links"
                     ) {
-                        filterState.linkFilter = .include
+                        filterState.linkFilter = nil
                     }
                 }
                 if filterState.searchScope != .all {
@@ -5324,7 +5326,10 @@ private struct InventoryFilterSheetView: View {
             Section(L10n.Shell.InventoryExt.filterLinksSection.key) {
                 Picker(
                     L10n.Shell.InventoryExt.filterLinksSection.key,
-                    selection: $filterState.linkFilter
+                    selection: Binding(
+                        get: { filterState.effectiveLinkFilter },
+                        set: { filterState.selectLinkFilter($0) }
+                    )
                 ) {
                     Text(L10n.Shell.InventoryExt.filterLinksInclude.key).tag(InventoryLinkFilter.include)
                     Text(L10n.Shell.InventoryExt.filterLinksHide.key).tag(InventoryLinkFilter.hide)
