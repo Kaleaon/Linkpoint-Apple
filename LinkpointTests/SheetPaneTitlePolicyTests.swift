@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -2499,5 +2500,79 @@ final class SegmentedLabelFrostedHostPolicyTests:
             callerInFrostedHost: false))
         XCTAssertTrue(Policy.selectorScopeFrostedHost(
             callerInFrostedHost: true))
+    }
+}
+
+// Mirror cycle 1104: frosted-host environment wiring
+// over the s2007 verdict.
+final class SegmentedFrostedHostWiringTests: XCTestCase {
+    func testEnvironmentDefaultsToNoFrostedHost() {
+        XCTAssertFalse(
+            EnvironmentValues().frostedBackdropHost)
+    }
+
+    func testFrostedFillPromotesLabelOnly() {
+        let scopes = SegmentedLabelFrostedHostPolicy.scopes(
+            callerInFrostedHost: false,
+            navChrome: .liquidGlass,
+            seg: .fill,
+            surfaceTreatment: .frosted,
+            glassEffectsEnabled: true)
+        XCTAssertEqual(
+            scopes,
+            SegmentedFrostedHostScopes(
+                label: true, selector: false))
+    }
+
+    func testLayoutKeyScopesPromoteLabelOnly() {
+        let scopes = SegmentedLabelFrostedHostPolicy.scopes(
+            callerInFrostedHost: false,
+            layoutKey: "liquid_glass",
+            navChrome: .liquidGlass,
+            seg: .fill,
+            glassEffectsEnabled: true)
+        XCTAssertTrue(scopes.label)
+        XCTAssertFalse(scopes.selector)
+        let unknown = SegmentedLabelFrostedHostPolicy.scopes(
+            callerInFrostedHost: false,
+            layoutKey: "no_such_pack",
+            navChrome: .liquidGlass,
+            seg: .fill,
+            glassEffectsEnabled: true)
+        XCTAssertEqual(
+            unknown,
+            SegmentedFrostedHostScopes(
+                label: false, selector: false))
+    }
+
+    func testPipBoyAndGlassOffNeverPromote() {
+        for (nav, glass) in [(NavChrome.pipBoy, true),
+                             (.liquidGlass, false)] {
+            let scopes =
+                SegmentedLabelFrostedHostPolicy.scopes(
+                    callerInFrostedHost: false,
+                    navChrome: nav,
+                    seg: .fill,
+                    surfaceTreatment: .frosted,
+                    glassEffectsEnabled: glass)
+            XCTAssertEqual(
+                scopes,
+                SegmentedFrostedHostScopes(
+                    label: false, selector: false),
+                "\(nav) glass=\(glass)")
+        }
+    }
+
+    func testCallerHostKeepsBothScopes() {
+        let scopes = SegmentedLabelFrostedHostPolicy.scopes(
+            callerInFrostedHost: true,
+            navChrome: .pipBoy,
+            seg: .pivot,
+            surfaceTreatment: .standard,
+            glassEffectsEnabled: false)
+        XCTAssertEqual(
+            scopes,
+            SegmentedFrostedHostScopes(
+                label: true, selector: true))
     }
 }

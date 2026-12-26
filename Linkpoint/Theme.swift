@@ -3512,3 +3512,130 @@ enum SegmentedLabelFrostedHostPolicy {
         callerInFrostedHost
     }
 }
+
+// Mirror cycle 1104: segmented frosted-host wiring
+// (queued by s2007). The host publishes the label
+// scope through the environment so label subtrees
+// observe a frosted backdrop, while the selector
+// subtree is re-nested under the caller's original
+// value and applies its own liquid-glass container,
+// matching Android 2f76d674. iOS parameters: a
+// SwiftUI environment value on the single-window
+// touch shell; no macOS window/menu state involved.
+private struct FrostedBackdropHostKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+extension EnvironmentValues {
+    /// Whether this subtree renders inside a frosted
+    /// backdrop host. Defaults to false; only a
+    /// segmented label scope (or an explicit caller
+    /// host) promotes it.
+    var frostedBackdropHost: Bool {
+        get { self[FrostedBackdropHostKey.self] }
+        set { self[FrostedBackdropHostKey.self] = newValue }
+    }
+}
+
+/// The two scopes one segmented host publishes: the
+/// promoted label scope and the caller-verbatim
+/// selector scope. They differ exactly when the
+/// frosted fill pack promotes the labels.
+struct SegmentedFrostedHostScopes: Equatable {
+    let label: Bool
+    let selector: Bool
+}
+
+extension SegmentedLabelFrostedHostPolicy {
+    static func scopes(
+        callerInFrostedHost: Bool,
+        navChrome: NavChrome,
+        seg: SegStyle,
+        surfaceTreatment: SurfaceTreatment?,
+        glassEffectsEnabled: Bool
+    ) -> SegmentedFrostedHostScopes {
+        SegmentedFrostedHostScopes(
+            label: labelScopeFrostedHost(
+                callerInFrostedHost: callerInFrostedHost,
+                navChromeIsPipBoy: navChrome == .pipBoy,
+                seg: seg,
+                surfaceTreatment: surfaceTreatment,
+                glassEffectsEnabled: glassEffectsEnabled),
+            selector: selectorScopeFrostedHost(
+                callerInFrostedHost: callerInFrostedHost))
+    }
+
+    static func scopes(
+        callerInFrostedHost: Bool,
+        layoutKey: String?,
+        navChrome: NavChrome,
+        seg: SegStyle,
+        glassEffectsEnabled: Bool
+    ) -> SegmentedFrostedHostScopes {
+        scopes(
+            callerInFrostedHost: callerInFrostedHost,
+            navChrome: navChrome,
+            seg: seg,
+            surfaceTreatment: SurfaceChromePolicy
+                .surfaceTreatment(forLayoutKey: layoutKey),
+            glassEffectsEnabled: glassEffectsEnabled)
+    }
+}
+
+private struct SegmentedLabelFrostedHostModifier:
+    ViewModifier {
+    let navChrome: NavChrome
+    let seg: SegStyle
+    let surfaceTreatment: SurfaceTreatment?
+    let glassEffectsEnabled: Bool
+
+    @Environment(\.frostedBackdropHost)
+    private var callerInFrostedHost
+
+    func body(content: Content) -> some View {
+        content.environment(
+            \.frostedBackdropHost,
+            SegmentedLabelFrostedHostPolicy.scopes(
+                callerInFrostedHost: callerInFrostedHost,
+                navChrome: navChrome,
+                seg: seg,
+                surfaceTreatment: surfaceTreatment,
+                glassEffectsEnabled: glassEffectsEnabled
+            ).label)
+    }
+}
+
+extension View {
+    /// Publish the segmented label scope to this
+    /// subtree. Apply to the label provider only, in
+    /// the same view-update scope as the selector;
+    /// the caller value is read from the environment
+    /// above this modifier, before promotion.
+    func segmentedLabelFrostedHost(
+        navChrome: NavChrome,
+        seg: SegStyle,
+        surfaceTreatment: SurfaceTreatment?,
+        glassEffectsEnabled: Bool
+    ) -> some View {
+        modifier(SegmentedLabelFrostedHostModifier(
+            navChrome: navChrome,
+            seg: seg,
+            surfaceTreatment: surfaceTreatment,
+            glassEffectsEnabled: glassEffectsEnabled))
+    }
+
+    /// Re-nest the selector under the caller's
+    /// original host value, captured above the label
+    /// scope, so it never mistakes the promoted label
+    /// scope for its own frosted host.
+    func segmentedSelectorFrostedHost(
+        callerInFrostedHost: Bool
+    ) -> some View {
+        environment(
+            \.frostedBackdropHost,
+            SegmentedLabelFrostedHostPolicy
+                .selectorScopeFrostedHost(
+                    callerInFrostedHost:
+                        callerInFrostedHost))
+    }
+}
