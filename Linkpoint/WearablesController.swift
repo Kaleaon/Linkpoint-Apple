@@ -1365,10 +1365,25 @@ final class WearablesController {
     enum AttachmentMoveDetachPolicy {
         enum Decision: Equatable {
             case skipSamePoint
+            case skipAdditiveDefault
             case enforceDetach
         }
 
-        static func decision(currentPointId: Int?, destinationPointId: Int) -> Decision {
+        /// Session 1985 (Android 0f2c8812): an additive attach
+        /// at the default point (`add`, base point 0, the
+        /// `0x80` form) neither detaches nor displaces the
+        /// worn item, so removal locks (`@remattach` /
+        /// `@remoutfit`) must not block it, whatever the
+        /// current point. An explicit destination point or a
+        /// replace (`add == false`) still moves/displaces and
+        /// keeps the detach check.
+        static func decision(
+            currentPointId: Int?, destinationPointId: Int,
+            add: Bool = false
+        ) -> Decision {
+            if add, destinationPointId & 0x7F == 0 {
+                return .skipAdditiveDefault
+            }
             guard let currentPointId else { return .enforceDetach }
             let current = currentPointId & 0x7F
             let destination = destinationPointId & 0x7F
@@ -1391,12 +1406,12 @@ final class WearablesController {
         /// point enforces detach for all destinations.
         static func destinationEnabled(
             currentPointId: Int?, destinationPointId: Int,
-            canDetach: Bool
+            canDetach: Bool, add: Bool = false
         ) -> Bool {
             decision(
                 currentPointId: currentPointId,
-                destinationPointId: destinationPointId
-            ) == .skipSamePoint || canDetach
+                destinationPointId: destinationPointId, add: add
+            ) != .enforceDetach || canDetach
         }
     }
 
@@ -1430,8 +1445,9 @@ final class WearablesController {
         let policyItem = item.toWearablePolicyItem()
         let targetId = policyInv.linkTargetId(policyItem)
         guard AttachmentMoveDetachPolicy.decision(
-            currentPointId: currentPointId, destinationPointId: pointId
-        ) == .skipSamePoint || transport.canDetach(itemId: targetId) else {
+            currentPointId: currentPointId, destinationPointId: pointId,
+            add: add
+        ) != .enforceDetach || transport.canDetach(itemId: targetId) else {
             resolvePending(
                 &pending,
                 with: .blockedByRlva(reason: "Moving \(item.name) is restricted by RLVa")

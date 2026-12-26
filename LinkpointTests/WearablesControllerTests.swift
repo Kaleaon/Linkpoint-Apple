@@ -2046,4 +2046,42 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertTrue(Policy.destinationEnabled(
             currentPointId: nil, destinationPointId: 35, canDetach: true))
     }
+
+    func testAdditiveDefaultPointAttachBypassesDetachLock1985() {
+        typealias Policy = WearablesController.AttachmentMoveDetachPolicy
+        // Additive default-point attach (0x80 form) skips the
+        // detach lock whatever the current point (Android
+        // 0f2c8812): it detaches and displaces nothing.
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 35, destinationPointId: 0, add: true),
+            .skipAdditiveDefault)
+        XCTAssertEqual(Policy.decision(
+            currentPointId: nil, destinationPointId: 0, add: true),
+            .skipAdditiveDefault)
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 0, destinationPointId: 0x80, add: true),
+            .skipAdditiveDefault)
+        // A replace at the default point and an additive
+        // explicit-point move still enforce detach.
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 35, destinationPointId: 0, add: false),
+            .enforceDetach)
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 35, destinationPointId: 36, add: true),
+            .enforceDetach)
+        XCTAssertEqual(Policy.decision(
+            currentPointId: nil, destinationPointId: 35, add: true),
+            .enforceDetach)
+        // Same-point skip is unchanged; the picker verdict
+        // follows the additive-default arm too.
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 35, destinationPointId: 35, add: true),
+            .skipSamePoint)
+        XCTAssertTrue(Policy.destinationEnabled(
+            currentPointId: 35, destinationPointId: 0,
+            canDetach: false, add: true))
+        XCTAssertFalse(Policy.destinationEnabled(
+            currentPointId: 35, destinationPointId: 0,
+            canDetach: false, add: false))
+    }
 }

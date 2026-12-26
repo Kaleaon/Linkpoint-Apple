@@ -955,7 +955,8 @@ private struct OutfitsContentView: View {
                             currentPointId: movingAttachmentCurrentPointId,
                             destinationPointId: pointId,
                             canDetach: controller
-                                .attachmentDetachAllowed(item)
+                                .attachmentDetachAllowed(item),
+                            add: moveAttachmentPickerModel.addMode
                         )
                 },
                 onSelectPoint: { pointId in
