@@ -2693,3 +2693,56 @@ final class LiquidGlassBookRailTests: XCTestCase {
                 .dockTabVerticalPaddingPt, 0)
     }
 }
+
+// Session 2009: dialog footer + camera chip order.
+final class ThemedDialogFooterPolicyTests: XCTestCase {
+    func testFooterGainsTwoPointEndClearance() {
+        let v = ThemedDialogFooterPolicy.verdict(
+            spacingUnitPt: 16, compactSpacingPt: 4)
+        XCTAssertEqual(v.dialogPadPt, 16)
+        XCTAssertEqual(v.footerLeadingPt, 18)
+        XCTAssertEqual(v.footerTrailingPt, 18)
+        XCTAssertEqual(v.footerTopPt, 8)
+        XCTAssertEqual(v.footerBottomPt, 16)
+    }
+
+    func testPadClampsAndCompactSpacingFloorsTop() {
+        let low = ThemedDialogFooterPolicy.verdict(
+            spacingUnitPt: 4, compactSpacingPt: 10)
+        XCTAssertEqual(low.dialogPadPt, 12)
+        XCTAssertEqual(low.footerLeadingPt, 14)
+        XCTAssertEqual(low.footerTopPt, 10)
+        let high = ThemedDialogFooterPolicy.verdict(
+            spacingUnitPt: 99, compactSpacingPt: 4)
+        XCTAssertEqual(high.dialogPadPt, 20)
+        XCTAssertEqual(high.footerTrailingPt, 22)
+        XCTAssertEqual(high.footerBottomPt, 20)
+    }
+
+    func testGarbageNeverPoisonsLayout() {
+        let v = ThemedDialogFooterPolicy.verdict(
+            spacingUnitPt: .nan, compactSpacingPt: .nan)
+        XCTAssertEqual(v.dialogPadPt, 12)
+        XCTAssertEqual(v.footerLeadingPt, 14)
+        XCTAssertEqual(v.footerTopPt, 6)
+        let inf = ThemedDialogFooterPolicy.verdict(
+            spacingUnitPt: .infinity,
+            compactSpacingPt: -3)
+        XCTAssertEqual(inf.dialogPadPt, 12)
+        XCTAssertEqual(inf.footerTopPt, 6)
+    }
+
+    func testCameraChipsLeadTerrainSculptLast() {
+        XCTAssertEqual(
+            WorldToolsCameraChipOrderPolicy
+                .orderedChipIdentifiers,
+            ["world_phototools_chip",
+             "world_snapshot_chip",
+             "world_camera_presets_chip",
+             "world_pip_chip",
+             "world_terrain_sculpt_chip"])
+        XCTAssertFalse(
+            WorldToolsCameraChipOrderPolicy
+                .terrainSculptLeadsGrid)
+    }
+}

@@ -3060,3 +3060,67 @@ enum LiquidGlassBookRailPolicy {
                     microSpacingPt))
     }
 }
+
+// Session 2009: Android 8da3b522 dialog-footer
+// end-cutout clearance + world-tools camera chip
+// order. iOS has no ThemedDialog host and no
+// terrain-sculpt chip yet (code search 0/0), so
+// these are pure verdicts for the future hosts;
+// no fake chip is rendered. UNVERIFIED-ON-APPLE.
+
+/// Android ThemedDialog footer padding:
+/// dialogPad = spacingUnit coerced 12...20, footer
+/// start/end = dialogPad + 2 (8da3b522, was
+/// dialogPad), top = max(dialogPad / 2,
+/// compactSpacing), bottom = dialogPad. Garbage
+/// spacing sanitises to the 12 floor, garbage
+/// compact spacing to 0 (Android NaN-poisons;
+/// iOS never propagates NaN into layout).
+enum ThemedDialogFooterPolicy {
+    struct Verdict: Equatable {
+        let dialogPadPt: Double
+        let footerLeadingPt: Double
+        let footerTrailingPt: Double
+        let footerTopPt: Double
+        let footerBottomPt: Double
+    }
+
+    static func verdict(
+        spacingUnitPt: Double,
+        compactSpacingPt: Double
+    ) -> Verdict {
+        let unit = spacingUnitPt.isFinite
+            ? spacingUnitPt : 12
+        let pad = min(max(unit, 12), 20)
+        let compact = compactSpacingPt.isFinite
+            && compactSpacingPt > 0
+            ? compactSpacingPt : 0
+        return Verdict(
+            dialogPadPt: pad,
+            footerLeadingPt: pad + 2,
+            footerTrailingPt: pad + 2,
+            footerTopPt: max(pad * 0.5, compact),
+            footerBottomPt: pad)
+    }
+}
+
+/// Android WorldToolsMenuSheet cameraPhotoChips
+/// order after 8da3b522: photo, snapshot, camera
+/// presets and PiP lead their grid; terrain sculpt
+/// moved from first to last so camera chips lead.
+/// Identifiers are the Android testTags verbatim.
+enum WorldToolsCameraChipOrderPolicy {
+    static let orderedChipIdentifiers: [String] = [
+        "world_phototools_chip",
+        "world_snapshot_chip",
+        "world_camera_presets_chip",
+        "world_pip_chip",
+        "world_terrain_sculpt_chip",
+    ]
+
+    /// Terrain sculpt never leads the camera grid.
+    static var terrainSculptLeadsGrid: Bool {
+        orderedChipIdentifiers.first
+            == "world_terrain_sculpt_chip"
+    }
+}
