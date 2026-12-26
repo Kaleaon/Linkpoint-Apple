@@ -2871,3 +2871,78 @@ enum FrutigerAeroHeaderPolicy {
             isWide: isWide) ? 0 : 1
     }
 }
+
+// MARK: - Minimap collapsed pill (mirror cycle 1103)
+
+// Android 8da3b522 (WorldMinimapOverlay.kt collapsed
+// pill, ~:930-945): the collapsed minimap pill sets
+// showTopStrip = false -- the decorative top strip
+// squeezed the 48 dp close button below touch target
+// inside the pill height budget -- and the stacked
+// collapsed header's vertical padding drops 4 -> 2 dp
+// (horizontal stays the density text-button padding).
+// iOS audit at 3ec46679: no showTopStrip / collapsed-
+// pill seam and no world_minimap_overlay identifier;
+// HudSlotCoordinatorPolicy.minTouchTarget is already
+// 48 pt. This is the pill verdict the iOS minimap
+// host will consume, in iOS parameters: touch-first
+// 48 pt close target (above the 44 pt HIG floor),
+// single-window overlay, safe-area insets stay the
+// host's. dp -> pt 1:1. UNVERIFIED-ON-APPLE.
+enum MinimapCollapsedPillPolicy {
+    /// Android testTag on the minimap overlay.
+    static let overlayIdentifier =
+        "world_minimap_overlay"
+
+    /// 8da3b522: no decorative top strip inside the
+    /// collapsed pill -- it squeezes the close
+    /// button below its touch target.
+    static let showTopStripInCollapsedPill = false
+
+    /// Close-button touch target the pill budget
+    /// protects, pt.
+    static let closeButtonTouchTargetPt: Double = 48
+
+    /// Stacked collapsed-header vertical padding,
+    /// pt per side (8da3b522: 4 -> 2).
+    static let stackedHeaderVerticalPaddingPt:
+        Double = 2
+
+    /// Total vertical insets around stacked header
+    /// content: both sides at 2 pt.
+    static var stackedHeaderVerticalInsetsPt:
+        Double {
+        stackedHeaderVerticalPaddingPt * 2
+    }
+
+    /// Stacked header height for measured content:
+    /// content + 4 pt insets. Unmeasured or
+    /// non-positive content yields nil -- the host
+    /// keeps its intrinsic pill height rather than
+    /// collapsing around the close target.
+    static func stackedHeaderHeightPt(
+        contentHeightPt: Double?
+    ) -> Double? {
+        guard let contentHeightPt,
+              contentHeightPt.isFinite,
+              contentHeightPt > 0 else {
+            return nil
+        }
+        return contentHeightPt
+            + stackedHeaderVerticalInsetsPt
+    }
+
+    /// Whether a measured pill height still fits
+    /// the 48 pt close target. Unknown height
+    /// never claims a fit.
+    static func fitsCloseTouchTarget(
+        pillHeightPt: Double?
+    ) -> Bool {
+        guard let pillHeightPt,
+              pillHeightPt.isFinite else {
+            return false
+        }
+        return pillHeightPt
+            >= closeButtonTouchTargetPt
+    }
+}

@@ -2356,3 +2356,56 @@ final class FrutigerAeroHeaderPolicyTests:
             "shell_frutiger_aero_topbar")
     }
 }
+
+final class MinimapCollapsedPillPolicyTests:
+    XCTestCase {
+    private typealias Policy =
+        MinimapCollapsedPillPolicy
+
+    func testNoTopStripInCollapsedPill() {
+        // 8da3b522: strip off so the 48 pt close
+        // button keeps its touch target.
+        XCTAssertFalse(
+            Policy.showTopStripInCollapsedPill)
+        XCTAssertEqual(
+            Policy.closeButtonTouchTargetPt, 48)
+        XCTAssertEqual(Policy.overlayIdentifier,
+            "world_minimap_overlay")
+    }
+
+    func testStackedHeaderPaddingIsTwoPerSide() {
+        XCTAssertEqual(
+            Policy.stackedHeaderVerticalPaddingPt, 2)
+        XCTAssertEqual(
+            Policy.stackedHeaderVerticalInsetsPt, 4)
+        XCTAssertEqual(
+            Policy.stackedHeaderHeightPt(
+                contentHeightPt: 44), 48)
+    }
+
+    func testUnmeasuredContentKeepsIntrinsic() {
+        XCTAssertNil(Policy.stackedHeaderHeightPt(
+            contentHeightPt: nil))
+        XCTAssertNil(Policy.stackedHeaderHeightPt(
+            contentHeightPt: 0))
+        XCTAssertNil(Policy.stackedHeaderHeightPt(
+            contentHeightPt: -12))
+        XCTAssertNil(Policy.stackedHeaderHeightPt(
+            contentHeightPt: .nan))
+        XCTAssertNil(Policy.stackedHeaderHeightPt(
+            contentHeightPt: .infinity))
+    }
+
+    func testCloseTargetFitVerdict() {
+        XCTAssertTrue(Policy.fitsCloseTouchTarget(
+            pillHeightPt: 48))
+        XCTAssertTrue(Policy.fitsCloseTouchTarget(
+            pillHeightPt: 56))
+        XCTAssertFalse(Policy.fitsCloseTouchTarget(
+            pillHeightPt: 47.5))
+        XCTAssertFalse(Policy.fitsCloseTouchTarget(
+            pillHeightPt: nil))
+        XCTAssertFalse(Policy.fitsCloseTouchTarget(
+            pillHeightPt: .nan))
+    }
+}
