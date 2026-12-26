@@ -2049,20 +2049,32 @@ final class WearablesControllerTests: XCTestCase {
 
     func testAdditiveDefaultPointAttachBypassesDetachLock1985() {
         typealias Policy = WearablesController.AttachmentMoveDetachPolicy
-        // Additive default-point attach (0x80 form) skips the
+        // Only the explicit 0x80 additive form skips the
         // detach lock whatever the current point (Android
-        // 0f2c8812): it detaches and displaces nothing.
+        // 0f2c8812, narrowed 46fded2d): it detaches and
+        // displaces nothing.
         XCTAssertEqual(Policy.decision(
-            currentPointId: 35, destinationPointId: 0, add: true),
+            currentPointId: 35, destinationPointId: 0x80, add: true),
             .skipAdditiveDefault)
         XCTAssertEqual(Policy.decision(
-            currentPointId: nil, destinationPointId: 0, add: true),
+            currentPointId: nil, destinationPointId: 0x80, add: true),
             .skipAdditiveDefault)
         XCTAssertEqual(Policy.decision(
             currentPointId: 0, destinationPointId: 0x80, add: true),
             .skipAdditiveDefault)
-        // A replace at the default point and an additive
-        // explicit-point move still enforce detach.
+        // The ambiguous destination 0 / add form (no raw
+        // 0x80 flag) keeps the detach check, as do a
+        // replace at the default point and an additive
+        // explicit-point move.
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 35, destinationPointId: 0, add: true),
+            .enforceDetach)
+        XCTAssertEqual(Policy.decision(
+            currentPointId: nil, destinationPointId: 0, add: true),
+            .enforceDetach)
+        XCTAssertEqual(Policy.decision(
+            currentPointId: 35, destinationPointId: 0x80, add: false),
+            .enforceDetach)
         XCTAssertEqual(Policy.decision(
             currentPointId: 35, destinationPointId: 0, add: false),
             .enforceDetach)
@@ -2078,6 +2090,9 @@ final class WearablesControllerTests: XCTestCase {
             currentPointId: 35, destinationPointId: 35, add: true),
             .skipSamePoint)
         XCTAssertTrue(Policy.destinationEnabled(
+            currentPointId: 35, destinationPointId: 0x80,
+            canDetach: false, add: true))
+        XCTAssertFalse(Policy.destinationEnabled(
             currentPointId: 35, destinationPointId: 0,
             canDetach: false, add: true))
         XCTAssertFalse(Policy.destinationEnabled(

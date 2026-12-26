@@ -1369,19 +1369,24 @@ final class WearablesController {
             case enforceDetach
         }
 
-        /// Session 1985 (Android 0f2c8812): an additive attach
-        /// at the default point (`add`, base point 0, the
-        /// `0x80` form) neither detaches nor displaces the
-        /// worn item, so removal locks (`@remattach` /
-        /// `@remoutfit`) must not block it, whatever the
-        /// current point. An explicit destination point or a
-        /// replace (`add == false`) still moves/displaces and
-        /// keeps the detach check.
+        /// Session 1985 (Android 0f2c8812), narrowed
+        /// session 1987 (Android 46fded2d): only the
+        /// explicit additive form -- `add`, base point 0,
+        /// and the raw `0x80` flag present -- asserts a
+        /// non-displacing stack, so removal locks
+        /// (`@remattach` / `@remoutfit`) must not block
+        /// it, whatever the current point. The ambiguous
+        /// destination 0 / `add` form (no raw flag), an
+        /// explicit destination point, and a replace
+        /// (`add == false`) keep the detach check. The
+        /// raw destination must reach this policy
+        /// unmasked or the flag is lost.
         static func decision(
             currentPointId: Int?, destinationPointId: Int,
             add: Bool = false
         ) -> Decision {
-            if add, destinationPointId & 0x7F == 0 {
+            if add, destinationPointId & 0x7F == 0,
+               destinationPointId & 0x80 != 0 {
                 return .skipAdditiveDefault
             }
             guard let currentPointId else { return .enforceDetach }
