@@ -1990,3 +1990,47 @@ final class PipBoyTelemetryPlacementTests: XCTestCase {
                       height: .infinity), .rail)
     }
 }
+
+final class PanelHeaderCompactPolicyTests:
+    XCTestCase {
+    private func twoRow(
+        _ width: CGFloat,
+        actions: Bool = true,
+        fontScale: CGFloat = 1
+    ) -> Bool {
+        PanelHeaderCompactPolicy
+            .shouldUseCompactTwoRow(
+                maxWidthPt: width,
+                hasHeaderActions: actions,
+                fontScale: fontScale)
+    }
+
+    func testCompactBreakpointIs380() {
+        // 8da3b522 moved 340 -> 380: a 360pt
+        // panel with actions now splits.
+        XCTAssertTrue(twoRow(379))
+        XCTAssertTrue(twoRow(360))
+        XCTAssertFalse(twoRow(380))
+        XCTAssertFalse(twoRow(412))
+    }
+
+    func testLargeFontArm() {
+        XCTAssertTrue(twoRow(599, fontScale: 1.5))
+        XCTAssertFalse(twoRow(600, fontScale: 1.5))
+        XCTAssertFalse(twoRow(500, fontScale: 1.49))
+        XCTAssertFalse(twoRow(700, fontScale: 2))
+    }
+
+    func testNoActionsNeverSplits() {
+        XCTAssertFalse(twoRow(300, actions: false))
+        XCTAssertFalse(
+            twoRow(300, actions: false,
+                   fontScale: 2))
+    }
+
+    func testGarbageWidthNeverSplits() {
+        XCTAssertFalse(twoRow(.nan, fontScale: 2))
+        XCTAssertFalse(
+            twoRow(.infinity, fontScale: 2))
+    }
+}

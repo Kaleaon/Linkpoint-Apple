@@ -2514,3 +2514,56 @@ extension CompressedRailItemLayoutPolicy {
             itemCount: itemCount) ? .rail : .bottomBar
     }
 }
+
+// Session 2001 (Android 8da3b522, in
+// 54da1823..15db9287): panel headers split to
+// two rows below 380 dp so title/close are not
+// crushed -- the compact breakpoint moved
+// 340 -> 380. Android verdict verbatim
+// (ThemedToolChrome.kt
+// shouldUseCompactTwoRowPanelHeader): two rows
+// only when the header has actions, and either
+// width < 380, or fontScale >= 1.5 with
+// width < 600. iOS audit at 07c3a158: no panel
+// header verdict existed -- EntityHeader
+// trailing stack (s1947, 360 pt pane/window)
+// and sheet header stack (s1946, font only)
+// are different hosts and stay separate.
+// iOS parameters: dp -> pt 1:1, width is the
+// measured panel width (never scene window),
+// fontScale is linkpointTextScale (Dynamic
+// Type rides on top, not counted, flagged).
+// Verbatim comparisons: NaN/infinite width
+// never compacts, unmeasured hosts feed their
+// measured width once known. Host wiring (two
+// row title/actions layout, VoiceOver order
+// title -> actions -> close) is owed; this is
+// the verdict seam. UNVERIFIED-ON-APPLE.
+enum PanelHeaderCompactPolicy {
+    /// Android PANEL_HEADER_COMPACT_BREAKPOINT
+    /// (380 since 8da3b522; was 340).
+    static let compactBreakpointPt: CGFloat = 380
+    /// Android
+    /// PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT.
+    static let largeFontCompactBreakpointPt:
+        CGFloat = 600
+    /// Android
+    /// PANEL_HEADER_COMPACT_FONT_SCALE_BREAKPOINT.
+    static let compactFontScaleBreakpoint:
+        CGFloat = 1.5
+
+    /// Android shouldUseCompactTwoRowPanelHeader,
+    /// verbatim.
+    static func shouldUseCompactTwoRow(
+        maxWidthPt: CGFloat,
+        hasHeaderActions: Bool,
+        fontScale: CGFloat = 1
+    ) -> Bool {
+        hasHeaderActions
+            && (maxWidthPt < compactBreakpointPt
+                || (fontScale
+                    >= compactFontScaleBreakpoint
+                    && maxWidthPt
+                        < largeFontCompactBreakpointPt))
+    }
+}
