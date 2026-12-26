@@ -360,3 +360,31 @@ final class UserFacingErrorURLErrorTests1109: XCTestCase {
         )
     }
 }
+
+/// Mirror cycle 1110: every key the classifier can emit
+/// exists in Localizable.xcstrings (all 11 locales, values
+/// from Android strings at f016491c); pin the emitted set
+/// so a new category cannot ship without catalog entries.
+final class UserFacingErrorCatalogKeysTests1110: XCTestCase {
+    func testCoreErrorCatalogKeys1110() {
+        let emitted: Set<String> = [
+            UserFacingErrorCategory.timeout.messageKey,
+            UserFacingErrorCategory.notConnected.messageKey,
+            UserFacingErrorCategory.capabilityUnavailable.messageKey,
+            UserFacingErrorCategory.serverRequestFailed.messageKey,
+            UserFacingErrorCategory.offline.messageKey,
+            UserFacingErrorClassifier.genericKey,
+        ].compactMap { $0 }.reduce(into: Set<String>()) {
+            $0.insert($1)
+        }
+        XCTAssertEqual(emitted, [
+            "core_error_timeout",
+            "core_notice_not_connected",
+            "core_error_capability_unavailable",
+            "core_error_server_request_failed",
+            "core_error_offline",
+            "core_error_generic",
+        ])
+        XCTAssertNil(UserFacingErrorCategory.fallback.messageKey)
+    }
+}
