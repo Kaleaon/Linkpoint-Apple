@@ -447,4 +447,44 @@ final class FocusRingPolicyTests: XCTestCase {
             FocusRingPolicy.sanitizedHeaderPadding(3, default: 6), 3
         )
     }
+
+    // s2022: Android 89af5df2 dotted-halo header padding.
+    func testFocusableHeaderDottedHaloPaddingS2022() {
+        typealias P = FocusRingPolicy
+        // Solid ring ignores the extra inset: 6 / 4.
+        var pad = P.focusableHeaderContentPadding(
+            style: .solid, extraInsetPt: 2)
+        XCTAssertEqual(pad.horizontal, 6)
+        XCTAssertEqual(pad.vertical, 4)
+        // Retro OS dotted, 2 pt extra inset: clearance
+        // 4 + 2 = 6 on every side (Android test numbers).
+        pad = P.focusableHeaderContentPadding(
+            style: .dotted, extraInsetPt: 2)
+        XCTAssertEqual(pad.horizontal, 6)
+        XCTAssertEqual(pad.vertical, 6)
+        // Dotted with no extra inset keeps solid padding.
+        pad = P.focusableHeaderContentPadding(
+            style: .dotted, extraInsetPt: 0)
+        XCTAssertEqual(pad.horizontal, 6)
+        XCTAssertEqual(pad.vertical, 4)
+        // A larger dotted inset raises both axes.
+        pad = P.focusableHeaderContentPadding(
+            style: .dotted, extraInsetPt: 5)
+        XCTAssertEqual(pad.horizontal, 9)
+        XCTAssertEqual(pad.vertical, 9)
+        // Garbage extra inset sanitises to 0.
+        for bad in [CGFloat.nan, .infinity, -3] {
+            pad = P.focusableHeaderContentPadding(
+                style: .dotted, extraInsetPt: bad)
+            XCTAssertEqual(pad.horizontal, 6)
+            XCTAssertEqual(pad.vertical, 4)
+        }
+        // Wider custom stroke is reserved in full:
+        // ring 3 + 2 * halo 1.5 = 6 clearance.
+        pad = P.focusableHeaderContentPadding(
+            style: .solid, extraInsetPt: 0,
+            ringWidth: 3, haloWidth: 1.5)
+        XCTAssertEqual(pad.horizontal, 6)
+        XCTAssertEqual(pad.vertical, 6)
+    }
 }

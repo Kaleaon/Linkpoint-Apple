@@ -303,6 +303,53 @@ enum FocusRingPolicy {
         guard padding.isFinite else { return fallback }
         return max(padding, 0)
     }
+
+    /// Android `FocusRingStyle` as the header padding
+    /// resolver needs it (s2022). iOS has no resolved-look
+    /// focus-ring style producer yet; the host passes the
+    /// style it resolved, unknown looks pass `.solid`.
+    enum HeaderFocusRingStyle: Equatable {
+        case solid
+        case dotted
+    }
+
+    /// Android `focusableHeaderContentPadding` (89af5df2,
+    /// "Reserve the full inward dotted focus halo on
+    /// header text"): the halo reaches its full stroke
+    /// width (ring + 2 * halo, 4 pt at the defaults) plus,
+    /// for a dotted ring, the style's extra inset inward
+    /// from the edge. Reserve that clearance on all four
+    /// sides without changing the normal solid-ring
+    /// padding (6 horizontal / 4 vertical) or smaller
+    /// explicit caller overrides, which stay the caller's
+    /// choice via `sanitizedHeaderPadding`. Retro OS is
+    /// dotted with a 2 pt extra inset, so its vertical
+    /// padding rises 4 -> 6 while horizontal stays 6;
+    /// a solid ring ignores the extra inset entirely.
+    /// A non-finite or negative extra inset sanitises to
+    /// 0 (Android `coerceAtLeast(0.dp)`), and ring/halo
+    /// widths go through `totalStrokeWidth` sanitisation.
+    /// Leading/trailing symmetric, so RTL needs no arm.
+    /// UNVERIFIED-ON-APPLE.
+    static func focusableHeaderContentPadding(
+        style: HeaderFocusRingStyle,
+        extraInsetPt: CGFloat,
+        ringWidth: Double = defaultRingWidth,
+        haloWidth: Double = defaultHaloWidth
+    ) -> (horizontal: CGFloat, vertical: CGFloat) {
+        let extra: CGFloat = style == .dotted
+            && extraInsetPt.isFinite && extraInsetPt > 0
+            ? extraInsetPt : 0
+        let clearance = CGFloat(totalStrokeWidth(
+            ringWidth: ringWidth, haloWidth: haloWidth
+        )) + extra
+        return (
+            horizontal: max(
+                focusableHeaderHorizontalPadding, clearance),
+            vertical: max(
+                focusableHeaderVerticalPadding, clearance)
+        )
+    }
 }
 
 /// Draws the two-colour ring as an inset overlay when the caller
