@@ -56,6 +56,7 @@ enum DockedWorldTool: Equatable, CaseIterable {
     case poser
     case bodyShape
     case buildStudio
+    case terrainSculpt
     case toolsMenu
     case ao
     case voiceMixer
@@ -67,7 +68,8 @@ enum DockedWorldTool: Equatable, CaseIterable {
     var hostKind: DockedHostKind {
         switch self {
         case .quickPrefs, .cameraControls, .phototools, .eepEditor,
-             .poser, .bodyShape, .buildStudio, .ao, .animationExplorer:
+             .poser, .bodyShape, .buildStudio, .terrainSculpt,
+             .ao, .animationExplorer:
             return .dockedViewport
         case .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl,
              .avatarHealth:
@@ -544,5 +546,39 @@ extension DockedViewportPolicy {
         (!previousOverlayOpen && overlayOpen)
             || (previousViewportFocused && !viewportFocused)
             || (!previousTextInputFocused && textInputFocused)
+    }
+}
+
+// MARK: - Cycle 1107: terrain sculpt docks
+//
+// Android 4f80484a pins TERRAIN_SCULPT in the
+// DOCKED_VIEWPORT set (DesktopMousePipelineTest
+// dockedViewportToolsAndCamControlsReleasePointerCapture:
+// QUICK_PREFS/AO/PHOTOTOOLS/EEP_EDITOR/POSER/PLACES/
+// BODY_SHAPE/OUTFITS/ANIMATION_EXPLORER/BUILD_STUDIO/
+// TERRAIN_SCULPT/SCRIPT_DEBUG; camera controls are a
+// separate flag there, a tool case here). iOS had no
+// terrainSculpt case at all, so the tool could only
+// mount modal or not at all. Terrain sculpting is a
+// live-preview tool: in iOS parameters (touch,
+// single-window, safe areas, scene lifecycle) it docks
+// non-modally over the live viewport like buildStudio --
+// no scrim, preview live, touch joystick and hardware
+// locomotion ungated, collapse detents as for any docked
+// tool. PLACES/OUTFITS/SCRIPT_DEBUG have no iOS
+// DockedWorldTool cases yet and are NOT claimed here;
+// they stay owed host work, disclosed in
+// docs/MIRROR-CYCLE-1107.md.
+
+extension DockedWorldTool {
+    /// Exact docked set, pinned like Android's test so a
+    /// tool cannot silently drift modal (or docked).
+    static var dockedViewportTools: Set<DockedWorldTool> {
+        Set(allCases.filter { $0.hostKind == .dockedViewport })
+    }
+
+    /// Exact modal set (complement of the docked set).
+    static var modalSheetTools: Set<DockedWorldTool> {
+        Set(allCases.filter { $0.hostKind == .modalSheet })
     }
 }

@@ -438,4 +438,39 @@ final class DockedViewportPolicyTests: XCTestCase {
             textInputFocused: false
         ))
     }
+
+    // Cycle 1107: Android 4f80484a TERRAIN_SCULPT docked pin.
+    func testTerrainSculptDocks1107() {
+        XCTAssertEqual(DockedWorldTool.terrainSculpt.hostKind, .dockedViewport)
+        XCTAssertFalse(DockedWorldTool.terrainSculpt.presentsScrim)
+        XCTAssertTrue(DockedViewportPolicy.previewRemainsLive(tool: .terrainSculpt))
+        XCTAssertFalse(DockedViewportPolicy.overlayOpen(
+            activeTool: .terrainSculpt, cameraControlsExpanded: false
+        ))
+        let plan = DockedViewportHostPlan.plan(
+            tool: .terrainSculpt, detent: .compact, geometry: plain
+        )
+        XCTAssertFalse(plan.presentsScrim)
+        XCTAssertTrue(plan.viewportRemainsInteractive)
+        XCTAssertEqual(plan.height, 288, accuracy: 0.001)
+    }
+
+    func testDockedAndModalSetsPinned1107() {
+        XCTAssertEqual(DockedWorldTool.dockedViewportTools, [
+            .quickPrefs, .cameraControls, .phototools, .eepEditor,
+            .poser, .bodyShape, .buildStudio, .terrainSculpt,
+            .ao, .animationExplorer,
+        ])
+        XCTAssertEqual(DockedWorldTool.modalSheetTools, [
+            .toolsMenu, .voiceMixer, .rlvaAudit, .lovenseControl,
+            .avatarHealth,
+        ])
+        XCTAssertTrue(DockedWorldTool.dockedViewportTools
+            .isDisjoint(with: DockedWorldTool.modalSheetTools))
+        XCTAssertEqual(
+            DockedWorldTool.dockedViewportTools.count
+                + DockedWorldTool.modalSheetTools.count,
+            DockedWorldTool.allCases.count
+        )
+    }
 }
