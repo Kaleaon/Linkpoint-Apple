@@ -259,6 +259,50 @@ enum FocusRingPolicy {
         }
         return max(layoutCornerSmall, 0)
     }
+
+    /// Android `FOCUSABLE_HEADER_HORIZONTAL_PADDING` /
+    /// `FOCUSABLE_HEADER_VERTICAL_PADDING`: the content
+    /// padding inside a focusable header's ring.
+    static let focusableHeaderHorizontalPadding: CGFloat = 6
+    static let focusableHeaderVerticalPadding: CGFloat = 4
+
+    /// Total heading inset budget per side (mirror cycle
+    /// 1101, Android `2f76d674`): a sheet column already
+    /// applying screen padding must not stack the full
+    /// header padding on top -- at narrow widths that
+    /// crushed the heading text below the sheet inner
+    /// width. The header only gets what remains of the
+    /// 16 pt budget, capped at the default header
+    /// padding and floored at 0. A non-finite screen
+    /// padding means the budget is unknown, so the full
+    /// default header padding applies. iOS parameters:
+    /// whole points, leading/trailing symmetric, safe
+    /// area stays the host sheet's own inset and is not
+    /// counted in this budget.
+    static let headingInsetBudgetPt: CGFloat = 16
+
+    static func headingHorizontalPadding(
+        screenPaddingPt: CGFloat
+    ) -> CGFloat {
+        guard screenPaddingPt.isFinite else {
+            return focusableHeaderHorizontalPadding
+        }
+        return min(
+            max(headingInsetBudgetPt - screenPaddingPt, 0),
+            focusableHeaderHorizontalPadding
+        )
+    }
+
+    /// Sanitises an explicit header content padding:
+    /// non-finite falls back to the supplied default,
+    /// negative clamps to 0.
+    static func sanitizedHeaderPadding(
+        _ padding: CGFloat,
+        default fallback: CGFloat
+    ) -> CGFloat {
+        guard padding.isFinite else { return fallback }
+        return max(padding, 0)
+    }
 }
 
 /// Draws the two-colour ring as an inset overlay when the caller
@@ -335,9 +379,29 @@ extension View {
         shape: ShapeType,
         level: AccessibilityHeadingLevel = .h2,
         ringWidth: Double = FocusRingPolicy.defaultRingWidth,
-        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth,
+        horizontalContentPadding: CGFloat =
+            FocusRingPolicy.focusableHeaderHorizontalPadding,
+        verticalContentPadding: CGFloat =
+            FocusRingPolicy.focusableHeaderVerticalPadding
     ) -> some View {
-        linkpointFocusRing(
+        padding(
+            .horizontal,
+            FocusRingPolicy.sanitizedHeaderPadding(
+                horizontalContentPadding,
+                default: FocusRingPolicy
+                    .focusableHeaderHorizontalPadding
+            )
+        )
+        .padding(
+            .vertical,
+            FocusRingPolicy.sanitizedHeaderPadding(
+                verticalContentPadding,
+                default: FocusRingPolicy
+                    .focusableHeaderVerticalPadding
+            )
+        )
+        .linkpointFocusRing(
             isFocused: isFocused, shape: shape,
             ringWidth: ringWidth, haloWidth: haloWidth
         )
@@ -349,12 +413,18 @@ extension View {
         isFocused: Bool,
         level: AccessibilityHeadingLevel = .h2,
         ringWidth: Double = FocusRingPolicy.defaultRingWidth,
-        haloWidth: Double = FocusRingPolicy.defaultHaloWidth
+        haloWidth: Double = FocusRingPolicy.defaultHaloWidth,
+        horizontalContentPadding: CGFloat =
+            FocusRingPolicy.focusableHeaderHorizontalPadding,
+        verticalContentPadding: CGFloat =
+            FocusRingPolicy.focusableHeaderVerticalPadding
     ) -> some View {
         linkpointFocusableHeader(
             isFocused: isFocused,
             shape: RoundedRectangle(cornerRadius: FocusRingPolicy.defaultCornerRadius),
-            level: level, ringWidth: ringWidth, haloWidth: haloWidth
+            level: level, ringWidth: ringWidth, haloWidth: haloWidth,
+            horizontalContentPadding: horizontalContentPadding,
+            verticalContentPadding: verticalContentPadding
         )
     }
 

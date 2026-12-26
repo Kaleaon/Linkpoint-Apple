@@ -403,4 +403,48 @@ final class FocusRingPolicyTests: XCTestCase {
             0
         )
     }
+
+    func testHeadingHorizontalPaddingBudget() {
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: 0), 6
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: 10), 6
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: 12), 4
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: 16), 0
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: 20), 0
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: -4), 6
+        )
+    }
+
+    func testHeadingHorizontalPaddingSanitisesBadValues() {
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(screenPaddingPt: .nan), 6
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.headingHorizontalPadding(
+                screenPaddingPt: .infinity
+            ), 6
+        )
+        XCTAssertEqual(FocusRingPolicy.headingInsetBudgetPt, 16)
+        XCTAssertEqual(FocusRingPolicy.focusableHeaderHorizontalPadding, 6)
+        XCTAssertEqual(FocusRingPolicy.focusableHeaderVerticalPadding, 4)
+        XCTAssertEqual(
+            FocusRingPolicy.sanitizedHeaderPadding(.nan, default: 6), 6
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.sanitizedHeaderPadding(-2, default: 6), 0
+        )
+        XCTAssertEqual(
+            FocusRingPolicy.sanitizedHeaderPadding(3, default: 6), 3
+        )
+    }
 }
