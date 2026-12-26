@@ -1913,3 +1913,96 @@ final class ThemedHudChipBackgroundPolicyTests: XCTestCase {
         XCTAssertEqual(bg(inactiveAlpha: 2).alpha, 1)
     }
 }
+
+// Session 2030: Liquid Glass chrome HC envelope
+// collapse (Android a4ac5b2a).
+final class LiquidGlassChromeContrastPolicyTests:
+    XCTestCase {
+    private typealias P = LiquidGlassChromeContrastPolicy
+
+    private func grey(_ v: Double) -> LinkpointRGB {
+        LinkpointRGB(red: v, green: v, blue: v)
+    }
+
+    func testFloors() {
+        XCTAssertEqual(P.textFloor(highContrast: true), 7.0)
+        XCTAssertEqual(P.chromeFloor(highContrast: true), 4.5)
+        XCTAssertEqual(P.textFloor(highContrast: false), 4.5)
+        XCTAssertEqual(P.chromeFloor(highContrast: false), 3.0)
+    }
+
+    func testHighContrastEnvelopeCollapsesToOpaqueBase() {
+        let base = grey(0.12)
+        XCTAssertEqual(
+            P.envelope(
+                surfaceContainerHigh: base,
+                hostEnvelope: [.white, .black, grey(0.5)],
+                highContrast: true),
+            [base])
+    }
+
+    func testStandardEnvelopeIsBaseThenHostOrder() {
+        let base = grey(0.12)
+        XCTAssertEqual(
+            P.envelope(
+                surfaceContainerHigh: base,
+                hostEnvelope: [grey(0.3), grey(0.2)],
+                highContrast: false),
+            [base, grey(0.3), grey(0.2)])
+        // Empty host envelope still yields the opaque
+        // base: ensures never pass vacuously.
+        XCTAssertEqual(
+            P.envelope(
+                surfaceContainerHigh: base,
+                hostEnvelope: [], highContrast: false),
+            [base])
+    }
+
+    func testHighContrastResolveMeetsFloorsDespiteHostileEnvelope() {
+        let base = grey(0.12)
+        let tokens = P.resolve(
+            onSurface: grey(0.55),
+            onSurfaceVariant: grey(0.5),
+            primary: LinkpointRGB(
+                red: 0.3, green: 0.45, blue: 0.8),
+            outlineVariant: grey(0.4),
+            surfaceContainerHigh: base,
+            primaryContainer: grey(0.2),
+            hostEnvelope: [.white, .black],
+            highContrast: true)
+        for fg in [tokens.foreground,
+                   tokens.secondaryForeground,
+                   tokens.accentForeground] {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(fg, base),
+                7.0 - 0.001)
+        }
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                tokens.rimBorder, base),
+            4.5 - 0.001)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                tokens.activePillBorder, grey(0.2)),
+            4.5 - 0.001)
+    }
+
+    func testStandardResolveMeetsAaFloorsOnBase() {
+        let base = grey(0.12)
+        let tokens = P.resolve(
+            onSurface: grey(0.55),
+            onSurfaceVariant: grey(0.5),
+            primary: grey(0.6),
+            outlineVariant: grey(0.4),
+            surfaceContainerHigh: base,
+            primaryContainer: grey(0.2),
+            hostEnvelope: [],
+            highContrast: false)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                tokens.foreground, base), 4.5 - 0.001)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                tokens.rimBorder, base), 3.0 - 0.001)
+    }
+}

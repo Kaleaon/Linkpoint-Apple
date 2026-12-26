@@ -4101,3 +4101,109 @@ enum ThemedHudChipBackgroundPolicy {
             alpha: alpha)
     }
 }
+
+// MARK: - Liquid Glass chrome high-contrast envelope
+// (session 2030, Android a4ac5b2a)
+//
+// Android resolveLiquidGlassChromeTokens
+// (ResolvedLiquidGlassChromeTokens.kt): the five
+// liquidGlass* chrome tokens ensure against a composite
+// envelope (opaque surfaceContainerHigh + frosted card
+// envelope + section/rail/top-bar/dock tint envelopes).
+// In high contrast the envelope COLLAPSES to opaque
+// surfaceContainerHigh alone, so all five tokens meet
+// the elevated floors (text 7.0 / chrome 4.5) across
+// every palette; resolving the raised floors against
+// the full translucent envelope could fall back to a
+// worse extreme (the a5f1b0d6 bug class).
+//
+// iOS has no liquid-glass tint/composite-envelope
+// producer yet, so the host passes its built envelope
+// in; this seam owns the collapse rule, the floors,
+// and the five ensures. The host envelope is ignored
+// wholesale in high contrast -- never merged, never
+// sampled. Active-pill border ensures against opaque
+// primaryContainer in both modes (Android verbatim).
+// UNVERIFIED-ON-APPLE.
+
+enum LiquidGlassChromeContrastPolicy {
+    struct Tokens: Equatable {
+        let foreground: LinkpointRGB
+        let secondaryForeground: LinkpointRGB
+        let accentForeground: LinkpointRGB
+        let rimBorder: LinkpointRGB
+        let activePillBorder: LinkpointRGB
+    }
+
+    static func textFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagAAAText
+            : ColorContrast.wcagAAText
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagHighContrastChrome
+            : ColorContrast.wcagAAChrome
+    }
+
+    /// The envelope the five tokens ensure against.
+    /// High contrast: opaque `surfaceContainerHigh`
+    /// only. Otherwise the opaque base first, then the
+    /// host-built frosted/tint envelope in host order.
+    /// Never empty, so an ensure can never vacuously
+    /// pass against no backdrop.
+    static func envelope(
+        surfaceContainerHigh: LinkpointRGB,
+        hostEnvelope: [LinkpointRGB],
+        highContrast: Bool
+    ) -> [LinkpointRGB] {
+        if highContrast {
+            return [surfaceContainerHigh]
+        }
+        return [surfaceContainerHigh] + hostEnvelope
+    }
+
+    static func resolve(
+        onSurface: LinkpointRGB,
+        onSurfaceVariant: LinkpointRGB,
+        primary: LinkpointRGB,
+        outlineVariant: LinkpointRGB,
+        surfaceContainerHigh: LinkpointRGB,
+        primaryContainer: LinkpointRGB,
+        hostEnvelope: [LinkpointRGB],
+        highContrast: Bool
+    ) -> Tokens {
+        let backdrops = envelope(
+            surfaceContainerHigh: surfaceContainerHigh,
+            hostEnvelope: hostEnvelope,
+            highContrast: highContrast)
+        let text = textFloor(highContrast: highContrast)
+        let chrome = chromeFloor(
+            highContrast: highContrast)
+        return Tokens(
+            foreground:
+                ColorContrast.ensureMinContrastAgainstAll(
+                    onSurface, backgrounds: backdrops,
+                    minRatio: text),
+            secondaryForeground:
+                ColorContrast.ensureMinContrastAgainstAll(
+                    onSurfaceVariant,
+                    backgrounds: backdrops,
+                    minRatio: text),
+            accentForeground:
+                ColorContrast.ensureMinContrastAgainstAll(
+                    primary, backgrounds: backdrops,
+                    minRatio: text),
+            rimBorder:
+                ColorContrast.ensureMinContrastAgainstAll(
+                    outlineVariant,
+                    backgrounds: backdrops,
+                    minRatio: chrome),
+            activePillBorder:
+                ColorContrast.ensureMinContrast(
+                    fg: outlineVariant,
+                    bg: primaryContainer,
+                    minRatio: chrome))
+    }
+}
