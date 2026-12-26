@@ -3320,3 +3320,60 @@ final class SegmentedBarRemainderS2023Tests: XCTestCase {
         }
     }
 }
+
+// Session 2024: rule-rail compact tab separation
+// floor (Android 94e72894 numbers verbatim).
+final class RuleRailCompactTabTopPaddingTests: XCTestCase {
+    private typealias P = DensityTokenPolicy
+
+    func testRuleRailMicroSpacingFloorsAtFour() {
+        // rule_rail microSpacing is 2; the tab stripe
+        // must clear the double rule by >=3.5, floored
+        // at exactly 4.
+        XCTAssertEqual(
+            P.ruleRailCompactTabTopPaddingPt(
+                microSpacingPt: 2), 4)
+        XCTAssertEqual(
+            P.ruleRailCompactTabTopPaddingPt(
+                forLayoutKey: "rule_rail"), 4)
+        XCTAssertEqual(
+            P.ruleRailCompactTabTopPaddingPt(
+                forLayoutKey: "rule_rail",
+                compactDensityEnabled: true), 4)
+    }
+
+    func testLargerMicroSpacingUnchanged() {
+        XCTAssertEqual(
+            P.ruleRailCompactTabTopPaddingPt(
+                microSpacingPt: 4), 4)
+        XCTAssertEqual(
+            P.ruleRailCompactTabTopPaddingPt(
+                microSpacingPt: 6), 6)
+    }
+
+    func testOtherPacksAndUnknownAreNil() {
+        // The Android floor lives in RuleAndRailShell
+        // only; other packs keep their own shell
+        // padding, never a guessed verdict here.
+        for key in ["press", "brutalist", "compact",
+                    "polished"] {
+            XCTAssertNil(
+                P.ruleRailCompactTabTopPaddingPt(
+                    forLayoutKey: key), key)
+        }
+        XCTAssertNil(P.ruleRailCompactTabTopPaddingPt(
+            forLayoutKey: "nope"))
+        XCTAssertNil(P.ruleRailCompactTabTopPaddingPt(
+            forLayoutKey: nil))
+        XCTAssertNil(P.ruleRailCompactTabTopPaddingPt(
+            forLayoutKey: "  "))
+    }
+
+    func testGarbageMicroSpacingResolvesToFloor() {
+        for bad in [Double.nan, .infinity, -2, 0] {
+            XCTAssertEqual(
+                P.ruleRailCompactTabTopPaddingPt(
+                    microSpacingPt: bad), 4)
+        }
+    }
+}

@@ -3579,6 +3579,44 @@ extension DensityTokenPolicy {
         }
         return tokens.sectionSpacingPt
     }
+
+    // Session 2024: Android 94e72894 floors the
+    // rule-rail compact bottom tab bar's top content
+    // padding at 4 dp. It was the pack microSpacing
+    // (2 for rule_rail), leaving the active tab only
+    // 2 dp below the DOUBLE_EDITORIAL double rule
+    // against a >=3.5 dp separation contract; packs
+    // with larger microSpacing are unchanged. iOS
+    // rule_rail currently falls through to
+    // DefaultTabShellView (dock items already pad
+    // 4 pt vertically, no double-rule host yet), so
+    // this is the seam that host consumes. The floor
+    // is rule-rail-shell-specific on Android, not a
+    // generic compact-nav rule: the keyed form
+    // returns nil for every other pack rather than
+    // guessing their shell padding.
+    // UNVERIFIED-ON-APPLE.
+    static func ruleRailCompactTabTopPaddingPt(
+        microSpacingPt: Double
+    ) -> Double {
+        let micro = microSpacingPt.isFinite
+            ? max(microSpacingPt, 0) : 0
+        return max(micro, 4)
+    }
+
+    static func ruleRailCompactTabTopPaddingPt(
+        forLayoutKey key: String?,
+        compactDensityEnabled: Bool = false
+    ) -> Double? {
+        guard resolvedLayoutKey(key) == "rule_rail",
+              let tokens = tokens(
+                forLayoutKey: key,
+                compactDensityEnabled:
+                    compactDensityEnabled)
+        else { return nil }
+        return ruleRailCompactTabTopPaddingPt(
+            microSpacingPt: tokens.microSpacingPt)
+    }
 }
 
 extension PhototoolsPinnedFooterPolicy {
