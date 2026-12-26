@@ -224,6 +224,36 @@ enum GroupRowAccessibilityPolicy {
         return "\(p)_\(id)"
     }
 
+    /// Session 1972 (iOS): composite contact
+    /// identifier `<prefix>_<entryId>_<suffix>`
+    /// (Android 00f13465 contactIdTestTag suffix
+    /// arm, contact_set_badge_<id>_<set>). A
+    /// nil/blank contact omits the whole
+    /// identifier, suffix included; a real entry
+    /// (composed friend-/local- id, bare UUID, or
+    /// legacy non-UUID key) keeps its exact
+    /// composite. A blank suffix yields nil
+    /// rather than a trailing underscore (iOS
+    /// sanitisation, as the person composite;
+    /// Android appends verbatim). No host yet:
+    /// ContactSetBadgesRow is one combined
+    /// accessibility element with no person id,
+    /// so per-badge identifiers would not
+    /// surface -- the host is not faked.
+    static func contactIdentifier(
+        prefix: String,
+        entryId: String,
+        suffix: String
+    ) -> String? {
+        let s = suffix.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !s.isEmpty,
+            let base = contactIdentifier(
+                prefix: prefix, entryId: entryId)
+        else { return nil }
+        return "\(base)_\(s)"
+    }
+
     /// Mirror cycle 1070 (iOS): non-person entity
     /// rows (Experience row) share the same nil-UUID
     /// core; this spelling keeps them from reading

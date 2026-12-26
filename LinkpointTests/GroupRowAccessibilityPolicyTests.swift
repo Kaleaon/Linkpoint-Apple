@@ -453,4 +453,39 @@ final class GroupRowAccessibilityPolicyTests: XCTestCase {
                 "\(prefix)_\(composite)", prefix)
         }
     }
+
+    // Session 1972: Android 00f13465 nil-string
+    // contact ids + composite badge arm.
+    func testContactCompositeIdentifier1972() {
+        let nilId = "00000000-0000-0000-0000-000000000000"
+        let real = "123e4567-e89b-12d3-a456-426614174000"
+        typealias P = GroupRowAccessibilityPolicy
+        // Nil/blank contact omits the whole tag,
+        // suffix included, in every id spelling.
+        for entry in [nilId, "friend-" + nilId,
+                      "local-" + nilId.uppercased(),
+                      "", "  "] {
+            XCTAssertNil(P.contactIdentifier(
+                prefix: "contact_set_badge",
+                entryId: entry, suffix: "set-1"), entry)
+        }
+        // Real entries keep the exact composite,
+        // composition and legacy keys included.
+        XCTAssertEqual(P.contactIdentifier(
+            prefix: "contact_set_badge",
+            entryId: "friend-" + real, suffix: "set-1"),
+            "contact_set_badge_friend-" + real + "_set-1")
+        XCTAssertEqual(P.contactIdentifier(
+            prefix: "contact_set_badge",
+            entryId: real, suffix: "set-1"),
+            "contact_set_badge_" + real + "_set-1")
+        XCTAssertEqual(P.contactIdentifier(
+            prefix: "contact_set_badge",
+            entryId: "legacy-key", suffix: "set-1"),
+            "contact_set_badge_legacy-key_set-1")
+        // Blank suffix: nil, no trailing underscore.
+        XCTAssertNil(P.contactIdentifier(
+            prefix: "contact_set_badge",
+            entryId: real, suffix: "  "))
+    }
 }
