@@ -86,3 +86,168 @@ final class LocalizedMessageTests: XCTestCase {
         )
     }
 }
+
+
+/// Session 2016: Android `classifyRawErrorMessageResId` /
+/// `toUserFacingError` (10fd2b2e) category parity — order,
+/// capability arms, HTTP-status pattern, and fallback rules.
+final class UserFacingErrorClassifierTests: XCTestCase {
+    private func category(
+        _ raw: String?
+    ) -> UserFacingErrorCategory {
+        UserFacingErrorClassifier.category(rawMessage: raw)
+    }
+
+    func testTimeoutArms() {
+        XCTAssertEqual(category("Request timed out"), .timeout)
+        XCTAssertEqual(category("TIMEOUT after 30s"), .timeout)
+    }
+
+    func testNotConnectedArms() {
+        XCTAssertEqual(category("Not connected"), .notConnected)
+        XCTAssertEqual(category("session disconnected"), .notConnected)
+    }
+
+    func testCapabilityArms() {
+        XCTAssertEqual(
+            category("no capability for FetchInventoryDescendents2"),
+            .capabilityUnavailable
+        )
+        XCTAssertEqual(
+            category("Capability unavailable"), .capabilityUnavailable
+        )
+        XCTAssertEqual(
+            category("capability not available"),
+            .capabilityUnavailable
+        )
+        XCTAssertEqual(
+            category("missing capability"), .capabilityUnavailable
+        )
+        XCTAssertEqual(
+            category("Missing ScriptResourceSummary"),
+            .capabilityUnavailable
+        )
+        XCTAssertEqual(
+            category("ScriptResourceDetails failed"),
+            .capabilityUnavailable
+        )
+        XCTAssertEqual(
+            category("FetchLibDescendents2 error"),
+            .capabilityUnavailable
+        )
+        // Bare "capability" without an availability arm falls back.
+        XCTAssertEqual(category("capability granted"), .fallback)
+    }
+
+    func testServerArms() {
+        XCTAssertEqual(
+            category("HTTP 503 from grid"), .serverRequestFailed
+        )
+        XCTAssertEqual(
+            category("status: 404"), .serverRequestFailed
+        )
+        XCTAssertEqual(
+            category("status=500"), .serverRequestFailed
+        )
+        XCTAssertEqual(
+            category("byte limit exceeded"), .serverRequestFailed
+        )
+        XCTAssertEqual(
+            category("empty response"), .serverRequestFailed
+        )
+        XCTAssertEqual(
+            category("unrecognized reply"), .serverRequestFailed
+        )
+        // 2xx/3xx and bare numbers are not status errors.
+        XCTAssertEqual(category("HTTP 200 ok"), .fallback)
+        XCTAssertEqual(category("error 503"), .fallback)
+    }
+
+    func testOfflineArms() {
+        XCTAssertEqual(
+            category("Unable to resolve host"), .offline
+        )
+        XCTAssertEqual(
+            category("Network is unreachable"), .offline
+        )
+        XCTAssertEqual(category("Connection refused"), .offline)
+        XCTAssertEqual(category("connection reset by peer"), .offline)
+        XCTAssertEqual(category("No route to host"), .offline)
+    }
+
+    func testCategoryOrderMatchesAndroid() {
+        // Timeout is checked before offline/server arms.
+        XCTAssertEqual(
+            category("timeout: connection refused"), .timeout
+        )
+        // Not-connected before capability.
+        XCTAssertEqual(
+            category("disconnected, capability unavailable"),
+            .notConnected
+        )
+    }
+
+    func testFallbackForNilBlankAndUnknown() {
+        XCTAssertEqual(category(nil), .fallback)
+        XCTAssertEqual(category("   "), .fallback)
+        XCTAssertEqual(category("something else broke"), .fallback)
+        XCTAssertEqual(
+            UserFacingErrorClassifier.messageKey(
+                rawMessage: nil, fallbackKey: "material_editor_load_failed"
+            ),
+            "material_editor_load_failed"
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.messageKey(
+                rawMessage: "HTTP 502",
+                fallbackKey: "material_editor_load_failed"
+            ),
+            "core_error_server_request_failed"
+        )
+    }
+
+    func testResolveLiteralFallbackRules() {
+        XCTAssertEqual(
+            UserFacingErrorClassifier.resolve(
+                rawMessage: "timed out", fallbackMessage: "Load failed"
+            ),
+            .catalogKey("core_error_timeout")
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.resolve(
+                rawMessage: "???", fallbackMessage: "Load failed"
+            ),
+            .literal("Load failed")
+        )
+        XCTAssertEqual(
+            UserFacingErrorClassifier.resolve(
+                rawMessage: "???", fallbackMessage: "  "
+            ),
+            .catalogKey("core_error_generic")
+        )
+    }
+
+    func testMessageKeysMatchAndroidResourceNames() {
+        XCTAssertEqual(
+            UserFacingErrorCategory.timeout.messageKey,
+            "core_error_timeout"
+        )
+        XCTAssertEqual(
+            UserFacingErrorCategory.notConnected.messageKey,
+            "core_notice_not_connected"
+        )
+        XCTAssertEqual(
+            UserFacingErrorCategory.capabilityUnavailable.messageKey,
+            "core_error_capability_unavailable"
+        )
+        XCTAssertEqual(
+            UserFacingErrorCategory.serverRequestFailed.messageKey,
+            "core_error_server_request_failed"
+        )
+        XCTAssertEqual(
+            UserFacingErrorCategory.offline.messageKey,
+            "core_error_offline"
+        )
+        XCTAssertNil(UserFacingErrorCategory.fallback.messageKey)
+    }
+}
