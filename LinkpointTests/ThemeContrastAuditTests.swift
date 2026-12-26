@@ -1703,3 +1703,87 @@ final class ThemedTabRowButtonContrastPolicyTests: XCTestCase {
         }
     }
 }
+
+final class ThemedSurfaceBackdropRimPolicyTests: XCTestCase {
+    private typealias P = ThemedSurfaceBackdropRimPolicy
+    private let white = LinkpointRGB(red: 1, green: 1, blue: 1)
+    private let black = LinkpointRGB(red: 0, green: 0, blue: 0)
+    // ~3.5:1 on white: clears AA chrome, fails HC chrome.
+    private let lightGrey = LinkpointRGB(red: 0.55, green: 0.55, blue: 0.55)
+
+    func testNonFrostedRimKeepsAaColourButRaisesInHighContrast() {
+        let aa = P.defaultRimBorderColor(
+            isFrosted: false, outlineVariant: lightGrey,
+            contrastRef: white, frostedEnvelope: [],
+            highContrast: false)
+        XCTAssertEqual(aa, lightGrey)
+        let hc = P.defaultRimBorderColor(
+            isFrosted: false, outlineVariant: lightGrey,
+            contrastRef: white, frostedEnvelope: [],
+            highContrast: true)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(hc, white), 4.5)
+    }
+
+    func testFrostedRimClearsChromeFloorAgainstWholeEnvelope() {
+        let envelope = [white, LinkpointRGB(red: 0.9, green: 0.9, blue: 0.9)]
+        let hc = P.defaultRimBorderColor(
+            isFrosted: true, outlineVariant: lightGrey,
+            contrastRef: white, frostedEnvelope: envelope,
+            highContrast: true)
+        for bg in [white] + envelope {
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(hc, bg), 4.5)
+        }
+        // AA frosted still ensures at 3.0, not unfloored.
+        let aa = P.defaultRimBorderColor(
+            isFrosted: true, outlineVariant: white,
+            contrastRef: white, frostedEnvelope: envelope,
+            highContrast: false)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(aa, white), 3.0)
+    }
+
+    func testCallerBorderRoutesToRimOnlyOnFrostedShader() {
+        let routed = P.rim(
+            isFrostedShader: true, callerBorderPresent: true,
+            callerSolidColor: black, callerBorderWidthPt: 2.5,
+            defaultColor: lightGrey)
+        XCTAssertEqual(routed.color, black)
+        XCTAssertEqual(routed.widthPt, 2.5)
+        XCTAssertTrue(routed.suppressSurfaceBorder)
+        let plain = P.rim(
+            isFrostedShader: false, callerBorderPresent: true,
+            callerSolidColor: black, callerBorderWidthPt: 2.5,
+            defaultColor: lightGrey)
+        XCTAssertEqual(plain.color, lightGrey)
+        XCTAssertEqual(plain.widthPt, 1)
+        XCTAssertFalse(plain.suppressSurfaceBorder)
+    }
+
+    func testFrostedNoCallerSuppressesAndNonSolidDoesNot() {
+        let none = P.rim(
+            isFrostedShader: true, callerBorderPresent: false,
+            callerSolidColor: nil, callerBorderWidthPt: nil,
+            defaultColor: lightGrey)
+        XCTAssertEqual(none.color, lightGrey)
+        XCTAssertEqual(none.widthPt, 1)
+        XCTAssertTrue(none.suppressSurfaceBorder)
+        let gradient = P.rim(
+            isFrostedShader: true, callerBorderPresent: true,
+            callerSolidColor: nil, callerBorderWidthPt: 3,
+            defaultColor: lightGrey)
+        XCTAssertEqual(gradient.color, lightGrey)
+        XCTAssertFalse(gradient.suppressSurfaceBorder)
+    }
+
+    func testGarbageCallerWidthFallsBackToOnePoint() {
+        for bad in [Double.nan, .infinity, 0.0, -2.0] {
+            let rim = P.rim(
+                isFrostedShader: true, callerBorderPresent: true,
+                callerSolidColor: black, callerBorderWidthPt: bad,
+                defaultColor: lightGrey)
+            XCTAssertEqual(rim.widthPt, 1)
+        }
+    }
+}

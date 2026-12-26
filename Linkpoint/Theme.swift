@@ -3840,3 +3840,88 @@ enum ThemedTabRowButtonContrastPolicy {
             minRatio: textFloor(highContrast: highContrast))
     }
 }
+
+// MARK: - Themed surface backdrop rim (s2027)
+
+/// Android 5439c43c: `resolveThemedSurfaceBackdropPolicy`
+/// hardcoded WCAG AA chrome (3.0) for the frosted rim border;
+/// it now takes `highContrast` and uses
+/// `chromeFloor(highContrast)` (4.5 in HC) at both rim sites,
+/// with both in-file callers passing `look.highContrast`.
+/// iOS had no backdrop-rim seam at all (search backdropRim /
+/// surfaceBackdrop: 0), so a frosted card/surface host had
+/// nowhere to get an HC-correct rim. This is that seam, in
+/// iOS parameters: single-window surface inside the safe
+/// area, touch host, `highContrast` fed from Increase
+/// Contrast, Reduce Transparency / glass-effects gating and
+/// the liquid-glass composite envelope supplied by the host
+/// (iOS has no liquidGlassTint/envelope producer yet; the
+/// host concatenates contrastRef + envelope exactly as
+/// Android builds its background list). Caller-border
+/// routing mirrors Android: on a frosted shader surface a
+/// solid caller border becomes the rim (colour + width) and
+/// the surface border is suppressed; a non-solid caller
+/// border is not routed and not suppressed. Width is
+/// sanitised (non-finite / non-positive -> 1 pt default).
+/// UNVERIFIED-ON-APPLE.
+enum ThemedSurfaceBackdropRimPolicy {
+    struct Rim: Equatable {
+        let color: LinkpointRGB
+        let widthPt: Double
+        let suppressSurfaceBorder: Bool
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        FrostedRadialPieContrastPolicy.chromeFloor(
+            highContrast: highContrast)
+    }
+
+    /// Android `defaultFrostedRimBorderColor`: frosted
+    /// ensures `outlineVariant` against contrastRef plus
+    /// the whole composite envelope; every other treatment
+    /// ensures against contrastRef alone. Both at the
+    /// chrome floor, never hardcoded AA.
+    static func defaultRimBorderColor(
+        isFrosted: Bool,
+        outlineVariant: LinkpointRGB,
+        contrastRef: LinkpointRGB,
+        frostedEnvelope: [LinkpointRGB],
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        let floor = chromeFloor(highContrast: highContrast)
+        if isFrosted {
+            return ColorContrast.ensureMinContrastAgainstAll(
+                outlineVariant,
+                backgrounds: [contrastRef] + frostedEnvelope,
+                minRatio: floor)
+        }
+        return ColorContrast.ensureMinContrast(
+            fg: outlineVariant, bg: contrastRef, minRatio: floor)
+    }
+
+    /// Android rim routing (`routeCallerBorderToFrostedRim`
+    /// + the frosted arms of `surfaceBorder`).
+    static func rim(
+        isFrostedShader: Bool,
+        callerBorderPresent: Bool,
+        callerSolidColor: LinkpointRGB?,
+        callerBorderWidthPt: Double?,
+        defaultColor: LinkpointRGB
+    ) -> Rim {
+        let routed = isFrostedShader && callerBorderPresent
+            && callerSolidColor != nil
+        let suppress = isFrostedShader
+            && (!callerBorderPresent || callerSolidColor != nil)
+        let width: Double
+        if routed, let callerBorderWidthPt,
+           callerBorderWidthPt.isFinite, callerBorderWidthPt > 0 {
+            width = callerBorderWidthPt
+        } else {
+            width = 1
+        }
+        return Rim(
+            color: routed ? callerSolidColor! : defaultColor,
+            widthPt: width,
+            suppressSurfaceBorder: suppress)
+    }
+}
