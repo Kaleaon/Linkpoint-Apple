@@ -975,4 +975,26 @@ final class DocumentPickerFailurePolicyTests: XCTestCase {
             DocumentPickerFailurePolicy
                 .outcome(for: error), .failed)
     }
+
+    // s1996: the same policy governs fileExporter
+    // save panels — cancel silent, write failures
+    // surface the host export-failed status.
+    func testExportCancelSilentWriteFailureSurfaces() {
+        let cancel = DocumentPickerFailurePolicy
+            .outcome(for: CocoaError(.userCancelled))
+        XCTAssertEqual(cancel, .cancelled)
+        XCTAssertFalse(
+            DocumentPickerFailurePolicy
+                .shouldSurfaceError(for: cancel))
+        for code in [CocoaError.Code.fileWriteOutOfSpace,
+                     .fileWriteNoPermission,
+                     .fileWriteVolumeReadOnly] {
+            let outcome = DocumentPickerFailurePolicy
+                .outcome(for: CocoaError(code))
+            XCTAssertEqual(outcome, .failed)
+            XCTAssertTrue(
+                DocumentPickerFailurePolicy
+                    .shouldSurfaceError(for: outcome))
+        }
+    }
 }

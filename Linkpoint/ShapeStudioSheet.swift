@@ -652,6 +652,14 @@ struct ShapeStudioSheet: View {
             case .success:
                 xmlExportError = nil
             case .failure(let error):
+                // s1996: save-panel cancel leaves any
+                // prior export error untouched.
+                guard DocumentPickerFailurePolicy
+                    .shouldSurfaceError(
+                        for: DocumentPickerFailurePolicy
+                            .outcome(for: error)
+                    )
+                else { break }
                 xmlExportError = AppearanceXmlLabels
                     .exportFailed(
                         reason: error.localizedDescription,

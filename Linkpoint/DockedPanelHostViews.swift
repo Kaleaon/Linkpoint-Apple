@@ -2656,6 +2656,14 @@ struct DockedPoserPanelHost: View {
             case .success:
                 statusMessage = L10n.Shell.Docked.poserExportAnimSuccess.localized(in: locale)
             case .failure(let error):
+                // s1996: save-panel cancel is silent;
+                // only a real write failure surfaces.
+                guard DocumentPickerFailurePolicy
+                    .shouldSurfaceError(
+                        for: DocumentPickerFailurePolicy
+                            .outcome(for: error)
+                    )
+                else { break }
                 statusMessage = error.localizedDescription
             }
         }

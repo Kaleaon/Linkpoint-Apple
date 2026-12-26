@@ -113,6 +113,14 @@ struct CustomThemeStudioView: View {
                 errorMessage = nil
                 statusMessage = L10n.Shell.Appearance.statusExported.localized(in: locale)
             case let .failure(error):
+                // s1996: save-panel cancel leaves both
+                // status and error untouched.
+                guard DocumentPickerFailurePolicy
+                    .shouldSurfaceError(
+                        for: DocumentPickerFailurePolicy
+                            .outcome(for: error)
+                    )
+                else { break }
                 statusMessage = nil
                 errorMessage = L10n.Shell.Appearance.errorExportFailed.formatted(
                     in: locale,

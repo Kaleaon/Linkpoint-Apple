@@ -118,6 +118,13 @@
                     statusIsError = false
                     statusBanner = L10n.Shell.AutoReplace.exportSuccess.localized(in: locale)
                 case .failure(let error):
+                    // s1996: save-panel cancel is silent.
+                    guard DocumentPickerFailurePolicy
+                        .shouldSurfaceError(
+                            for: DocumentPickerFailurePolicy
+                                .outcome(for: error)
+                        )
+                    else { break }
                     statusIsError = true
                     statusBanner = L10n.Shell.AutoReplace.exportFailed.formatted(
                         in: locale,

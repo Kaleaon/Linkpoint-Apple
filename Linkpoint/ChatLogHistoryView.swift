@@ -263,6 +263,14 @@ struct ChatLogHistoryView: View {
             case .success:
                 statusMessage = L10n.Shell.Typed.Status.chatLogsSavedCount.formatted(in: locale, ["count": "\(cachedFilteredChronological.count)"])
             case .failure(let error):
+                // s1996: cancelling the save panel is a
+                // silent no-op, never an export failure.
+                guard DocumentPickerFailurePolicy
+                    .shouldSurfaceError(
+                        for: DocumentPickerFailurePolicy
+                            .outcome(for: error)
+                    )
+                else { break }
                 statusMessage = L10n.Shell.Typed.Status.chatLogsExportFailed.formatted(in: locale, ["error": error.localizedDescription])
             }
         }

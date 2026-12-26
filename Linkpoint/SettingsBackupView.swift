@@ -102,6 +102,14 @@ struct SettingsBackupView: View {
                 statusIsError = false
                 statusBanner = L10n.Shell.Backup.exportSuccess.localized(in: locale)
             case let .failure(error):
+                // s1996: save-panel cancel leaves the
+                // prior banner untouched (c1095 policy).
+                guard DocumentPickerFailurePolicy
+                    .shouldSurfaceError(
+                        for: DocumentPickerFailurePolicy
+                            .outcome(for: error)
+                    )
+                else { break }
                 statusIsError = true
                 statusBanner = L10n.Shell.Backup.exportFailed.formatted(
                     in: locale,

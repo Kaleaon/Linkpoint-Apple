@@ -47,7 +47,10 @@ import UniformTypeIdentifiers
 /// presentation, so the distinction arrives in the
 /// completion `Result`: `CocoaError.userCancelled` is
 /// the cancel arm, every other failure is the
-/// unavailable/failed arm. iOS parameters: single-window
+/// unavailable/failed arm. The same classification
+/// governs `fileExporter` save panels (s1996): cancel
+/// is silent there too, only a real write failure
+/// surfaces the host's export-failed status. iOS parameters: single-window
 /// sheet presentation, pending state is host-owned and
 /// cleared on either arm, no macOS open-panel semantics.
 enum DocumentPickerFailurePolicy {
@@ -2321,14 +2324,18 @@ struct UploadReceiptsCard: View {
         }
     }
 
-    private func reportPickerFailure(_ error: Error, onError: (String) -> Void) {
+    private func reportPickerFailure(
+        _ error: Error,
+        onError: (String) -> Void,
+        message: String = "Could not read selected files"
+    ) {
         guard DocumentPickerFailurePolicy
             .shouldSurfaceError(
                 for: DocumentPickerFailurePolicy
                     .outcome(for: error)
             )
         else { return }
-        onError("Could not read selected files: \(error.localizedDescription)")
+        onError("\(message): \(error.localizedDescription)")
     }
 
     struct PhotoPickerView: View {
@@ -2418,7 +2425,14 @@ struct UploadReceiptsCard: View {
                 ) { result in
                     defer { dismiss() }
                     if case .failure(let error) = result {
-                        reportPickerFailure(error, onError: onError)
+                        // s1996: an export write failure is
+                        // not a read failure; cancel stays
+                        // silent via the c1095 policy.
+                        reportPickerFailure(
+                            error,
+                            onError: onError,
+                            message: "Could not save exported file"
+                        )
                     }
                 }
         }
