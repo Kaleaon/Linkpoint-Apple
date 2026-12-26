@@ -3377,3 +3377,91 @@ final class RuleRailCompactTabTopPaddingTests: XCTestCase {
         }
     }
 }
+
+final class RailItemHeightEnforcementTests: XCTestCase {
+    private typealias Policy =
+        CompressedRailItemLayoutPolicy
+
+    func testCompressedFitsEnforcesExactSolvedHeight() {
+        // Android 5f39e892: compressionPass > 0 and
+        // !requiresScroll -> heightIn(min: max:).
+        for pass in 1...4 {
+            let b = Policy.railItemHeightBounds(
+                solvedHeightPt: 48,
+                compressionPass: pass,
+                requiresScroll: false)
+            XCTAssertEqual(b.enforcement, .exact)
+            XCTAssertEqual(b.minHeightPt, 48)
+            XCTAssertEqual(b.maxHeightPt, 48)
+        }
+    }
+
+    func testUncompressedIsMinimumOnly() {
+        let b = Policy.railItemHeightBounds(
+            solvedHeightPt: 52,
+            compressionPass: 0,
+            requiresScroll: false)
+        XCTAssertEqual(b.enforcement, .minimumOnly)
+        XCTAssertEqual(b.minHeightPt, 52)
+        XCTAssertNil(b.maxHeightPt)
+    }
+
+    func testRequiresScrollIsMinimumOnly() {
+        // Solver could not fit it; growth + scroll
+        // is the designed arm, never exact.
+        let b = Policy.railItemHeightBounds(
+            solvedHeightPt: 30,
+            compressionPass: 4,
+            requiresScroll: true)
+        XCTAssertEqual(b.enforcement, .minimumOnly)
+        XCTAssertEqual(b.minHeightPt, 30)
+        XCTAssertNil(b.maxHeightPt)
+    }
+
+    func testApplyMinHeightFalseOptsOut() {
+        for pass in [0, 2, 4] {
+            let b = Policy.railItemHeightBounds(
+                applyMinHeight: false,
+                solvedHeightPt: 48,
+                compressionPass: pass,
+                requiresScroll: false)
+            XCTAssertEqual(b.enforcement, .none)
+            XCTAssertEqual(b.minHeightPt, 0)
+            XCTAssertNil(b.maxHeightPt)
+        }
+    }
+
+    func testMetricsOverloadMatchesSolverArms() {
+        let fits = Policy.fitRailMetrics(
+            availableHeightPt: 210, itemCount: 4)
+        XCTAssertEqual(fits.compressionPass, 1)
+        let exact = Policy.railItemHeightBounds(
+            solvedHeightPt: fits.itemHeightPt,
+            metrics: fits)
+        XCTAssertEqual(exact.enforcement, .exact)
+        XCTAssertEqual(exact.minHeightPt, 49)
+        XCTAssertEqual(exact.maxHeightPt, 49)
+        let scrolls = Policy.fitRailMetrics(
+            availableHeightPt: 300, itemCount: 10,
+            secondaryItemMinHeightPt: 30)
+        XCTAssertTrue(scrolls.requiresScroll)
+        let minimum = Policy.railItemHeightBounds(
+            solvedHeightPt: scrolls.itemHeightPt,
+            metrics: scrolls)
+        XCTAssertEqual(
+            minimum.enforcement, .minimumOnly)
+        XCTAssertNil(minimum.maxHeightPt)
+    }
+
+    func testGarbageSolvedHeightResolvesToZero() {
+        for bad in [CGFloat.nan, .infinity, -8] {
+            let b = Policy.railItemHeightBounds(
+                solvedHeightPt: bad,
+                compressionPass: 2,
+                requiresScroll: false)
+            XCTAssertEqual(b.enforcement, .exact)
+            XCTAssertEqual(b.minHeightPt, 0)
+            XCTAssertEqual(b.maxHeightPt, 0)
+        }
+    }
+}

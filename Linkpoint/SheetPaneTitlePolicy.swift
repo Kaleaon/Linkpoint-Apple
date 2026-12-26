@@ -2325,6 +2325,78 @@ extension CompressedRailItemLayoutPolicy {
             scroll: total(pinnedH: pinnedH) > target,
             pinnedH: pinnedH)
     }
+    // MARK: - Solved rail item height enforcement
+    // (mirror cycle 1117, Android 5f39e892
+    // ShellChromePrimitives.kt railItemModifier,
+    // both AdaptiveShellRailScope impls)
+    //
+    // When the fit solver compressed the rail
+    // (compressionPass > 0) and still says it fits
+    // without scrolling, the solved height is a
+    // budget, not a floor: intrinsic tab content
+    // taller than the allocation pushes the last
+    // destinations off-rail. Android therefore
+    // enforces heightIn(min: solved, max: solved)
+    // in exactly that arm. Pass 0 (uncompressed)
+    // and the requiresScroll arm keep
+    // defaultMinSize semantics: minimum only, the
+    // item may grow and the rail scrolls.
+    // applyMinHeight == false opts out entirely.
+    // iOS parameters: points in the single window,
+    // safe-area bounded; the host maps .exact to
+    // a fixed frame height, .minimumOnly to
+    // minHeight, .none to no height constraint.
+    // A garbage solved height resolves to 0,
+    // matching the solver's safe() arm; Android
+    // Dp arithmetic would propagate it -- flagged,
+    // not copied.
+    enum RailItemHeightEnforcement: Equatable {
+        case none
+        case minimumOnly
+        case exact
+    }
+
+    struct RailItemHeightBounds: Equatable {
+        let enforcement: RailItemHeightEnforcement
+        let minHeightPt: CGFloat
+        let maxHeightPt: CGFloat?
+    }
+
+    static func railItemHeightBounds(
+        applyMinHeight: Bool = true,
+        solvedHeightPt: CGFloat,
+        compressionPass: Int,
+        requiresScroll: Bool
+    ) -> RailItemHeightBounds {
+        let solved = solvedHeightPt.isFinite
+            ? max(solvedHeightPt, 0) : 0
+        guard applyMinHeight else {
+            return RailItemHeightBounds(
+                enforcement: .none,
+                minHeightPt: 0, maxHeightPt: nil)
+        }
+        if compressionPass > 0, !requiresScroll {
+            return RailItemHeightBounds(
+                enforcement: .exact,
+                minHeightPt: solved,
+                maxHeightPt: solved)
+        }
+        return RailItemHeightBounds(
+            enforcement: .minimumOnly,
+            minHeightPt: solved, maxHeightPt: nil)
+    }
+
+    static func railItemHeightBounds(
+        applyMinHeight: Bool = true,
+        solvedHeightPt: CGFloat,
+        metrics: FitRailMetrics
+    ) -> RailItemHeightBounds {
+        railItemHeightBounds(
+            applyMinHeight: applyMinHeight,
+            solvedHeightPt: solvedHeightPt,
+            compressionPass: metrics.compressionPass,
+            requiresScroll: metrics.requiresScroll)
+    }
 }
 
 // MARK: - PipBoy telemetry dock + chrome budget
