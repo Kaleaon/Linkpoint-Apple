@@ -409,3 +409,84 @@ final class ImComposeSearchAsyncPolicyTests: XCTestCase {
             P.monogramInitials(name: "a  b c"), "AB")
     }
 }
+
+final class ImComposeSearchGuardPolicyTests: XCTestCase {
+    private typealias G = ImComposeSearchGuardPolicy
+    private typealias P = ImComposeSearchAsyncPolicy
+
+    func testAcceptsOnlyCurrentGenerationAndQuery() {
+        XCTAssertTrue(G.acceptsResult(
+            resultGeneration: 3, resultQuery: " Cara ",
+            currentGeneration: 3, currentQuery: "Cara"))
+        XCTAssertFalse(G.acceptsResult(
+            resultGeneration: 2, resultQuery: "Cara",
+            currentGeneration: 3, currentQuery: "Cara"))
+        XCTAssertFalse(G.acceptsResult(
+            resultGeneration: 3, resultQuery: "Cara",
+            currentGeneration: 3, currentQuery: "Carla"))
+        XCTAssertFalse(G.acceptsResult(
+            resultGeneration: 3, resultQuery: "C",
+            currentGeneration: 3, currentQuery: "C"))
+    }
+
+    func testDebounceNeverShowsNoResults() {
+        XCTAssertEqual(G.guardedPresentation(
+            base: .emptyNoResults, isDebouncePending: true,
+            resultGeneration: 1, resultQuery: "Cara",
+            currentGeneration: 1, currentQuery: "Cara"),
+            .skeleton)
+        XCTAssertFalse(G.shouldShowNoResults(
+            base: .emptyNoResults, isDebouncePending: true,
+            resultGeneration: 1, resultQuery: "Cara",
+            currentGeneration: 1, currentQuery: "Cara"))
+    }
+
+    func testStaleStatePresentsAsSkeleton() {
+        for base in [P.Presentation.loadedList,
+                     .emptyNoResults, .timeoutRetry] {
+            XCTAssertEqual(G.guardedPresentation(
+                base: base, isDebouncePending: false,
+                resultGeneration: 1, resultQuery: "Cara",
+                currentGeneration: 2,
+                currentQuery: "Carla"), .skeleton)
+        }
+    }
+
+    func testSettledCurrentStatePassesThrough() {
+        XCTAssertEqual(G.guardedPresentation(
+            base: .emptyNoResults, isDebouncePending: false,
+            resultGeneration: 2, resultQuery: "Carla",
+            currentGeneration: 2, currentQuery: " Carla "),
+            .emptyNoResults)
+        XCTAssertTrue(G.shouldShowNoResults(
+            base: .emptyNoResults, isDebouncePending: false,
+            resultGeneration: 2, resultQuery: "Carla",
+            currentGeneration: 2, currentQuery: "Carla"))
+        XCTAssertEqual(G.guardedPresentation(
+            base: .timeoutRetry, isDebouncePending: false,
+            resultGeneration: 2, resultQuery: "Carla",
+            currentGeneration: 2, currentQuery: "Carla"),
+            .timeoutRetry)
+    }
+
+    func testRetryBoundToTimedOutQuery() {
+        XCTAssertEqual(G.guardedRetryVerdict(
+            isConnected: true, timedOutQuery: " Cara ",
+            currentQuery: "Cara"), .search(query: "Cara"))
+        XCTAssertEqual(G.guardedRetryVerdict(
+            isConnected: false, timedOutQuery: "Cara",
+            currentQuery: "Cara"),
+            .disconnected(messageKey:
+                "shell_reconnecting_action_unavailable"))
+    }
+
+    func testEditedQueryRestartsInsteadOfRetargeting() {
+        XCTAssertEqual(G.guardedRetryVerdict(
+            isConnected: true, timedOutQuery: "Cara",
+            currentQuery: " Carla "),
+            .restartForEditedQuery(query: "Carla"))
+        XCTAssertEqual(G.guardedRetryVerdict(
+            isConnected: true, timedOutQuery: " C ",
+            currentQuery: "C"), .invalidQuery)
+    }
+}

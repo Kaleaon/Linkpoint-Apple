@@ -569,3 +569,112 @@ public enum ImComposeSearchAsyncPolicy {
         return String(first).uppercased()
     }
 }
+
+// MARK: - IM compose search guards (mirror c1120)
+
+// Defect-fix layer over ImComposeSearchAsyncPolicy
+// (s2029, Android 9d37cbb7), fixing three defects the
+// origin carries and s2029 inherited: (1) Idle folded
+// to Empty renders emptyNoResults during input
+// debounce -- a false "no results" before any search
+// ran; (2) retry re-reads the live text field, so an
+// edit after timeout silently retargets the retry to
+// a query that never timed out; (3) no generation
+// guard, so a late reply for a superseded query can
+// present as the current query's result. The host
+// captures (generation, trimmedQuery) when a search
+// starts and when it times out, and asks here before
+// presenting or retrying. Touch sheet only.
+// UNVERIFIED-ON-APPLE.
+
+public enum ImComposeSearchGuardPolicy {
+    private typealias P = ImComposeSearchAsyncPolicy
+
+    /// A result may present only for the generation and
+    /// trimmed query still current, and only once the
+    /// query is long enough to have searched at all.
+    public static func acceptsResult(
+        resultGeneration: Int, resultQuery: String,
+        currentGeneration: Int, currentQuery: String
+    ) -> Bool {
+        resultGeneration == currentGeneration
+            && P.trimmedQuery(resultQuery)
+                == P.trimmedQuery(currentQuery)
+            && P.trimmedQuery(currentQuery).count
+                >= P.minimumQueryLength
+    }
+
+    /// Presentation with the debounce and stale guards:
+    /// while input is still debouncing, or the settled
+    /// state belongs to a superseded generation/query,
+    /// show the skeleton -- never emptyNoResults (false
+    /// no-results) and never a stale list or timeout
+    /// card dressed as the current query's outcome.
+    public static func guardedPresentation(
+        base: P.Presentation, isDebouncePending: Bool,
+        resultGeneration: Int, resultQuery: String,
+        currentGeneration: Int, currentQuery: String
+    ) -> P.Presentation {
+        if isDebouncePending { return .skeleton }
+        guard acceptsResult(
+            resultGeneration: resultGeneration,
+            resultQuery: resultQuery,
+            currentGeneration: currentGeneration,
+            currentQuery: currentQuery)
+        else { return .skeleton }
+        return base
+    }
+
+    /// Convenience: the no-results card is honest only
+    /// for a settled, current-generation empty state.
+    public static func shouldShowNoResults(
+        base: P.Presentation, isDebouncePending: Bool,
+        resultGeneration: Int, resultQuery: String,
+        currentGeneration: Int, currentQuery: String
+    ) -> Bool {
+        guardedPresentation(
+            base: base,
+            isDebouncePending: isDebouncePending,
+            resultGeneration: resultGeneration,
+            resultQuery: resultQuery,
+            currentGeneration: currentGeneration,
+            currentQuery: currentQuery) == .emptyNoResults
+    }
+
+    public enum GuardedRetryVerdict: Equatable {
+        /// Same query as timed out: clear status, then
+        /// searchPeople(timedOutQuery).
+        case search(query: String)
+        /// Same query, offline: reconnecting message.
+        case disconnected(messageKey: String)
+        /// Text edited since the timeout: do NOT retry
+        /// either query under the timeout card; the host
+        /// restarts debounce for the edited query as a
+        /// fresh search instead.
+        case restartForEditedQuery(query: String)
+        /// Captured timeout query too short to search.
+        case invalidQuery
+    }
+
+    /// Retry is bound to the query captured at timeout,
+    /// never re-read from the live field.
+    public static func guardedRetryVerdict(
+        isConnected: Bool, timedOutQuery: String,
+        currentQuery: String
+    ) -> GuardedRetryVerdict {
+        let captured = P.trimmedQuery(timedOutQuery)
+        guard captured.count >= P.minimumQueryLength
+        else { return .invalidQuery }
+        let current = P.trimmedQuery(currentQuery)
+        guard current == captured else {
+            return .restartForEditedQuery(query: current)
+        }
+        switch P.retryVerdict(
+            isConnected: isConnected, query: captured) {
+        case .search(let query):
+            return .search(query: query)
+        case .disconnected(let messageKey):
+            return .disconnected(messageKey: messageKey)
+        }
+    }
+}
