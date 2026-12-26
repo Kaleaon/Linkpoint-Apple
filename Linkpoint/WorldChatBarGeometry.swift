@@ -1008,3 +1008,147 @@ enum AdaptiveComposerPolicy {
                 chatComposerCompactWidthThreshold)
     }
 }
+
+// Session 2018: non-compact chat-bar width budget
+// (Android 906e9f47, verified live at 829b8e19).
+// Android's budget undercounted the wide single-row
+// bar: the emoji button was rendered but not reserved,
+// so the input could be crushed below its 160 dp
+// floor before compact mode engaged. Base count is
+// now 6 (history, range, emoji, translate, roleplay,
+// send), default 7 with one conditional trigger.
+// iOS bar today renders fewer buttons (history,
+// range, badge, input, send; no emoji/translate/
+// roleplay hosts yet), so this lands as the pure
+// budget the bar consumes as those hosts arrive;
+// counts are Android's, never a guessed iOS subset.
+// Non-finite inputs sanitise to the floors (Android
+// Dp arithmetic propagates them; iOS never collapses
+// or expands on garbage). UNVERIFIED-ON-APPLE.
+
+enum WorldChatBarWidthBudgetPolicy {
+    /// Android `WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT`
+    /// (906e9f47: 5 -> 6, emoji now budgeted).
+    static let baseNonCompactButtonCount = 6
+    /// Android `WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT`.
+    static let defaultNonCompactButtonCount = 7
+    /// Android `WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING`.
+    static let outerHorizontalPaddingPt: CGFloat = 4
+    /// Android `WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING`.
+    static let inputRowHorizontalPaddingPt: CGFloat = 4
+    /// Android `WORLD_CHAT_BAR_ESTIMATED_CHANNEL_BADGE_BASE_WIDTH`.
+    static let estimatedChannelBadgeBaseWidthPt: CGFloat = 44
+    /// Android `WORLD_CHAT_BAR_COMMAND_PROMPT_ESTIMATED_WIDTH`.
+    static let commandPromptEstimatedWidthPt: CGFloat = 16
+    /// Android `WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH`.
+    static let retroInputWellChromeWidthPt: CGFloat = 12
+    /// Android `HUD_MIN_TOUCH_TARGET`.
+    static let minTouchTargetPt: CGFloat = 48
+    /// Android `HUD_COMPACT_CHAT_BAR_MAX_WIDTH`: the
+    /// compact verdict never requires less than this.
+    static let compactChatBarMaxWidthPt: CGFloat = 420
+    /// Android `COMPACT_CHAT_BAR_MIN_INPUT_WIDTH`.
+    static let minInputWidthPt: CGFloat = 160
+
+    /// Android `computeNonCompactChatBarButtonCount`:
+    /// base 6 plus voice dictation and sent-history
+    /// recall triggers when present (6/7/7/8).
+    static func nonCompactButtonCount(
+        speechRecognitionAvailable: Bool,
+        showHistoryRecallTrigger: Bool
+    ) -> Int {
+        baseNonCompactButtonCount
+            + (speechRecognitionAvailable ? 1 : 0)
+            + (showHistoryRecallTrigger ? 1 : 0)
+    }
+
+    private static func sanitised(
+        _ value: CGFloat, floor: CGFloat
+    ) -> CGFloat {
+        value.isFinite ? max(value, floor) : floor
+    }
+
+    /// Android `computeNonCompactChatBarMinWidthDp`:
+    /// outer padding x2 + buttons (range button may be
+    /// wider than the target, never narrower) + one
+    /// gap per button + input-row padding x2 + inline
+    /// chrome (badge/prompt/retro well) + input floor.
+    static func nonCompactMinWidthPt(
+        targetSizePt: CGFloat,
+        buttonCount: Int = defaultNonCompactButtonCount,
+        rangeButtonWidthPt: CGFloat? = nil,
+        outerHorizontalPaddingPt: CGFloat =
+            outerHorizontalPaddingPt,
+        itemSpacingPt: CGFloat,
+        inputRowHorizontalPaddingPt: CGFloat =
+            inputRowHorizontalPaddingPt,
+        inlineChromeWidthPt: CGFloat = 0,
+        minInputWidthPt: CGFloat = minInputWidthPt
+    ) -> CGFloat {
+        let target = sanitised(
+            targetSizePt, floor: minTouchTargetPt)
+        let count = max(buttonCount, 1)
+        let rangeWidth = sanitised(
+            rangeButtonWidthPt ?? target, floor: target)
+        let buttonsWidth =
+            target * CGFloat(count - 1) + rangeWidth
+        let gapsWidth =
+            sanitised(itemSpacingPt, floor: 0)
+            * CGFloat(count)
+        return sanitised(outerHorizontalPaddingPt, floor: 0) * 2
+            + buttonsWidth
+            + gapsWidth
+            + sanitised(inputRowHorizontalPaddingPt, floor: 0) * 2
+            + sanitised(inlineChromeWidthPt, floor: 0)
+            + sanitised(minInputWidthPt, floor: 0)
+    }
+
+    /// Android `computeNonCompactChatBarRemainingInputWidthDp`:
+    /// what is left for text entry, floored at zero.
+    static func nonCompactRemainingInputWidthPt(
+        availableWidthPt: CGFloat,
+        targetSizePt: CGFloat,
+        buttonCount: Int = defaultNonCompactButtonCount,
+        rangeButtonWidthPt: CGFloat? = nil,
+        itemSpacingPt: CGFloat,
+        inlineChromeWidthPt: CGFloat = 0
+    ) -> CGFloat {
+        guard availableWidthPt.isFinite else { return 0 }
+        let nonInputWidth = nonCompactMinWidthPt(
+            targetSizePt: targetSizePt,
+            buttonCount: buttonCount,
+            rangeButtonWidthPt: rangeButtonWidthPt,
+            itemSpacingPt: itemSpacingPt,
+            inlineChromeWidthPt: inlineChromeWidthPt,
+            minInputWidthPt: 0)
+        return max(availableWidthPt - nonInputWidth, 0)
+    }
+
+    /// Android `shouldUseCompactChatBarForWidthBudget`:
+    /// compact when the available width cannot leave
+    /// the 160 pt input floor (or falls under the
+    /// 420 pt baseline). Unknown/non-positive width
+    /// never forces compact.
+    static func shouldUseCompactForWidthBudget(
+        availableWidthPt: CGFloat,
+        targetSizePt: CGFloat,
+        buttonCount: Int = defaultNonCompactButtonCount,
+        rangeButtonWidthPt: CGFloat? = nil,
+        itemSpacingPt: CGFloat,
+        inlineChromeWidthPt: CGFloat = 0,
+        minInputWidthPt: CGFloat = minInputWidthPt
+    ) -> Bool {
+        guard availableWidthPt.isFinite,
+              availableWidthPt > 0 else { return false }
+        let requiredMinWidth = max(
+            compactChatBarMaxWidthPt,
+            nonCompactMinWidthPt(
+                targetSizePt: targetSizePt,
+                buttonCount: buttonCount,
+                rangeButtonWidthPt: rangeButtonWidthPt,
+                itemSpacingPt: itemSpacingPt,
+                inlineChromeWidthPt: inlineChromeWidthPt,
+                minInputWidthPt: minInputWidthPt))
+        return availableWidthPt < requiredMinWidth
+    }
+}

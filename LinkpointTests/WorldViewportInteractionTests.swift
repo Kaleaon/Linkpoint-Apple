@@ -565,3 +565,79 @@ final class WorldViewportInteractionTests: XCTestCase {
             hasBuildPickFilter: true))
     }
 }
+
+// Session 2018: chat-bar width budget (Android
+// 906e9f47 emoji button now counted; numbers are
+// Android WorldChatBarWidthBudgetTest verbatim).
+final class WorldChatBarWidthBudgetPolicyTests: XCTestCase {
+    private typealias Policy = WorldChatBarWidthBudgetPolicy
+
+    func testCountsEveryVisibleControlIncludingEmoji() {
+        XCTAssertEqual(Policy.nonCompactButtonCount(
+            speechRecognitionAvailable: false,
+            showHistoryRecallTrigger: false), 6)
+        XCTAssertEqual(Policy.nonCompactButtonCount(
+            speechRecognitionAvailable: true,
+            showHistoryRecallTrigger: false), 7)
+        XCTAssertEqual(Policy.nonCompactButtonCount(
+            speechRecognitionAvailable: false,
+            showHistoryRecallTrigger: true), 7)
+        XCTAssertEqual(Policy.nonCompactButtonCount(
+            speechRecognitionAvailable: true,
+            showHistoryRecallTrigger: true), 8)
+    }
+
+    func testSevenButtonsCompactAt560FitAt620() {
+        // Standard 4 pt gap, 44 pt badge + 6 pt spacing.
+        XCTAssertEqual(Policy.nonCompactMinWidthPt(
+            targetSizePt: 48, itemSpacingPt: 4,
+            inlineChromeWidthPt: 50), 590)
+        XCTAssertEqual(Policy.nonCompactRemainingInputWidthPt(
+            availableWidthPt: 560, targetSizePt: 48,
+            itemSpacingPt: 4, inlineChromeWidthPt: 50), 130)
+        XCTAssertTrue(Policy.shouldUseCompactForWidthBudget(
+            availableWidthPt: 560, targetSizePt: 48,
+            itemSpacingPt: 4, inlineChromeWidthPt: 50))
+        XCTAssertFalse(Policy.shouldUseCompactForWidthBudget(
+            availableWidthPt: 620, targetSizePt: 48,
+            itemSpacingPt: 4, inlineChromeWidthPt: 50))
+        for scaledTarget in [CGFloat(60), 67.2] {
+            XCTAssertTrue(Policy.shouldUseCompactForWidthBudget(
+                availableWidthPt: 620,
+                targetSizePt: scaledTarget,
+                itemSpacingPt: 4, inlineChromeWidthPt: 50))
+        }
+    }
+
+    func testEightButtonsStayInlineOnTablet() {
+        let count = Policy.nonCompactButtonCount(
+            speechRecognitionAvailable: true,
+            showHistoryRecallTrigger: true)
+        for (available, target) in [
+            (CGFloat(680), CGFloat(48)),
+            (CGFloat(850), CGFloat(60)),
+            (CGFloat(952), CGFloat(67.2)),
+        ] {
+            XCTAssertFalse(Policy.shouldUseCompactForWidthBudget(
+                availableWidthPt: available,
+                targetSizePt: target, buttonCount: count,
+                itemSpacingPt: 4, inlineChromeWidthPt: 50))
+        }
+    }
+
+    func testGarbageNeverForcesCompact() {
+        XCTAssertFalse(Policy.shouldUseCompactForWidthBudget(
+            availableWidthPt: 0, targetSizePt: 48,
+            itemSpacingPt: 4))
+        XCTAssertFalse(Policy.shouldUseCompactForWidthBudget(
+            availableWidthPt: .nan, targetSizePt: 48,
+            itemSpacingPt: 4))
+        XCTAssertEqual(Policy.nonCompactRemainingInputWidthPt(
+            availableWidthPt: .infinity, targetSizePt: 48,
+            itemSpacingPt: 4), 0)
+        // Target below the touch floor resolves up.
+        XCTAssertEqual(Policy.nonCompactMinWidthPt(
+            targetSizePt: 20, itemSpacingPt: 4,
+            inlineChromeWidthPt: 50), 590)
+    }
+}
