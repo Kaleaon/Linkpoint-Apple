@@ -1665,3 +1665,161 @@ final class FitRailSolverTests: XCTestCase {
         XCTAssertEqual(empty.compressionPass, 0)
     }
 }
+
+final class PipBoyTelemetryDockTests: XCTestCase {
+    private typealias Policy =
+        CompressedRailItemLayoutPolicy
+
+    func testBudgetUnmerged() {
+        let undocked = Policy.pipBoyRailChromeBudget(
+            baseGapPt: 4, mergeHeaderIntoRail: false,
+            dockTelemetryInRail: false,
+            dividerThicknessPt: 1)
+        XCTAssertEqual(undocked.baseHeaderHeightPt, 28)
+        XCTAssertEqual(undocked.minHeaderHeightPt, 28)
+        XCTAssertEqual(undocked.extraFixedHeightPt, 5)
+        let docked = Policy.pipBoyRailChromeBudget(
+            baseGapPt: 4, mergeHeaderIntoRail: false,
+            dockTelemetryInRail: true,
+            dividerThicknessPt: 1)
+        XCTAssertEqual(docked.extraFixedHeightPt, 182)
+    }
+
+    func testBudgetMerged() {
+        let undocked = Policy.pipBoyRailChromeBudget(
+            baseGapPt: 4, mergeHeaderIntoRail: true,
+            dockTelemetryInRail: false,
+            dividerThicknessPt: 1)
+        XCTAssertEqual(undocked.baseHeaderHeightPt, 76)
+        XCTAssertEqual(undocked.minHeaderHeightPt, 76)
+        XCTAssertEqual(undocked.extraFixedHeightPt, 14)
+        let docked = Policy.pipBoyRailChromeBudget(
+            baseGapPt: 4, mergeHeaderIntoRail: true,
+            dockTelemetryInRail: true,
+            dividerThicknessPt: 1)
+        XCTAssertEqual(docked.extraFixedHeightPt, 191)
+    }
+
+    func testBudgetFontScaleAndGarbage() {
+        let scaled = Policy.pipBoyRailChromeBudget(
+            baseGapPt: 4, mergeHeaderIntoRail: false,
+            dockTelemetryInRail: true,
+            dividerThicknessPt: 1, fontScale: 1.5)
+        XCTAssertEqual(scaled.baseHeaderHeightPt, 42)
+        XCTAssertEqual(scaled.extraFixedHeightPt, 266)
+        let merged = Policy.pipBoyRailChromeBudget(
+            baseGapPt: 4, mergeHeaderIntoRail: true,
+            dockTelemetryInRail: false,
+            dividerThicknessPt: 1, fontScale: 1.5)
+        XCTAssertEqual(merged.baseHeaderHeightPt, 90)
+        let garbage = Policy.pipBoyRailChromeBudget(
+            baseGapPt: .nan, mergeHeaderIntoRail: false,
+            dockTelemetryInRail: false,
+            dividerThicknessPt: -2, fontScale: .nan)
+        XCTAssertEqual(garbage.baseHeaderHeightPt, 28)
+        XCTAssertEqual(garbage.extraFixedHeightPt, 0)
+    }
+
+    func testShouldDockSolverArm() {
+        // 10 items at 48 + header 28 + gaps 40 +
+        // docked extra 182 = 730 uncompressed.
+        XCTAssertTrue(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: true,
+                availableRailHeightPt: 1000,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+        // Pass 2 gap shrink to 3 fits exactly 720.
+        XCTAssertTrue(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: true,
+                availableRailHeightPt: 720,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+        // 600 still requires scroll at the 48 pt
+        // primary/secondary floors: stays bottom.
+        XCTAssertFalse(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: true,
+                availableRailHeightPt: 600,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+    }
+
+    func testShouldDockFontScale() {
+        XCTAssertTrue(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: true,
+                availableRailHeightPt: 900,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                fontScale: 1.5,
+                itemCount: 10))
+        XCTAssertFalse(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: true,
+                availableRailHeightPt: 850,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                fontScale: 1.5,
+                itemCount: 10))
+    }
+
+    func testDockArms() {
+        // No start rail never docks, even unmeasured.
+        XCTAssertFalse(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: false,
+                availableRailHeightPt: .nan,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+        // Unmeasured rail docks (Android unspecified).
+        XCTAssertTrue(
+            Policy.shouldDockPipBoyTelemetryInRail(
+                useStartRail: true,
+                availableRailHeightPt: .infinity,
+                baseGapPt: 4,
+                mergeHeaderIntoRail: false,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+        // Merged / single-line header forces the
+        // dock even where the solver would scroll.
+        XCTAssertTrue(
+            Policy.pipBoyTelemetryDockedInRail(
+                useStartRail: true,
+                mergeHeaderIntoRail: true,
+                collapseHeaderToSingleLine: false,
+                availableRailHeightPt: 600,
+                baseGapPt: 4,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+        XCTAssertTrue(
+            Policy.pipBoyTelemetryDockedInRail(
+                useStartRail: true,
+                mergeHeaderIntoRail: false,
+                collapseHeaderToSingleLine: true,
+                availableRailHeightPt: 600,
+                baseGapPt: 4,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+        XCTAssertFalse(
+            Policy.pipBoyTelemetryDockedInRail(
+                useStartRail: false,
+                mergeHeaderIntoRail: true,
+                collapseHeaderToSingleLine: true,
+                availableRailHeightPt: 1000,
+                baseGapPt: 4,
+                dividerThicknessPt: 1,
+                itemCount: 10))
+    }
+}

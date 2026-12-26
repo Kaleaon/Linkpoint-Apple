@@ -2326,3 +2326,149 @@ extension CompressedRailItemLayoutPolicy {
             pinnedH: pinnedH)
     }
 }
+
+// MARK: - PipBoy telemetry dock + chrome budget
+// (mirror cycle 1094, Android 888cdd06
+// resolvePipBoyRailChromeBudget +
+// shouldDockPipBoyTelemetryInRail in
+// ShellRailFitSolver.kt, read live at 43fa147f;
+// caller arm in DesignPackShells.kt)
+//
+// The s1992 solver owed its first caller: whether
+// the PipBoy telemetry block docks inside the
+// start rail or stays in the bottom bar. Android
+// docks only when the docked rail still fits
+// without scroll (requiresScroll == false) at
+// 48 pt items; a merged header or a collapsed
+// single-line header forces docking regardless.
+// iOS parameters: points, single window, the
+// host feeds its safe-area-bounded measured rail
+// height and effective text scale; no macOS
+// window/menu-bar copy. Item count is explicit
+// (Android defaults to NavDestination.ALL_ITEMS;
+// iOS has no such canonical list here, so none
+// is invented). Garbage gap/divider resolve to
+// 0, matching the solver's safe() arm; Android
+// only floors them at 0, so a NaN gap would
+// poison its budget -- flagged, not copied.
+// Header/telemetry heights scale without ceil
+// (28/168 * scale), verbatim; Terminal's budget
+// ceils its nav header, PipBoy's does not.
+extension CompressedRailItemLayoutPolicy {
+    struct PipBoyRailChromeBudget: Equatable {
+        let baseHeaderHeightPt: CGFloat
+        let minHeaderHeightPt: CGFloat
+        let extraFixedHeightPt: CGFloat
+    }
+
+    /// Android resolvePipBoyRailChromeBudget,
+    /// verbatim: PIP-OS label 28 pt font-scaled,
+    /// telemetry block 168 pt font-scaled plus a
+    /// divider and two gaps when docked; merged
+    /// header adds the 48 pt compact header and
+    /// a second divider + two more gaps. Base
+    /// and min header are always equal, so pass 3
+    /// can never shrink this header.
+    static func pipBoyRailChromeBudget(
+        baseGapPt: CGFloat,
+        mergeHeaderIntoRail: Bool,
+        dockTelemetryInRail: Bool,
+        dividerThicknessPt: CGFloat,
+        fontScale: CGFloat = 1
+    ) -> PipBoyRailChromeBudget {
+        func safe(_ v: CGFloat) -> CGFloat {
+            v.isFinite ? max(v, 0) : 0
+        }
+        let gap = safe(baseGapPt)
+        let divider = safe(dividerThicknessPt)
+        let scale = safeFontScale(fontScale)
+        let headerLabel = 28 * scale
+        let telemetry = dockTelemetryInRail
+            ? 168 * scale + divider + gap * 2 : 0
+        if mergeHeaderIntoRail {
+            let merged = 48 + headerLabel
+            return PipBoyRailChromeBudget(
+                baseHeaderHeightPt: merged,
+                minHeaderHeightPt: merged,
+                extraFixedHeightPt:
+                    divider * 2 + gap * 3 + telemetry)
+        }
+        return PipBoyRailChromeBudget(
+            baseHeaderHeightPt: headerLabel,
+            minHeaderHeightPt: headerLabel,
+            extraFixedHeightPt:
+                divider + gap + telemetry)
+    }
+
+    /// Android shouldDockPipBoyTelemetryInRail:
+    /// no start rail never docks; an unmeasured
+    /// (non-finite) rail height docks, matching
+    /// Android's unspecified arm; otherwise dock
+    /// only when the docked budget solves
+    /// without requiring scroll at 48 pt items.
+    static func shouldDockPipBoyTelemetryInRail(
+        useStartRail: Bool,
+        availableRailHeightPt: CGFloat,
+        baseGapPt: CGFloat,
+        mergeHeaderIntoRail: Bool,
+        dividerThicknessPt: CGFloat,
+        fontScale: CGFloat = 1,
+        itemCount: Int
+    ) -> Bool {
+        guard useStartRail else { return false }
+        guard availableRailHeightPt.isFinite
+        else { return true }
+        let budget = pipBoyRailChromeBudget(
+            baseGapPt: baseGapPt,
+            mergeHeaderIntoRail: mergeHeaderIntoRail,
+            dockTelemetryInRail: true,
+            dividerThicknessPt: dividerThicknessPt,
+            fontScale: fontScale)
+        let metrics = fitRailMetrics(
+            availableHeightPt: availableRailHeightPt,
+            itemCount: itemCount,
+            baseItemHeightPt: 48,
+            baseHeaderHeightPt:
+                budget.baseHeaderHeightPt,
+            baseGapPt: baseGapPt,
+            minHeaderHeightPt:
+                budget.minHeaderHeightPt,
+            extraFixedHeightPt:
+                budget.extraFixedHeightPt,
+            fontScale: fontScale)
+        return !metrics.requiresScroll
+    }
+
+    /// Android PipBoyConsoleShell caller arm: with
+    /// a start rail, a merged header or a header
+    /// collapsed to a single line forces the
+    /// telemetry dock even when the solver would
+    /// require scroll; otherwise the solver
+    /// decides. Without a start rail the
+    /// telemetry stays in the bottom bar.
+    static func pipBoyTelemetryDockedInRail(
+        useStartRail: Bool,
+        mergeHeaderIntoRail: Bool,
+        collapseHeaderToSingleLine: Bool,
+        availableRailHeightPt: CGFloat,
+        baseGapPt: CGFloat,
+        dividerThicknessPt: CGFloat,
+        fontScale: CGFloat = 1,
+        itemCount: Int
+    ) -> Bool {
+        guard useStartRail else { return false }
+        if mergeHeaderIntoRail
+            || collapseHeaderToSingleLine {
+            return true
+        }
+        return shouldDockPipBoyTelemetryInRail(
+            useStartRail: useStartRail,
+            availableRailHeightPt:
+                availableRailHeightPt,
+            baseGapPt: baseGapPt,
+            mergeHeaderIntoRail: mergeHeaderIntoRail,
+            dividerThicknessPt: dividerThicknessPt,
+            fontScale: fontScale,
+            itemCount: itemCount)
+    }
+}
