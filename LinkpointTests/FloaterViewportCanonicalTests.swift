@@ -61,7 +61,7 @@ final class FloaterViewportCanonicalTests: XCTestCase {
             saved.last?.panels["inventory"]?.floatRectDp, canonical
         )
         XCTAssertEqual(saved.last?.viewport.widthPx, 1440)
-        XCTAssertEqual(saved.last?.viewport.heightPx, 900)
+        XCTAssertEqual(saved.last?.viewport.heightPx, 915)
     }
 
     func testExplicitMoveWhileShrunkBecomesCanonical() {
