@@ -4006,3 +4006,98 @@ enum ThemedEnabledStatePolicy {
                 : ColorContrast.wcagAAChrome)
     }
 }
+
+// MARK: - HUD chip background routing (mirror cycle 1119)
+
+// Android 086d66bb pinned the disabled inactive
+// frosted-chip fallback: when glass is off or the chip
+// sits inside a frosted backdrop host, a disabled chip
+// takes the calibrated opaque hudDisabledContainerColor
+// token (contrast-floored), NOT the enabled inactive
+// container faded to 0.38 alpha. The routing is
+// hudChipBackgroundColor + hudChipUsesShaderBackdrop
+// (ThemedHudChipResolvers.kt): shader-backdrop chips
+// (frosted inactive with glass outside a frosted host,
+// Frutiger Aero always, Mac Aqua active) render
+// transparent over the shader; otherwise disabled
+// chips take the disabled container, enabled active
+// chips their active base, enabled inactive CAP chips
+// the scheme background at hudChipInactiveAlpha, and
+// other enabled inactive chips chipInactiveContainer
+// at hudChipInactiveAlpha. iOS had no HUD chip
+// background resolver and no hudDisabledContainer
+// token (search 0/0 at d1ba8c5f), so the host supplies
+// the calibrated disabled container colour (producer
+// owed, like the frosted envelope) and this policy
+// pins the routing plus the no-fade rule: the disabled
+// colour is forced opaque and never alpha-scaled.
+// Touch HUD chips over the safe-area-aware world view;
+// no macOS parameters. UNVERIFIED-ON-APPLE.
+
+enum ThemedHudChipBackgroundPolicy {
+    typealias SurfaceColor =
+        ThemedClickableSurfaceDisabledPolicy.SurfaceColor
+
+    /// Android `hudChipUsesShaderBackdrop`, verbatim.
+    static func usesShaderBackdrop(
+        surfaceTreatment: SurfaceTreatment?,
+        navChrome: NavChrome,
+        isActive: Bool,
+        glassEnabled: Bool = true,
+        inFrostedBackdropHost: Bool = false
+    ) -> Bool {
+        if surfaceTreatment == .frosted && !isActive
+            && glassEnabled && !inFrostedBackdropHost {
+            return true
+        }
+        if navChrome == .frutigerAero { return true }
+        if navChrome == .macAqua && isActive { return true }
+        return false
+    }
+
+    private static func sanitisedAlpha(
+        _ alpha: Double
+    ) -> Double {
+        alpha.isFinite ? min(max(alpha, 0), 1) : 0
+    }
+
+    /// Android `hudChipBackgroundColor`. Colours are
+    /// host-resolved look/scheme values; `isCapCard`
+    /// is Android `look.card == CardStyle.CAP`.
+    static func background(
+        surfaceTreatment: SurfaceTreatment?,
+        navChrome: NavChrome,
+        isActive: Bool,
+        enabled: Bool,
+        glassEnabled: Bool = true,
+        inFrostedBackdropHost: Bool = false,
+        activeBase: SurfaceColor,
+        hudDisabledContainer: LinkpointRGB,
+        isCapCard: Bool,
+        schemeBackground: LinkpointRGB,
+        chipInactiveContainer: LinkpointRGB,
+        hudChipInactiveAlpha: Double
+    ) -> SurfaceColor {
+        if usesShaderBackdrop(
+            surfaceTreatment: surfaceTreatment,
+            navChrome: navChrome,
+            isActive: isActive,
+            glassEnabled: glassEnabled,
+            inFrostedBackdropHost: inFrostedBackdropHost
+        ) {
+            return .transparent
+        }
+        if !enabled {
+            // 086d66bb: calibrated opaque token, never a
+            // 0.38 fade of the enabled fallback.
+            return SurfaceColor(
+                rgb: hudDisabledContainer, alpha: 1)
+        }
+        if isActive { return activeBase }
+        let alpha = sanitisedAlpha(hudChipInactiveAlpha)
+        return SurfaceColor(
+            rgb: isCapCard
+                ? schemeBackground : chipInactiveContainer,
+            alpha: alpha)
+    }
+}

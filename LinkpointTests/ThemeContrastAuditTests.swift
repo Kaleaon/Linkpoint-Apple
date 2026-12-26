@@ -1840,3 +1840,76 @@ final class ThemedEnabledStatePolicyTests: XCTestCase {
         XCTAssertEqual(hc.minContrastRatio, 4.5)
     }
 }
+
+final class ThemedHudChipBackgroundPolicyTests: XCTestCase {
+    private typealias P = ThemedHudChipBackgroundPolicy
+    private typealias C =
+        ThemedClickableSurfaceDisabledPolicy.SurfaceColor
+
+    private func bg(
+        treatment: SurfaceTreatment? = nil,
+        chrome: NavChrome = .topPivot,
+        active: Bool = false,
+        enabled: Bool = true,
+        glass: Bool = true,
+        host: Bool = false,
+        cap: Bool = false,
+        inactiveAlpha: Double = 0.8
+    ) -> C {
+        P.background(
+            surfaceTreatment: treatment,
+            navChrome: chrome,
+            isActive: active,
+            enabled: enabled,
+            glassEnabled: glass,
+            inFrostedBackdropHost: host,
+            activeBase: C(rgb: .white, alpha: 1),
+            hudDisabledContainer: LinkpointRGB(
+                red: 0.2, green: 0.2, blue: 0.2),
+            isCapCard: cap,
+            schemeBackground: .black,
+            chipInactiveContainer: LinkpointRGB(
+                red: 0.5, green: 0.5, blue: 0.5),
+            hudChipInactiveAlpha: inactiveAlpha)
+    }
+
+    func testShaderBackdropIsTransparent() {
+        XCTAssertEqual(
+            bg(treatment: .frosted), .transparent)
+        XCTAssertEqual(
+            bg(chrome: .frutigerAero, enabled: false),
+            .transparent)
+        XCTAssertEqual(
+            bg(chrome: .macAqua, active: true,
+               enabled: false),
+            .transparent)
+    }
+
+    func testDisabledFallbackIsOpaqueTokenNotFade() {
+        // Android 086d66bb: glass off / frosted host.
+        for result in [
+            bg(treatment: .frosted, enabled: false,
+               glass: false),
+            bg(treatment: .frosted, enabled: false,
+               host: true),
+            bg(chrome: .macAqua, enabled: false),
+        ] {
+            XCTAssertEqual(result.alpha, 1)
+            XCTAssertEqual(
+                result.rgb,
+                LinkpointRGB(red: 0.2, green: 0.2, blue: 0.2))
+            XCTAssertNotEqual(result.alpha, 0.8 * 0.38)
+        }
+    }
+
+    func testEnabledArms() {
+        XCTAssertEqual(bg(active: true).rgb, .white)
+        XCTAssertEqual(bg(cap: true).rgb, .black)
+        XCTAssertEqual(bg(cap: true).alpha, 0.8)
+        XCTAssertEqual(
+            bg().rgb,
+            LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5))
+        XCTAssertEqual(bg(inactiveAlpha: .nan).alpha, 0)
+        XCTAssertEqual(bg(inactiveAlpha: 2).alpha, 1)
+    }
+}
