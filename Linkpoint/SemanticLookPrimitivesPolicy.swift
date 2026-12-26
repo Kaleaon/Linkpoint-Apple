@@ -158,10 +158,12 @@ enum SemanticLookPrimitivesPolicy {
     }
 
     /// Android `ShadowPolicy` (LayoutPacks.kt) per pack,
-    /// verbatim from GeneratedCanonicalLayoutPacks at
-    /// Android 73950c62 (mirror cycle 919): bevel is
-    /// win95 + winamp, none is brutalist/lcars/metro,
-    /// every other canonical pack is elevated. Aliases
+    /// verbatim from GeneratedCanonicalLayoutPacks
+    /// (mirror cycle 919; pipboy corrected to none at
+    /// s2031 against Android 281b38a4): bevel is
+    /// win95 + winamp, none is pipboy/brutalist/lcars/
+    /// metro, every other canonical pack is elevated.
+    /// Aliases
     /// resolve first; an unknown key falls back to the
     /// default pack's elevated, matching Android
     /// LayoutPacks.byKey. Drives the sheet plan's
@@ -173,7 +175,7 @@ enum SemanticLookPrimitivesPolicy {
         switch resolved {
         case "win95", "winamp":
             return .bevel
-        case "brutalist", "lcars", "metro":
+        case "pipboy", "brutalist", "lcars", "metro":
             return .none
         default:
             return .elevated
@@ -3347,5 +3349,63 @@ enum HudLayoutPreviewMergedSemanticsPolicy {
             bottomPaddingPercent: max(
                 0, bottomPaddingPercent),
             totalCount: count.total)
+    }
+}
+
+// Session 2031: floater drag elevation suppressed for
+// bevel/flat shadow policies (Android 6d832dfa).
+// Android: ThemedControlStateTokens.dragElevationDelta
+// is DRAG_ELEVATION_DELTA (6 dp) only for
+// ShadowPolicy.ELEVATED, 0 for BEVEL/NONE; and
+// FloaterWindowFrame.resolveFloaterEffectiveElevation
+// adds the delta while dragging only when ELEVATED
+// (defence in depth: a stale positive delta cannot
+// lift a bevel/flat floater). iOS had no dragElevation
+// seam at all (code search 0). Points here; the host
+// renders the shadow, this policy only resolves the
+// elevation number. UNVERIFIED-ON-APPLE.
+
+enum FloaterDragElevationPolicy {
+    /// Android DRAG_ELEVATION_DELTA, in points.
+    static let elevatedDragDeltaPt: Double = 6
+
+    /// Token-side delta: 6 pt elevated, 0 bevel/none.
+    static func dragElevationDeltaPt(
+        shadowPolicy: ShadowPolicy
+    ) -> Double {
+        shadowPolicy == .elevated
+            ? elevatedDragDeltaPt : 0
+    }
+
+    /// Key-keyed convenience over the canonical
+    /// shadow-policy table (win95/winamp bevel,
+    /// pipboy/brutalist/lcars/metro none).
+    static func dragElevationDeltaPt(
+        forLayoutKey key: String?
+    ) -> Double {
+        dragElevationDeltaPt(
+            shadowPolicy:
+                SemanticLookPrimitivesPolicy
+                    .shadowPolicy(forKey: key))
+    }
+
+    /// Android resolveFloaterEffectiveElevation:
+    /// base + delta only while dragging AND elevated;
+    /// otherwise base unchanged. Non-finite inputs
+    /// sanitise to 0, negative delta never lowers the
+    /// floater below its base while dragging.
+    static func effectiveElevationPt(
+        baseElevationPt: Double,
+        isDragging: Bool,
+        dragElevationDeltaPt: Double,
+        shadowPolicy: ShadowPolicy = .elevated
+    ) -> Double {
+        let base = baseElevationPt.isFinite
+            ? baseElevationPt : 0
+        guard isDragging, shadowPolicy == .elevated
+        else { return base }
+        let delta = dragElevationDeltaPt.isFinite
+            ? max(dragElevationDeltaPt, 0) : 0
+        return base + delta
     }
 }

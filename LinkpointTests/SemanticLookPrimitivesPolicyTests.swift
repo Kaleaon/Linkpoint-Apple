@@ -3021,3 +3021,108 @@ final class SkeuomorphTabIndicator1935Tests: XCTestCase {
         XCTAssertEqual(empty.totalCount, 0)
     }
 }
+
+// Session 2031: floater drag elevation (Android
+// 6d832dfa numbers verbatim).
+final class FloaterDragElevationPolicyTests: XCTestCase {
+    func testDragDeltaOnlyForElevated() {
+        XCTAssertEqual(
+            FloaterDragElevationPolicy
+                .dragElevationDeltaPt(shadowPolicy: .elevated),
+            6)
+        XCTAssertEqual(
+            FloaterDragElevationPolicy
+                .dragElevationDeltaPt(shadowPolicy: .bevel),
+            0)
+        XCTAssertEqual(
+            FloaterDragElevationPolicy
+                .dragElevationDeltaPt(shadowPolicy: .none),
+            0)
+    }
+
+    func testDragDeltaByLayoutKey() {
+        for key in ["winamp", "win95", "pipboy",
+                    "brutalist", "lcars", "metro"] {
+            XCTAssertEqual(
+                FloaterDragElevationPolicy
+                    .dragElevationDeltaPt(forLayoutKey: key),
+                0, key)
+        }
+        XCTAssertEqual(
+            FloaterDragElevationPolicy
+                .dragElevationDeltaPt(
+                    forLayoutKey: "m3_expressive"),
+            6)
+        // Pipboy shadow policy itself is none now.
+        XCTAssertEqual(
+            SemanticLookPrimitivesPolicy
+                .shadowPolicy(forKey: "pipboy"), .none)
+    }
+
+    func testEffectiveElevationAndroidNumbers() {
+        // Bevel/none: dragging never lifts, even with a
+        // stale positive delta (Android base 8, delta 6).
+        for policy in [ShadowPolicy.bevel, .none] {
+            XCTAssertEqual(
+                FloaterDragElevationPolicy
+                    .effectiveElevationPt(
+                        baseElevationPt: 8,
+                        isDragging: true,
+                        dragElevationDeltaPt: 6,
+                        shadowPolicy: policy),
+                8)
+        }
+        // Winamp end-to-end: 0; m3_expressive: 6.
+        XCTAssertEqual(
+            FloaterDragElevationPolicy.effectiveElevationPt(
+                baseElevationPt: 0, isDragging: true,
+                dragElevationDeltaPt:
+                    FloaterDragElevationPolicy
+                        .dragElevationDeltaPt(
+                            forLayoutKey: "winamp"),
+                shadowPolicy:
+                    SemanticLookPrimitivesPolicy
+                        .shadowPolicy(forKey: "winamp")),
+            0)
+        XCTAssertEqual(
+            FloaterDragElevationPolicy.effectiveElevationPt(
+                baseElevationPt: 0, isDragging: true,
+                dragElevationDeltaPt:
+                    FloaterDragElevationPolicy
+                        .dragElevationDeltaPt(
+                            forLayoutKey: "m3_expressive"),
+                shadowPolicy:
+                    SemanticLookPrimitivesPolicy
+                        .shadowPolicy(
+                            forKey: "m3_expressive")),
+            6)
+        // Not dragging: base unchanged even elevated.
+        XCTAssertEqual(
+            FloaterDragElevationPolicy.effectiveElevationPt(
+                baseElevationPt: 8, isDragging: false,
+                dragElevationDeltaPt: 6,
+                shadowPolicy: .elevated),
+            8)
+    }
+
+    func testGarbageInputsSanitised() {
+        XCTAssertEqual(
+            FloaterDragElevationPolicy.effectiveElevationPt(
+                baseElevationPt: .nan, isDragging: true,
+                dragElevationDeltaPt: 6,
+                shadowPolicy: .elevated),
+            6)
+        XCTAssertEqual(
+            FloaterDragElevationPolicy.effectiveElevationPt(
+                baseElevationPt: 8, isDragging: true,
+                dragElevationDeltaPt: .infinity,
+                shadowPolicy: .elevated),
+            8)
+        XCTAssertEqual(
+            FloaterDragElevationPolicy.effectiveElevationPt(
+                baseElevationPt: 8, isDragging: true,
+                dragElevationDeltaPt: -6,
+                shadowPolicy: .elevated),
+            8)
+    }
+}
