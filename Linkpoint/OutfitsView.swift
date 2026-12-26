@@ -951,10 +951,14 @@ private struct OutfitsContentView: View {
                 accessibilityPrefix: "outfits_move_attach",
                 onSelectPoint: { pointId in
                     let addMode = moveAttachmentPickerModel.addMode
+                    let currentPointId = movingAttachmentCurrentPointId
                     movingAttachmentItem = nil
                     movingAttachmentCurrentPointId = nil
                     Task {
-                        _ = await controller.moveAttachment(item, pointId: pointId, add: addMode)
+                        _ = await controller.moveAttachment(
+                            item, pointId: pointId, add: addMode,
+                            currentPointId: currentPointId
+                        )
                     }
                 },
                 onCancel: {

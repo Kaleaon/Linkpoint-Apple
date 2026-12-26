@@ -1355,10 +1355,35 @@ final class WearablesController {
         }
     }
 
+    /// Mirror cycle 1083 (Android 707b050b AttachmentRlvaGate): moving a
+    /// worn attachment enforces the RLVa detach lock only when the
+    /// destination point differs from its current point, or the current
+    /// point is unknown. A same-point re-attach skips the detach check so
+    /// it keeps working under `@detach=n`. Points are masked to the low
+    /// 7 bits (the add-mode bit is not part of the point identity);
+    /// a zero/garbage point on either side is unknown, never same-point.
+    enum AttachmentMoveDetachPolicy {
+        enum Decision: Equatable {
+            case skipSamePoint
+            case enforceDetach
+        }
+
+        static func decision(currentPointId: Int?, destinationPointId: Int) -> Decision {
+            guard let currentPointId else { return .enforceDetach }
+            let current = currentPointId & 0x7F
+            let destination = destinationPointId & 0x7F
+            guard current > 0, destination > 0 else { return .enforceDetach }
+            return current == destination ? .skipSamePoint : .enforceDetach
+        }
+    }
+
     /// Move a worn attachment to a new attachment point in place, enforcing RLVa
     /// detach locks before delegating to `attachItem(_:pointId:add:)`.
     @discardableResult
-    func moveAttachment(_ item: InventoryItemInfo, pointId: Int, add: Bool) async -> Bool {
+    func moveAttachment(
+        _ item: InventoryItemInfo, pointId: Int, add: Bool,
+        currentPointId: Int? = nil
+    ) async -> Bool {
         var pending = PendingOutfitAction()
         guard let transport, transport.isConnected else {
             resolvePending(&pending, with: .notConnected)
@@ -1368,7 +1393,9 @@ final class WearablesController {
         let policyInv = snap.toWearablePolicyInventory()
         let policyItem = item.toWearablePolicyItem()
         let targetId = policyInv.linkTargetId(policyItem)
-        guard transport.canDetach(itemId: targetId) else {
+        guard AttachmentMoveDetachPolicy.decision(
+            currentPointId: currentPointId, destinationPointId: pointId
+        ) == .skipSamePoint || transport.canDetach(itemId: targetId) else {
             resolvePending(
                 &pending,
                 with: .blockedByRlva(reason: "Moving \(item.name) is restricted by RLVa")

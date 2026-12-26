@@ -2004,4 +2004,19 @@ final class WearablesControllerTests: XCTestCase {
         XCTAssertEqual(transport.rezzedAttachments.first?.itemId, bagOriginal.id)
         XCTAssertEqual(transport.rezzedAttachments.first?.attachPoint, 35 | 0x80)
     }
+
+    func testAttachmentMoveDetachPolicy1083() {
+        typealias Policy = WearablesController.AttachmentMoveDetachPolicy
+        // Same point (add-bit set on either side) skips the detach lock.
+        XCTAssertEqual(Policy.decision(currentPointId: 35, destinationPointId: 35), .skipSamePoint)
+        XCTAssertEqual(Policy.decision(currentPointId: 35 | 0x80, destinationPointId: 35), .skipSamePoint)
+        XCTAssertEqual(Policy.decision(currentPointId: 35, destinationPointId: 35 | 0x80), .skipSamePoint)
+        // A real move, an unknown current point, and zero/garbage points
+        // all enforce the detach lock (Android 707b050b).
+        XCTAssertEqual(Policy.decision(currentPointId: 35, destinationPointId: 36), .enforceDetach)
+        XCTAssertEqual(Policy.decision(currentPointId: nil, destinationPointId: 35), .enforceDetach)
+        XCTAssertEqual(Policy.decision(currentPointId: 0, destinationPointId: 35), .enforceDetach)
+        XCTAssertEqual(Policy.decision(currentPointId: 35, destinationPointId: 0), .enforceDetach)
+        XCTAssertEqual(Policy.decision(currentPointId: 0x80, destinationPointId: 0x80), .enforceDetach)
+    }
 }
