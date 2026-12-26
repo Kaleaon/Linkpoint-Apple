@@ -145,6 +145,79 @@ enum GestureLoadedMetadataPolicy {
     }
 }
 
+/// Re-drive decision for gesture hydration after a fetch
+/// completes (session 1995; Android d7074bcc
+/// `ViewerSessionGestureHandler`
+/// `.redriveGestureFetchIfAssetChanged`). Fetch claims are
+/// keyed by item, but loaded merges require the exact
+/// item+asset (see `GestureLoadedMetadataPolicy`): if a
+/// gesture was deactivated and reactivated with a newer
+/// asset while an older fetch held the claim, that fetch's
+/// result is dropped by the merge and activation could not
+/// launch its own load, leaving the new entry unloaded
+/// forever. On fetch completion — both the batch
+/// (`fetchPendingGestureAssets`) and single-activate arms
+/// on Android — re-drive one load for the currently
+/// active asset when it differs from the asset just
+/// fetched. Same-asset completion never re-drives, so a
+/// failed fetch cannot loop; the re-driven fetch's own
+/// completion runs this decision again with its asset, so
+/// a further replacement mid-flight chains exactly once
+/// more. iOS has no per-item fetch claim or active-entry
+/// loaded flag yet (activation rides `onSetGestureActive`),
+/// so this lands as the decision seam the session bridge
+/// consumes when it gains them; sentinel assets never
+/// re-drive, matching Android `isSentinelGestureId` (the
+/// same set as
+/// `GestureStepExecutionPolicy.isSentinelStepAssetId`).
+enum GestureFetchRedrivePolicy {
+    struct ActiveEntry: Equatable, Sendable {
+        let itemId: UUID
+        let assetId: UUID
+        let name: String
+        let loaded: Bool
+    }
+
+    struct Redrive: Equatable, Sendable {
+        let itemId: UUID
+        let assetId: UUID
+        let name: String
+    }
+
+    /// The load to launch now that the fetch of
+    /// `fetchedAssetId` for `itemId` completed, or `nil`
+    /// when nothing is owed: no active entry for the item,
+    /// the entry already loaded, it still carries the
+    /// fetched asset, its asset is a sentinel, or another
+    /// fetch already holds the item claim
+    /// (`claimedItemIds` — Android
+    /// `gestureFetchInFlight.add` returning false). The
+    /// caller claims the item before launching and
+    /// releases it before re-deciding on completion.
+    static func redriveAfterFetch(
+        itemId: UUID,
+        fetchedAssetId: UUID,
+        activeEntries: [ActiveEntry],
+        claimedItemIds: Set<UUID>
+    ) -> Redrive? {
+        guard !claimedItemIds.contains(itemId) else {
+            return nil
+        }
+        guard let pending = activeEntries.first(where: {
+            entry in
+            entry.itemId == itemId
+                && !entry.loaded
+                && entry.assetId != fetchedAssetId
+                && !GestureStepExecutionPolicy
+                    .isSentinelStepAssetId(entry.assetId)
+        }) else { return nil }
+        return Redrive(
+            itemId: pending.itemId,
+            assetId: pending.assetId,
+            name: pending.name)
+    }
+}
+
 /// Read-only formatter for Second Life `LLMultiGesture` shortcut key/mask metadata.
 enum GestureShortcutFormatter {
     static let maskControl = 0x0001

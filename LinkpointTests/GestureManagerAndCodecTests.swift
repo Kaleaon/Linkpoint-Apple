@@ -1397,3 +1397,103 @@ final class Session1895GestureChatSinkTests: XCTestCase {
             GestureChatStepPolicy.localPreviewText("   "))
     }
 }
+
+/// Session 1995 (Android d7074bcc): re-drive gesture
+/// hydration when reactivated with a newer asset
+/// mid-fetch.
+final class Session1995GestureFetchRedriveTests:
+    XCTestCase
+{
+    private let item = UUID(
+        uuidString: "11111111-2222-4333-8444-555555555555")!
+    private let otherItem = UUID(
+        uuidString: "22222222-3333-4444-8555-666666666666")!
+    private let oldAsset = UUID(
+        uuidString: "33333333-4444-4555-8666-777777777777")!
+    private let newAsset = UUID(
+        uuidString: "44444444-5555-4666-8777-888888888888")!
+
+    private func entry(
+        itemId: UUID? = nil,
+        assetId: UUID? = nil,
+        name: String = "Wave Hello",
+        loaded: Bool = false
+    ) -> GestureFetchRedrivePolicy.ActiveEntry {
+        .init(
+            itemId: itemId ?? item,
+            assetId: assetId ?? newAsset,
+            name: name,
+            loaded: loaded)
+    }
+
+    private func redrive(
+        fetched: UUID? = nil,
+        entries: [GestureFetchRedrivePolicy.ActiveEntry]? = nil,
+        claimed: Set<UUID> = []
+    ) -> GestureFetchRedrivePolicy.Redrive? {
+        GestureFetchRedrivePolicy.redriveAfterFetch(
+            itemId: item,
+            fetchedAssetId: fetched ?? oldAsset,
+            activeEntries: entries ?? [entry()],
+            claimedItemIds: claimed)
+    }
+
+    func testNewerAssetMidFetchRedrivesOnce() {
+        XCTAssertEqual(
+            redrive(),
+            .init(
+                itemId: item, assetId: newAsset,
+                name: "Wave Hello"))
+    }
+
+    func testSameAssetCompletionNeverRedrives() {
+        // A failed fetch of the current asset must
+        // not loop.
+        XCTAssertNil(redrive(fetched: newAsset))
+    }
+
+    func testLoadedOrDeactivatedEntryOwesNothing() {
+        XCTAssertNil(redrive(entries: [entry(loaded: true)]))
+        XCTAssertNil(redrive(entries: []))
+        XCTAssertNil(
+            redrive(entries: [entry(itemId: otherItem)]))
+    }
+
+    func testSentinelAssetNeverRedrives() {
+        for sentinel in [
+            AvatarTextureSlots.nullId,
+            AvatarTextureSlots.blankId,
+            AvatarTextureSlots.imgDefaultAvatar,
+            AvatarTextureSlots.bomHead,
+        ] {
+            XCTAssertNil(
+                redrive(entries: [entry(assetId: sentinel)]),
+                "\(sentinel)")
+        }
+    }
+
+    func testHeldClaimBlocksRedrive() {
+        XCTAssertNil(redrive(claimed: [item]))
+        XCTAssertNotNil(redrive(claimed: [otherItem]))
+    }
+
+    func testFirstMatchWinsAndChainTerminates() {
+        let newer = UUID(
+            uuidString: "55555555-6666-4777-8888-999999999999")!
+        let entries = [
+            entry(), entry(assetId: newer, name: "Newer"),
+        ]
+        XCTAssertEqual(
+            redrive(entries: entries)?.assetId, newAsset)
+        // The re-driven fetch completes: same asset,
+        // no loop; a further replacement during it
+        // chains exactly once.
+        XCTAssertNil(
+            redrive(fetched: newAsset, entries: [entry()]))
+        XCTAssertEqual(
+            redrive(
+                fetched: newAsset,
+                entries: [entry(assetId: newer)])?.assetId,
+            newer)
+    }
+}
