@@ -540,4 +540,55 @@ final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
             )
         }
     }
+
+    // Session 1974 (Android 4dd19a0c): a nil/blank/
+    // non-UUID notification sender or session carries
+    // no identity, so profile/callback actions stay
+    // hidden; stored sender ids drop nil/blank in any
+    // case and keep real/legacy values exact.
+    func testNotificationIdentity1974() {
+        let nilId = P.nullUUIDString
+        let real = "123e4567-e89b-12d3-a456-426614174000"
+        XCTAssertNil(P.identityUUID(nilId))
+        XCTAssertNil(P.identityUUID(nilId.uppercased()))
+        XCTAssertNil(P.identityUUID(nil))
+        XCTAssertNil(P.identityUUID(""))
+        XCTAssertNil(P.identityUUID("  "))
+        XCTAssertNil(P.identityUUID("not-a-uuid"))
+        XCTAssertEqual(P.identityUUID(real)?.uuidString.lowercased(), real)
+        XCTAssertEqual(
+            P.identityUUID("00000000-0000-0000-0000-000000000001")?
+                .uuidString.lowercased(),
+            "00000000-0000-0000-0000-000000000001")
+        XCTAssertEqual(
+            P.identityUUID(" " + real + " ")?.uuidString.lowercased(),
+            real)
+        XCTAssertNil(P.storedSenderId(nilId))
+        XCTAssertNil(P.storedSenderId(nilId.uppercased()))
+        XCTAssertNil(P.storedSenderId(""))
+        XCTAssertNil(P.storedSenderId("  "))
+        XCTAssertNil(P.storedSenderId(nil))
+        XCTAssertEqual(P.storedSenderId(real), real)
+        XCTAssertEqual(P.storedSenderId("legacy-key"), "legacy-key")
+        let link = P.webLinkRecord(
+            nextId: 9, nowMs: 900, objectName: "Obj",
+            objectId: nilId.uppercased(), message: "",
+            url: "https://example.org/x")
+        XCTAssertNil(link.senderId)
+        XCTAssertFalse(P.offerBlockable(
+            isGroupInvitation: false,
+            fromAgentId: nilId.uppercased(), selfId: "me"))
+        XCTAssertFalse(P.offerBlockable(
+            isGroupInvitation: false,
+            fromAgentId: "  ", selfId: "me"))
+        XCTAssertTrue(P.offerBlockable(
+            isGroupInvitation: false,
+            fromAgentId: "x", selfId: "me"))
+        XCTAssertTrue(P.typingPeers(
+            [], dialog: 41, from: nilId.uppercased(),
+            fromGroup: false).isEmpty)
+        XCTAssertEqual(P.typingPeers(
+            [], dialog: 41, from: "peer",
+            fromGroup: false), ["peer"])
+    }
 }

@@ -107,6 +107,46 @@ public enum NotificationCenterPolicy {
     public static let imTypingStop = 42
     public static let nullUUIDString = "00000000-0000-0000-0000-000000000000"
 
+    /// Session 1974 (Android 4dd19a0c): the identity a
+    /// stored notification id carries, or nil when it
+    /// carries none. Records persist sender/session
+    /// ids as text and the nil UUID parses cleanly, so
+    /// a plain UUID parse treated a nil sender as a
+    /// real friend (profile offered for the nil agent)
+    /// and a nil voice session as callable (Call Back
+    /// into the nil session). Nil, blank and non-UUID
+    /// ids identify nobody/no session; any other
+    /// stored UUID returns exactly as parsed, so
+    /// identity-gated actions (friend-presence
+    /// profile, missed-call callback -- no iOS kinds
+    /// yet) stay hidden for identity-less records.
+    public static func identityUUID(_ raw: String?) -> UUID? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let parsed = UUID(uuidString: trimmed),
+              parsed.uuidString.lowercased() != nullUUIDString
+        else { return nil }
+        return parsed
+    }
+
+    /// Session 1974: the sender id a record may store.
+    /// Nil, blank and nil-UUID (any case -- the old
+    /// web-link gate compared case-sensitively, so an
+    /// uppercase nil UUID was stored as a sender)
+    /// identify nobody and store as nil; every other
+    /// value, legacy non-UUID keys included, is kept
+    /// exactly as supplied.
+    public static func storedSenderId(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        if trimmed.lowercased() == nullUUIDString { return nil }
+        return raw
+    }
+
     // Per-account persistence key (Android SharedPreferences key;
     // iOS: same key in UserDefaults, isolated per agent).
     public static func storageKey(agentId: String) -> String {
@@ -295,7 +335,8 @@ public enum NotificationCenterPolicy {
             id: "alert:\(nextId):\(nowMs)", category: .alerts,
             kind: .simulatorAlert, title: title, subtitle: subtitle,
             body: clean, timestampMs: nowMs, modal: modal,
-            senderId: senderId, senderName: subtitle.isEmpty ? nil : subtitle,
+            senderId: storedSenderId(senderId),
+            senderName: subtitle.isEmpty ? nil : subtitle,
             senderIsObject: senderIsObject, sessionBound: false
         )
     }
@@ -321,7 +362,7 @@ public enum NotificationCenterPolicy {
             title: "Web Link Request", subtitle: sender,
             body: message.trimmingCharacters(in: .whitespacesAndNewlines),
             timestampMs: nowMs, url: cleanURL, host: validHost,
-            senderId: objectId == nullUUIDString ? nil : objectId,
+            senderId: storedSenderId(objectId),
             senderName: sender, senderIsObject: true, sessionBound: false
         )
     }
@@ -428,7 +469,8 @@ public enum NotificationCenterPolicy {
         return NotificationRecord(
             id: "notif_offer:\(offerId)", category: .actionable, kind: .offer,
             title: title, subtitle: subtitle, body: body, timestampMs: nowMs,
-            senderId: senderId, senderName: senderName, senderIsObject: isObject,
+            senderId: storedSenderId(senderId), senderName: senderName,
+            senderIsObject: isObject,
             referenceId: offerId,
             sessionBound: kind == .lure || kind == .teleportRequest
         )
@@ -646,7 +688,7 @@ public enum NotificationCenterPolicy {
                                       fromAgentId: String?,
                                       selfId: String?) -> Bool {
         if isGroupInvitation { return false }
-        guard let from = fromAgentId, from != nullUUIDString else { return false }
+        guard let from = storedSenderId(fromAgentId) else { return false }
         return from != selfId
     }
 
@@ -660,9 +702,9 @@ public enum NotificationCenterPolicy {
         var peers = peers
         switch dialog {
         case imTypingStart:
-            if from != nullUUIDString { peers.insert(from) }
+            if storedSenderId(from) != nil { peers.insert(from) }
         case imTypingStop:
-            if from != nullUUIDString { peers.remove(from) }
+            if storedSenderId(from) != nil { peers.remove(from) }
         case 0: // MESSAGE_FROM_AGENT
             if !fromGroup { peers.remove(from) }
         default:
