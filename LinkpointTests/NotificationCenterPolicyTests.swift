@@ -638,3 +638,145 @@ final class ScriptCautionAndGroupNoticeLabelsTests: XCTestCase {
         XCTAssertNil(P.persistedSenderId(nil))
     }
 }
+
+// Mirror cycle 1084 (Android caa09829): background
+// companion alerts classify group notices, offers and
+// payments through the foreground classifier rules.
+final class BackgroundAlertClassification1084Tests:
+    XCTestCase {
+    typealias P = NotificationCenterPolicy
+    private let group = "11111111-1111-1111-1111-111111111111"
+    private let sender = "22222222-2222-2222-2222-222222222222"
+
+    func testClassificationChannelsAndSenders() {
+        let notice = P.classifyGroupNoticeBackground(
+            groupId: group)
+        XCTAssertEqual(notice.channel, .groupChat)
+        XCTAssertEqual(notice.senderId, group)
+        XCTAssertTrue(notice.respectDoNotDisturb)
+        XCTAssertNil(P.classifyGroupNoticeBackground(
+            groupId: P.nullUUIDString).senderId)
+        XCTAssertEqual(
+            P.classifyOfferBackground(
+                kind: .inventoryOffer,
+                fromAgentId: sender).channel,
+            .inventoryOffers)
+        for kind in [P.OfferKind.lure, .teleportRequest,
+                     .friend, .groupInvitation] {
+            XCTAssertEqual(
+                P.classifyOfferBackground(
+                    kind: kind, fromAgentId: sender).channel,
+                .worldAlerts)
+        }
+    }
+
+    func testPaymentClassificationMatrix() {
+        let received = P.classifyPaymentNoticeBackground(
+            status: .received, direction: .incoming,
+            targetId: sender)
+        XCTAssertEqual(received?.channel, .inventoryOffers)
+        XCTAssertEqual(received?.senderId, sender)
+        XCTAssertEqual(received?.respectDoNotDisturb, true)
+        // Outgoing received notices are not mute-filtered
+        // on the payee.
+        XCTAssertNil(P.classifyPaymentNoticeBackground(
+            status: .received, direction: .outgoing,
+            targetId: sender)?.senderId)
+        let confirmed = P.classifyPaymentNoticeBackground(
+            status: .confirmed, direction: .outgoing,
+            targetId: sender)
+        XCTAssertEqual(confirmed?.channel, .inventoryOffers)
+        XCTAssertNil(confirmed?.senderId)
+        XCTAssertEqual(confirmed?.respectDoNotDisturb, false)
+        XCTAssertNil(P.classifyPaymentNoticeBackground(
+            status: .sent, direction: .outgoing,
+            targetId: sender))
+        XCTAssertNil(P.classifyPaymentNoticeBackground(
+            status: .failed, direction: .outgoing,
+            targetId: sender))
+    }
+
+    func testDeliveryGate() {
+        let received = P.classifyPaymentNoticeBackground(
+            status: .received, direction: .incoming,
+            targetId: sender)!
+        let confirmed = P.classifyPaymentNoticeBackground(
+            status: .confirmed, direction: .outgoing,
+            targetId: sender)!
+        func gate(
+            _ c: P.BackgroundAlertClassification,
+            fg: Bool = false, notify: Bool = true,
+            dnd: Bool = false,
+            muted: Set<String> = []
+        ) -> Bool {
+            P.shouldDeliverBackgroundAlert(
+                c, appInForeground: fg,
+                notifyChannelEnabled: notify,
+                doNotDisturb: dnd, mutedIds: muted)
+        }
+        XCTAssertTrue(gate(received))
+        XCTAssertFalse(gate(received, fg: true))
+        XCTAssertFalse(gate(received, notify: false))
+        // DND suppresses RECEIVED, never CONFIRMED.
+        XCTAssertFalse(gate(received, dnd: true))
+        XCTAssertTrue(gate(confirmed, dnd: true))
+        XCTAssertFalse(gate(confirmed, fg: true, dnd: true))
+        // Muted sender drops, any UUID case; confirmed
+        // has no sender to mute.
+        XCTAssertFalse(gate(
+            received, muted: [sender.uppercased()]))
+        XCTAssertTrue(gate(confirmed, muted: [sender]))
+        // Muted group drops its group notice.
+        let notice = P.classifyGroupNoticeBackground(
+            groupId: group)
+        XCTAssertFalse(gate(notice, muted: [group]))
+        XCTAssertTrue(gate(notice, muted: [sender]))
+    }
+
+    func testPaymentNoticeLine() {
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .incoming, amount: 250,
+                targetName: "Ada", description: "",
+                simulatorMessage: ""),
+            "L$250 received from Ada")
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .outgoing, amount: 40,
+                targetName: "Bo", description: "rent\ndue",
+                simulatorMessage: "ignored"),
+            "L$40 paid to Bo \u2014 rent due")
+        // Detail falls back to the simulator message;
+        // dash / hidden names fall back to Resident.
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .incoming, amount: 5,
+                targetName: "\u2014", description: "  ",
+                simulatorMessage: "tip"),
+            "L$5 received from Resident \u2014 tip")
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .incoming, amount: 5,
+                targetName: "Ada", description: "",
+                simulatorMessage: "", canShowNames: false),
+            "L$5 received from Resident")
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .system, amount: 100,
+                targetName: "", description: "stipend",
+                simulatorMessage: ""),
+            "Payment update (L$100) \u2014 stipend")
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .system, amount: 0,
+                targetName: "", description: "",
+                simulatorMessage: "weekly stipend"),
+            "weekly stipend")
+        XCTAssertEqual(
+            P.paymentNoticeLine(
+                direction: .system, amount: 0,
+                targetName: "", description: "",
+                simulatorMessage: ""),
+            "Payment update")
+    }
+}

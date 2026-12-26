@@ -742,6 +742,192 @@ public enum NotificationCenterPolicy {
     public static func typingIndicatorLabel(name: String) -> String {
         "\(name) is typing…"
     }
+
+    // MARK: Background (companion) alert classification
+    // (Android caa09829): the background path classifies
+    // group notices, offers and payment notices through
+    // the same classifier as the foreground instead of
+    // blanket-suppressing on Do Not Disturb. Only a
+    // classification that respects DND is suppressed by
+    // it; a muted sender drops the alert; payment
+    // notices ride the inventory-offers preference and
+    // channel, not world alerts. iOS has no companion /
+    // background-notification host yet (single-window
+    // app, UNUserNotificationCenter delivery is host
+    // work), so this is the pure policy half: the host
+    // supplies foreground state, the per-channel notify
+    // preference, DND and the muted-id set, and posts
+    // on the classified channel category.
+    public enum BackgroundAlertChannel: Equatable {
+        case groupChat, inventoryOffers, worldAlerts
+    }
+
+    public struct BackgroundAlertClassification: Equatable {
+        public let channel: BackgroundAlertChannel
+        /// Mute-filter identity; nil means never muted.
+        public let senderId: String?
+        public let respectDoNotDisturb: Bool
+
+        public init(channel: BackgroundAlertChannel,
+                    senderId: String?,
+                    respectDoNotDisturb: Bool = true) {
+            self.channel = channel
+            self.senderId = senderId
+            self.respectDoNotDisturb = respectDoNotDisturb
+        }
+    }
+
+    /// Group notices classify on the group channel with
+    /// the group itself as the mute identity (Android
+    /// `classifyGroupNotice`); a muted group drops its
+    /// background notice even when group chat is on.
+    public static func classifyGroupNoticeBackground(
+        groupId: String?
+    ) -> BackgroundAlertClassification {
+        BackgroundAlertClassification(
+            channel: .groupChat,
+            senderId: storedSenderId(groupId))
+    }
+
+    /// Inventory offers ride the inventory-offers
+    /// channel; lure / teleport / friend / group
+    /// invitations are world alerts (Android
+    /// `classifyOffer`). Sender is the mute identity.
+    public static func classifyOfferBackground(
+        kind: OfferKind,
+        fromAgentId: String?
+    ) -> BackgroundAlertClassification {
+        BackgroundAlertClassification(
+            channel: kind == .inventoryOffer
+                ? .inventoryOffers : .worldAlerts,
+            senderId: storedSenderId(fromAgentId))
+    }
+
+    public enum PaymentNoticeStatus: Equatable {
+        case received, confirmed, sent, failed
+    }
+
+    public enum PaymentNoticeDirection: Equatable {
+        case incoming, outgoing, system
+    }
+
+    /// Payment notices (Android `classifyPaymentNotice`):
+    /// RECEIVED respects DND and is mute-filtered on the
+    /// counterparty when incoming; CONFIRMED is the
+    /// user's own completed payment, so it bypasses
+    /// in-world DND and is never mute-filtered; SENT and
+    /// FAILED produce no background alert at all.
+    public static func classifyPaymentNoticeBackground(
+        status: PaymentNoticeStatus,
+        direction: PaymentNoticeDirection,
+        targetId: String?
+    ) -> BackgroundAlertClassification? {
+        switch status {
+        case .received:
+            return BackgroundAlertClassification(
+                channel: .inventoryOffers,
+                senderId: direction == .incoming
+                    ? storedSenderId(targetId) : nil,
+                respectDoNotDisturb: true)
+        case .confirmed:
+            return BackgroundAlertClassification(
+                channel: .inventoryOffers,
+                senderId: nil,
+                respectDoNotDisturb: false)
+        case .sent, .failed:
+            return nil
+        }
+    }
+
+    /// Background delivery gate (Android caa09829): no
+    /// alert while the app is in the foreground (the
+    /// foreground surface owns it), none when the
+    /// classified channel's notify preference is off --
+    /// payments check the inventory-offers preference,
+    /// not world alerts -- DND suppresses only
+    /// classifications that respect it, and a muted
+    /// sender drops the alert. Muted ids compare as
+    /// canonical UUIDs when parseable, exact otherwise;
+    /// a nil sender is never muted.
+    public static func shouldDeliverBackgroundAlert(
+        _ classification: BackgroundAlertClassification,
+        appInForeground: Bool,
+        notifyChannelEnabled: Bool,
+        doNotDisturb: Bool,
+        mutedIds: Set<String>
+    ) -> Bool {
+        if appInForeground || !notifyChannelEnabled {
+            return false
+        }
+        if classification.respectDoNotDisturb
+            && doNotDisturb {
+            return false
+        }
+        guard let sender = classification.senderId else {
+            return true
+        }
+        if mutedIds.contains(sender) { return false }
+        if let senderUUID = identityUUID(sender) {
+            return !mutedIds.contains {
+                identityUUID($0) == senderUUID
+            }
+        }
+        return true
+    }
+
+    /// Payment background line (Android
+    /// `formatPaymentNoticeLine`, caa09829): amount,
+    /// direction verb and counterparty, with the detail
+    /// (description, else simulator message, newlines
+    /// flattened) appended when present. A blank or
+    /// em-dash counterparty, or names hidden by the
+    /// privacy shield, falls back to the generic
+    /// resident label. SYSTEM notices with no positive
+    /// amount show the detail alone, or the generic
+    /// payment-update label. English literals match the
+    /// Android defaults; catalog localisation is owed
+    /// with the background host.
+    public static func paymentNoticeLine(
+        direction: PaymentNoticeDirection,
+        amount: Int,
+        targetName: String,
+        description: String,
+        simulatorMessage: String,
+        canShowNames: Bool = true,
+        fallbackResident: String = "Resident"
+    ) -> String {
+        let formattedAmount = "L$\(amount)"
+        let trimmedName = targetName.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let counterparty = canShowNames
+            && !trimmedName.isEmpty && trimmedName != "\u2014"
+            ? trimmedName : fallbackResident
+        var detail = description.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if detail.isEmpty {
+            detail = simulatorMessage.trimmingCharacters(
+                in: .whitespacesAndNewlines)
+        }
+        detail = detail.replacingOccurrences(
+            of: "\n", with: " ")
+        switch direction {
+        case .incoming:
+            return detail.isEmpty
+                ? "\(formattedAmount) received from \(counterparty)"
+                : "\(formattedAmount) received from \(counterparty) \u2014 \(detail)"
+        case .outgoing:
+            return detail.isEmpty
+                ? "\(formattedAmount) paid to \(counterparty)"
+                : "\(formattedAmount) paid to \(counterparty) \u2014 \(detail)"
+        case .system:
+            if amount > 0 {
+                return detail.isEmpty
+                    ? "Payment update (\(formattedAmount))"
+                    : "Payment update (\(formattedAmount)) \u2014 \(detail)"
+            }
+            return detail.isEmpty ? "Payment update" : detail
+        }
+    }
 }
 
 // MARK: - NotificationBellAndCalendarChooserLabels (session 1670)
