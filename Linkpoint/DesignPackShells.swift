@@ -1417,6 +1417,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                 )
                         }
                     }
+                    .modifier(TabInteractiveBorderHostModifier(
+                        layout: layout, cornerRadius: PipBoyShellStyle.tabCornerRadius,
+                        strokeColor: scheme.outline.color))
                     .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: PipBoyShellStyle.tabCornerRadius))
                     .linkpointSelectableControl(
                         label: tab.localizedLabel(in: locale),
@@ -1496,6 +1499,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
                                             }
                                         }
                                 }
+                                .modifier(TabInteractiveBorderHostModifier(
+                                    layout: layout, cornerRadius: 0,
+                                    strokeColor: scheme.outline.color))
                                 .buttonStyle(LinkpointFocusableButtonStyle(shape: Rectangle()))
                                 .linkpointSelectableControl(
                                     label: tab.localizedLabel(in: locale),
@@ -1708,6 +1714,9 @@ struct StargateCommandShellView<Content: View>: View {
                                     )
                             }
                         }
+                        .modifier(TabInteractiveBorderHostModifier(
+                            layout: layout, cornerRadius: StargateShellStyle.tabCornerRadius,
+                            strokeColor: scheme.outline.color))
                         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.tabCornerRadius))
                         .linkpointSelectableControl(
                             label: tab.localizedLabel(in: locale),
@@ -1813,6 +1822,9 @@ struct StargateCommandShellView<Content: View>: View {
                                             )
                                     }
                                 }
+                                .modifier(TabInteractiveBorderHostModifier(
+                                    layout: layout, cornerRadius: StargateShellStyle.dockTabCornerRadius,
+                                    strokeColor: scheme.outline.color))
                                 .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: StargateShellStyle.dockTabCornerRadius))
                                 .linkpointSelectableControl(
                                     label: tab.localizedLabel(in: locale),
@@ -1965,6 +1977,9 @@ struct LiquidGlassShellView<Content: View>: View {
                                     : .clear)
                                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
                             }
+                            .modifier(TabInteractiveBorderHostModifier(
+                                layout: layout, cornerRadius: LiquidGlassShellStyle.pillCornerRadius,
+                                strokeColor: scheme.outline.color))
                             .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: LiquidGlassShellStyle.pillCornerRadius))
                             .linkpointSelectableControl(
                                 label: tab.localizedLabel(in: locale),
@@ -2073,6 +2088,9 @@ struct LiquidGlassShellView<Content: View>: View {
                                     : .clear)
                                 .clipShape(RoundedRectangle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
                             }
+                            .modifier(TabInteractiveBorderHostModifier(
+                                layout: layout, cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius,
+                                strokeColor: scheme.outline.color))
                             .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: LiquidGlassShellStyle.dockPillCornerRadius))
                             .linkpointSelectableControl(
                                 label: tab.localizedLabel(in: locale),
@@ -2655,6 +2673,9 @@ struct AdaptiveFallbackShellView<Content: View>: View {
             }
             .contentShape(Rectangle())
         }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout, cornerRadius: cornerRadius,
+            strokeColor: scheme.outline.color))
         .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: cornerRadius))
         .linkpointSelectableControl(
             label: tab.localizedLabel(in: locale),
