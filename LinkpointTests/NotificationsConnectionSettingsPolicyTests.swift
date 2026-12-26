@@ -239,3 +239,60 @@ final class NotificationTonePolicy1033Tests: XCTestCase {
                 .isSupportedCustomName("alert.WAV"))
     }
 }
+
+// Mirror cycle 1112: Android 43191549 pause-replay
+// OS-check dedup, iOS gate translation.
+final class OsNotificationCheckGateTests: XCTestCase {
+    func testInitialPairChecksExactlyOnce() {
+        var gate = OsNotificationCheckGate()
+        XCTAssertTrue(gate.claimCheck())
+        gate.recordCheckResult(true)
+        XCTAssertFalse(gate.claimCheck())
+        XCTAssertTrue(gate.displayedEnabled(
+            initialEnabled: false))
+    }
+
+    func testPauseReplayRetainsResult() {
+        var gate = OsNotificationCheckGate()
+        XCTAssertTrue(gate.claimCheck())
+        gate.recordCheckResult(true)
+        // Effect/scene restart replays the same pair:
+        // no second check, no reset to initial.
+        XCTAssertFalse(gate.claimCheck())
+        XCTAssertTrue(gate.displayedEnabled(
+            initialEnabled: false))
+    }
+
+    func testFutureResumeChecksOnceMore() {
+        var gate = OsNotificationCheckGate()
+        XCTAssertTrue(gate.claimCheck())
+        gate.recordCheckResult(false)
+        gate.noteSceneBecameActive(
+            isRegistrationCatchUp: true)
+        XCTAssertFalse(gate.claimCheck())
+        gate.noteSceneBecameActive(
+            isRegistrationCatchUp: false)
+        XCTAssertTrue(gate.claimCheck())
+        XCTAssertFalse(gate.claimCheck())
+        gate.recordCheckResult(true)
+        XCTAssertTrue(gate.displayedEnabled(
+            initialEnabled: false))
+    }
+
+    func testPermissionResultFormsNewPair() {
+        var gate = OsNotificationCheckGate()
+        XCTAssertTrue(gate.claimCheck())
+        gate.recordCheckResult(false)
+        gate.notePermissionResult()
+        XCTAssertTrue(gate.claimCheck())
+        XCTAssertFalse(gate.claimCheck())
+    }
+
+    func testInitialShowsOnlyBeforeFirstResult() {
+        let gate = OsNotificationCheckGate()
+        XCTAssertFalse(gate.displayedEnabled(
+            initialEnabled: false))
+        XCTAssertTrue(gate.displayedEnabled(
+            initialEnabled: true))
+    }
+}

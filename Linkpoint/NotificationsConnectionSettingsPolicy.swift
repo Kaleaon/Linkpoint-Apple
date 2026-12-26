@@ -403,3 +403,83 @@ enum NotificationTonePolicy {
         return .custom(fileName: normalized)
     }
 }
+
+// Mirror cycle 1112 (iOS): Android 43191549
+// "pause replay must not schedule a second OS check".
+// Android rememberOsNotificationsEnabled hoisted the
+// resume counter and last-checked pair out of the
+// effect: a restart replays the current
+// (permissionVersion, resumeCount) pair, and that
+// replay must neither re-run the OS checker nor
+// reset the retained result to initialEnabled. Only
+// a future resume or a new permission version is a
+// new pair and checks exactly once. The permission
+// launcher only bumps the version; it must not also
+// schedule a query. Registration catch-up is ignored
+// because the initial check already covers the
+// current state.
+//
+// iOS translation (never a copy): the host reads
+// UNUserNotificationCenter.getNotificationSettings
+// when this gate claims a check, feeds scenePhase
+// .active transitions as future resumes (marking the
+// registration catch-up), and bumps the permission
+// version once from the authorization callback.
+// Single-window touch shell; no Android lifecycle,
+// channel, or produceState analogue is copied.
+struct OsNotificationCheckGate: Equatable {
+    private(set) var permissionVersion: Int
+    private(set) var resumeCount: Int64
+    private var lastCheckedPermission: Int?
+    private var lastCheckedResume: Int64?
+    private(set) var retainedEnabled: Bool?
+
+    init(permissionVersion: Int = 0) {
+        self.permissionVersion = permissionVersion
+        self.resumeCount = 0
+        self.lastCheckedPermission = nil
+        self.lastCheckedResume = nil
+        self.retainedEnabled = nil
+    }
+
+    /// Retained result wins; the initial value shows
+    /// only before the first check completes, and a
+    /// replay never resets back to it.
+    func displayedEnabled(initialEnabled: Bool) -> Bool {
+        retainedEnabled ?? initialEnabled
+    }
+
+    /// Claim the OS check for the current pair.
+    /// Returns true exactly once per pair; a replay
+    /// of an already-checked pair returns false.
+    mutating func claimCheck() -> Bool {
+        if lastCheckedPermission == permissionVersion,
+           lastCheckedResume == resumeCount {
+            return false
+        }
+        lastCheckedPermission = permissionVersion
+        lastCheckedResume = resumeCount
+        return true
+    }
+
+    mutating func recordCheckResult(_ enabled: Bool) {
+        retainedEnabled = enabled
+    }
+
+    /// Scene became active. Registration catch-up is
+    /// ignored (initial check covers it); a genuine
+    /// future resume forms a new pair.
+    mutating func noteSceneBecameActive(
+        isRegistrationCatchUp: Bool
+    ) {
+        if isRegistrationCatchUp { return }
+        resumeCount += 1
+    }
+
+    /// Authorization callback: bump the version once.
+    /// The caller must not also schedule a query;
+    /// the next claimCheck sees the new pair.
+    mutating func notePermissionResult() {
+        permissionVersion += 1
+    }
+}
