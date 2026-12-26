@@ -1516,4 +1516,57 @@ final class ChatOutboundPipelineTests: XCTestCase {
                 "hello", style: .doubleBracket),
             "[[ hello ]]")
     }
+
+    func testTranscriptLayoutChrome1114() {
+        // Android b9c158fd vectors verbatim.
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutItemCount(
+                messageCount: 5, extraLayoutItems: 0), 5)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutItemCount(
+                messageCount: 5, extraLayoutItems: 1), 6)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutItemCount(
+                messageCount: 5, extraLayoutItems: 2), 7)
+        // lastHandledItemCount 6 with header+footer chrome.
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutItemCount(
+                messageCount: 6, extraLayoutItems: 2), 8)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.extraLayoutItems(
+                hasHeader: true, hasFooter: true), 2)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.extraLayoutItems(
+                hasHeader: true, hasFooter: false), 1)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.extraLayoutItems(
+                hasHeader: false, hasFooter: false), 0)
+        // Search target shifts by leading chrome only.
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutIndex(
+                messageIndex: 0, leadingLayoutItems: 1), 1)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutIndex(
+                messageIndex: 4, leadingLayoutItems: 1), 5)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutIndex(
+                messageIndex: 4, leadingLayoutItems: 0), 4)
+        // Jump-to-bottom lands on the footer row when present.
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.lastLayoutIndex(
+                messageCount: 5, extraLayoutItems: 2), 6)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.lastLayoutIndex(
+                messageCount: 5, extraLayoutItems: 0), 4)
+        XCTAssertNil(
+            TranscriptLayoutPolicy.lastLayoutIndex(
+                messageCount: 0, extraLayoutItems: 2))
+        // Negative inputs clamp like Android coerceAtLeast(0).
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutItemCount(
+                messageCount: -3, extraLayoutItems: -1), 0)
+        XCTAssertEqual(
+            TranscriptLayoutPolicy.layoutIndex(
+                messageIndex: 2, leadingLayoutItems: -1), 2)
+    }
 }

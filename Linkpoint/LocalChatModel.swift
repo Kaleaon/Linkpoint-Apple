@@ -887,3 +887,48 @@ public enum ChatOutboundPipeline {
             transformed, options: options, channel: channel)
     }
 }
+
+// MARK: - Transcript layout indices (mirror c1114)
+
+/// Non-message chrome (compact header / footer rows in the
+/// single-window iOS transcript list) participates in layout
+/// indices, but never in unread-message accounting.
+/// Android b9c158fd: transcriptLayoutItemCount =
+/// messageCount.coerceAtLeast(0) + extraLayoutItems.coerceAtLeast(0);
+/// search scroll target = messageIndex + leadingLayoutItems;
+/// auto-scroll / jump-to-bottom target = layoutItemCount - 1.
+/// iOS parameters: touch ScrollView/List rows inside the safe
+/// area; no macOS window/menu parameters are involved.
+public enum TranscriptLayoutPolicy {
+    public static func layoutItemCount(
+        messageCount: Int, extraLayoutItems: Int
+    ) -> Int {
+        max(0, messageCount) + max(0, extraLayoutItems)
+    }
+
+    /// Layout row for a search match, offset by leading chrome.
+    public static func layoutIndex(
+        messageIndex: Int, leadingLayoutItems: Int
+    ) -> Int {
+        messageIndex + max(0, leadingLayoutItems)
+    }
+
+    /// Last layout row (auto-scroll / jump-to-bottom target),
+    /// nil when there are no messages to land on.
+    public static func lastLayoutIndex(
+        messageCount: Int, extraLayoutItems: Int
+    ) -> Int? {
+        guard messageCount > 0 else { return nil }
+        return layoutItemCount(
+            messageCount: messageCount,
+            extraLayoutItems: extraLayoutItems) - 1
+    }
+
+    /// Extra layout rows contributed by optional header/footer
+    /// chrome: one row each when present.
+    public static func extraLayoutItems(
+        hasHeader: Bool, hasFooter: Bool
+    ) -> Int {
+        (hasHeader ? 1 : 0) + (hasFooter ? 1 : 0)
+    }
+}
