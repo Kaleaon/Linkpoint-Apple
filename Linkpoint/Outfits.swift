@@ -406,4 +406,74 @@ enum TryOnRevertAttachmentPolicy {
             entries: entries, pointByItemId: pointByItemId,
             fallbackRecords: fallback)
     }
+
+    /// One currently worn attachment during a try-on
+    /// revert (Android `curRec`): raw point id plus the
+    /// label the blocked-slot report shows verbatim.
+    struct CurrentEntry: Equatable {
+        let itemId: UUID
+        let pointId: Int
+        let pointLabel: String
+    }
+
+    /// Android `TryOnBlockedSlot`: label, gate reason, and
+    /// the point the block is attributed to.
+    struct BlockedSlot: Equatable {
+        let slotLabel: String
+        let reason: String
+        let pointId: Int
+    }
+
+    struct DetachGatePlan: Equatable {
+        let blockedSlots: [BlockedSlot]
+        /// Items whose detach gate passed, in current
+        /// order; the host runs its attach gate / detach
+        /// transmit for these next.
+        let proceedItemIds: [UUID]
+    }
+
+    /// Android 0f2c8812 try-on revert ordering: the detach
+    /// gate runs FIRST for every current attachment the
+    /// revert would remove -- added try-on items and
+    /// baseline items moved to a different point -- so a
+    /// detach-blocked item reports the CURRENT point as
+    /// its blocked slot, never the baseline point the
+    /// attach gate would attribute it to, and never
+    /// reaches the attach gate at all. Unmoved baseline
+    /// items are skipped without consulting the gate.
+    /// `detachBlockReason` is the host RLVa gate: it
+    /// receives the item and the SANITIZED current point
+    /// (host maps it to the canonical point name, empty
+    /// when unknown, as Android `orEmpty()`) and returns
+    /// the block reason, or nil to allow. Presentation-
+    /// free for the single-window touch shell: the sheet
+    /// host renders `blockedSlots` verbatim.
+    static func detachGatePlan(
+        current: [CurrentEntry],
+        baselinePointByItemId: [UUID: Int],
+        detachBlockReason: (UUID, Int) -> String?
+    ) -> DetachGatePlan {
+        var blocked: [BlockedSlot] = []
+        var proceed: [UUID] = []
+        for entry in current {
+            if let baseline = baselinePointByItemId[entry.itemId],
+               !isMovedAttachmentPoint(
+                   baselinePointId: baseline,
+                   currentPointId: entry.pointId) {
+                continue
+            }
+            let sanitizedCurrent = sanitizedPointId(entry.pointId)
+            if let reason = detachBlockReason(
+                entry.itemId, sanitizedCurrent) {
+                blocked.append(BlockedSlot(
+                    slotLabel: entry.pointLabel,
+                    reason: reason,
+                    pointId: sanitizedCurrent))
+            } else {
+                proceed.append(entry.itemId)
+            }
+        }
+        return DetachGatePlan(
+            blockedSlots: blocked, proceedItemIds: proceed)
+    }
 }

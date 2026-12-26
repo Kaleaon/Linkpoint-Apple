@@ -345,3 +345,79 @@ final class TryOnMovedPoint1980Tests: XCTestCase {
         XCTAssertTrue(filtered.fallbackRecords.isEmpty)
     }
 }
+
+// Mirror cycle 1088: try-on revert detach gate first,
+// blocked slot is the current point (Android 0f2c8812).
+final class TryOnDetachGate1088Tests: XCTestCase {
+    private let a = UUID(
+        uuidString: "11111111-1111-1111-1111-111111111111")!
+    private let b = UUID(
+        uuidString: "22222222-2222-2222-2222-222222222222")!
+    private let c = UUID(
+        uuidString: "33333333-3333-3333-3333-333333333333")!
+    private typealias P = TryOnRevertAttachmentPolicy
+
+    func testMovedBaselineBlockedSlotIsCurrentPoint() {
+        let plan = P.detachGatePlan(
+            current: [.init(itemId: a, pointId: 6,
+                            pointLabel: "Chest")],
+            baselinePointByItemId: [a: 5],
+            detachBlockReason: { _, _ in "remattach" })
+        XCTAssertEqual(plan.blockedSlots, [.init(
+            slotLabel: "Chest", reason: "remattach",
+            pointId: 6)])
+        XCTAssertTrue(plan.proceedItemIds.isEmpty)
+    }
+
+    func testUnmovedBaselineSkipsGateEntirely() {
+        var consulted = false
+        let plan = P.detachGatePlan(
+            current: [.init(itemId: a, pointId: 5,
+                            pointLabel: "Chest")],
+            baselinePointByItemId: [a: 5],
+            detachBlockReason: { _, _ in
+                consulted = true
+                return "x"
+            })
+        XCTAssertFalse(consulted)
+        XCTAssertTrue(plan.blockedSlots.isEmpty)
+        XCTAssertTrue(plan.proceedItemIds.isEmpty)
+    }
+
+    func testAddedItemProceedsOrBlocksSanitized() {
+        let allowed = P.detachGatePlan(
+            current: [.init(itemId: b, pointId: 7,
+                            pointLabel: "Hand")],
+            baselinePointByItemId: [:],
+            detachBlockReason: { _, _ in nil })
+        XCTAssertEqual(allowed.proceedItemIds, [b])
+        var gatedPoint: Int?
+        let blocked = P.detachGatePlan(
+            current: [.init(itemId: b, pointId: 0x87,
+                            pointLabel: "Hand")],
+            baselinePointByItemId: [:],
+            detachBlockReason: { _, point in
+                gatedPoint = point
+                return "remoutfit"
+            })
+        XCTAssertEqual(gatedPoint, 7)
+        XCTAssertEqual(blocked.blockedSlots.first?.pointId, 7)
+    }
+
+    func testMixedOrderAndUnknownBaseline() {
+        let plan = P.detachGatePlan(
+            current: [
+                .init(itemId: a, pointId: 6, pointLabel: "Chest"),
+                .init(itemId: b, pointId: 7, pointLabel: "Hand"),
+                .init(itemId: c, pointId: 8, pointLabel: "Head"),
+            ],
+            baselinePointByItemId: [a: 5, c: 0],
+            detachBlockReason: { item, _ in
+                item == b ? nil : "r"
+            })
+        // a moved+blocked at current 6; b proceeds;
+        // c baseline unknown = unmoved, skipped.
+        XCTAssertEqual(plan.blockedSlots.map(\.pointId), [6])
+        XCTAssertEqual(plan.proceedItemIds, [b])
+    }
+}
