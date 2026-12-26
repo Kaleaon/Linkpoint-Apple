@@ -3143,3 +3143,123 @@ enum WorldToolsCameraChipOrderPolicy {
             == "world_terrain_sculpt_chip"
     }
 }
+
+/// Android PhototoolsDrawer pinned capture footer
+/// after 15db9287 (session 2010): the footer column
+/// spacing is densityTokens.compactSpacing, never
+/// listSpacing. At the comfortable profile that is
+/// 8pt instead of 14pt per gap, which is what keeps
+/// the capture bar pinned at a 380pt panel height;
+/// the tab body above it keeps listSpacing. iOS has
+/// no phototools drawer host or density-token seam
+/// yet (code search: phototools_pinned_capture_bar
+/// 0, densityTokens 0), so this is the pure verdict
+/// the host will consume; no fake drawer is
+/// rendered. dp -> pt 1:1, touch sheet, safe-area
+/// bounds owned by the host.
+enum PhototoolsPinnedFooterPolicy {
+    static let identifier =
+        "phototools_pinned_capture_bar"
+    static let stageAvatarsIdentifier =
+        "phototools_stage_avatars"
+    /// Android compactMinBodyHeight for the drawer:
+    /// the 72pt default crushes the tab body to 0 at
+    /// compact heights, 160 unpins the footer at
+    /// 380; 112 holds both.
+    static let compactMinBodyHeightPt: Double = 112
+    static let bodySpacingOverridePt: Double = 8
+
+    enum DensityProfile {
+        case compact, standard, comfortable
+    }
+
+    /// Android densityTokensFor(layout) nav-chrome
+    /// overrides that move compactSpacing.
+    enum NavOverride {
+        case none, swissGrid, frutigerAero
+        case bottomTerminal
+    }
+
+    enum CaptureMode {
+        case photo, lens, video
+    }
+
+    struct Verdict: Equatable {
+        /// Footer row spacing: compactSpacing.
+        var rowSpacingPt: Double
+        /// Tab-body spacing, kept for the saving
+        /// comparison: listSpacing.
+        var listSpacingPt: Double
+        var rowCount: Int
+        var gapCount: Int
+        /// Height the compact footer saves against
+        /// the old listSpacing footer.
+        var spacingSavingVsListPt: Double
+        /// Freeze-frame/hide-HUD row shows in every
+        /// mode except video (Android verbatim).
+        var showsFreezeRow: Bool
+        var compactMinBodyHeightPt: Double
+        var bodySpacingOverridePt: Double
+    }
+
+    static func verdict(
+        profile: DensityProfile,
+        navOverride: NavOverride = .none,
+        compactDensityEnabled: Bool = false,
+        captureMode: CaptureMode,
+        gapPt: Double? = nil
+    ) -> Verdict {
+        // Android densityTokensFor(profile):
+        // compact/list = 4/6, 6/10, 8/14.
+        var compact: Double
+        var list: Double
+        switch profile {
+        case .compact: compact = 4; list = 6
+        case .standard: compact = 6; list = 10
+        case .comfortable: compact = 8; list = 14
+        }
+        let gap = gapPt.flatMap {
+            $0.isFinite && $0 >= 0 ? $0 : nil
+        }
+        if compactDensityEnabled {
+            // Android: compact tokens for every pack;
+            // a compact pack with a positive gap keeps
+            // listSpacing clamped to 4...6.
+            compact = 4
+            list = 6
+            if profile == .compact, let gap, gap > 0 {
+                list = min(max(gap, 4), 6)
+            }
+        } else {
+            switch navOverride {
+            case .none:
+                break
+            case .swissGrid:
+                compact = 8; list = 16
+            case .frutigerAero:
+                compact = 8
+                if let gap { list = gap }
+            case .bottomTerminal:
+                compact = 6
+                if let gap { list = gap }
+            }
+        }
+        let showsFreeze = captureMode != .video
+        // Footer rows: freeze (non-video), stage
+        // avatars, capture row for the mode.
+        let rows = showsFreeze ? 3 : 2
+        let gaps = rows - 1
+        return Verdict(
+            rowSpacingPt: compact,
+            listSpacingPt: list,
+            rowCount: rows,
+            gapCount: gaps,
+            spacingSavingVsListPt:
+                Double(gaps) * max(list - compact, 0),
+            showsFreezeRow: showsFreeze,
+            compactMinBodyHeightPt:
+                compactMinBodyHeightPt,
+            bodySpacingOverridePt:
+                bodySpacingOverridePt)
+    }
+}

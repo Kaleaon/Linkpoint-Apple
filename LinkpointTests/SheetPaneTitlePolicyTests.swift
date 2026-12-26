@@ -2757,3 +2757,98 @@ final class ThemedDialogFooterPolicyTests: XCTestCase {
                 .terrainSculptLeadsGrid)
     }
 }
+
+// Session 2010: phototools pinned-footer spacing.
+final class PhototoolsPinnedFooterPolicyTests:
+    XCTestCase {
+    func testComfortablePhotoFooterUsesCompact() {
+        let v = PhototoolsPinnedFooterPolicy.verdict(
+            profile: .comfortable, captureMode: .photo)
+        XCTAssertEqual(v.rowSpacingPt, 8)
+        XCTAssertEqual(v.listSpacingPt, 14)
+        XCTAssertEqual(v.rowCount, 3)
+        XCTAssertEqual(v.gapCount, 2)
+        XCTAssertEqual(v.spacingSavingVsListPt, 12)
+        XCTAssertTrue(v.showsFreezeRow)
+        XCTAssertEqual(v.compactMinBodyHeightPt, 112)
+        XCTAssertEqual(v.bodySpacingOverridePt, 8)
+        XCTAssertEqual(
+            PhototoolsPinnedFooterPolicy.identifier,
+            "phototools_pinned_capture_bar")
+    }
+
+    func testStandardAndCompactProfiles() {
+        let std = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .standard,
+                     captureMode: .lens)
+        XCTAssertEqual(std.rowSpacingPt, 6)
+        XCTAssertEqual(std.listSpacingPt, 10)
+        XCTAssertEqual(std.spacingSavingVsListPt, 8)
+        let cmp = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .compact,
+                     captureMode: .video)
+        XCTAssertEqual(cmp.rowSpacingPt, 4)
+        XCTAssertEqual(cmp.listSpacingPt, 6)
+        XCTAssertEqual(cmp.rowCount, 2)
+        XCTAssertEqual(cmp.gapCount, 1)
+        XCTAssertEqual(cmp.spacingSavingVsListPt, 2)
+        XCTAssertFalse(cmp.showsFreezeRow)
+    }
+
+    func testNavOverridesMoveCompactSpacing() {
+        let swiss = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .standard,
+                     navOverride: .swissGrid,
+                     captureMode: .photo)
+        XCTAssertEqual(swiss.rowSpacingPt, 8)
+        XCTAssertEqual(swiss.listSpacingPt, 16)
+        let frut = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .comfortable,
+                     navOverride: .frutigerAero,
+                     captureMode: .photo, gapPt: 11)
+        XCTAssertEqual(frut.rowSpacingPt, 8)
+        XCTAssertEqual(frut.listSpacingPt, 11)
+        let term = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .comfortable,
+                     navOverride: .bottomTerminal,
+                     captureMode: .photo, gapPt: 10)
+        XCTAssertEqual(term.rowSpacingPt, 6)
+        XCTAssertEqual(term.listSpacingPt, 10)
+    }
+
+    func testCompactDensityForcesCompactTokens() {
+        let v = PhototoolsPinnedFooterPolicy.verdict(
+            profile: .comfortable,
+            navOverride: .swissGrid,
+            compactDensityEnabled: true,
+            captureMode: .photo)
+        XCTAssertEqual(v.rowSpacingPt, 4)
+        XCTAssertEqual(v.listSpacingPt, 6)
+        let pack = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .compact,
+                     compactDensityEnabled: true,
+                     captureMode: .photo, gapPt: 9)
+        XCTAssertEqual(pack.listSpacingPt, 6)
+        let low = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .compact,
+                     compactDensityEnabled: true,
+                     captureMode: .photo, gapPt: 2)
+        XCTAssertEqual(low.listSpacingPt, 4)
+    }
+
+    func testGarbageGapNeverPoisonsSpacing() {
+        let v = PhototoolsPinnedFooterPolicy.verdict(
+            profile: .comfortable,
+            navOverride: .frutigerAero,
+            captureMode: .photo, gapPt: .nan)
+        XCTAssertEqual(v.rowSpacingPt, 8)
+        XCTAssertEqual(v.listSpacingPt, 14)
+        let inf = PhototoolsPinnedFooterPolicy
+            .verdict(profile: .standard,
+                     navOverride: .bottomTerminal,
+                     captureMode: .lens,
+                     gapPt: .infinity)
+        XCTAssertEqual(inf.rowSpacingPt, 6)
+        XCTAssertEqual(inf.listSpacingPt, 10)
+    }
+}
