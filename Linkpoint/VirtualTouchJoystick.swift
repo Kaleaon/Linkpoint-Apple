@@ -535,7 +535,11 @@ struct VirtualTouchJoystick: View {
         let center = CGPoint(x: size.width / 2, y: size.height / 2)
         let outerRadius = min(size.width, size.height) * 0.46
         let runRingRadius = outerRadius * CGFloat(VirtualJoystickMath.defaultRunThreshold)
-        let stroke = max(theme.layout.borderWidth, 1)
+        // Touch pad rings are interactive chrome: floored
+        // at controlBorderWidth (HC 2 pt), multipliers below
+        // unchanged (c1085, Android 2248411f).
+        let stroke = theme.borderStrokeWidth(
+            requested: theme.layout.borderWidth)
 
         func circlePath(radius: CGFloat, at point: CGPoint) -> Path {
             Path(ellipseIn: CGRect(

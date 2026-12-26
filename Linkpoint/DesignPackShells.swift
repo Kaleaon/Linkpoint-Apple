@@ -1215,7 +1215,11 @@ struct AccountHubSheet: View {
                     RoundedRectangle(cornerRadius: layout.cornerMedium)
                         .stroke(
                             scheme.outlineVariant.color.opacity(0.5),
-                            lineWidth: layout.borderWidth
+                            // Interactive row: floored at
+                            // controlBorderWidth (c1085), so a
+                            // borderless pack still outlines it.
+                            lineWidth: theme.borderStrokeWidth(
+                                requested: layout.borderWidth)
                         )
                 }
                 .accessibilityIdentifier("topbar_alt_switcher_button")
@@ -2668,7 +2672,11 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                 RoundedRectangle(cornerRadius: cornerRadius)
                     .stroke(
                         active ? scheme.primary.color.opacity(0.45) : .clear,
-                        lineWidth: max(layout.borderWidth, 1)
+                        // Active tab floored (HC 2 pt); inactive
+                        // .clear stroke exempt, geometry reserved.
+                        lineWidth: theme.borderStrokeWidth(
+                            requested: layout.borderWidth,
+                            isTransparent: !active)
                     )
             }
             .contentShape(Rectangle())

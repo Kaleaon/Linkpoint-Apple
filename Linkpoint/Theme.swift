@@ -1296,6 +1296,39 @@ struct LinkpointTheme: Equatable {
         highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
     }
 
+    /// Interactive-control border floor (Android 2248411f:
+    /// `controlBorderWidth = layout.borderWidth.coerceAtLeast(
+    /// if (highContrast) 2.dp else 1.dp)`). Borderless packs
+    /// (borderWidth 0) and hairline packs (0.75) therefore still
+    /// draw a visible touch-control outline; non-interactive
+    /// card/separator hairlines keep `effectiveCardBorderWidth`
+    /// / their own widths and are not floored by this token.
+    var controlBorderWidth: CGFloat {
+        let packWidth = layout.borderWidth.isFinite
+            ? layout.borderWidth : 0
+        return max(packWidth, highContrast ? 2.0 : 1.0)
+    }
+
+    /// Width for an interactive border stroke (Android
+    /// `ResolvedLook.borderStroke(enforceMinWidth = true)`):
+    /// a non-transparent stroke is clamped to at least
+    /// `controlBorderWidth` so it cannot collapse to 0 in a
+    /// borderless pack. A transparent stroke (an inactive
+    /// tab's `.clear` overlay reserving its geometry) and an
+    /// explicit `enforceMinWidth: false` opt-out (the Metro
+    /// top-pivot 0.5 pt tile hairline) keep the requested
+    /// width verbatim. Non-finite requests resolve to 0
+    /// before the floor, never to an unbounded stroke.
+    func borderStrokeWidth(
+        requested: CGFloat,
+        isTransparent: Bool = false,
+        enforceMinWidth: Bool = true
+    ) -> CGFloat {
+        let width = requested.isFinite ? requested : 0
+        guard enforceMinWidth, !isTransparent else { return width }
+        return max(width, controlBorderWidth)
+    }
+
     /// Resolves a translucent SwiftUI material to an opaque themed surface
     /// whenever Apple Reduce Transparency or disabled glass effects are active.
     func translucentSurfaceStyle(

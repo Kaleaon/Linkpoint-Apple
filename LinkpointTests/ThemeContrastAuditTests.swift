@@ -1370,4 +1370,44 @@ final class Mirror1048RadialHairlineDefaultTokenTests: XCTestCase {
         XCTAssertEqual(viaTokens.fill.red, hc.fill.red)
         XCTAssertEqual(viaTokens.text.red, hc.text.red)
     }
+
+    // Mirror cycle 1085 (Android 2248411f): interactive
+    // borderStroke width is floored at controlBorderWidth
+    // (>= 1 pt, >= 2 pt high contrast); transparent strokes
+    // and explicit opt-outs keep the requested width.
+    func testBorderStrokeWidthFloor1085() {
+        for layout in LayoutPacks.all {
+            let theme = LinkpointTheme.resolve(
+                paletteKey: nil, layoutKey: layout.key)
+            XCTAssertGreaterThanOrEqual(
+                theme.controlBorderWidth, 1, layout.key)
+            XCTAssertEqual(
+                theme.borderStrokeWidth(requested: 0),
+                theme.controlBorderWidth, layout.key)
+            let hc = LinkpointTheme.resolve(
+                paletteKey: nil, layoutKey: layout.key,
+                highContrast: true)
+            XCTAssertGreaterThanOrEqual(
+                hc.controlBorderWidth, 2, layout.key)
+            XCTAssertEqual(
+                hc.borderStrokeWidth(requested: 0.75), 2, layout.key)
+        }
+        let theme = LinkpointTheme.default
+        XCTAssertEqual(
+            theme.borderStrokeWidth(
+                requested: 0.5, isTransparent: true), 0.5)
+        XCTAssertEqual(
+            theme.borderStrokeWidth(
+                requested: 0.5, enforceMinWidth: false), 0.5)
+        XCTAssertEqual(theme.borderStrokeWidth(requested: 3), 3)
+        XCTAssertEqual(
+            theme.borderStrokeWidth(requested: -1),
+            theme.controlBorderWidth)
+        XCTAssertEqual(
+            theme.borderStrokeWidth(requested: .nan),
+            theme.controlBorderWidth)
+        XCTAssertEqual(
+            theme.borderStrokeWidth(
+                requested: .infinity, isTransparent: true), 0)
+    }
 }
