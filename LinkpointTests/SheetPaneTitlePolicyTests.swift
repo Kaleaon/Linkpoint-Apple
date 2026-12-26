@@ -1305,6 +1305,40 @@ final class SegmentedBarWidthPolicyTests: XCTestCase {
         XCTAssertEqual(widths([50, 50], 104, -4), [52, 52])
     }
 
+    // Android 8da3b522: scrollable bars keep intrinsic,
+    // density-scaled widths; leftover never distributed.
+    func testScrollLayoutKeepsIntrinsicWidths() {
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.scrollLayoutWidths(
+                intrinsicWidths: [64, 70, 80]),
+            [64, 70, 80])
+        // Density monotonicity: compact tabs in a wide
+        // tray stay narrower than standard tabs, where
+        // the old fill distribution inverted them.
+        let compact = SegmentedBarWidthPolicy
+            .scrollLayoutWidths(
+                intrinsicWidths: [64, 64, 64])
+        let standard = SegmentedBarWidthPolicy
+            .scrollLayoutWidths(
+                intrinsicWidths: [80, 80, 80])
+        XCTAssertEqual(compact, [64, 64, 64])
+        XCTAssertTrue(
+            zip(compact, standard).allSatisfy { $0 < $1 })
+    }
+
+    func testScrollLayoutFloorsAtMinSegmentWidth() {
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.minSegmentWidth, 64)
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.scrollLayoutWidths(
+                intrinsicWidths: [10, 64, -5, 120]),
+            [64, 64, 64, 120])
+        XCTAssertEqual(
+            SegmentedBarWidthPolicy.scrollLayoutWidths(
+                intrinsicWidths: []),
+            [])
+    }
+
     func testFitOrScrollExcludesPivotAndNonScroll() {
         XCTAssertTrue(SegmentedBarWidthPolicy
             .usesFitOrScrollLayout(

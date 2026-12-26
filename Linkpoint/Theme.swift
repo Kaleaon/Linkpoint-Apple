@@ -3328,12 +3328,17 @@ extension TabInteractiveBorderPolicy {
 
 // MARK: - Segmented bar fit-or-scroll widths (s1984)
 
-/// Android `computeSegmentedBarWidthsPx` (b40805ca):
-/// in scroll mode, segments that fit the tray expand to
-/// fill it instead of huddling at intrinsic width; when
-/// they do not fit, intrinsic widths return unchanged so
-/// horizontal scrolling preserves full labels. iOS
-/// parameters: whole points (host rounds measured
+/// Android segmented-bar widths. `widths` is
+/// `computeSegmentedBarWidthsPx` (b40805ca) verbatim:
+/// segments that fit expand to fill the tray, overflow
+/// keeps intrinsic widths. Since Android 8da3b522 the
+/// scroll layout no longer calls it: fill-distributing
+/// leftover width made compact tabs wider than standard
+/// ones (smaller outer padding/spacing left more to
+/// distribute), inverting density monotonicity.
+/// Scrollable bars therefore keep intrinsic,
+/// density-scaled widths via `scrollLayoutWidths`.
+/// iOS parameters: whole points (host rounds measured
 /// intrinsic widths, Dynamic Type included, before
 /// calling); the 44 pt minimum tab height is a separate
 /// host floor, never traded against width here. Pivot
@@ -3345,6 +3350,23 @@ enum SegmentedBarWidthPolicy {
         isScrollMode: Bool, styleIsPivot: Bool
     ) -> Bool {
         isScrollMode && !styleIsPivot
+    }
+
+    /// Android scroll-layout minimum segment width
+    /// (`64.dp.roundToPx()`), whole points.
+    static let minSegmentWidth = 64
+
+    /// Android 8da3b522 scroll-layout target widths:
+    /// intrinsic widths floored at `minSegmentWidth`,
+    /// leftover tray width never distributed, so a
+    /// compact-density bar can never render wider tabs
+    /// than a standard-density one. Hosts use this
+    /// whenever `usesFitOrScrollLayout` is true; the
+    /// tray width and spacing do not enter the verdict.
+    static func scrollLayoutWidths(
+        intrinsicWidths: [Int]
+    ) -> [Int] {
+        intrinsicWidths.map { max($0, minSegmentWidth) }
     }
 
     static func widths(
