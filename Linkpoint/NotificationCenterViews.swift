@@ -245,6 +245,7 @@ struct NotificationCenterDrawerView: View {
 
 private struct NotificationCardRowView: View {
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -291,6 +292,73 @@ private struct NotificationCardRowView: View {
                 locale: locale
             )
         )
+    }
+
+    /// Session 2059: Android f369bfd3 notification-card
+    /// arm of the shared feedback-card chrome resolver
+    /// (s2050 policy; banner host s2058). Android
+    /// resolveNotificationCardSurfaceStyle uses only the
+    /// border from the resolver, so this host does too:
+    /// accent error for an active caution card, primary
+    /// when unread, outlineVariant otherwise (iOS has
+    /// no alert-severity channel, so Android's severity
+    /// arm has no input here); width 1 pt active, 0.5 pt
+    /// history (policy floors at the control width);
+    /// requireCardBorder false. Quiet/rule/flat cards
+    /// and tonal cards outside high contrast keep
+    /// Android's borderless arms; Brutalist (canonical
+    /// key; no shipped iOS pack yet) always borders.
+    private var feedbackCardBorder:
+        FeedbackCardChromePolicy.Border?
+    {
+        let isBrutalist = SemanticLookPrimitivesPolicy
+            .resolveCanonicalKey(theme.layout.key)
+            == "brutalist"
+        let card = theme.layout.semanticLook.card
+        let hc = highContrast || theme.highContrast
+        if !isBrutalist
+            && (card == .quiet || card == .rule
+                || card == .flat
+                || (card == .tonal && !hc)) {
+            return nil
+        }
+        let isUnread = item.status == .unread
+        let hasActiveAccent =
+            (item.requiresCaution && item.isActive)
+            || isUnread
+        let accent: LinkpointRGB =
+            item.requiresCaution && item.isActive
+            ? theme.scheme.error
+            : isUnread
+                ? theme.scheme.primary
+                : theme.scheme.outlineVariant
+        return FeedbackCardChromePolicy.resolve(
+            isBrutalist: isBrutalist,
+            accent: accent,
+            isActive: hasActiveAccent,
+            outlineVariant: theme.scheme.outlineVariant,
+            surfaceContainerLowest:
+                theme.scheme.surfaceContainerLowest,
+            containerColor: item.requiresCaution
+                && item.isActive
+                ? theme.scheme.errorContainer
+                : theme.scheme.surfaceContainer,
+            cardSurface: theme.scheme.surface,
+            cardContrastSurface:
+                theme.scheme.surfaceContainerHigh,
+            panelSurface: theme.scheme.surfaceContainer,
+            controlBorderWidthPt:
+                Double(theme.controlBorderWidth),
+            highContrast: hc,
+            uppercaseLabels: theme.layout.uppercaseHeaders,
+            headerLetterSpacing:
+                Double(theme.layout.headerLetterSpacing),
+            cardBorderPresent: theme.layout.borderWidth > 0,
+            requireCardBorder: false,
+            nonBrutalistBorderColor: accent,
+            nonBrutalistBorderAlpha: 1,
+            nonBrutalistBorderWidthPt:
+                item.isActive ? 1 : 0.5).border
     }
 
     private var matchingPermission: ScriptPermissionPrompt? {
@@ -392,6 +460,16 @@ private struct NotificationCardRowView: View {
             item.requiresCaution ? theme.scheme.error.color.opacity(0.12) : theme.scheme.surfaceContainer.color,
             in: RoundedRectangle(cornerRadius: 12)
         )
+        .overlay {
+            if let border = feedbackCardBorder {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(
+                        border.color.color
+                            .opacity(border.alpha),
+                        lineWidth: CGFloat(border.widthPt))
+                    .allowsHitTesting(false)
+            }
+        }
         .opacity(item.isHistory ? 0.65 : 1.0)
         .onTapGesture {
             if item.status == .unread {

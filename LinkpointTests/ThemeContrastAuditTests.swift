@@ -2792,3 +2792,82 @@ final class FeedbackCardBannerHostS2058Tests: XCTestCase {
             "DISCONNECTED")
     }
 }
+
+/// Session 2059: notification-card host adoption of
+/// FeedbackCardChromePolicy (Android f369bfd3
+/// resolveNotificationCardSurfaceStyle arm, border
+/// only). Pins the host's exact resolve inputs:
+/// active caution error / unread primary / history
+/// outlineVariant, requireCardBorder false so a
+/// borderless pack still borders, 0.5 pt history
+/// width floored at the control width, Brutalist
+/// inactive-accent opaque outline border.
+final class FeedbackCardNotificationHostS2059Tests:
+    XCTestCase
+{
+    private typealias P = FeedbackCardChromePolicy
+
+    private func resolve(
+        isBrutalist: Bool, accent: LinkpointRGB,
+        hasActiveAccent: Bool, widthPt: Double
+    ) -> P.Chrome {
+        P.resolve(
+            isBrutalist: isBrutalist,
+            accent: accent,
+            isActive: hasActiveAccent,
+            outlineVariant:
+                LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5),
+            surfaceContainerLowest:
+                LinkpointRGB(red: 1, green: 1, blue: 1),
+            containerColor:
+                LinkpointRGB(red: 0.95, green: 0.85, blue: 0.85),
+            cardSurface: LinkpointRGB(red: 1, green: 1, blue: 1),
+            cardContrastSurface:
+                LinkpointRGB(red: 0.9, green: 0.9, blue: 0.9),
+            panelSurface:
+                LinkpointRGB(red: 0.92, green: 0.92, blue: 0.92),
+            controlBorderWidthPt: 1,
+            highContrast: false,
+            uppercaseLabels: true,
+            headerLetterSpacing: 1.2,
+            cardBorderPresent: false,
+            requireCardBorder: false,
+            nonBrutalistBorderColor: accent,
+            nonBrutalistBorderAlpha: 1,
+            nonBrutalistBorderWidthPt: widthPt)
+    }
+
+    func testActiveCautionAndUnreadBorders() {
+        let error = LinkpointRGB(red: 0.8, green: 0.1, blue: 0.1)
+        let caution = resolve(
+            isBrutalist: false, accent: error,
+            hasActiveAccent: true, widthPt: 1)
+        XCTAssertEqual(caution.border?.alpha, 1)
+        XCTAssertEqual(caution.border?.widthPt, 1)
+        let primary = LinkpointRGB(red: 0.1, green: 0.2, blue: 0.8)
+        let unread = resolve(
+            isBrutalist: false, accent: primary,
+            hasActiveAccent: true, widthPt: 1)
+        XCTAssertNotNil(unread.border)
+        XCTAssertEqual(unread.border?.alpha, 1)
+    }
+
+    func testHistoryBorderWidthFloorsAtControlWidth() {
+        let outline = LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5)
+        let history = resolve(
+            isBrutalist: false, accent: outline,
+            hasActiveAccent: false, widthPt: 0.5)
+        XCTAssertNotNil(history.border)
+        XCTAssertEqual(history.border?.widthPt, 1)
+    }
+
+    func testBrutalistInactiveAccentOpaqueBorder() {
+        let outline = LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5)
+        let chrome = resolve(
+            isBrutalist: true, accent: outline,
+            hasActiveAccent: false, widthPt: 0.5)
+        XCTAssertEqual(chrome.border?.alpha, 1)
+        XCTAssertEqual(chrome.border?.widthPt, 1)
+        XCTAssertNotNil(chrome.iconBoxBorder)
+    }
+}
