@@ -151,15 +151,16 @@ final class VirtualTouchJoystickTests: XCTestCase {
     }
 
     func testResolveDiagonalTurnShapes() {
-        // (0.5, 0.5): mag 0.7071, forward 1, turn shaped
-        // ((0.5 − 0.18) / 0.82) = 0.39024, negative (drag right).
+        // (0.5, 0.5): mag 0.7071, forward 1, radial turn shaped
+        // effectiveMag 0.6428 x horizRatio 0.5255 = 0.33785,
+        // negative (drag right) (Android cb9b009b).
         let (state, norm) = VirtualJoystickMath.resolve(
             dx: 50, dy: -50, maxRadius: 100, horizontalMode: .turn
         )
         XCTAssertEqual(norm.x, 0.5, accuracy: 0.0001)
         XCTAssertEqual(norm.y, 0.5, accuracy: 0.0001)
         XCTAssertEqual(state.forwardDir, 1)
-        XCTAssertEqual(state.turnRate, -0.39024, accuracy: 0.0001)
+        XCTAssertEqual(state.turnRate, -0.33785, accuracy: 0.0001)
         XCTAssertFalse(state.runDetent)
     }
 
@@ -195,6 +196,81 @@ final class VirtualTouchJoystickTests: XCTestCase {
     func testConstantsMatchAndroid() {
         XCTAssertEqual(VirtualJoystickMath.defaultDeadzone, 0.18, accuracy: 0.0001)
         XCTAssertEqual(VirtualJoystickMath.defaultRunThreshold, 0.82, accuracy: 0.0001)
+        XCTAssertEqual(VirtualJoystickMath.axisDirectionThreshold, 0.3827, accuracy: 0.0001)
+    }
+
+    // Android cb9b009b vectors (MobileDailyDriverTest): 45-degree
+    // diagonal |dx| = |dy| = 15 on radius 100, mag 0.2121 in
+    // [0.18, 0.255) — per-axis deadzone crossings missed both axes.
+    func testResolveSmallDiagonalPastRadialDeadzone() {
+        let (turnFR, normFR) = VirtualJoystickMath.resolve(
+            dx: 15, dy: -15, maxRadius: 100, horizontalMode: .turn
+        )
+        XCTAssertTrue(turnFR.active)
+        XCTAssertEqual(turnFR.forwardDir, 1)
+        XCTAssertEqual(turnFR.strafeDir, 0)
+        XCTAssertLessThan(turnFR.turnRate, -0.01)
+        XCTAssertEqual(normFR.x, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(normFR.y, 0.15, accuracy: 0.0001)
+
+        let (turnBL, _) = VirtualJoystickMath.resolve(
+            dx: -15, dy: 15, maxRadius: 100, horizontalMode: .turn
+        )
+        XCTAssertTrue(turnBL.active)
+        XCTAssertEqual(turnBL.forwardDir, -1)
+        XCTAssertGreaterThan(turnBL.turnRate, 0.01)
+
+        let (strafeFL, _) = VirtualJoystickMath.resolve(
+            dx: -15, dy: -15, maxRadius: 100, horizontalMode: .strafe
+        )
+        XCTAssertEqual(strafeFL.forwardDir, 1)
+        XCTAssertEqual(strafeFL.strafeDir, 1)
+        XCTAssertEqual(strafeFL.turnRate, 0, accuracy: 0.0001)
+
+        let (strafeBR, _) = VirtualJoystickMath.resolve(
+            dx: 15, dy: 15, maxRadius: 100, horizontalMode: .strafe
+        )
+        XCTAssertEqual(strafeBR.forwardDir, -1)
+        XCTAssertEqual(strafeBR.strafeDir, -1)
+        XCTAssertEqual(strafeBR.turnRate, 0, accuracy: 0.0001)
+    }
+
+    func testResolveNearCardinalDragsStayClean() {
+        // Within 22.5 degrees of straight up (dirX ~0.196 < 0.3827):
+        // pure forward, no turn or strafe.
+        let (nearUpTurn, _) = VirtualJoystickMath.resolve(
+            dx: 10, dy: -50, maxRadius: 100, horizontalMode: .turn
+        )
+        XCTAssertEqual(nearUpTurn.forwardDir, 1)
+        XCTAssertEqual(nearUpTurn.strafeDir, 0)
+        XCTAssertEqual(nearUpTurn.turnRate, 0, accuracy: 0.0001)
+
+        let (nearUpStrafe, _) = VirtualJoystickMath.resolve(
+            dx: -10, dy: -50, maxRadius: 100, horizontalMode: .strafe
+        )
+        XCTAssertEqual(nearUpStrafe.forwardDir, 1)
+        XCTAssertEqual(nearUpStrafe.strafeDir, 0)
+
+        // Near-horizontal: pure turn, no forward.
+        let (nearRightTurn, _) = VirtualJoystickMath.resolve(
+            dx: 50, dy: -10, maxRadius: 100, horizontalMode: .turn
+        )
+        XCTAssertEqual(nearRightTurn.forwardDir, 0)
+        XCTAssertLessThan(nearRightTurn.turnRate, -0.3)
+    }
+
+    func testResolveZeroDeadzoneAtOriginIsNeutralNoNaN() {
+        let (state, norm) = VirtualJoystickMath.resolve(
+            dx: 0, dy: 0, maxRadius: 100, horizontalMode: .turn, deadzone: 0
+        )
+        XCTAssertTrue(state.active)
+        XCTAssertEqual(state.forwardDir, 0)
+        XCTAssertEqual(state.strafeDir, 0)
+        XCTAssertEqual(state.turnRate, 0, accuracy: 0.0001)
+        XCTAssertFalse(state.turnRate.isNaN)
+        XCTAssertFalse(state.runDetent)
+        XCTAssertEqual(norm.x, 0, accuracy: 0.0001)
+        XCTAssertEqual(norm.y, 0, accuracy: 0.0001)
     }
 
     // MARK: - Enums (fromKey)

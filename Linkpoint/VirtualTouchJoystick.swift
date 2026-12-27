@@ -61,9 +61,11 @@
 //   account model yet, so they live here, not in a file that does
 //   not exist).
 // - D338.2 The math is verbatim: deadzone 0.18, run threshold 0.82,
-//   normY up = positive forward, TURN turnRate shaped
-//   ((|normX|−deadzone)/(1−deadzone)) with positive = left (CCW),
+//   normY up = positive forward, positive turn = left (CCW),
 //   STRAFE strafeDir ±1 (left +1), runDetent = mag ≥ 0.82 and moving.
+//   Axis resolution is radial since mirror cycle 1124 (Android
+//   cb9b009b): unit-direction components against sin(22.5°) = 0.3827
+//   split 8-way sectors; TURN shaping is effectiveMag × horizRatio.
 //   The only translation is Swift `Float` for Kotlin `Float` and a
 //   `(state, norm)` tuple for Kotlin's `Pair`.
 // - D338.3 `TouchJoystickState` maps onto `WorldInputAxes` by the
@@ -117,6 +119,11 @@ enum VirtualJoystickMath {
     static let defaultDeadzone: Float = 0.18
     static let defaultRunThreshold: Float = 0.82
 
+    /// Unit-direction component threshold (sin 22.5 degrees)
+    /// separating 8-way cardinal and diagonal sectors
+    /// (Android cb9b009b `AXIS_DIRECTION_THRESHOLD`).
+    static let axisDirectionThreshold: Float = 0.3827
+
     /// Resolve a touch displacement into a joystick state + the
     /// normalised knob position.
     /// - Parameters:
@@ -148,31 +155,40 @@ enum VirtualJoystickMath {
         let normY = min(max(-cy / maxRadius, -1), 1)
         let mag = min(max(clampedDist / maxRadius, 0), 1)
 
-        if mag < deadzone {
+        if mag < deadzone || mag <= 0.001 {
             return (TouchJoystickState.neutral.copy(active: true), (x: normX, y: normY))
         }
 
+        // Radial direction (Android cb9b009b): axes resolve from the
+        // unit direction, not per-axis deadzone crossings, so a
+        // small 45-degree diagonal past the radial deadzone still
+        // yields both axes and near-cardinal drags stay clean.
+        let dirX = normX / mag
+        let dirY = normY / mag
+        let effectiveMag = min(max((mag - deadzone) / max(1 - deadzone, 0.01), 0), 1)
+
         let forwardDir: Int
-        if normY >= deadzone {
+        if dirY >= axisDirectionThreshold {
             forwardDir = 1
-        } else if normY <= -deadzone {
+        } else if dirY <= -axisDirectionThreshold {
             forwardDir = -1
         } else {
             forwardDir = 0
         }
         let horizStrength: Float
-        if abs(normX) >= deadzone {
-            let shaped = min(max((abs(normX) - deadzone) / max(1 - deadzone, 0.01), 0), 1)
-            horizStrength = normX > 0 ? -shaped : shaped // positive turn = left (CCW), negative = right (CW)
+        if abs(dirX) >= axisDirectionThreshold {
+            let horizRatio = min(max((abs(dirX) - axisDirectionThreshold) / (1 - axisDirectionThreshold), 0), 1)
+            let shaped = min(max(effectiveMag * horizRatio, 0), 1)
+            horizStrength = dirX > 0 ? -shaped : shaped // positive turn = left (CCW), negative = right (CW)
         } else {
             horizStrength = 0
         }
 
         let strafeDir: Int
         if horizontalMode == .strafe {
-            if normX <= -deadzone {
+            if dirX <= -axisDirectionThreshold {
                 strafeDir = 1 // strafe left
-            } else if normX >= deadzone {
+            } else if dirX >= axisDirectionThreshold {
                 strafeDir = -1 // strafe right
             } else {
                 strafeDir = 0
