@@ -646,3 +646,94 @@ enum ShellTabBadgeSurfacePolicy {
         )
     }
 }
+
+// MARK: - Shell tab badge clearance (mirror cycle 1127)
+
+// Android 89797bdf "center badged Winamp icons and expand
+// compact badge clearance": resolveShellTabBadgeClearance
+// reserves top/end space inside the badged tab icon so the
+// badge stays in the container. Compact icons (<= 16 dp,
+// the Winamp transport glyphs) reserve at least 16 dp of
+// end clearance, growing for multi-digit badges and font
+// scale, capped at 32 dp; larger icons keep 8 dp. Winamp
+// also centres its badged icon (start offset 0) instead of
+// the default 17 dp start-ward shift other shells use.
+// iOS parameters: points in the single touch window, the
+// clearance is reserved inside the tab key so the 44 pt
+// touch target and safe-area layout never shrink; the
+// badge sits at the top-end (top-leading in RTL), so the
+// icon shift flips sign with layout direction.
+enum ShellTabBadgeClearancePolicy {
+    struct Clearance: Equatable {
+        let topPt: Double
+        let endPt: Double
+    }
+
+    static let minBadgeHeightPt = 16.0
+    static let baseTopClearancePt = 5.0
+    static let endClearancePt = 8.0
+    static let compactIconThresholdPt = 16.0
+    static let compactBaseEndClearancePt = 16.0
+    static let compactTwoDigitExtraPt = 5.0
+    static let compactThreeCharExtraPt = 10.0
+    static let compactMaxEndClearancePt = 32.0
+    static let defaultBadgedIconStartOffsetPt = 17.0
+    /// Winamp transport tabs centre the badged icon.
+    static let winampBadgedIconStartOffsetPt = 0.0
+
+    static func clearance(
+        fontScale: Double = 1,
+        iconSizePt: Double = 20,
+        badgeCount: Int = 0
+    ) -> Clearance {
+        let safeFontScale = fontScale.isFinite
+            ? max(fontScale, 1) : 1
+        let badgeHeightGrowth = max(
+            minBadgeHeightPt * (safeFontScale - 1), 0)
+        let endPt: Double
+        if iconSizePt <= compactIconThresholdPt {
+            let digitExtra: Double
+            if badgeCount >= 100 {
+                digitExtra = compactThreeCharExtraPt
+            } else if badgeCount >= 10 {
+                digitExtra = compactTwoDigitExtraPt
+            } else {
+                digitExtra = 0
+            }
+            let baseCompactEnd =
+                compactBaseEndClearancePt + digitExtra
+            let scaledCompactEnd = baseCompactEnd
+                + baseCompactEnd
+                * ((safeFontScale - 1) * 0.4)
+            endPt = min(
+                max(scaledCompactEnd,
+                    compactBaseEndClearancePt),
+                compactMaxEndClearancePt)
+        } else {
+            endPt = endClearancePt
+        }
+        return Clearance(
+            topPt: baseTopClearancePt
+                + badgeHeightGrowth * 0.5,
+            endPt: endPt)
+    }
+
+    /// Signed x shift for a badged icon: start-ward so the
+    /// top-end badge clears the centred label below, hence
+    /// negative in LTR and positive in RTL. No badge, or a
+    /// zero configured offset (Winamp), means no shift.
+    static func badgedIconXOffsetPt(
+        badgeCount: Int,
+        configuredStartOffsetPt: Double =
+            defaultBadgedIconStartOffsetPt,
+        isRightToLeft: Bool
+    ) -> Double {
+        guard badgeCount > 0,
+              configuredStartOffsetPt.isFinite,
+              configuredStartOffsetPt != 0
+        else { return 0 }
+        return isRightToLeft
+            ? configuredStartOffsetPt
+            : -configuredStartOffsetPt
+    }
+}

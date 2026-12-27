@@ -296,3 +296,81 @@ final class ChatLinkUnreadPolicyTests: XCTestCase {
         }
     }
 }
+
+final class ShellTabBadgeClearance1127Tests: XCTestCase {
+    private typealias Policy = ShellTabBadgeClearancePolicy
+
+    func testCompactIconEndClearanceAndroidVectors() {
+        // Android 89797bdf CyberpunkShell test vectors.
+        let single = Policy.clearance(
+            fontScale: 1, iconSizePt: 16, badgeCount: 3)
+        XCTAssertEqual(single.topPt, 5)
+        XCTAssertEqual(single.endPt, 16)
+        let twoDigit = Policy.clearance(
+            fontScale: 1, iconSizePt: 16, badgeCount: 42)
+        XCTAssertEqual(twoDigit.topPt, 5)
+        XCTAssertEqual(twoDigit.endPt, 21)
+        let overflow = Policy.clearance(
+            fontScale: 1, iconSizePt: 16, badgeCount: 120)
+        XCTAssertEqual(overflow.topPt, 5)
+        XCTAssertEqual(overflow.endPt, 26)
+        let scaled15 = Policy.clearance(
+            fontScale: 1.5, iconSizePt: 16, badgeCount: 120)
+        XCTAssertEqual(scaled15.endPt, 31.2, accuracy: 0.0001)
+        XCTAssertLessThanOrEqual(scaled15.endPt, 32)
+        let scaled20 = Policy.clearance(
+            fontScale: 2, iconSizePt: 16, badgeCount: 120)
+        XCTAssertEqual(scaled20.endPt, 32)
+    }
+
+    func testNonCompactIconsKeepBaseEndClearance() {
+        XCTAssertEqual(Policy.clearance(
+            fontScale: 1.5, iconSizePt: 20,
+            badgeCount: 120).endPt, 8)
+        XCTAssertEqual(Policy.clearance(
+            fontScale: 1, iconSizePt: 18,
+            badgeCount: 120).endPt, 8)
+        // Top clearance still grows with font scale.
+        XCTAssertEqual(Policy.clearance(
+            fontScale: 1.5, iconSizePt: 20,
+            badgeCount: 120).topPt, 9)
+        XCTAssertEqual(Policy.clearance(
+            fontScale: 2, iconSizePt: 20,
+            badgeCount: 120).topPt, 13)
+    }
+
+    func testGarbageInputsFailToAndroidDefaults() {
+        for badScale in [Double.nan, .infinity, 0.5] {
+            let c = Policy.clearance(
+                fontScale: badScale, iconSizePt: 16,
+                badgeCount: 3)
+            XCTAssertEqual(c.topPt, 5)
+            XCTAssertEqual(c.endPt, 16)
+        }
+        // NaN icon size is not compact (Android comparison).
+        XCTAssertEqual(Policy.clearance(
+            fontScale: 1, iconSizePt: .nan,
+            badgeCount: 120).endPt, 8)
+    }
+
+    func testBadgedIconOffsetWinampCentredOthersShift() {
+        XCTAssertEqual(Policy.badgedIconXOffsetPt(
+            badgeCount: 3, isRightToLeft: false), -17)
+        XCTAssertEqual(Policy.badgedIconXOffsetPt(
+            badgeCount: 3, isRightToLeft: true), 17)
+        // Winamp passes 0: icon stays centred, both ways.
+        for rtl in [false, true] {
+            XCTAssertEqual(Policy.badgedIconXOffsetPt(
+                badgeCount: 3,
+                configuredStartOffsetPt:
+                    Policy.winampBadgedIconStartOffsetPt,
+                isRightToLeft: rtl), 0)
+        }
+        XCTAssertEqual(Policy.badgedIconXOffsetPt(
+            badgeCount: 0, isRightToLeft: false), 0)
+        XCTAssertEqual(Policy.badgedIconXOffsetPt(
+            badgeCount: 3,
+            configuredStartOffsetPt: .nan,
+            isRightToLeft: false), 0)
+    }
+}
