@@ -2347,3 +2347,81 @@ extension View {
             cornerRadius: 4)
     }
 }
+
+// Session 2066: text-field-well bevel host adoption
+// (Android af6aef2a ThemedTextFields arm:
+// roundedTactileBevel(cornerRadius = wellCornerRadius,
+// raised = false, drawRim = false, enabled forwarded)
+// inside themedTextFieldChromeModifier, after the
+// recessed-well brush). The well always reads sunken
+// and rimless -- the field's own border/focus ring
+// stays the edge -- and the corner is cornerSmall
+// floored at 8 pt, or 0 for a rectangular field
+// shape. Disabled palette scales to 0.38 (high
+// contrast 0 wins, c1142); the s2063 gate keeps every
+// non-skeuomorph pack on its existing field chrome.
+// iOS has no single themed text-field shell yet, so
+// this lands the host modifier for field call sites
+// to adopt per field (never the whole form/sheet);
+// keyboard, focus, VoiceOver label/error traits and
+// the 44 pt field height are the caller's and
+// untouched by the decorative overlay, which is
+// hit-test-transparent so text entry is never
+// blocked. UNVERIFIED-ON-APPLE.
+extension SkeuomorphBevelEnabledPolicy {
+    /// Android af6aef2a text-field arm verbatim:
+    /// `raised = false`, `drawRim = false`,
+    /// `enabled` forwarded.
+    static func textFieldWellState(
+        enabled: Bool,
+        highContrast: Bool = false,
+        controlBorderWidthPt: Double = 1
+    ) -> BevelState {
+        bevelState(
+            surface: .textFieldWell,
+            raised: false,
+            drawRim: false,
+            enabled: enabled,
+            highContrast: highContrast,
+            controlBorderWidthPt:
+                controlBorderWidthPt)
+    }
+
+    /// Android wellCornerRadius: 0 for a rectangular
+    /// resolved shape, else
+    /// `layout.cornerSmall.coerceAtLeast(8.dp)` in
+    /// iOS points; non-finite cornerSmall resolves
+    /// to the 8 pt floor.
+    static func textFieldWellCornerRadiusPt(
+        isRectangular: Bool,
+        cornerSmallPt: Double
+    ) -> Double {
+        if isRectangular { return 0 }
+        guard cornerSmallPt.isFinite else { return 8 }
+        return max(cornerSmallPt, 8)
+    }
+}
+
+extension View {
+    /// Adopt the skeuomorph bevel host on one text
+    /// field's well. Apply per field, not to the
+    /// form; off the skeuomorph pack this is a
+    /// no-op (s2063 gate).
+    func textFieldWellBevelHost(
+        enabled: Bool,
+        isRectangular: Bool = false,
+        cornerSmallPt: CGFloat
+    ) -> some View {
+        skeuomorphBevelHost(
+            surface: .textFieldWell,
+            raised: false,
+            drawRim: false,
+            enabled: enabled,
+            cornerRadius: CGFloat(
+                SkeuomorphBevelEnabledPolicy
+                    .textFieldWellCornerRadiusPt(
+                        isRectangular: isRectangular,
+                        cornerSmallPt:
+                            Double(cornerSmallPt))))
+    }
+}

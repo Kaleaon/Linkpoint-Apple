@@ -1254,3 +1254,66 @@ final class SkeuomorphBevelTaskbarHostS2065Tests:
                 isLight: true, cornerRadiusPt: 4))
     }
 }
+
+/// Session 2066: text-field-well bevel pins --
+/// always sunken and rimless (Android af6aef2a
+/// raised = false, drawRim = false), enabled
+/// forwarded so a disabled field scales to 0.38,
+/// corner cornerSmall floored at 8 pt or 0 when
+/// rectangular, high contrast zeroes the sheen.
+final class SkeuomorphBevelTextFieldWellS2066Tests:
+    XCTestCase {
+    func testWellSunkenRimless() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertFalse(state.raised)
+        XCTAssertFalse(state.drawRim)
+        XCTAssertEqual(state.alphaScale, 1)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph",
+                state: state, isLight: true,
+                cornerRadiusPt: 8)
+        XCTAssertEqual(plan?.drawsRim, false)
+        XCTAssertEqual(plan?.rimWidthPt, 0)
+        XCTAssertEqual(plan?.hitTestingEnabled, false)
+        XCTAssertEqual(plan?.voiceOverHidden, true)
+    }
+
+    func testWellCornerRadius() {
+        let policy = SkeuomorphBevelEnabledPolicy.self
+        XCTAssertEqual(
+            policy.textFieldWellCornerRadiusPt(
+                isRectangular: true, cornerSmallPt: 12),
+            0)
+        XCTAssertEqual(
+            policy.textFieldWellCornerRadiusPt(
+                isRectangular: false, cornerSmallPt: 4),
+            8)
+        XCTAssertEqual(
+            policy.textFieldWellCornerRadiusPt(
+                isRectangular: false, cornerSmallPt: 12),
+            12)
+        XCTAssertEqual(
+            policy.textFieldWellCornerRadiusPt(
+                isRectangular: false,
+                cornerSmallPt: .infinity),
+            8)
+    }
+
+    func testDisabledAndHighContrast() {
+        let disabled = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(disabled.alphaScale, 0.38)
+        let hc = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(
+                enabled: false, highContrast: true,
+                controlBorderWidthPt: 1)
+        XCTAssertEqual(hc.alphaScale, 0)
+        XCTAssertNil(SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "win95", state: hc,
+                isLight: true, cornerRadiusPt: 8))
+    }
+}

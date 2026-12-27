@@ -1,0 +1,3 @@
+# Session 2066
+
+Bevel host call-site adoption at the text-field-well arm of Android af6aef2a (ThemedTextFields themedTextFieldChromeModifier: roundedTactileBevel(wellCornerRadius, raised=false, drawRim=false, enabled forwarded) after the recessed-well brush; wellCornerRadius = 0 for rectangular shape else cornerSmall floored at 8). textFieldWellState/textFieldWellCornerRadiusPt/textFieldWellBevelHost in ThemedToolChrome.swift; sunken rimless well, disabled alpha 0.38, HC alpha 0 wins, gate no-op off skeuomorph. iOS has no single themed text-field shell yet, so the host modifier lands for per-field adoption; keyboard/focus/VoiceOver/44pt height untouched, overlay hit-test-transparent. XCTest x3. Remaining bevel site: themed surface. UNVERIFIED-ON-APPLE.
