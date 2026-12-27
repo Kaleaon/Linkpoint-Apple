@@ -1,0 +1,3 @@
+# Session 2081
+
+ThemedInline adoption, one census site: the crash-report send notice in CrashReportPopup (second of the trio, one per slice) migrates via adoptionPlan for .status with no bottom action. Status maps to neutral, never positive, per the adoption table -- polite with no announcement override; Done stays a sibling (crash_dialog_done); incumbent default font .footnote made explicit (host default is .subheadline); crash_dialog_send_notice identifier preserved. Remaining trio site: launchFailed .error (no identifier). Android unchanged at 818a7533, no iOS banner contract. CI 50e6f7b1: failure across CI gate/lint/format/guardrails/visionOS/iphoneos/simulator/macOS/ShellCheck, Detect success x2, Appetize skipped (standing class). XCTest x1. UNVERIFIED-ON-APPLE.

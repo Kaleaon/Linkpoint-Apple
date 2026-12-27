@@ -612,8 +612,35 @@ extension GitHubIssuePayload: Identifiable {
                         .accessibilityIdentifier("crash_dialog_truncation_notice")
                     }
                     if let sendNotice {
-                        AccessibleStatusBanner(sendNotice, role: .status)
-                            .accessibilityIdentifier("crash_dialog_send_notice")
+                        // Session 2081: ThemedInline
+                        // adoption, crash-report send
+                        // notice (second of the
+                        // CrashReport trio, one per
+                        // slice). Status maps to neutral,
+                        // never positive, per the
+                        // adoption table -- polite with
+                        // no announcement override, no
+                        // bottom action (Done stays a
+                        // sibling); incumbent default
+                        // font .footnote made explicit
+                        // (host default is
+                        // .subheadline); the
+                        // crash_dialog_send_notice
+                        // identifier below is preserved.
+                        let sendNoticePlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: sendNotice,
+                            tone: sendNoticePlan.tone,
+                            announcementOverride:
+                                sendNoticePlan
+                                .announcementOverride,
+                            font: .footnote
+                        )
+                        .accessibilityIdentifier("crash_dialog_send_notice")
                         Button {
                             onClose()
                         } label: {
