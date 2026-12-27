@@ -323,4 +323,35 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
             ["L$ 12,500", "—", "—"]
         )
     }
+
+    func testBuyLandCallerAmountShapes1130() {
+        // Mirror cycle 1130: BuyLandSheetView feeds its
+        // Environment locale into the c1129 policy for
+        // price, area, balance, shortfall and the buy
+        // button; these pin the exact composed shapes.
+        let en = Locale(identifier: "en_US")
+        let de = Locale(identifier: "de_DE")
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.signedLinden(
+                12500, locale: en), "L$ 12,500")
+        XCTAssertEqual(
+            "\(ActiveLocaleAmountPolicy.wholeNumber(16384, locale: de)) m\u{00B2}",
+            "16.384 m\u{00B2}")
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.signedLinden(
+                -2500, locale: en), "-L$ 2,500")
+        let shortfall = ActiveLocaleAmountPolicy
+            .signedLinden(2500, locale: de)
+        XCTAssertEqual(
+            "You need \(shortfall) more to buy this parcel.",
+            "You need L$ 2.500 more to buy this parcel.")
+        let priceLabel = ActiveLocaleAmountPolicy
+            .signedLinden(12500, locale: en)
+        XCTAssertEqual(
+            "Buy Land (\(priceLabel))",
+            "Buy Land (L$ 12,500)")
+        XCTAssertEqual(
+            "Buy for Group (\(priceLabel))",
+            "Buy for Group (L$ 12,500)")
+    }
 }

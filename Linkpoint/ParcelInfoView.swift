@@ -2570,8 +2570,18 @@ private enum LandCommerceCopy {
     static let deedContributeToggle = "Owner Makes Contribution With Deed"
     static let deedToGroupTitle = "Deed to Group"
 
-    static func shortfallMessage(_ amount: Int) -> String {
-        "You need L$ \(amount) more to buy this parcel."
+    /// Mirror cycle 1130: the shortfall amount groups
+    /// per the caller's active UI locale (Environment
+    /// locale in the buy-land sheet), never the process
+    /// default — c1129 ActiveLocaleAmountPolicy caller
+    /// adoption, Android 53239dab buy-land arm.
+    static func shortfallMessage(
+        _ amount: Int,
+        locale: Locale
+    ) -> String {
+        let formatted = ActiveLocaleAmountPolicy
+            .signedLinden(amount, locale: locale)
+        return "You need \(formatted) more to buy this parcel."
     }
 }
 
@@ -3103,7 +3113,7 @@ private struct BuyLandSheetView: View {
                     Text(LandCommerceCopy.priceLabel)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text("L$ \(salePrice)")
+                    Text(ActiveLocaleAmountPolicy.signedLinden(salePrice, locale: locale))
                         .linkpointFont(.headline)
                         .foregroundStyle(isUnaffordable ? theme.scheme.error.color : Color.accentColor)
                 }
@@ -3114,7 +3124,7 @@ private struct BuyLandSheetView: View {
                         Text(LandCommerceCopy.areaLabel)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(area) m²")
+                        Text("\(ActiveLocaleAmountPolicy.wholeNumber(area, locale: locale)) m²")
                     }
                     .frame(minHeight: 44)
                 }
@@ -3131,7 +3141,7 @@ private struct BuyLandSheetView: View {
                     Text(LandCommerceCopy.balanceLabel)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Text(lindenBalance.map { "L$ \($0)" } ?? "\u{2014}")
+                    Text(lindenBalance.map { ActiveLocaleAmountPolicy.signedLinden($0, locale: locale) } ?? "\u{2014}")
                         .foregroundStyle(isUnaffordable ? theme.scheme.error.color : Color.primary)
                 }
                 .frame(minHeight: 44)
@@ -3147,7 +3157,7 @@ private struct BuyLandSheetView: View {
                             Image(systemName: "exclamationmark.circle.fill")
                                 .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .accessibilityHidden(true)
-                            Text(LandCommerceCopy.shortfallMessage(shortfallAmount))
+                            Text(LandCommerceCopy.shortfallMessage(shortfallAmount, locale: locale))
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         }
@@ -3468,9 +3478,11 @@ private struct BuyLandSheetView: View {
             Button {
                 submitPurchase()
             } label: {
+                let priceLabel = ActiveLocaleAmountPolicy
+                    .signedLinden(salePrice, locale: locale)
                 let buttonLabel = isBusy
                     ? "Submitting Purchase\u{2026}"
-                    : (buyForGroup ? "Buy for Group (L$ \(salePrice))" : "Buy Land (L$ \(salePrice))")
+                    : (buyForGroup ? "Buy for Group (\(priceLabel))" : "Buy Land (\(priceLabel))")
                 Text(buttonLabel)
                     .linkpointFont(.headline)
                     .frame(
