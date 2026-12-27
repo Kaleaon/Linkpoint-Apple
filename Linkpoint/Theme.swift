@@ -4924,3 +4924,118 @@ enum BrutalistRadialHudPolicy {
         return min(max(hudOverlaySurfaceAlpha, 0), 1)
     }
 }
+
+/// Mirror cycle 1136: Android 375c8595 (newest genuine
+/// delta in d040b0e0..d69543ec) -- high-contrast border
+/// scaling for floaters, viewport hover tooltips and
+/// rounded slider tracks. Before that commit only the
+/// tonal arm scaled: a non-tonal tooltip stayed 1 dp and
+/// a non-tonal floater kept its window-chrome width in
+/// high contrast, and the rounded slider track outline
+/// was a fixed hairline. Now high contrast always wins
+/// (controlBorderWidth, floored at 2 pt), tonal keeps
+/// its borderless standard-contrast arm, and every
+/// other arm keeps its standard width. iOS translation:
+/// pure pt policy for the touch shell -- tooltip and
+/// floater hosts stroke with these widths inside their
+/// existing safe-area / 44 pt touch geometry, which the
+/// border width never changes; no hover-only reveal is
+/// introduced (the tooltip arm only sizes a border for
+/// a surface the host already presents).
+enum HighContrastOverlayBorderPolicy {
+    private static func sanitised(_ value: Double) -> Double {
+        value.isFinite ? max(value, 0) : 0
+    }
+
+    /// Android resolveViewportHoverTooltipFrameStyle
+    /// borderWidthDp (both frame arms): high contrast ->
+    /// controlBorderWidth; tonal standard -> 0; else 1.
+    /// A garbage control width still floors at the 2 pt
+    /// high-contrast minimum LinkpointTheme guarantees.
+    static func tooltipBorderWidthPt(
+        card: CardStyle,
+        highContrast: Bool,
+        controlBorderWidthPt: Double
+    ) -> Double {
+        if highContrast {
+            return max(sanitised(controlBorderWidthPt), 2)
+        }
+        return card == .tonal ? 0 : 1
+    }
+
+    /// Android resolveFloaterChromeInternal borderWidth:
+    /// sweep-desk keeps its window-chrome width floored
+    /// at 0, chamfer frames floor at 1.25, borderless
+    /// tonal is 0, high contrast floors at 2 (the
+    /// 375c8595 change: previously tonal-only), and the
+    /// standard arm floors at 1. Arm order is Android's:
+    /// sweep/chamfer/borderless-tonal outrank the
+    /// high-contrast floor.
+    static func floaterBorderWidthPt(
+        windowChromeBorderWidthPt: Double,
+        isSweepDesk: Bool,
+        isChamferFrame: Bool,
+        isBorderlessTonal: Bool,
+        highContrast: Bool
+    ) -> Double {
+        let width = sanitised(windowChromeBorderWidthPt)
+        if isSweepDesk { return width }
+        if isChamferFrame { return max(width, 1.25) }
+        if isBorderlessTonal { return 0 }
+        if highContrast { return max(width, 2) }
+        return max(width, 1)
+    }
+
+    /// Android resolveRoundedSliderTrackStrokeWidth:
+    /// high contrast -> controlBorderWidth, else 1.
+    static func roundedSliderTrackStrokeWidthPt(
+        highContrast: Bool,
+        controlBorderWidthPt: Double
+    ) -> Double {
+        highContrast
+            ? max(sanitised(controlBorderWidthPt), 2)
+            : 1
+    }
+
+    struct RoundedSliderStrokeGeometry: Equatable {
+        var strokeWidthPt: Double
+        var insetPt: Double
+        var innerWidthPt: Double
+        var innerHeightPt: Double
+        var cornerRadiusPt: Double
+        var isVisible: Bool
+    }
+
+    /// Android SkinSlider rounded-track draw: the stroke
+    /// clamps to the smaller track dimension, the rect
+    /// insets by half the stroke, inner size floors at
+    /// 0, the corner radius shrinks by half the stroke
+    /// floored at 0, and a zero stroke draws nothing.
+    static func roundedSliderStrokeGeometry(
+        trackWidthPt: Double,
+        trackHeightPt: Double,
+        cornerRadiusPt: Double,
+        highContrast: Bool,
+        controlBorderWidthPt: Double
+    ) -> RoundedSliderStrokeGeometry {
+        let width = sanitised(trackWidthPt)
+        let height = sanitised(trackHeightPt)
+        let stroke = min(
+            roundedSliderTrackStrokeWidthPt(
+                highContrast: highContrast,
+                controlBorderWidthPt: controlBorderWidthPt
+            ),
+            min(width, height)
+        )
+        return RoundedSliderStrokeGeometry(
+            strokeWidthPt: stroke,
+            insetPt: stroke / 2,
+            innerWidthPt: max(width - stroke, 0),
+            innerHeightPt: max(height - stroke, 0),
+            cornerRadiusPt: max(
+                sanitised(cornerRadiusPt) - stroke / 2, 0
+            ),
+            isVisible: stroke > 0
+        )
+    }
+}

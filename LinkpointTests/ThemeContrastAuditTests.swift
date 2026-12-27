@@ -2423,3 +2423,113 @@ final class LiquidGlassChromeContrastPolicyTests:
             hudOverlaySurfaceAlpha: .nan), 0)
     }
 }
+
+// MARK: - Mirror cycle 1136: HC overlay borders
+
+final class Cycle1136HighContrastOverlayBorderTests: XCTestCase {
+    func testTooltipBorderScalesInHighContrastEveryCard() {
+        // Android 375c8595 vectors: standard 1 (tonal 0),
+        // high contrast controlBorderWidth 2 for tonal
+        // and non-tonal alike.
+        for card in CardStyle.allCases {
+            XCTAssertEqual(
+                HighContrastOverlayBorderPolicy
+                    .tooltipBorderWidthPt(
+                        card: card, highContrast: false,
+                        controlBorderWidthPt: 1
+                    ),
+                card == .tonal ? 0 : 1
+            )
+            XCTAssertEqual(
+                HighContrastOverlayBorderPolicy
+                    .tooltipBorderWidthPt(
+                        card: card, highContrast: true,
+                        controlBorderWidthPt: 2
+                    ),
+                2
+            )
+        }
+        XCTAssertEqual(
+            HighContrastOverlayBorderPolicy
+                .tooltipBorderWidthPt(
+                    card: .soft, highContrast: true,
+                    controlBorderWidthPt: .nan
+                ),
+            2
+        )
+    }
+
+    func testFloaterBorderArmOrderAndHighContrastFloor() {
+        func floater(
+            _ width: Double, sweep: Bool = false,
+            chamfer: Bool = false, borderless: Bool = false,
+            hc: Bool = false
+        ) -> Double {
+            HighContrastOverlayBorderPolicy
+                .floaterBorderWidthPt(
+                    windowChromeBorderWidthPt: width,
+                    isSweepDesk: sweep,
+                    isChamferFrame: chamfer,
+                    isBorderlessTonal: borderless,
+                    highContrast: hc
+                )
+        }
+        XCTAssertEqual(floater(1), 1)
+        XCTAssertEqual(floater(0.5), 1)
+        XCTAssertEqual(floater(1, hc: true), 2)
+        XCTAssertEqual(floater(3, hc: true), 3)
+        XCTAssertEqual(floater(0, sweep: true, hc: true), 0)
+        XCTAssertEqual(floater(1, chamfer: true, hc: true), 1.25)
+        XCTAssertEqual(
+            floater(2, borderless: true, hc: true), 0
+        )
+        XCTAssertEqual(floater(.infinity, hc: true), 2)
+    }
+
+    func testRoundedSliderStrokeAndGeometry() {
+        XCTAssertEqual(
+            HighContrastOverlayBorderPolicy
+                .roundedSliderTrackStrokeWidthPt(
+                    highContrast: false,
+                    controlBorderWidthPt: 1
+                ),
+            1
+        )
+        XCTAssertEqual(
+            HighContrastOverlayBorderPolicy
+                .roundedSliderTrackStrokeWidthPt(
+                    highContrast: true,
+                    controlBorderWidthPt: 2
+                ),
+            2
+        )
+        let geo = HighContrastOverlayBorderPolicy
+            .roundedSliderStrokeGeometry(
+                trackWidthPt: 100, trackHeightPt: 8,
+                cornerRadiusPt: 4, highContrast: true,
+                controlBorderWidthPt: 2
+            )
+        XCTAssertEqual(geo.strokeWidthPt, 2)
+        XCTAssertEqual(geo.insetPt, 1)
+        XCTAssertEqual(geo.innerWidthPt, 98)
+        XCTAssertEqual(geo.innerHeightPt, 6)
+        XCTAssertEqual(geo.cornerRadiusPt, 3)
+        XCTAssertTrue(geo.isVisible)
+        let clamped = HighContrastOverlayBorderPolicy
+            .roundedSliderStrokeGeometry(
+                trackWidthPt: 100, trackHeightPt: 1.5,
+                cornerRadiusPt: 0.5, highContrast: true,
+                controlBorderWidthPt: 2
+            )
+        XCTAssertEqual(clamped.strokeWidthPt, 1.5)
+        XCTAssertEqual(clamped.innerHeightPt, 0)
+        XCTAssertEqual(clamped.cornerRadiusPt, 0)
+        let empty = HighContrastOverlayBorderPolicy
+            .roundedSliderStrokeGeometry(
+                trackWidthPt: 0, trackHeightPt: 8,
+                cornerRadiusPt: 4, highContrast: false,
+                controlBorderWidthPt: 1
+            )
+        XCTAssertFalse(empty.isVisible)
+    }
+}
