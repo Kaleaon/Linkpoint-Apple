@@ -898,3 +898,114 @@ final class RlvaOfferNameRedactionPolicyTests: XCTestCase {
         XCTAssertEqual(decoded.subtitle, "Bob")
     }
 }
+
+final class ReconnectWatermarkPolicyTests: XCTestCase {
+    typealias W = ReconnectRestoreWatermark
+    typealias P = ReconnectWatermarkPolicy
+
+    func testFromSnapshotMaxima() {
+        let group = UUID()
+        let histOnly = UUID()
+        let conf = UUID()
+        let notice = UUID()
+        let wm = W.fromSnapshot(
+            imChat: [WatermarkChatEntry(id: 10),
+                     WatermarkChatEntry(id: 99,
+                                        isHistorical: true)],
+            groupChat: [
+                group: [WatermarkChatEntry(id: 20),
+                        WatermarkChatEntry(id: 21,
+                                           isHistorical: true)],
+                histOnly: [WatermarkChatEntry(
+                    id: 5, isHistorical: true)],
+            ],
+            conferenceChat: [
+                conf: [WatermarkChatEntry(id: 30),
+                       WatermarkChatEntry(id: 31,
+                                          isHistorical: true)],
+            ],
+            noticeIds: [notice, notice])
+        XCTAssertEqual(wm.maxChatId, 10)
+        XCTAssertEqual(wm.maxGroupChatIds[group], 20)
+        XCTAssertNil(wm.maxGroupChatIds[histOnly])
+        // Conference maxima include historical entries.
+        XCTAssertEqual(wm.maxConferenceChatIds[conf], 31)
+        XCTAssertEqual(wm.restoredNoticeIds, [notice])
+        XCTAssertEqual(W.fromSnapshot(
+            imChat: [], groupChat: [:],
+            conferenceChat: [:], noticeIds: []), .empty)
+        XCTAssertEqual(W.empty.maxChatId, -1)
+    }
+
+    func testRestoredEntriesStaySilentNewOnesFire() {
+        // Android vectors: restored 10/20/30, fresh
+        // 11/21/31 alert, restored ids do not.
+        let group = UUID()
+        let conf = UUID()
+        let wm = W(maxChatId: 10,
+                   maxGroupChatIds: [group: 20],
+                   maxConferenceChatIds: [conf: 30])
+        let chatMark = P.effectiveLastSoundedChatId(
+            current: Int64.min, watermark: wm)
+        XCTAssertEqual(chatMark, 10)
+        XCTAssertFalse(P.shouldAlert(
+            entryId: 10, effectiveLastSoundedId: chatMark))
+        XCTAssertTrue(P.shouldAlert(
+            entryId: 11, effectiveLastSoundedId: chatMark))
+        let groupMark = P.effectiveLastSoundedChannelId(
+            current: nil, restored: wm.maxGroupChatIds[group])
+        XCTAssertEqual(groupMark, 20)
+        XCTAssertFalse(P.shouldAlert(
+            entryId: 20, effectiveLastSoundedId: groupMark))
+        XCTAssertTrue(P.shouldAlert(
+            entryId: 21, effectiveLastSoundedId: groupMark))
+        let confMark = P.effectiveLastSoundedChannelId(
+            current: 25, restored: wm.maxConferenceChatIds[conf])
+        XCTAssertEqual(confMark, 30)
+        XCTAssertTrue(P.shouldAlert(
+            entryId: 31, effectiveLastSoundedId: confMark))
+        // EMPTY never rewinds an observer already ahead.
+        XCTAssertEqual(P.effectiveLastSoundedChatId(
+            current: 42, watermark: .empty), 42)
+        XCTAssertEqual(P.effectiveLastSoundedChannelId(
+            current: 42, restored: nil), 42)
+        XCTAssertEqual(P.effectiveLastSoundedChannelId(
+            current: nil, restored: nil), Int64.min)
+    }
+
+    func testNoticeSeedingAndEmissionVerdicts() {
+        let restored = UUID()
+        let fresh = UUID()
+        let wm = W(restoredNoticeIds: [restored])
+        let seen = P.seededSeenNoticeIds(seen: [], watermark: wm)
+        XCTAssertFalse(P.shouldProcessNotice(
+            id: restored, seen: seen))
+        XCTAssertTrue(P.shouldProcessNotice(id: fresh, seen: seen))
+        XCTAssertEqual(P.noticeEmissionVerdict(
+            isEmpty: true, isFirstEmission: true),
+            .clearSeenAndSkip)
+        XCTAssertEqual(P.noticeEmissionVerdict(
+            isEmpty: false, isFirstEmission: true),
+            .seedSeenAndSkip)
+        XCTAssertEqual(P.noticeEmissionVerdict(
+            isEmpty: false, isFirstEmission: false),
+            .processNew)
+    }
+
+    func testNoticeLogShape() {
+        let group = UUID()
+        XCTAssertEqual(P.noticeChannelKey(groupId: group),
+                       "group_" + group.uuidString.lowercased())
+        XCTAssertEqual(P.noticeGroupLabel("Builders"), "Builders")
+        XCTAssertEqual(P.noticeGroupLabel(""), "Group")
+        XCTAssertEqual(P.noticeGroupLabel("—"), "Group")
+        XCTAssertEqual(P.noticeLogText(
+            subject: " Meetup ", body: " Details "),
+            "[Notice] Meetup — Details")
+        XCTAssertEqual(P.noticeLogText(subject: "", body: "Body"),
+                       "Body")
+        XCTAssertEqual(P.noticeLogText(subject: "Hi", body: " "),
+                       "[Notice] Hi")
+        XCTAssertEqual(P.noticeLogText(subject: " ", body: ""), "")
+    }
+}

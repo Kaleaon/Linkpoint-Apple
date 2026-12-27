@@ -1300,3 +1300,176 @@ public enum RlvaOfferNameRedactionPolicy {
             ? anonymousResidentLabel : record.subtitle
     }
 }
+
+// MARK: - Reconnect restore watermark (Android 62dbc26b)
+
+/// One restored chat entry reduced to what the watermark
+/// needs: its id and whether it was already historical
+/// before the disconnect.
+public struct WatermarkChatEntry: Equatable, Sendable {
+    public var id: Int64
+    public var isHistorical: Bool
+    public init(id: Int64, isHistorical: Bool = false) {
+        self.id = id
+        self.isHistorical = isHistorical
+    }
+}
+
+/// Notification baseline published immediately before
+/// re-emitting restored reconnect snapshot flows, mirroring
+/// Android ReconnectRestoreWatermark: alert observers
+/// advance their high-water marks to it so restored
+/// entries never replay chimes, spoken alerts, chat-log
+/// appends or background notifications, while genuinely
+/// new entries after it still fire. Host wiring (session
+/// snapshot publish + alert/notice observers) is owed.
+public struct ReconnectRestoreWatermark: Equatable, Sendable {
+    /// Highest non-historical IM/local chat id restored;
+    /// -1 when none (Android EMPTY).
+    public var maxChatId: Int64
+    public var maxGroupChatIds: [UUID: Int64]
+    public var maxConferenceChatIds: [UUID: Int64]
+    public var restoredNoticeIds: Set<UUID>
+
+    public init(
+        maxChatId: Int64 = -1,
+        maxGroupChatIds: [UUID: Int64] = [:],
+        maxConferenceChatIds: [UUID: Int64] = [:],
+        restoredNoticeIds: Set<UUID> = []
+    ) {
+        self.maxChatId = maxChatId
+        self.maxGroupChatIds = maxGroupChatIds
+        self.maxConferenceChatIds = maxConferenceChatIds
+        self.restoredNoticeIds = restoredNoticeIds
+    }
+
+    public static let empty = ReconnectRestoreWatermark()
+
+    /// Android fromSnapshot: IM and group maxima ignore
+    /// historical entries (a channel with only historical
+    /// entries contributes no mark), conference maxima take
+    /// every entry, notice ids are the full restored set.
+    public static func fromSnapshot(
+        imChat: [WatermarkChatEntry],
+        groupChat: [UUID: [WatermarkChatEntry]],
+        conferenceChat: [UUID: [WatermarkChatEntry]],
+        noticeIds: [UUID]
+    ) -> ReconnectRestoreWatermark {
+        var groupMax: [UUID: Int64] = [:]
+        for (groupId, entries) in groupChat {
+            if let maxId = entries.filter({ !$0.isHistorical })
+                .map(\.id).max() {
+                groupMax[groupId] = maxId
+            }
+        }
+        var conferenceMax: [UUID: Int64] = [:]
+        for (conferenceId, entries) in conferenceChat {
+            if let maxId = entries.map(\.id).max() {
+                conferenceMax[conferenceId] = maxId
+            }
+        }
+        return ReconnectRestoreWatermark(
+            maxChatId: imChat.filter { !$0.isHistorical }
+                .map(\.id).max() ?? -1,
+            maxGroupChatIds: groupMax,
+            maxConferenceChatIds: conferenceMax,
+            restoredNoticeIds: Set(noticeIds))
+    }
+}
+
+public enum ReconnectWatermarkPolicy {
+    /// Chat high-water after applying the watermark:
+    /// Android advances only for a non-negative restored
+    /// maximum that is ahead of the current mark, so an
+    /// EMPTY watermark never rewinds alerting.
+    public static func effectiveLastSoundedChatId(
+        current: Int64, watermark: ReconnectRestoreWatermark
+    ) -> Int64 {
+        let restored = watermark.maxChatId
+        return restored >= 0 && restored > current
+            ? restored : current
+    }
+
+    /// Group/conference high-water: Android takes the max
+    /// of the observer mark and the restored mark, with a
+    /// missing mark on either side counting as no mark.
+    public static func effectiveLastSoundedChannelId(
+        current: Int64?, restored: Int64?
+    ) -> Int64 {
+        max(current ?? Int64.min, restored ?? Int64.min)
+    }
+
+    /// An entry alerts only when strictly past the
+    /// effective high-water mark; restored entries at or
+    /// below it stay silent, the next new id fires.
+    public static func shouldAlert(
+        entryId: Int64, effectiveLastSoundedId: Int64
+    ) -> Bool {
+        entryId > effectiveLastSoundedId
+    }
+
+    /// Notice seen-set after seeding from the watermark:
+    /// restored notices are pre-seen, so neither the
+    /// foreground router nor the chat-log collector
+    /// replays them; live notices still process once.
+    public static func seededSeenNoticeIds(
+        seen: Set<UUID>, watermark: ReconnectRestoreWatermark
+    ) -> Set<UUID> {
+        seen.union(watermark.restoredNoticeIds)
+    }
+
+    public static func shouldProcessNotice(
+        id: UUID, seen: Set<UUID>
+    ) -> Bool {
+        !seen.contains(id)
+    }
+
+    /// Notice-collector emission verdict (Android
+    /// collectGroupNoticeChatLogging): an empty emission
+    /// clears the seen set, the first non-empty emission
+    /// only seeds it, later emissions process new ids
+    /// (after watermark seeding above).
+    public enum NoticeEmissionVerdict: Equatable, Sendable {
+        case clearSeenAndSkip
+        case seedSeenAndSkip
+        case processNew
+    }
+
+    public static func noticeEmissionVerdict(
+        isEmpty: Bool, isFirstEmission: Bool
+    ) -> NoticeEmissionVerdict {
+        if isEmpty { return .clearSeenAndSkip }
+        return isFirstEmission ? .seedSeenAndSkip : .processNew
+    }
+
+    /// Chat-log channel key for a group notice
+    /// (Android "group_<uuid>", lower-case uuid).
+    public static func noticeChannelKey(groupId: UUID) -> String {
+        "group_" + groupId.uuidString.lowercased()
+    }
+
+    /// Display group label: blank or the em-dash
+    /// placeholder falls back to "Group" (Android).
+    public static func noticeGroupLabel(_ groupName: String) -> String {
+        let trimmed = groupName.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed == "—"
+            ? "Group" : groupName
+    }
+
+    /// Chat-log line: "[Notice] <subject> — <body>" with
+    /// either part omitted when blank; empty when both
+    /// are blank, and the host appends nothing then.
+    public static func noticeLogText(
+        subject: String, body: String
+    ) -> String {
+        var parts: [String] = []
+        let subject = subject.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let body = body.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if !subject.isEmpty { parts.append("[Notice] " + subject) }
+        if !body.isEmpty { parts.append(body) }
+        return parts.joined(separator: " — ")
+    }
+}
