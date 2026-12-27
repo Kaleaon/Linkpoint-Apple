@@ -172,9 +172,29 @@ private struct GroupConversationListView: View {
                     reduceMotion: reduceMotion
                 )
                 Section {
-                    AccessibleStatusBanner(
-                        resolvedMessage,
-                        role: plan.kind == .error ? .error : .status
+                    // Session 2099: ThemedInline
+                    // adoption, group-list feedback
+                    // (next GroupChatView census site)
+                    // via adoptionPlan (dynamic
+                    // error assertive / status neutral
+                    // polite, no bottom action;
+                    // incumbent default .footnote kept
+                    // explicit, host default is
+                    // .subheadline); frame + identifier
+                    // kept; other 6 sites untouched.
+                    let feedbackPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: plan.kind == .error
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: resolvedMessage,
+                        tone: feedbackPlan.tone,
+                        announcementOverride:
+                            feedbackPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .frame(minHeight: plan.minimumTouchTargetPoints)
                     .accessibilityIdentifier("group_list_feedback_banner")

@@ -1553,3 +1553,25 @@ final class ThemedInlineGroupNoticeOfflineC1168Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2099: GroupChatView group-list
+/// feedback dynamic error/status adoption
+/// plans (no bottom action).
+final class ThemedInlineGroupListFeedbackS2099Tests:
+    XCTestCase {
+    func testErrorAndStatusPlans() {
+        let errorPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(errorPlan.tone, .error)
+        XCTAssertEqual(errorPlan.priority, .assertive)
+        XCTAssertNil(errorPlan.announcementOverride)
+        let statusPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(statusPlan.tone, .neutral)
+        XCTAssertEqual(statusPlan.priority, .polite)
+        XCTAssertNil(statusPlan.announcementOverride)
+        XCTAssertFalse(statusPlan.hasBottomAction)
+    }
+}

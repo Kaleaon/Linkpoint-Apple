@@ -1,0 +1,3 @@
+# Session 2099 (iOS)
+
+CI f7bec325 ShellCheck queued (standing class; c1168 GroupChatView notice-offline landed on e8d2acb5). Android 60370a36..14855079 ahead129 merge-storm/compile-fix delta, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: GroupChatView group-list feedback banner migrates via adoptionPlan for dynamic error/status with no bottom action; error assertive / status neutral polite preserved, incumbent default .footnote kept explicit, min-height frame + group_list_feedback_banner identifier kept, other 6 sites in file untouched. Census: 62 AccessibleStatusBanner sites remain in 14 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
