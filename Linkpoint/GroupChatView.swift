@@ -1331,9 +1331,31 @@ private struct GroupSessionParticipantListView: View {
             }
 
             if let moderationStatus {
-                AccessibleStatusBanner(
-                    moderationStatus.message,
-                    role: moderationStatus.isError ? .error : .status
+                // Mirror cycle 1169: ThemedInline
+                // adoption, group-session
+                // moderation status (next
+                // GroupChatView census site) via
+                // adoptionPlan (dynamic error
+                // assertive / status neutral
+                // polite, no bottom action;
+                // incumbent default .footnote
+                // kept explicit, host default is
+                // .subheadline); padding and
+                // identifier kept; other 4 sites
+                // untouched.
+                let moderationPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: moderationStatus.isError
+                            ? .error : .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: moderationStatus.message,
+                    tone: moderationPlan.tone,
+                    announcementOverride:
+                        moderationPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal, 10)
                 .accessibilityIdentifier("group_session_moderation_status_banner")
