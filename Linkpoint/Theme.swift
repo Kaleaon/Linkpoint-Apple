@@ -4493,3 +4493,251 @@ enum FrutigerAeroControlPolicy {
                     highContrast: highContrast)))
     }
 }
+
+/// Feedback / notification card chrome (Android
+/// f369bfd3, FeedbackCardChrome.kt): one shared resolver
+/// for state blocks, inline status banners and
+/// notification cards. Brutalist enforces opaque
+/// control-width card + icon-box borders calibrated to
+/// the chrome floor (3.0, 4.5 in high contrast) against
+/// the container and card/panel surfaces, an opaque
+/// flat icon-box fill, an icon tint at the text floor
+/// (4.5, 7.0 in high contrast), and monospace
+/// letter-spaced headers, uppercased when the look
+/// uppercases labels. Non-Brutalist packs keep the
+/// subtle 0.14-alpha icon-box fill, no icon-box border,
+/// the accent as icon tint and unmodified titles; the
+/// card border follows Android's gate (drawn unless a
+/// border is required and the look carries none).
+/// LinkpointRGB is opaque, so alpha rides beside each
+/// colour. Host adoption (state/banner/notification
+/// surfaces) is owed; this pins the tokens.
+/// UNVERIFIED-ON-APPLE.
+enum FeedbackCardChromePolicy {
+    struct Border: Equatable {
+        var color: LinkpointRGB
+        var alpha: Double
+        var widthPt: Double
+    }
+
+    struct Chrome: Equatable {
+        var border: Border?
+        var iconBoxContainer: LinkpointRGB
+        var iconBoxAlpha: Double
+        var iconBoxBorder: Border?
+        var iconTint: LinkpointRGB
+        var iconTintAlpha: Double
+        var headerUsesMono: Bool
+        var headerLetterSpacing: Double?
+        var headerUppercase: Bool
+    }
+
+    static let nonBrutalistIconBoxAlpha = 0.14
+
+    static func textFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagAAAText
+            : ColorContrast.wcagAAText
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagHighContrastChrome
+            : ColorContrast.wcagAAChrome
+    }
+
+    /// Android `formatTitle`: uppercases only under a
+    /// Brutalist look whose labels uppercase. The locale
+    /// is explicit (Environment locale at the host),
+    /// never the process default.
+    static func formatTitle(
+        _ title: String,
+        chrome: Chrome,
+        locale: Locale
+    ) -> String {
+        chrome.headerUppercase
+            ? title.uppercased(with: locale) : title
+    }
+
+    private static func sanitisedAlpha(
+        _ alpha: Double
+    ) -> Double {
+        alpha.isFinite ? min(max(alpha, 0), 1) : 0
+    }
+
+    private static func controlWidth(
+        _ widthPt: Double,
+        highContrast: Bool
+    ) -> Double {
+        widthPt.isFinite && widthPt > 0
+            ? widthPt : (highContrast ? 2 : 1)
+    }
+
+    /// Android `resolveInteractiveBorderColor` with
+    /// `clampOpaque`: calibrate against the container /
+    /// extra backgrounds plus the card-contrast and
+    /// panel surfaces at the chrome floor; if the
+    /// combined calibration still misses an extra
+    /// background, recalibrate against the extras alone.
+    private static func calibratedBorderColor(
+        _ color: LinkpointRGB,
+        containerColor: LinkpointRGB?,
+        extraBackgrounds: [LinkpointRGB],
+        cardSurface: LinkpointRGB,
+        cardContrastSurface: LinkpointRGB,
+        panelSurface: LinkpointRGB,
+        highContrast: Bool
+    ) -> LinkpointRGB {
+        var extras: [LinkpointRGB] = []
+        var candidates: [LinkpointRGB] = []
+        if let containerColor {
+            candidates.append(containerColor)
+        }
+        candidates.append(contentsOf: extraBackgrounds)
+        for candidate in candidates
+        where candidate != cardSurface
+            && candidate != cardContrastSurface
+            && candidate != panelSurface
+            && !extras.contains(candidate) {
+            extras.append(candidate)
+        }
+        let floor = chromeFloor(highContrast: highContrast)
+        let backgrounds = extras
+            + [cardContrastSurface, panelSurface]
+        let resolved = ColorContrast
+            .ensureMinContrastAgainstAll(
+                color, backgrounds: backgrounds,
+                minRatio: floor)
+        if !extras.isEmpty && extras.contains(where: {
+            ColorContrast.contrastRatio(resolved, $0) < floor
+        }) {
+            return ColorContrast
+                .ensureMinContrastAgainstAll(
+                    color, backgrounds: extras,
+                    minRatio: floor)
+        }
+        return resolved
+    }
+
+    static func resolve(
+        isBrutalist: Bool,
+        accent: LinkpointRGB,
+        accentAlpha: Double = 1,
+        isActive: Bool = true,
+        outlineVariant: LinkpointRGB,
+        surfaceContainerLowest: LinkpointRGB,
+        containerColor: LinkpointRGB? = nil,
+        extraBackgrounds: [LinkpointRGB] = [],
+        cardSurface: LinkpointRGB,
+        cardContrastSurface: LinkpointRGB,
+        panelSurface: LinkpointRGB,
+        controlBorderWidthPt: Double,
+        highContrast: Bool,
+        uppercaseLabels: Bool,
+        headerLetterSpacing: Double,
+        cardBorderPresent: Bool,
+        requireCardBorder: Bool = true,
+        nonBrutalistBorderColor: LinkpointRGB? = nil,
+        nonBrutalistBorderAlpha: Double? = nil,
+        nonBrutalistBorderWidthPt: Double? = nil
+    ) -> Chrome {
+        let width = controlWidth(
+            controlBorderWidthPt,
+            highContrast: highContrast)
+        if isBrutalist {
+            // A transparent accent falls back to the
+            // opaque outline variant; any other accent
+            // is forced opaque.
+            let opaqueAccent = sanitisedAlpha(accentAlpha) <= 0
+                ? outlineVariant : accent
+            let rawBorder = isActive
+                ? opaqueAccent : outlineVariant
+            let border = Border(
+                color: calibratedBorderColor(
+                    rawBorder,
+                    containerColor: containerColor,
+                    extraBackgrounds: extraBackgrounds,
+                    cardSurface: cardSurface,
+                    cardContrastSurface: cardContrastSurface,
+                    panelSurface: panelSurface,
+                    highContrast: highContrast),
+                alpha: 1,
+                widthPt: width)
+            var iconExtras: [LinkpointRGB] = []
+            if let containerColor {
+                iconExtras.append(containerColor)
+            }
+            iconExtras.append(contentsOf: extraBackgrounds)
+            let iconBoxBorder = Border(
+                color: calibratedBorderColor(
+                    rawBorder,
+                    containerColor: surfaceContainerLowest,
+                    extraBackgrounds: iconExtras,
+                    cardSurface: cardSurface,
+                    cardContrastSurface: cardContrastSurface,
+                    panelSurface: panelSurface,
+                    highContrast: highContrast),
+                alpha: 1,
+                widthPt: width)
+            return Chrome(
+                border: border,
+                iconBoxContainer: surfaceContainerLowest,
+                iconBoxAlpha: 1,
+                iconBoxBorder: iconBoxBorder,
+                iconTint: ColorContrast.ensureMinContrast(
+                    fg: opaqueAccent,
+                    bg: surfaceContainerLowest,
+                    minRatio: textFloor(
+                        highContrast: highContrast)),
+                iconTintAlpha: 1,
+                headerUsesMono: true,
+                headerLetterSpacing:
+                    headerLetterSpacing.isFinite
+                        ? headerLetterSpacing : 0,
+                headerUppercase: uppercaseLabels)
+        }
+        let border: Border?
+        if !requireCardBorder || cardBorderPresent {
+            let color = nonBrutalistBorderColor
+                ?? (isActive ? accent : outlineVariant)
+            let alpha = sanitisedAlpha(
+                nonBrutalistBorderAlpha
+                    ?? (nonBrutalistBorderColor != nil
+                        ? 1
+                        : (isActive ? accentAlpha : 1)))
+            // Android borderStroke() calibrates when
+            // high contrast clamps opaque or the stroke
+            // is translucent; alpha itself is preserved.
+            let calibrated = highContrast || alpha < 1
+                ? calibratedBorderColor(
+                    color,
+                    containerColor: nil,
+                    extraBackgrounds: [],
+                    cardSurface: cardSurface,
+                    cardContrastSurface: cardContrastSurface,
+                    panelSurface: panelSurface,
+                    highContrast: highContrast)
+                : color
+            let requested = nonBrutalistBorderWidthPt
+                .flatMap { $0.isFinite ? $0 : nil }
+                ?? width
+            border = Border(
+                color: calibrated,
+                alpha: alpha,
+                widthPt: alpha <= 0
+                    ? requested : max(requested, width))
+        } else {
+            border = nil
+        }
+        return Chrome(
+            border: border,
+            iconBoxContainer: accent,
+            iconBoxAlpha: nonBrutalistIconBoxAlpha,
+            iconBoxBorder: nil,
+            iconTint: accent,
+            iconTintAlpha: sanitisedAlpha(accentAlpha),
+            headerUsesMono: false,
+            headerLetterSpacing: nil,
+            headerUppercase: false)
+    }
+}

@@ -2140,4 +2140,151 @@ final class LiquidGlassChromeContrastPolicyTests:
             ColorContrast.contrastRatio(
                 cb.checkTint, glossed), 7.0 - 0.001)
     }
+
+    func testFeedbackCardChromeBrutalistTokens() {
+        // Session 2050 (Android f369bfd3).
+        typealias P = FeedbackCardChromePolicy
+        let accent = LinkpointRGB(
+            red: 0.8, green: 0.2, blue: 0.2)
+        let outline = LinkpointRGB(
+            red: 0.5, green: 0.5, blue: 0.5)
+        let lowest = LinkpointRGB(
+            red: 1, green: 1, blue: 1)
+        let container = LinkpointRGB(
+            red: 0.95, green: 0.9, blue: 0.9)
+        let card = LinkpointRGB(
+            red: 0.97, green: 0.97, blue: 0.97)
+        let panel = LinkpointRGB(
+            red: 0.93, green: 0.93, blue: 0.93)
+        for highContrast in [false, true] {
+            let chrome = P.resolve(
+                isBrutalist: true, accent: accent,
+                outlineVariant: outline,
+                surfaceContainerLowest: lowest,
+                containerColor: container,
+                cardSurface: card,
+                cardContrastSurface: card,
+                panelSurface: panel,
+                controlBorderWidthPt: highContrast ? 2 : 1,
+                highContrast: highContrast,
+                uppercaseLabels: true,
+                headerLetterSpacing: 1.2,
+                cardBorderPresent: true)
+            let chromeFloor = highContrast ? 4.5 : 3.0
+            let textFloor = highContrast ? 7.0 : 4.5
+            XCTAssertEqual(
+                chrome.border?.widthPt,
+                highContrast ? 2 : 1)
+            XCTAssertEqual(chrome.border?.alpha, 1)
+            XCTAssertEqual(chrome.iconBoxAlpha, 1)
+            XCTAssertEqual(chrome.iconBoxContainer, lowest)
+            XCTAssertEqual(
+                chrome.iconBoxBorder?.widthPt,
+                highContrast ? 2 : 1)
+            XCTAssertEqual(chrome.iconBoxBorder?.alpha, 1)
+            XCTAssertEqual(chrome.iconTintAlpha, 1)
+            if let border = chrome.border {
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(
+                        border.color, container),
+                    chromeFloor - 0.001)
+            } else {
+                XCTFail("Brutalist border must exist")
+            }
+            if let iconBorder = chrome.iconBoxBorder {
+                XCTAssertGreaterThanOrEqual(
+                    ColorContrast.contrastRatio(
+                        iconBorder.color, lowest),
+                    chromeFloor - 0.001)
+            } else {
+                XCTFail("Brutalist icon border must exist")
+            }
+            XCTAssertGreaterThanOrEqual(
+                ColorContrast.contrastRatio(
+                    chrome.iconTint, lowest),
+                textFloor - 0.001)
+            XCTAssertTrue(chrome.headerUsesMono)
+            XCTAssertEqual(chrome.headerLetterSpacing, 1.2)
+            XCTAssertTrue(chrome.headerUppercase)
+            XCTAssertEqual(
+                P.formatTitle(
+                    "Region Offline", chrome: chrome,
+                    locale: Locale(identifier: "en_US")),
+                "REGION OFFLINE")
+        }
+        // Transparent accent falls back to outline;
+        // inactive cards border in outline variant.
+        let fallback = P.resolve(
+            isBrutalist: true, accent: accent,
+            accentAlpha: 0, isActive: false,
+            outlineVariant: outline,
+            surfaceContainerLowest: lowest,
+            cardSurface: card, cardContrastSurface: card,
+            panelSurface: panel, controlBorderWidthPt: 1,
+            highContrast: false, uppercaseLabels: false,
+            headerLetterSpacing: 0, cardBorderPresent: true)
+        XCTAssertFalse(fallback.headerUppercase)
+        XCTAssertEqual(
+            P.formatTitle(
+                "Region Offline", chrome: fallback,
+                locale: Locale(identifier: "en_US")),
+            "Region Offline")
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                fallback.iconTint, lowest), 4.5 - 0.001)
+    }
+
+    func testFeedbackCardChromeNonBrutalistTokens() {
+        typealias P = FeedbackCardChromePolicy
+        let accent = LinkpointRGB(
+            red: 0.2, green: 0.4, blue: 0.9)
+        let outline = LinkpointRGB(
+            red: 0.5, green: 0.5, blue: 0.5)
+        let lowest = LinkpointRGB(
+            red: 1, green: 1, blue: 1)
+        let card = LinkpointRGB(
+            red: 0.97, green: 0.97, blue: 0.97)
+        let panel = LinkpointRGB(
+            red: 0.93, green: 0.93, blue: 0.93)
+        func resolve(
+            cardBorderPresent: Bool,
+            requireCardBorder: Bool = true
+        ) -> P.Chrome {
+            P.resolve(
+                isBrutalist: false, accent: accent,
+                outlineVariant: outline,
+                surfaceContainerLowest: lowest,
+                cardSurface: card,
+                cardContrastSurface: card,
+                panelSurface: panel,
+                controlBorderWidthPt: 1,
+                highContrast: false,
+                uppercaseLabels: true,
+                headerLetterSpacing: 1.2,
+                cardBorderPresent: cardBorderPresent,
+                requireCardBorder: requireCardBorder,
+                nonBrutalistBorderColor: accent,
+                nonBrutalistBorderAlpha: 0.45,
+                nonBrutalistBorderWidthPt: 0.5)
+        }
+        let chrome = resolve(cardBorderPresent: true)
+        XCTAssertEqual(chrome.iconBoxContainer, accent)
+        XCTAssertEqual(chrome.iconBoxAlpha, 0.14)
+        XCTAssertNil(chrome.iconBoxBorder)
+        XCTAssertEqual(chrome.iconTint, accent)
+        XCTAssertFalse(chrome.headerUsesMono)
+        XCTAssertNil(chrome.headerLetterSpacing)
+        XCTAssertFalse(chrome.headerUppercase)
+        // Caller alpha preserved, width floored at the
+        // control width.
+        XCTAssertEqual(chrome.border?.alpha, 0.45)
+        XCTAssertEqual(chrome.border?.widthPt, 1)
+        // Required border + borderless look: no border.
+        XCTAssertNil(
+            resolve(cardBorderPresent: false).border)
+        // Not required: border drawn anyway.
+        XCTAssertNotNil(resolve(
+            cardBorderPresent: false,
+            requireCardBorder: false).border)
+    }
 }
