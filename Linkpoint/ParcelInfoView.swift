@@ -1055,7 +1055,7 @@ struct ParcelInfoView: View {
             }
             infoRow("Local ID", value: "\(parcel.localId)")
             if let area = parcel.area {
-                infoRow("Area", value: "\(area) m\u{00B2}")
+                infoRow("Area", value: LandCommerceCopy.areaValue(area, locale: locale))
             }
             if let total = parcel.totalPrims, let max = parcel.maxPrims {
                 infoRow("Land Impact", value: "\(total) / \(max)")
@@ -2575,6 +2575,22 @@ private enum LandCommerceCopy {
     /// locale in the buy-land sheet), never the process
     /// default — c1129 ActiveLocaleAmountPolicy caller
     /// adoption, Android 53239dab buy-land arm.
+    /// Mirror cycle 1131: parcel area groups per the
+    /// caller's active UI locale (Environment locale in
+    /// the parcel-info rows, buy-land sheet and deed
+    /// sheet), never the process default — c1130
+    /// catch-up, Android 53239dab active-locale arm.
+    /// One composed shape for all three callers so the
+    /// unit suffix cannot drift between sheets.
+    static func areaValue(
+        _ area: Int,
+        locale: Locale
+    ) -> String {
+        let formatted = ActiveLocaleAmountPolicy
+            .wholeNumber(area, locale: locale)
+        return "\(formatted) m\u{00B2}"
+    }
+
     static func shortfallMessage(
         _ amount: Int,
         locale: Locale
@@ -3124,7 +3140,7 @@ private struct BuyLandSheetView: View {
                         Text(LandCommerceCopy.areaLabel)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(ActiveLocaleAmountPolicy.wholeNumber(area, locale: locale)) m²")
+                        Text(LandCommerceCopy.areaValue(area, locale: locale))
                     }
                     .frame(minHeight: 44)
                 }
@@ -3707,6 +3723,7 @@ private struct DeedParcelSheetView: View {
     let onCompleted: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.linkpointTheme) private var theme
@@ -3761,7 +3778,7 @@ private struct DeedParcelSheetView: View {
                         Text(LandCommerceCopy.areaLabel)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(area) m²")
+                        Text(LandCommerceCopy.areaValue(area, locale: locale))
                     }
                     .frame(minHeight: 44)
                 }

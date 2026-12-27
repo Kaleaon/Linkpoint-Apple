@@ -354,4 +354,28 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
             "Buy for Group (\(priceLabel))",
             "Buy for Group (L$ 12,500)")
     }
+
+    func testDeedAndInfoAreaShapes1131() {
+        // Mirror cycle 1131: parcel-info Area row and
+        // DeedParcelSheetView area row feed their
+        // Environment locale into the c1129 policy via
+        // LandCommerceCopy.areaValue (private, so the
+        // composed shape is pinned here exactly as
+        // c1130 pinned the buy-land shapes). 44pt rows
+        // and sheet layout unchanged.
+        let en = Locale(identifier: "en_US")
+        let de = Locale(identifier: "de_DE")
+        XCTAssertEqual(
+            "\(ActiveLocaleAmountPolicy.wholeNumber(16384, locale: en)) m\u{00B2}",
+            "16,384 m\u{00B2}")
+        XCTAssertEqual(
+            "\(ActiveLocaleAmountPolicy.wholeNumber(16384, locale: de)) m\u{00B2}",
+            "16.384 m\u{00B2}")
+        XCTAssertEqual(
+            "\(ActiveLocaleAmountPolicy.wholeNumber(512, locale: de)) m\u{00B2}",
+            "512 m\u{00B2}")
+        XCTAssertEqual(
+            "\(ActiveLocaleAmountPolicy.wholeNumber(0, locale: en)) m\u{00B2}",
+            "0 m\u{00B2}")
+    }
 }
