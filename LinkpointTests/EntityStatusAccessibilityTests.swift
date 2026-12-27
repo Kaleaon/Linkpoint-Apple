@@ -633,3 +633,92 @@ final class ThemedInlineAdoptionPlanS2070Tests:
         }
     }
 }
+
+/// Session 2071: ThemedInline colourblind-preset
+/// parity (resolveStyle substitution arms).
+final class ThemedInlineColourblindS2071Tests:
+    XCTestCase {
+    private let error = LinkpointRGB(
+        red: 1, green: 0, blue: 0)
+    private let warn = LinkpointRGB(
+        red: 1, green: 0.5, blue: 0)
+    private let ok = LinkpointRGB(
+        red: 0, green: 1, blue: 0)
+    private let primary = LinkpointRGB(
+        red: 0, green: 0, blue: 1)
+    private let outline = LinkpointRGB(
+        red: 0.5, green: 0.5, blue: 0.5)
+    private let onSurface = LinkpointRGB(
+        red: 0.1, green: 0.1, blue: 0.1)
+    private let onVariant = LinkpointRGB(
+        red: 0.3, green: 0.3, blue: 0.3)
+
+    private func style(
+        _ tone: StatusBadgeTone,
+        preset: AccessibilityColourblindPreset
+    ) -> ThemedInlineStatusBannerPolicy.Style {
+        ThemedInlineStatusBannerPolicy.resolveStyle(
+            tone: tone, card: .soft,
+            highContrast: false,
+            error: error, warn: warn, ok: ok,
+            primary: primary, outlineVariant: outline,
+            onSurface: onSurface,
+            onSurfaceVariant: onVariant,
+            colourblindPreset: preset)
+    }
+
+    func testPresetOffKeepsAndroidTable() {
+        XCTAssertEqual(
+            style(.error, preset: .off).contentColor,
+            error)
+        XCTAssertEqual(
+            style(.warning, preset: .off).iconTint,
+            warn)
+        XCTAssertEqual(
+            style(.positive, preset: .off).iconTint,
+            ok)
+    }
+
+    func testPresetSubstitutesStatusAccents() {
+        let errorAccent = AccessibilityCueColors
+            .statusRGB(for: .error, preset: .deutan)
+        XCTAssertNotNil(errorAccent)
+        XCTAssertEqual(
+            style(.error, preset: .deutan)
+                .contentColor,
+            errorAccent)
+        XCTAssertEqual(
+            style(.error, preset: .deutan).borderColor,
+            errorAccent)
+        XCTAssertEqual(
+            style(.error, preset: .deutan).iconTint,
+            errorAccent)
+        XCTAssertEqual(
+            style(.warning, preset: .deutan).iconTint,
+            AccessibilityCueColors.statusRGB(
+                for: .warning, preset: .deutan))
+        XCTAssertEqual(
+            style(.warning, preset: .deutan)
+                .contentColor,
+            onSurface)
+        XCTAssertEqual(
+            style(.positive, preset: .deutan).iconTint,
+            AccessibilityCueColors.statusRGB(
+                for: .positive, preset: .deutan))
+    }
+
+    func testPresetLeavesPrimaryNeutralAlone() {
+        XCTAssertEqual(
+            style(.primary, preset: .protan)
+                .contentColor,
+            primary)
+        XCTAssertEqual(
+            style(.neutral, preset: .tritan)
+                .borderColor,
+            outline)
+        XCTAssertEqual(
+            style(.neutral, preset: .tritan)
+                .contentColor,
+            onVariant)
+    }
+}

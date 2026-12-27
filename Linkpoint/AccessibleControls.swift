@@ -307,18 +307,43 @@ enum ThemedInlineStatusBannerPolicy {
         primary: LinkpointRGB,
         outlineVariant: LinkpointRGB,
         onSurface: LinkpointRGB,
-        onSurfaceVariant: LinkpointRGB
+        onSurfaceVariant: LinkpointRGB,
+        colourblindPreset:
+            AccessibilityColourblindPreset = .off
     ) -> Style {
+        // Session 2071: colourblind-preset parity with
+        // AccessibleStatusBanner, whose foreground rides
+        // theme.statusColor(colourblindPreset:). The
+        // preset accent replaces the error/warn/ok
+        // token everywhere that token appears (border,
+        // error content, warning/positive icon tint);
+        // warning/positive content stays onSurface and
+        // primary/neutral are untouched. Preset .off
+        // resolves nil and keeps the Android table
+        // verbatim.
+        let errorAccent = AccessibilityCueColors
+            .statusRGB(
+                for: .error, preset: colourblindPreset)
+            ?? error
+        let warnAccent = AccessibilityCueColors
+            .statusRGB(
+                for: .warning, preset: colourblindPreset)
+            ?? warn
+        let okAccent = AccessibilityCueColors
+            .statusRGB(
+                for: .positive, preset: colourblindPreset)
+            ?? ok
         let colors = resolveColors(
-            tone: tone, error: error, warn: warn, ok: ok,
+            tone: tone, error: errorAccent,
+            warn: warnAccent, ok: okAccent,
             primary: primary,
             outlineVariant: outlineVariant,
             onSurface: onSurface,
             onSurfaceVariant: onSurfaceVariant)
         let iconTint: LinkpointRGB
         switch tone {
-        case .warning: iconTint = warn
-        case .positive: iconTint = ok
+        case .warning: iconTint = warnAccent
+        case .positive: iconTint = okAccent
         case .neutral, .primary, .error:
             iconTint = colors.contentColor
         }
@@ -3747,6 +3772,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
         @Environment(\.linkpointTheme) private var theme
         @Environment(\.linkpointHighContrast)
         private var envHighContrast
+        @Environment(\.linkpointColourblindPreset)
+        private var colourblindPreset
 
         let message: String
         var tone: StatusBadgeTone = .error
@@ -3762,6 +3789,14 @@ struct AccessibleHoldOrToggleAction: Equatable {
         /// re-announcing feedback VoiceOver already
         /// heard (mirror cycle 728 parity).
         var announceInitial: Bool = true
+        /// Message text style, parity with
+        /// `AccessibleStatusBanner.font`: an adopting
+        /// call site keeps its incumbent size (session
+        /// 2071, upload banners at .body) instead of
+        /// silently shrinking to the host default.
+        /// Rendered through linkpointFont so theme
+        /// typography and UI font scale apply.
+        var font: LinkpointTextStyle = .subheadline
         let hasTrailingAction: Bool
         let hasBottomAction: Bool
         let trailingAction: () -> Trailing
@@ -3775,6 +3810,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 LinkpointAnnouncementPriority? = nil,
             announcement: String? = nil,
             announceInitial: Bool = true,
+            font: LinkpointTextStyle = .subheadline,
             hasTrailingAction: Bool = true,
             hasBottomAction: Bool = true,
             @ViewBuilder trailingAction:
@@ -3789,6 +3825,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 announcementOverride
             self.announcement = announcement
             self.announceInitial = announceInitial
+            self.font = font
             self.hasTrailingAction = hasTrailingAction
             self.hasBottomAction = hasBottomAction
             self.trailingAction = trailingAction
@@ -3810,7 +3847,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     theme.scheme.outlineVariant,
                 onSurface: theme.scheme.onSurface,
                 onSurfaceVariant:
-                    theme.scheme.onSurfaceVariant)
+                    theme.scheme.onSurfaceVariant,
+                colourblindPreset: colourblindPreset)
         }
 
         private var layout:
@@ -3886,7 +3924,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                             .accessibilityHidden(true)
                     }
                     Text(message)
-                        .font(.subheadline)
+                        .linkpointFont(font)
                         .foregroundStyle(
                             style.contentColor.color)
                         .fixedSize(
@@ -3951,7 +3989,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
             announcementOverride:
                 LinkpointAnnouncementPriority? = nil,
             announcement: String? = nil,
-            announceInitial: Bool = true
+            announceInitial: Bool = true,
+            font: LinkpointTextStyle = .subheadline
         ) {
             self.init(
                 message: message, tone: tone,
@@ -3960,6 +3999,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     announcementOverride,
                 announcement: announcement,
                 announceInitial: announceInitial,
+                font: font,
                 hasTrailingAction: false,
                 hasBottomAction: false,
                 trailingAction: { EmptyView() },
@@ -3977,6 +4017,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 LinkpointAnnouncementPriority? = nil,
             announcement: String? = nil,
             announceInitial: Bool = true,
+            font: LinkpointTextStyle = .subheadline,
             @ViewBuilder trailingAction:
                 @escaping () -> Trailing
         ) {
@@ -3987,6 +4028,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     announcementOverride,
                 announcement: announcement,
                 announceInitial: announceInitial,
+                font: font,
                 hasTrailingAction: true,
                 hasBottomAction: false,
                 trailingAction: trailingAction,
@@ -4004,6 +4046,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 LinkpointAnnouncementPriority? = nil,
             announcement: String? = nil,
             announceInitial: Bool = true,
+            font: LinkpointTextStyle = .subheadline,
             @ViewBuilder bottomAction:
                 @escaping () -> Bottom
         ) {
@@ -4014,6 +4057,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                     announcementOverride,
                 announcement: announcement,
                 announceInitial: announceInitial,
+                font: font,
                 hasTrailingAction: false,
                 hasBottomAction: true,
                 trailingAction: { EmptyView() },

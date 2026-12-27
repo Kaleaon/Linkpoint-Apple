@@ -302,8 +302,31 @@ struct AssetUploadView: View {
                             .accessibilityIdentifier("upload_format_error")
                     }
                     if let balanceShortfallMessage {
-                        AccessibleStatusBanner(balanceShortfallMessage, role: .error, font: .body)
-                            .accessibilityIdentifier("upload_balance_shortfall_error")
+                        // Session 2071: second ThemedInline
+                        // host adoption, one AssetUpload
+                        // site only. Incumbent .body font
+                        // is passed through (host default
+                        // is .subheadline) and the
+                        // colourblind preset now rides the
+                        // host, so neither regresses.
+                        // Error stays assertive via the
+                        // adoption plan; identifier kept.
+                        // The other four upload banners
+                        // stay on AccessibleStatusBanner.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: balanceShortfallMessage,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
+                            font: .body
+                        )
+                        .accessibilityIdentifier(
+                            "upload_balance_shortfall_error")
                     }
                     if wide {
                         HStack(alignment: .top, spacing: 16) {
