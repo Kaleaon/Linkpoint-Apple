@@ -1849,3 +1849,99 @@ final class Mirror1027PrefetchSentinelTests: XCTestCase {
             S.resolveUnownedTextureId(S.imgDefaultAvatar))
     }
 }
+
+final class TerrainHiZOcclusionGate2040Tests: XCTestCase {
+    private typealias Policy = TerrainHiZOcclusionGatePolicy
+
+    func testHiddenTerrainAndMissingSnapshotNeverRasterize() {
+        // Android 41b49fb4: showTerrain=false behind a hill.
+        XCTAssertEqual(Policy.verdict(
+            showTerrain: false, hasSnapshot: true,
+            cameraXM: 128, cameraYM: 80, cameraZM: 25,
+            surfaceHeightM: 20), .skipHiddenTerrain)
+        XCTAssertEqual(Policy.verdict(
+            showTerrain: true, hasSnapshot: false,
+            cameraXM: 128, cameraYM: 80, cameraZM: 25,
+            surfaceHeightM: nil), .skipNoSnapshot)
+    }
+
+    func testUndergroundAndGrazingCamerasSkipTerrain() {
+        // Flat 20 m terrain; underground eye z=10, grazing
+        // eye z=20+margin=21 (Android test vectors).
+        for z in [Float(10), 20, 21] {
+            XCTAssertEqual(Policy.verdict(
+                showTerrain: true, hasSnapshot: true,
+                cameraXM: 128, cameraYM: 80, cameraZM: z,
+                surfaceHeightM: 20),
+                .skipUndergroundOrGrazing)
+        }
+        XCTAssertEqual(Policy.verdict(
+            showTerrain: true, hasSnapshot: true,
+            cameraXM: 128, cameraYM: 80, cameraZM: 25,
+            surfaceHeightM: 20), .rasterizeTerrain)
+    }
+
+    func testOutOfBoundsAndGarbagePreserveTerrain() {
+        // Camera south of the region: distant hill occludes.
+        XCTAssertEqual(Policy.verdict(
+            showTerrain: true, hasSnapshot: true,
+            cameraXM: 128, cameraYM: -10, cameraZM: 25,
+            surfaceHeightM: 20), .rasterizeTerrain)
+        XCTAssertEqual(Policy.verdict(
+            showTerrain: true, hasSnapshot: true,
+            cameraXM: 256, cameraYM: 80, cameraZM: 10,
+            surfaceHeightM: 20), .rasterizeTerrain)
+        for surface in [Float?.none, .nan, .infinity] {
+            XCTAssertEqual(Policy.verdict(
+                showTerrain: true, hasSnapshot: true,
+                cameraXM: 128, cameraYM: 80, cameraZM: 10,
+                surfaceHeightM: surface), .rasterizeTerrain)
+        }
+        XCTAssertEqual(Policy.verdict(
+            showTerrain: true, hasSnapshot: true,
+            cameraXM: .nan, cameraYM: 80, cameraZM: 10,
+            surfaceHeightM: 20), .rasterizeTerrain)
+    }
+
+    func testRasterizerCellGuardAndroidVectors() {
+        // 32x32 grid, 19.5 m cells, hill rows 15-16.
+        var terrain = [Float](
+            repeating: 19.5, count: 32 * 32)
+        for gy in 15...16 {
+            for gx in 12...19 {
+                terrain[gy * 32 + gx] = 44.5
+            }
+        }
+        XCTAssertTrue(Policy.rasterizerSkipsTerrain(
+            terrainMinHeights: terrain,
+            cameraXM: 128, cameraYM: 80, cameraZM: 10))
+        XCTAssertFalse(Policy.rasterizerSkipsTerrain(
+            terrainMinHeights: terrain,
+            cameraXM: 128, cameraYM: 80, cameraZM: 25))
+        // Outside the grid preserves terrain.
+        XCTAssertFalse(Policy.rasterizerSkipsTerrain(
+            terrainMinHeights: terrain,
+            cameraXM: 128, cameraYM: -10, cameraZM: 25))
+        // Unloaded (NaN) camera cell preserves terrain.
+        terrain[10 * 32 + 16] = .nan
+        XCTAssertFalse(Policy.rasterizerSkipsTerrain(
+            terrainMinHeights: terrain,
+            cameraXM: 128, cameraYM: 80, cameraZM: 10))
+        // Garbage inputs preserve terrain.
+        XCTAssertFalse(Policy.rasterizerSkipsTerrain(
+            terrainMinHeights: terrain,
+            cameraXM: .nan, cameraYM: 80, cameraZM: 10))
+        XCTAssertFalse(Policy.rasterizerSkipsTerrain(
+            terrainMinHeights: [],
+            cameraXM: 128, cameraYM: 80, cameraZM: 10))
+    }
+
+    func testAndroidConstants() {
+        XCTAssertEqual(Policy.regionSizeM, 256)
+        XCTAssertEqual(Policy.occlusionGridDim, 32)
+        XCTAssertEqual(Policy.occlusionCellSizeM, 8)
+        XCTAssertEqual(Policy.occlusionSafetyMarginM, 0.5)
+        XCTAssertEqual(Policy.occlusionSkirtDepthM, 64)
+        XCTAssertEqual(Policy.occlusionCameraMarginM, 1)
+    }
+}

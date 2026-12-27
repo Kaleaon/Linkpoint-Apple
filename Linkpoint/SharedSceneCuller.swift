@@ -597,3 +597,105 @@ enum LocalLightBudgeter {
         return Array(scored.prefix(maxLights).map { $0.item })
     }
 }
+
+// MARK: - Terrain Hi-Z occlusion gate (Android 41b49fb4)
+
+/// Whether terrain may rasterize into the software Hi-Z
+/// pyramid this frame. Opaque box/mesh occluders are never
+/// gated by this verdict: underground, a solid indoor wall
+/// still occludes (Android 41b49fb4).
+enum TerrainHiZOcclusionVerdict: Equatable {
+    /// Feed the conservative terrain min-heights to Hi-Z.
+    case rasterizeTerrain
+    /// Debug filter hides terrain: hidden terrain must not
+    /// occlude objects behind a hill.
+    case skipHiddenTerrain
+    /// No heightmap snapshot: nothing to rasterize.
+    case skipNoSnapshot
+    /// Camera at or below surface + margin: terrain skirts
+    /// (64 m deep) would hide underground scenes.
+    case skipUndergroundOrGrazing
+}
+
+/// Terrain Hi-Z gating, mirrored from Android 41b49fb4
+/// (`SharedSceneCuller` + `SoftwareOcclusionRasterizer` +
+/// `HeightmapSnapshot.OCCLUSION_CAMERA_MARGIN_M`).
+///
+/// iOS parameters: region space is Z-up metres, one region
+/// is 256 m, the occlusion grid is 32 x 32 cells of 8 m.
+/// The gate is a pure verdict for the future Metal culler
+/// host; nothing rasterizes Hi-Z on iOS yet.
+enum TerrainHiZOcclusionGatePolicy {
+    static let regionSizeM: Float = 256
+    static let occlusionGridDim = 32
+    static let occlusionCellSizeM: Float = 8
+    static let occlusionSafetyMarginM: Float = 0.5
+    static let occlusionSkirtDepthM: Float = 64
+    /// Clearance above the surface (0.5 m safety margin +
+    /// near-plane clearance) inside which terrain skirts
+    /// are skipped.
+    static let occlusionCameraMarginM: Float = 1
+
+    /// Culler-layer verdict (Android `SharedSceneCuller`):
+    /// hidden terrain and a missing snapshot never
+    /// rasterize; a camera inside region bounds at or
+    /// below `surfaceHeightM + margin` skips terrain.
+    /// Out-of-bounds, non-finite camera, and unknown or
+    /// non-finite surface heights preserve distant terrain
+    /// occlusion, exactly as Android does.
+    static func verdict(
+        showTerrain: Bool,
+        hasSnapshot: Bool,
+        cameraXM: Float,
+        cameraYM: Float,
+        cameraZM: Float,
+        surfaceHeightM: Float?
+    ) -> TerrainHiZOcclusionVerdict {
+        guard showTerrain else { return .skipHiddenTerrain }
+        guard hasSnapshot else { return .skipNoSnapshot }
+        let inRegionBounds = cameraXM.isFinite
+            && cameraYM.isFinite && cameraZM.isFinite
+            && cameraXM >= 0 && cameraXM < regionSizeM
+            && cameraYM >= 0 && cameraYM < regionSizeM
+        if inRegionBounds, let surfaceHeightM,
+           surfaceHeightM.isFinite,
+           cameraZM <= surfaceHeightM + occlusionCameraMarginM {
+            return .skipUndergroundOrGrazing
+        }
+        return .rasterizeTerrain
+    }
+
+    /// Rasterizer-layer guard (Android
+    /// `KotlinSoftwareOcclusionRasterizer`): skip terrain
+    /// cells entirely when the camera's own occlusion cell
+    /// minimum height is finite and the camera is at or
+    /// below it plus clearance. Any non-finite input, a
+    /// camera outside the grid, or a short heights array
+    /// preserves terrain rasterization.
+    static func rasterizerSkipsTerrain(
+        terrainMinHeights: [Float],
+        gridDim: Int = occlusionGridDim,
+        cellSizeM: Float = occlusionCellSizeM,
+        cameraXM: Float,
+        cameraYM: Float,
+        cameraZM: Float,
+        cameraClearanceM: Float = occlusionCameraMarginM
+    ) -> Bool {
+        guard gridDim > 0, cellSizeM.isFinite, cellSizeM > 0,
+              cameraXM.isFinite, cameraYM.isFinite,
+              cameraZM.isFinite, cameraClearanceM.isFinite
+        else { return false }
+        let gridXF = (cameraXM / cellSizeM).rounded(.down)
+        let gridYF = (cameraYM / cellSizeM).rounded(.down)
+        let gridDimF = Float(gridDim)
+        guard gridXF >= 0, gridXF < gridDimF,
+              gridYF >= 0, gridYF < gridDimF
+        else { return false }
+        let index = Int(gridYF) * gridDim + Int(gridXF)
+        guard terrainMinHeights.indices.contains(index)
+        else { return false }
+        let cameraCellMinH = terrainMinHeights[index]
+        return cameraCellMinH.isFinite
+            && cameraZM <= cameraCellMinH + cameraClearanceM
+    }
+}
