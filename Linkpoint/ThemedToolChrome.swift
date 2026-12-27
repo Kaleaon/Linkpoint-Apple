@@ -1839,3 +1839,138 @@ struct ThemedSectionTitle: View {
         }
     }
 }
+
+/// Session 2054: Android af6aef2a + 348f248f (queued
+/// skeuomorph bevel pair; Android head unchanged
+/// 7d6bc1e3) -- enabled state forwarded to every
+/// skeuomorph bevel modifier, and the Theme Studio
+/// preview card gains the tactile bevel plus shadow
+/// elevation. Android af6aef2a forwards `enabled`
+/// at five call sites that previously defaulted it
+/// true: floater caption button, desktop taskbar
+/// toggle, segmented selector, themed surface and
+/// the text-field well. The bevel palette
+/// (resolveRoundedTactileBevelPalette) scales every
+/// sheen/arc alpha by 0.38 when disabled, 1 when
+/// enabled, with raised/sunken arms swapping
+/// highlight and shadow. Android 348f248f: the
+/// SKEUOMORPH_TACTILE preview card alone gets
+/// roundedTactileBevel(cornerMedium, raised,
+/// drawRim false) and shadowElevation equal to its
+/// tonal elevation; other preview chromes keep
+/// their existing modifier. iOS translation: pure
+/// policy -- disabled is never conveyed by bevel
+/// alpha alone (the host keeps its disabled
+/// content colours and VoiceOver disabled trait),
+/// and the 44 pt touch geometry is untouched.
+enum SkeuomorphBevelEnabledPolicy {
+    /// Android af6aef2a forwarding sites, in commit
+    /// order.
+    enum Surface: Equatable, CaseIterable {
+        case floaterCaptionButton
+        case desktopTaskbarToggle
+        case segmentedSelector
+        case themedSurface
+        case textFieldWell
+    }
+
+    /// Bevel inputs after enabled forwarding: the
+    /// caller's raised/rim verdicts pass through
+    /// unchanged; only the palette alpha scale
+    /// reacts to enabled.
+    struct BevelState: Equatable {
+        let surface: Surface
+        let raised: Bool
+        let drawRim: Bool
+        let enabled: Bool
+        let alphaScale: Double
+    }
+
+    static func bevelState(
+        surface: Surface,
+        raised: Bool,
+        drawRim: Bool,
+        enabled: Bool
+    ) -> BevelState {
+        BevelState(
+            surface: surface,
+            raised: raised,
+            drawRim: drawRim,
+            enabled: enabled,
+            alphaScale: enabled ? 1 : 0.38
+        )
+    }
+
+    /// Android resolveRoundedTactileBevelPalette
+    /// alphas verbatim: raised puts highlight on
+    /// top, sunken puts shadow on top; disabled
+    /// scales all four by 0.38.
+    struct PaletteAlphas: Equatable {
+        let topSheen: Double
+        let bottomSheen: Double
+        let topArc: Double
+        let bottomArc: Double
+    }
+
+    static func paletteAlphas(
+        isLight: Bool,
+        raised: Bool,
+        enabled: Bool
+    ) -> PaletteAlphas {
+        let scale = enabled ? 1.0 : 0.38
+        if raised {
+            return PaletteAlphas(
+                topSheen: (isLight ? 0.14 : 0.08) * scale,
+                bottomSheen: (isLight ? 0.08 : 0.12) * scale,
+                topArc: (isLight ? 0.42 : 0.22) * scale,
+                bottomArc: (isLight ? 0.24 : 0.34) * scale
+            )
+        }
+        return PaletteAlphas(
+            topSheen: (isLight ? 0.14 : 0.22) * scale,
+            bottomSheen: (isLight ? 0.08 : 0.06) * scale,
+            topArc: (isLight ? 0.28 : 0.40) * scale,
+            bottomArc: (isLight ? 0.24 : 0.14) * scale
+        )
+    }
+
+    /// Android 348f248f preview-card arm: only the
+    /// skeuomorph tactile chrome bevels (raised,
+    /// rimless, cornerMedium); shadow elevation
+    /// equals tonal elevation for the card.
+    struct PreviewCardBevel: Equatable {
+        let appliesBevel: Bool
+        let cornerRadiusPt: Double
+        let raised: Bool
+        let drawRim: Bool
+        let shadowElevationPt: Double
+    }
+
+    private static func sanitised(_ value: Double) -> Double {
+        value.isFinite ? max(value, 0) : 0
+    }
+
+    static func previewCardBevel(
+        chrome: PreviewCardChrome?,
+        cornerMediumPt: Double,
+        cardElevationPt: Double
+    ) -> PreviewCardBevel {
+        let elevation = sanitised(cardElevationPt)
+        guard chrome == .skeuomorphTactile else {
+            return PreviewCardBevel(
+                appliesBevel: false,
+                cornerRadiusPt: 0,
+                raised: false,
+                drawRim: false,
+                shadowElevationPt: elevation
+            )
+        }
+        return PreviewCardBevel(
+            appliesBevel: true,
+            cornerRadiusPt: sanitised(cornerMediumPt),
+            raised: true,
+            drawRim: false,
+            shadowElevationPt: elevation
+        )
+    }
+}

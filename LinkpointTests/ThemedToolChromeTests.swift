@@ -846,4 +846,80 @@ final class HudIconButtonBevel1932Tests: XCTestCase {
             ColorContrast.contrastRatio(raised, grey),
             ColorContrast.wcagAAText)
     }
+
+    // Session 2054: skeuomorph bevel enabled forwarding
+    // (Android af6aef2a) + preview-card bevel (348f248f).
+    func testSkeuomorphBevelEnabledForwardingSession2054() {
+        typealias Policy = SkeuomorphBevelEnabledPolicy
+        for surface in Policy.Surface.allCases {
+            let on = Policy.bevelState(
+                surface: surface, raised: true,
+                drawRim: true, enabled: true
+            )
+            XCTAssertEqual(on.alphaScale, 1)
+            XCTAssertTrue(on.raised)
+            let off = Policy.bevelState(
+                surface: surface, raised: false,
+                drawRim: false, enabled: false
+            )
+            XCTAssertEqual(off.alphaScale, 0.38, accuracy: 0.0001)
+            XCTAssertFalse(off.raised)
+            XCTAssertFalse(off.drawRim)
+            XCTAssertFalse(off.enabled)
+        }
+        XCTAssertEqual(Policy.Surface.allCases.count, 5)
+    }
+
+    func testSkeuomorphBevelPaletteAlphasSession2054() {
+        typealias Policy = SkeuomorphBevelEnabledPolicy
+        let raisedLight = Policy.paletteAlphas(
+            isLight: true, raised: true, enabled: true
+        )
+        XCTAssertEqual(raisedLight.topSheen, 0.14, accuracy: 0.0001)
+        XCTAssertEqual(raisedLight.bottomSheen, 0.08, accuracy: 0.0001)
+        XCTAssertEqual(raisedLight.topArc, 0.42, accuracy: 0.0001)
+        XCTAssertEqual(raisedLight.bottomArc, 0.24, accuracy: 0.0001)
+        let sunkenDarkOff = Policy.paletteAlphas(
+            isLight: false, raised: false, enabled: false
+        )
+        XCTAssertEqual(
+            sunkenDarkOff.topSheen, 0.22 * 0.38, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            sunkenDarkOff.bottomSheen, 0.06 * 0.38, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            sunkenDarkOff.topArc, 0.40 * 0.38, accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            sunkenDarkOff.bottomArc, 0.14 * 0.38, accuracy: 0.0001
+        )
+    }
+
+    func testSkeuomorphPreviewCardBevelSession2054() {
+        typealias Policy = SkeuomorphBevelEnabledPolicy
+        let card = Policy.previewCardBevel(
+            chrome: .skeuomorphTactile,
+            cornerMediumPt: 16, cardElevationPt: 3
+        )
+        XCTAssertTrue(card.appliesBevel)
+        XCTAssertEqual(card.cornerRadiusPt, 16)
+        XCTAssertTrue(card.raised)
+        XCTAssertFalse(card.drawRim)
+        XCTAssertEqual(card.shadowElevationPt, 3)
+        for chrome in [PreviewCardChrome.standard, .brutalistFrame] {
+            let other = Policy.previewCardBevel(
+                chrome: chrome, cornerMediumPt: 16,
+                cardElevationPt: 3
+            )
+            XCTAssertFalse(other.appliesBevel)
+            XCTAssertEqual(other.shadowElevationPt, 3)
+        }
+        let garbage = Policy.previewCardBevel(
+            chrome: .skeuomorphTactile,
+            cornerMediumPt: .nan, cardElevationPt: -2
+        )
+        XCTAssertEqual(garbage.cornerRadiusPt, 0)
+        XCTAssertEqual(garbage.shadowElevationPt, 0)
+    }
 }
