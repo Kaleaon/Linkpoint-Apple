@@ -2678,3 +2678,44 @@ final class Session2053TonalBorderSuppressionTests: XCTestCase {
             isSelected: false))
     }
 }
+
+final class CompactHeaderFoldPolicyTests: XCTestCase {
+    private typealias P = CompactHeaderFoldPolicy
+
+    func testSearchHeaderFoldThresholds() {
+        XCTAssertTrue(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: 479, effectiveFontScale: 1.0))
+        XCTAssertFalse(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: 480, effectiveFontScale: 1.0))
+        XCTAssertTrue(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: 891, effectiveFontScale: 1.5))
+        XCTAssertFalse(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: nil, effectiveFontScale: 1.0))
+        XCTAssertTrue(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: nil, effectiveFontScale: 1.5))
+        XCTAssertFalse(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: 891, effectiveFontScale: .nan))
+        XCTAssertFalse(P.shouldFoldSearchFilterHeaderIntoList(
+            availableHeightPt: 891,
+            effectiveFontScale: .infinity))
+    }
+
+    func testFooterFoldAndDebugStacking() {
+        XCTAssertTrue(P.shouldFoldSettingsFooterIntoList(
+            availableHeightPt: 419, effectiveFontScale: 1.0))
+        XCTAssertFalse(P.shouldFoldSettingsFooterIntoList(
+            availableHeightPt: 420, effectiveFontScale: 1.0))
+        XCTAssertTrue(P.shouldStackDebugFilterToggle(
+            availableWidthPt: 360, effectiveFontScale: 1.0))
+        XCTAssertFalse(P.shouldStackDebugSettingValue(
+            availableWidthPt: 360, effectiveFontScale: 1.0))
+        XCTAssertFalse(P.shouldStackDebugFilterToggle(
+            availableWidthPt: 400, effectiveFontScale: 1.0))
+        XCTAssertTrue(P.shouldStackDebugSettingValue(
+            availableWidthPt: 640, effectiveFontScale: 2.0))
+        XCTAssertFalse(P.shouldStackDebugFilterToggle(
+            availableWidthPt: nil, effectiveFontScale: 1.0))
+        XCTAssertFalse(P.shouldStackDebugSettingValue(
+            availableWidthPt: 480, effectiveFontScale: .nan))
+    }
+}

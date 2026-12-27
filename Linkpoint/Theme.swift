@@ -5308,3 +5308,89 @@ enum TonalDirectControlBorderPolicy {
         !isSelected
     }
 }
+
+/// Compact-viewport header folding (mirror cycle 1138,
+/// Android 997bee73 WindowPosture predicates). On a
+/// compact-height container the search/filter header
+/// folds into the scrolling list as its first row
+/// instead of pinning above it, so short landscape /
+/// split-view heights keep list rows visible; large
+/// Dynamic Type scales fold/stack the same way.
+/// iOS parameters: heights/widths are points AFTER
+/// safe-area insets (host subtracts notch/home
+/// indicator), `nil` means unspecified (host has not
+/// measured yet), folding never shrinks the 44pt
+/// touch targets inside the header, and VoiceOver
+/// order is unchanged (header row precedes results).
+/// Hosts owed: settings/debug/IM-inbox list hosts
+/// consume these verdicts; policy only this cycle.
+enum CompactHeaderFoldPolicy {
+    static let footerFoldMinHeightPt: Double = 420
+    static let searchHeaderFoldMinHeightPt: Double = 480
+    static let debugFilterStackMinWidthPt: Double = 400
+    static let debugRowValueStackMinWidthPt: Double = 360
+    static let largeFontCollapseScaleThreshold: Double = 1.5
+
+    /// Non-finite scale degrades to 1.0; negative
+    /// clamps to 0 (Android safeScale verbatim).
+    static func safeFontScale(_ scale: Double) -> Double {
+        scale.isFinite ? max(scale, 0) : 1.0
+    }
+
+    private static func isBelow(
+        _ valuePt: Double?, _ thresholdPt: Double
+    ) -> Bool {
+        guard let valuePt, valuePt.isFinite else {
+            return false
+        }
+        return valuePt < thresholdPt
+    }
+
+    /// Settings footer folds into the list below
+    /// 420pt or at font scale >= 1.5.
+    static func shouldFoldSettingsFooterIntoList(
+        availableHeightPt: Double?,
+        effectiveFontScale: Double
+    ) -> Bool {
+        isBelow(availableHeightPt, footerFoldMinHeightPt)
+            || safeFontScale(effectiveFontScale)
+                >= largeFontCollapseScaleThreshold
+    }
+
+    /// Search/filter header folds into the list
+    /// below 480pt or at font scale >= 1.5.
+    static func shouldFoldSearchFilterHeaderIntoList(
+        availableHeightPt: Double?,
+        effectiveFontScale: Double
+    ) -> Bool {
+        isBelow(
+            availableHeightPt,
+            searchHeaderFoldMinHeightPt)
+            || safeFontScale(effectiveFontScale)
+                >= largeFontCollapseScaleThreshold
+    }
+
+    /// Debug "Changed only" toggle stacks below the
+    /// chip strip under 400pt width or large type.
+    static func shouldStackDebugFilterToggle(
+        availableWidthPt: Double?,
+        effectiveFontScale: Double
+    ) -> Bool {
+        isBelow(availableWidthPt, debugFilterStackMinWidthPt)
+            || safeFontScale(effectiveFontScale)
+                >= largeFontCollapseScaleThreshold
+    }
+
+    /// Debug setting value stacks below its key
+    /// under 360pt width or large type.
+    static func shouldStackDebugSettingValue(
+        availableWidthPt: Double?,
+        effectiveFontScale: Double
+    ) -> Bool {
+        isBelow(
+            availableWidthPt,
+            debugRowValueStackMinWidthPt)
+            || safeFontScale(effectiveFontScale)
+                >= largeFontCollapseScaleThreshold
+    }
+}
