@@ -987,3 +987,87 @@ struct AgentControlWirePolicy: OptionSet, Equatable {
         .lButtonDown, .lButtonUp, .mlLButtonDown, .mlLButtonUp,
     ]
 }
+
+// MARK: - Primary fire decoupled from locomotion flags (Android fb6da0c5, c1125)
+
+/// iOS translation of Android `PrimaryFireControlState`: the held
+/// primary-fire edge (touch fire button / gamepad trigger, see
+/// `FireTriggerZoomPolicy`) lives apart from locomotion control
+/// flags, so an AutoPilot tick or a movement recompute can never
+/// clobber held fire, and a one-shot button-up pulse survives
+/// until the next AgentUpdate drains it exactly once. Mouselook
+/// here is the iOS first-person touch-aim posture captured at
+/// press time; releasing in a different posture still emits the
+/// up-bit matching the press (Android stores `primaryFireMouselook`
+/// the same way). Pure value type: the session owner holds one
+/// instance and composes `effectiveFlags(base:)` per AgentUpdate.
+struct PrimaryFireControlState: Equatable {
+    private(set) var isHeld = false
+    private(set) var mouselook = false
+    private(set) var pendingUpFlags: AgentControlWirePolicy = []
+
+    private var upFlag: AgentControlWirePolicy {
+        mouselook ? .mlLButtonUp : .lButtonUp
+    }
+
+    /// Manual input dispatch. Returns true only when the held
+    /// state transitioned (press or release); a repeated press
+    /// while held just cancels any queued up-pulse (re-press
+    /// before the drain) and reports no transition.
+    @discardableResult
+    mutating func update(pressed: Bool, mouselook: Bool) -> Bool {
+        if pressed {
+            if isHeld {
+                pendingUpFlags = []
+                return false
+            }
+            isHeld = true
+            self.mouselook = mouselook
+            pendingUpFlags = []
+            return true
+        }
+        guard isHeld else { return false }
+        pendingUpFlags.formUnion(upFlag)
+        isHeld = false
+        self.mouselook = false
+        return true
+    }
+
+    /// Halt-movement release: queue the matching up-pulse when
+    /// still connected (`emitUpPulse`), otherwise drop held state
+    /// and any queued pulse so a disconnect never fires a stale up.
+    mutating func release(emitUpPulse: Bool) {
+        if isHeld {
+            pendingUpFlags = emitUpPulse ? pendingUpFlags.union(upFlag) : []
+            isHeld = false
+            mouselook = false
+        } else if !emitUpPulse {
+            pendingUpFlags = []
+        }
+    }
+
+    /// Teleport / disconnect / script-control reset.
+    mutating func clear() {
+        self = PrimaryFireControlState()
+    }
+
+    /// Active down-bit plus the queued one-shot up-bits, draining
+    /// the queue so each up-pulse is sent exactly once.
+    mutating func consumeEffectiveFlags() -> AgentControlWirePolicy {
+        var flags: AgentControlWirePolicy = []
+        if isHeld {
+            flags.formUnion(mouselook ? .mlLButtonDown : .lButtonDown)
+        }
+        flags.formUnion(pendingUpFlags)
+        pendingUpFlags = []
+        return flags
+    }
+
+    /// Locomotion flags composed with fire, without either side
+    /// overwriting the other (Android `effectiveControlFlags()`).
+    mutating func effectiveFlags(
+        base: AgentControlWirePolicy
+    ) -> AgentControlWirePolicy {
+        base.union(consumeEffectiveFlags())
+    }
+}

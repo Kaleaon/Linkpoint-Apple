@@ -1261,3 +1261,59 @@ final class Mirror1038AgentControlWireTests: XCTestCase {
         XCTAssertFalse(C.mouselook.contains(.away))
     }
 }
+
+// MARK: - Primary fire decoupled from locomotion (c1125)
+
+final class PrimaryFireControlStateTests: XCTestCase {
+    func testPressHoldReleaseDrainsUpPulseOnce() {
+        var fire = PrimaryFireControlState()
+        XCTAssertTrue(fire.update(pressed: true, mouselook: false))
+        XCTAssertTrue(fire.isHeld)
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [.lButtonDown])
+        XCTAssertFalse(fire.update(pressed: true, mouselook: false))
+        XCTAssertTrue(fire.update(pressed: false, mouselook: false))
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [.lButtonUp])
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [])
+        XCTAssertFalse(fire.update(pressed: false, mouselook: false))
+    }
+
+    func testMouselookPressEmitsMlBitsEvenIfReleasedOutside() {
+        var fire = PrimaryFireControlState()
+        XCTAssertTrue(fire.update(pressed: true, mouselook: true))
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [.mlLButtonDown])
+        XCTAssertTrue(fire.update(pressed: false, mouselook: false))
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [.mlLButtonUp])
+    }
+
+    func testRepressBeforeDrainCancelsQueuedUp() {
+        var fire = PrimaryFireControlState()
+        fire.update(pressed: true, mouselook: false)
+        fire.update(pressed: false, mouselook: false)
+        // New press transition; queued up cancelled, posture recaptured.
+        XCTAssertTrue(fire.update(pressed: true, mouselook: true))
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [.mlLButtonDown])
+    }
+
+    func testReleaseEmitVsDisconnectAndClear() {
+        var fire = PrimaryFireControlState()
+        fire.update(pressed: true, mouselook: true)
+        fire.release(emitUpPulse: true)
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [.mlLButtonUp])
+        fire.update(pressed: true, mouselook: false)
+        fire.release(emitUpPulse: false)
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [])
+        fire.update(pressed: true, mouselook: false)
+        fire.update(pressed: false, mouselook: false)
+        fire.clear()
+        XCTAssertFalse(fire.isHeld)
+        XCTAssertEqual(fire.consumeEffectiveFlags(), [])
+    }
+
+    func testEffectiveFlagsComposeWithLocomotion() {
+        var fire = PrimaryFireControlState()
+        fire.update(pressed: true, mouselook: false)
+        XCTAssertEqual(
+            fire.effectiveFlags(base: [.atPos, .fly]),
+            [.atPos, .fly, .lButtonDown])
+    }
+}
