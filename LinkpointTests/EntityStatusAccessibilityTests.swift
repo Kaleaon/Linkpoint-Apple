@@ -771,3 +771,19 @@ final class ThemedInlineFormatErrorC1150Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2073: mesh config-error adoption plan
+/// (error, no bottom action; last AssetUpload site,
+/// .callout font passes through host param).
+final class ThemedInlineMeshConfigS2073Tests:
+    XCTestCase {
+    func testErrorNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

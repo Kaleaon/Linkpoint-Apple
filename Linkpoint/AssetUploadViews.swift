@@ -303,8 +303,7 @@ struct AssetUploadView: View {
                         // regresses; error stays assertive via
                         // the adoption plan, no bottom action
                         // (parse error has no retry), and the
-                        // identifier is preserved. The other
-                        // upload banner stays incumbent.
+                        // identifier is preserved.
                         let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
@@ -327,8 +326,7 @@ struct AssetUploadView: View {
                         // assertive via the adoption plan, no
                         // bottom action (an unsupported format
                         // offers no retry), identifier kept.
-                        // Mesh config banner stays incumbent.
-                        let plan =
+                                                let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
                                 for: .error,
@@ -353,9 +351,7 @@ struct AssetUploadView: View {
                         // host, so neither regresses.
                         // Error stays assertive via the
                         // adoption plan; identifier kept.
-                        // The other upload banner
-                        // stays on AccessibleStatusBanner.
-                        let plan =
+                                                let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
                                 for: .error,
@@ -406,8 +402,7 @@ struct AssetUploadView: View {
                         // incumbent. Font .body passes
                         // through (s2071 host parity), no
                         // bottom action, identifier kept.
-                        // Mesh error banner stays incumbent.
-                        let plan =
+                                                let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
                                 for: .status,
@@ -1881,8 +1876,28 @@ struct ColladaToGltfPipelineCard: View {
                 feeQuoteSection(mesh)
             }
             if let configError {
-                AccessibleStatusBanner(configError, role: .error, font: .callout)
-                    .accessibilityIdentifier("upload_mesh_config_error")
+                // Session 2073: sixth and last ThemedInline
+                // adoption in AssetUploadViews. Font .callout
+                // passes through (s2071 host font param),
+                // colourblind preset rides the host, error
+                // stays assertive via the adoption plan, no
+                // bottom action (config error offers no
+                // retry), identifier preserved. No incumbent
+                // AccessibleStatusBanner remains in this file.
+                let plan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: configError,
+                    tone: plan.tone,
+                    announcementOverride:
+                        plan.announcementOverride,
+                    font: .callout
+                )
+                .accessibilityIdentifier(
+                    "upload_mesh_config_error")
             }
             if let result = mesh?.conversionResult {
                 telemetryRows(result)
