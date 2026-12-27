@@ -933,3 +933,20 @@ final class ThemedInlineWorldMapC1154Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2079: update-available notice adoption
+/// plan (status -> neutral, never positive, polite,
+/// no override, no bottom action).
+final class ThemedInlineUpdateAvailableS2079Tests:
+    XCTestCase {
+    func testStatusPlanIsNeutralPolite() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

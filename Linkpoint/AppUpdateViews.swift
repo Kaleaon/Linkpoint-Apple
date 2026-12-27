@@ -216,9 +216,32 @@ struct UpdateSettingsView: View {
                 // progress UI and no install-permission step here.
                 switch controller.state {
                 case .available(let release, let current):
-                    AccessibleStatusBanner(
-                        "Linkpoint \(release.version) is ready on the App Store — you're on \(current).",
-                        role: .status,
+                    // Session 2079: ThemedInline
+                    // adoption, update-available notice
+                    // (one of the two remaining census
+                    // .status banners in this file; the
+                    // up-to-date banner below stays for
+                    // its own slice). Status maps to
+                    // neutral, never positive -- an
+                    // available update is a notice, not
+                    // a success claim -- polite with no
+                    // announcement override, no bottom
+                    // action (Open App Store / Skip stay
+                    // separate siblings below), font
+                    // .body preserved, no banner
+                    // identifier existed to preserve.
+                    let availablePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message:
+                            "Linkpoint \(release.version) is ready on the App Store — you're on \(current).",
+                        tone: availablePlan.tone,
+                        announcementOverride:
+                            availablePlan
+                            .announcementOverride,
                         font: .body
                     )
                     if let name = release.name, name != release.version {
