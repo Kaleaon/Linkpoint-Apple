@@ -333,6 +333,299 @@ struct ActionErrorBanner: View {
     }
 }
 
+
+/// Session 2060: pure gating for the state-block host
+/// below, mirroring Android `LinkpointStateBlock`
+/// (StatePrimitives.kt, f369bfd3 feedback-card arm):
+/// only the error kind is active, the feedback-card
+/// border draws only for error or Brutalist (other
+/// kinds keep the themed-card default border), and
+/// the accent bar shows for error/offline/stale.
+enum LinkpointStateBlockChromePolicy {
+    static func isActive(kind: StateBlockKind) -> Bool {
+        kind == .error
+    }
+
+    static func feedbackBorderApplies(
+        kind: StateBlockKind, isBrutalist: Bool
+    ) -> Bool {
+        kind == .error || isBrutalist
+    }
+
+    static func accentBarApplies(
+        kind: StateBlockKind
+    ) -> Bool {
+        switch kind {
+        case .error, .offline, .stale: return true
+        case .empty, .loading: return false
+        }
+    }
+}
+
+/// Session 2060: SwiftUI host for the shared state kit
+/// (`StateBlockPlan`, cycle 567 policy, previously
+/// hostless -- G-567-1), adopting the s2050
+/// `FeedbackCardChromePolicy` exactly as Android
+/// `LinkpointStateBlock` does (f369bfd3): accent
+/// primary for empty/loading, error for error, warn
+/// for offline, onSurfaceVariant for stale (never an
+/// ok/live colour); the error kind alone gets the
+/// subtle error container tint and is the only active
+/// kind; the feedback border draws only for error or
+/// Brutalist, other kinds keep the card-style default
+/// border; icon box, icon tint and the mono/tracked/
+/// uppercase-when-labels title all come from the
+/// resolved chrome. iOS parameters: 44 pt CTA floor
+/// from the plan, 520 pt maximum content width,
+/// Environment locale for title casing, assertive
+/// VoiceOver for error and polite otherwise. The
+/// indeterminate loader replaces the icon chip for a
+/// loading block without progress (Android
+/// CrystalLoader arm; ProgressView here).
+struct LinkpointStateBlockView: View {
+    let plan: StateBlockPlan
+    var onPrimaryAction: (() -> Void)?
+    var onSecondaryAction: (() -> Void)?
+
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast)
+    private var highContrast
+    @Environment(\.locale) private var locale
+
+    private var isBrutalist: Bool {
+        SemanticLookPrimitivesPolicy
+            .resolveCanonicalKey(theme.layout.key)
+            == "brutalist"
+    }
+
+    private var accent: LinkpointRGB {
+        switch plan.kind {
+        case .empty, .loading:
+            return theme.scheme.primary
+        case .error:
+            return theme.scheme.error
+        case .offline:
+            return theme.extra.warn
+        case .stale:
+            return theme.scheme.onSurfaceVariant
+        }
+    }
+
+    private var errorTint: SubtleContainerTint? {
+        plan.kind == .error
+            ? theme.scheme.subtleContainerTint(tone: .error)
+            : nil
+    }
+
+    private var chrome: FeedbackCardChromePolicy.Chrome {
+        FeedbackCardChromePolicy.resolve(
+            isBrutalist: isBrutalist,
+            accent: accent,
+            isActive: LinkpointStateBlockChromePolicy
+                .isActive(kind: plan.kind),
+            outlineVariant: theme.scheme.outlineVariant,
+            surfaceContainerLowest:
+                theme.scheme.surfaceContainerLowest,
+            containerColor: errorTint?.color,
+            cardSurface: theme.scheme.surface,
+            cardContrastSurface:
+                theme.scheme.surfaceContainerHigh,
+            panelSurface: theme.scheme.surfaceContainer,
+            controlBorderWidthPt:
+                Double(theme.controlBorderWidth),
+            highContrast: highContrast || theme.highContrast,
+            uppercaseLabels: theme.layout.uppercaseHeaders,
+            headerLetterSpacing:
+                Double(theme.layout.headerLetterSpacing),
+            cardBorderPresent: theme.layout.borderWidth > 0)
+    }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(
+            cornerRadius: theme.layout.cornerMedium)
+    }
+
+    @ViewBuilder
+    private var messageText: some View {
+        let base = Text(plan.message)
+            .linkpointFont(14)
+            .foregroundStyle(
+                theme.scheme.onSurfaceVariant.color)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+        if plan.kind.announcesAssertively {
+            base.linkpointAssertiveAlert(plan.message)
+        } else {
+            base.linkpointPoliteStatus(plan.message)
+        }
+    }
+
+    var body: some View {
+        let resolved = chrome
+        let feedbackBorder =
+            LinkpointStateBlockChromePolicy
+                .feedbackBorderApplies(
+                    kind: plan.kind,
+                    isBrutalist: isBrutalist)
+            ? resolved.border : nil
+        let defaultBorder = feedbackBorder == nil
+            && SemanticLookPrimitivesPolicy.cardChrome(
+                look: theme.layout.semanticLook,
+                cornerMedium:
+                    Double(theme.layout.cornerMedium),
+                borderWidth:
+                    Double(theme.layout.borderWidth),
+                clickable: false,
+                useDefaultBorder: plan.kind != .error
+                    && !isBrutalist).hasBorder
+        VStack(spacing: 12) {
+            if plan.showsIndeterminateLoader {
+                ProgressView()
+                    .frame(width: 40, height: 40)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: plan.kind.symbolName)
+                    .foregroundStyle(
+                        resolved.iconTint.color
+                            .opacity(resolved.iconTintAlpha))
+                    .frame(width: 44, height: 44)
+                    .background(
+                        resolved.iconBoxContainer.color
+                            .opacity(resolved.iconBoxAlpha),
+                        in: RoundedRectangle(
+                            cornerRadius:
+                                theme.layout.cornerSmall))
+                    .overlay {
+                        if let iconBoxBorder =
+                            resolved.iconBoxBorder {
+                            RoundedRectangle(
+                                cornerRadius:
+                                    theme.layout.cornerSmall)
+                                .strokeBorder(
+                                    iconBoxBorder.color.color
+                                        .opacity(
+                                            iconBoxBorder.alpha),
+                                    lineWidth: CGFloat(
+                                        iconBoxBorder.widthPt))
+                        }
+                    }
+                    .accessibilityHidden(true)
+            }
+            if let title = plan.title {
+                Text(FeedbackCardChromePolicy.formatTitle(
+                    title, chrome: resolved, locale: locale))
+                    .linkpointFont(
+                        15,
+                        design: resolved.headerUsesMono
+                            ? .monospaced : nil)
+                    .fontWeight(.semibold)
+                    .tracking(CGFloat(
+                        resolved.headerLetterSpacing ?? 0))
+                    .foregroundStyle(
+                        theme.scheme.onSurface.color)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+            }
+            messageText
+            if let progress = plan.progress {
+                ProgressView(value: progress, total: 1)
+                    .tint(accent.color)
+                    .frame(maxWidth: .infinity)
+            }
+            if let diagnosticLog = plan.diagnosticLog {
+                Text(diagnosticLog)
+                    .linkpointFont(12, design: .monospaced)
+                    .foregroundStyle(
+                        theme.scheme.onSurfaceVariant.color)
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: .leading)
+                    .padding(12)
+                    .background(
+                        theme.scheme.surfaceContainerLowest
+                            .color,
+                        in: RoundedRectangle(
+                            cornerRadius:
+                                theme.layout.cornerSmall))
+                    .overlay {
+                        RoundedRectangle(
+                            cornerRadius:
+                                theme.layout.cornerSmall)
+                            .strokeBorder(
+                                theme.scheme.outlineVariant
+                                    .color,
+                                lineWidth: 1)
+                    }
+            }
+            if plan.primaryActionLabel != nil
+                || plan.secondaryActionLabel != nil {
+                HStack(spacing: 8) {
+                    if let label = plan.secondaryActionLabel,
+                       let onSecondaryAction {
+                        Button(label, action: onSecondaryAction)
+                            .buttonStyle(.bordered)
+                            .frame(
+                                minHeight: CGFloat(
+                                    plan.minimumCtaHeightPt))
+                            .accessibilityIdentifier(
+                                "linkpoint_state_block_secondary_cta")
+                    }
+                    if let label = plan.primaryActionLabel,
+                       let onPrimaryAction {
+                        Button(label, action: onPrimaryAction)
+                            .buttonStyle(.borderedProminent)
+                            .frame(
+                                minHeight: CGFloat(
+                                    plan.minimumCtaHeightPt))
+                            .accessibilityIdentifier(
+                                "linkpoint_state_block_primary_cta")
+                    }
+                }
+            }
+        }
+        .padding(16)
+        .frame(
+            maxWidth: CGFloat(plan.maximumContentWidthPt))
+        .frame(maxWidth: .infinity)
+        .background(theme.scheme.surface.color, in: cardShape)
+        .background {
+            if let errorTint {
+                cardShape.fill(
+                    errorTint.color.color
+                        .opacity(errorTint.alpha))
+            }
+        }
+        .overlay(alignment: .leading) {
+            if LinkpointStateBlockChromePolicy
+                .accentBarApplies(kind: plan.kind) {
+                Rectangle()
+                    .fill(accent.color)
+                    .frame(width: 3)
+                    .clipShape(cardShape)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .overlay {
+            if let feedbackBorder {
+                cardShape.strokeBorder(
+                    feedbackBorder.color.color
+                        .opacity(feedbackBorder.alpha),
+                    lineWidth: CGFloat(feedbackBorder.widthPt))
+                    .allowsHitTesting(false)
+            } else if defaultBorder {
+                cardShape.strokeBorder(
+                    theme.scheme.outlineVariant.color,
+                    lineWidth: theme.effectiveCardBorderWidth)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityIdentifier(
+            plan.kind.accessibilityIdentifier)
+    }
+}
+
 /// Shared SwiftUI state view adapter mapping `AsyncLoadState` to loading,
 /// loaded, empty, timed-out, and error states using `AccessibleLoadingRow`
 /// and `ActionErrorBanner`.

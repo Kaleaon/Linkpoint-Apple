@@ -2871,3 +2871,50 @@ final class FeedbackCardNotificationHostS2059Tests:
         XCTAssertNotNil(chrome.iconBoxBorder)
     }
 }
+
+
+/// Session 2060: state-block host gating pins
+/// (Android LinkpointStateBlock f369bfd3 arm): only
+/// error is active, the feedback border applies only
+/// to error/Brutalist, and the accent bar covers
+/// error/offline/stale -- never empty/loading.
+final class FeedbackCardStateBlockHostS2060Tests:
+    XCTestCase
+{
+    func testOnlyErrorIsActive() {
+        for kind in StateBlockKind.allCases {
+            XCTAssertEqual(
+                LinkpointStateBlockChromePolicy
+                    .isActive(kind: kind),
+                kind == .error, "\(kind)")
+        }
+    }
+
+    func testFeedbackBorderGating() {
+        for kind in StateBlockKind.allCases {
+            XCTAssertEqual(
+                LinkpointStateBlockChromePolicy
+                    .feedbackBorderApplies(
+                        kind: kind, isBrutalist: false),
+                kind == .error, "\(kind)")
+            XCTAssertTrue(
+                LinkpointStateBlockChromePolicy
+                    .feedbackBorderApplies(
+                        kind: kind, isBrutalist: true),
+                "\(kind)")
+        }
+    }
+
+    func testAccentBarKinds() {
+        XCTAssertTrue(LinkpointStateBlockChromePolicy
+            .accentBarApplies(kind: .error))
+        XCTAssertTrue(LinkpointStateBlockChromePolicy
+            .accentBarApplies(kind: .offline))
+        XCTAssertTrue(LinkpointStateBlockChromePolicy
+            .accentBarApplies(kind: .stale))
+        XCTAssertFalse(LinkpointStateBlockChromePolicy
+            .accentBarApplies(kind: .empty))
+        XCTAssertFalse(LinkpointStateBlockChromePolicy
+            .accentBarApplies(kind: .loading))
+    }
+}
