@@ -3465,3 +3465,55 @@ final class RailItemHeightEnforcementTests: XCTestCase {
         }
     }
 }
+
+final class WinampLedHeaderLayoutPolicyTests: XCTestCase {
+    private typealias Policy = WinampLedHeaderLayoutPolicy
+
+    func testEqReserveByStripAndUltraCompact() {
+        XCTAssertEqual(
+            Policy.leadingEqReservedWidthPt(
+                compactStrip: true,
+                isUltraCompactWidth: false), 28)
+        XCTAssertEqual(
+            Policy.leadingEqReservedWidthPt(
+                compactStrip: false,
+                isUltraCompactWidth: false), 60)
+        XCTAssertEqual(
+            Policy.leadingEqReservedWidthPt(
+                compactStrip: false,
+                isUltraCompactWidth: true), 0)
+        XCTAssertEqual(
+            Policy.leadingEqReservedWidthPt(
+                compactStrip: true,
+                isUltraCompactWidth: true), 0)
+    }
+
+    func testStripMetricsAndEndTrim() {
+        XCTAssertEqual(Policy.eqWidthPt(compactStrip: true), 24)
+        XCTAssertEqual(Policy.eqWidthPt(compactStrip: false), 52)
+        XCTAssertEqual(
+            Policy.innerStartPaddingPt(compactStrip: true), 6)
+        XCTAssertEqual(
+            Policy.innerStartPaddingPt(compactStrip: false), 8)
+        XCTAssertEqual(Policy.readoutEndPaddingPt(microSpacingPt: 4), 4)
+        XCTAssertEqual(Policy.readoutEndPaddingPt(microSpacingPt: .nan), 0)
+        XCTAssertEqual(Policy.readoutEndPaddingPt(microSpacingPt: -2), 0)
+    }
+
+    func testHeaderTextUsesActiveLocale() {
+        let turkish = Locale(identifier: "tr_TR")
+        XCTAssertEqual(
+            Policy.titleText("i", locale: turkish), "İ")
+        XCTAssertEqual(
+            Policy.titleText(
+                "i", locale: Locale(identifier: "en_US")), "I")
+        XCTAssertEqual(
+            Policy.subtitleText(
+                "  ", fallbackStatus: "online",
+                locale: Locale(identifier: "en_US")), "ONLINE")
+        XCTAssertEqual(
+            Policy.subtitleText(
+                " ahern ", fallbackStatus: "online",
+                locale: Locale(identifier: "en_US")), "AHERN")
+    }
+}

@@ -3837,3 +3837,74 @@ enum MaterialEditorCompactLayoutPolicy {
         hasAsset && enabled
     }
 }
+
+// MARK: - Winamp LED header layout (session 2041)
+
+/// Android 384a2ad3: the Winamp LED readout strip
+/// reserves the spectrum-EQ width ahead of the header
+/// row (so the title never slides under the visualizer)
+/// except at ultra-compact width, where the EQ is not
+/// shown and nothing is reserved. The readout's end
+/// padding trims to the density micro spacing instead
+/// of the symmetric inner padding, and the title /
+/// subtitle uppercase in the active UI locale, not the
+/// process default. UNVERIFIED-ON-APPLE.
+enum WinampLedHeaderLayoutPolicy {
+    static func eqWidthPt(compactStrip: Bool) -> Double {
+        compactStrip ? 24 : 52
+    }
+
+    static func eqEndPaddingPt(
+        compactStrip: Bool
+    ) -> Double {
+        compactStrip ? 4 : 8
+    }
+
+    static func innerStartPaddingPt(
+        compactStrip: Bool
+    ) -> Double {
+        compactStrip ? 6 : 8
+    }
+
+    /// Width the header row must keep clear at its
+    /// leading edge for the EQ visualizer: EQ width
+    /// plus its end padding, or zero ultra-compact.
+    static func leadingEqReservedWidthPt(
+        compactStrip: Bool,
+        isUltraCompactWidth: Bool
+    ) -> Double {
+        isUltraCompactWidth
+            ? 0
+            : eqWidthPt(compactStrip: compactStrip)
+                + eqEndPaddingPt(
+                    compactStrip: compactStrip)
+    }
+
+    /// Readout end padding: the density micro spacing,
+    /// garbage sanitised to zero.
+    static func readoutEndPaddingPt(
+        microSpacingPt: Double
+    ) -> Double {
+        microSpacingPt.isFinite
+            ? max(microSpacingPt, 0) : 0
+    }
+
+    static func titleText(
+        _ title: String, locale: Locale
+    ) -> String {
+        title.uppercased(with: locale)
+    }
+
+    /// Trimmed subtitle, or the fallback status when
+    /// blank, uppercased in the active locale.
+    static func subtitleText(
+        _ subtitle: String,
+        fallbackStatus: String,
+        locale: Locale
+    ) -> String {
+        let trimmed = subtitle.trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty ? fallbackStatus : trimmed)
+            .uppercased(with: locale)
+    }
+}
