@@ -780,3 +780,121 @@ final class BackgroundAlertClassification1084Tests:
             "Payment update")
     }
 }
+
+final class RlvaOfferNameRedactionPolicyTests: XCTestCase {
+    typealias R = RlvaOfferNameRedactionPolicy
+
+    private func record(
+        subtitle: String,
+        subtype: NotificationOfferSubtype?,
+        senderIsObject: Bool = false,
+        kind: NotificationKind = .offer
+    ) -> NotificationRecord {
+        NotificationRecord(
+            id: "n1", category: .actionable, kind: kind,
+            title: "Offer", subtitle: subtitle,
+            timestampMs: 1_000, senderIsObject: senderIsObject,
+            offerSubtype: subtype)
+    }
+
+    func testOfferSenderRedaction() {
+        XCTAssertEqual(R.offerDisplaySender(
+            fromName: "Alice Resident",
+            isTaskInventoryOffer: false, hideNames: true,
+            anonymousResidentLabel: "A resident"), "A resident")
+        XCTAssertEqual(R.offerDisplaySender(
+            fromName: "Alice Resident",
+            isTaskInventoryOffer: false, hideNames: false,
+            anonymousResidentLabel: "A resident"),
+            "Alice Resident")
+        XCTAssertEqual(R.offerDisplaySender(
+            fromName: "   ",
+            isTaskInventoryOffer: false, hideNames: false,
+            anonymousResidentLabel: "A resident"), "—")
+        // Task/object offers keep the giver prim name.
+        XCTAssertEqual(R.offerDisplaySender(
+            fromName: "Prize Vendor",
+            isTaskInventoryOffer: true, hideNames: true,
+            anonymousResidentLabel: "A resident"),
+            "Prize Vendor")
+    }
+
+    func testNotificationSubtitleRedaction() {
+        for subtype in [NotificationOfferSubtype.inventory,
+                        .lure, .teleportRequest, .friend] {
+            let item = record(subtitle: "Bob Resident",
+                              subtype: subtype)
+            XCTAssertEqual(R.notificationCardSubtitle(
+                record: item, hideNames: true,
+                anonymousResidentLabel: "A resident"),
+                "A resident")
+            XCTAssertEqual(R.notificationCardSubtitle(
+                record: item, hideNames: false,
+                anonymousResidentLabel: "A resident"),
+                "Bob Resident")
+        }
+        // Object sender, group, conference and legacy
+        // subtype-less records are never redacted.
+        XCTAssertEqual(R.notificationCardSubtitle(
+            record: record(subtitle: "Giver Prim",
+                           subtype: .inventory,
+                           senderIsObject: true),
+            hideNames: true,
+            anonymousResidentLabel: "A resident"),
+            "Giver Prim")
+        XCTAssertEqual(R.notificationCardSubtitle(
+            record: record(subtitle: "Builders Guild",
+                           subtype: .groupInvitation),
+            hideNames: true,
+            anonymousResidentLabel: "A resident"),
+            "Builders Guild")
+        XCTAssertEqual(R.notificationCardSubtitle(
+            record: record(subtitle: "Event Sync",
+                           subtype: .conferenceInvitation),
+            hideNames: true,
+            anonymousResidentLabel: "A resident"),
+            "Event Sync")
+        XCTAssertEqual(R.notificationCardSubtitle(
+            record: record(subtitle: "Bob Resident",
+                           subtype: nil),
+            hideNames: true,
+            anonymousResidentLabel: "A resident"),
+            "Bob Resident")
+        // Blank subtitle stays blank; non-offer kinds too.
+        XCTAssertEqual(R.notificationCardSubtitle(
+            record: record(subtitle: "", subtype: .inventory),
+            hideNames: true,
+            anonymousResidentLabel: "A resident"), "")
+        XCTAssertEqual(R.notificationCardSubtitle(
+            record: record(subtitle: "Bob Resident",
+                           subtype: .inventory,
+                           kind: .scriptDialog),
+            hideNames: true,
+            anonymousResidentLabel: "A resident"),
+            "Bob Resident")
+    }
+
+    func testOfferRecordStampsSubtypeAndLegacyDecodes() throws {
+        let item = NotificationCenterPolicy.offerRecord(
+            offerId: "o1", nowMs: 2_000, kind: .inventoryOffer,
+            fromName: "Alice Resident", text: "Gift Box",
+            senderId: nil, isTaskOffer: false)
+        XCTAssertEqual(item.offerSubtype, .inventory)
+        XCTAssertFalse(item.senderIsObject)
+        let group = NotificationCenterPolicy.offerRecord(
+            offerId: "o2", nowMs: 2_000, kind: .groupInvitation,
+            fromName: "Alice Resident", text: "",
+            senderId: nil, groupName: "Builders Guild")
+        XCTAssertEqual(group.offerSubtype, .groupInvitation)
+        // Records persisted before s2045 have no subtype key
+        // and must still decode, as nil.
+        let legacy = """
+        {"id":"n0","category":"ACTIONABLE","kind":"OFFER",        "title":"Offer","subtitle":"Bob","body":"",        "timestampMs":1000,"status":"UNREAD",        "requiresCaution":false,"modal":false,        "senderIsObject":false,"sessionBound":false}
+        """
+        let decoded = try JSONDecoder().decode(
+            NotificationRecord.self,
+            from: Data(legacy.utf8))
+        XCTAssertNil(decoded.offerSubtype)
+        XCTAssertEqual(decoded.subtitle, "Bob")
+    }
+}

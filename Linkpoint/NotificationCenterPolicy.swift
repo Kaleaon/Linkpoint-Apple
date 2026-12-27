@@ -22,6 +22,20 @@ public enum NotificationKind: String, Codable, Equatable, Sendable {
     case simulatorAlert = "SIMULATOR_ALERT"
 }
 
+/// Android NotificationOfferSubtype, same six cases in
+/// Android order (s2045, Android 2688ebba). Stamped on
+/// offer records so RLVa name redaction can tell a resident
+/// offer subtitle from a group/conference name; nil on
+/// non-offer records and on records persisted before s2045.
+public enum NotificationOfferSubtype: String, Codable, Equatable, Sendable {
+    case lure = "LURE"
+    case teleportRequest = "TELEPORT_REQUEST"
+    case friend = "FRIEND"
+    case inventory = "INVENTORY"
+    case groupInvitation = "GROUP_INVITATION"
+    case conferenceInvitation = "CONFERENCE_INVITATION"
+}
+
 public enum NotificationStatus: String, Codable, Equatable, Sendable {
     case unread = "UNREAD"
     case read = "READ"
@@ -57,6 +71,7 @@ public struct NotificationRecord: Codable, Equatable, Identifiable, Sendable {
     public var senderId: String?
     public var senderName: String?
     public var senderIsObject: Bool
+    public var offerSubtype: NotificationOfferSubtype?
     public var referenceId: String?
     public var sessionBound: Bool
 
@@ -67,7 +82,8 @@ public struct NotificationRecord: Codable, Equatable, Identifiable, Sendable {
                 modal: Bool = false, url: String? = nil, host: String? = nil,
                 senderId: String? = nil, senderName: String? = nil,
                 senderIsObject: Bool = false, referenceId: String? = nil,
-                sessionBound: Bool = false) {
+                sessionBound: Bool = false,
+                offerSubtype: NotificationOfferSubtype? = nil) {
         self.id = id; self.category = category; self.kind = kind
         self.title = title; self.subtitle = subtitle; self.body = body
         self.timestampMs = timestampMs; self.status = status
@@ -76,6 +92,7 @@ public struct NotificationRecord: Codable, Equatable, Identifiable, Sendable {
         self.url = url; self.host = host; self.senderId = senderId
         self.senderName = senderName; self.senderIsObject = senderIsObject
         self.referenceId = referenceId; self.sessionBound = sessionBound
+        self.offerSubtype = offerSubtype
     }
 
     public var isActive: Bool { status == .unread || status == .read }
@@ -455,6 +472,20 @@ public enum NotificationCenterPolicy {
 
     public enum OfferKind: Equatable {
         case lure, teleportRequest, friend, inventoryOffer, groupInvitation
+
+        /// Android subtype stamped on the offer record
+        /// (s2045). Conference invitations have no iOS
+        /// OfferKind yet; the subtype case exists for
+        /// host-built records.
+        public var notificationOfferSubtype: NotificationOfferSubtype {
+            switch self {
+            case .lure: return .lure
+            case .teleportRequest: return .teleportRequest
+            case .friend: return .friend
+            case .inventoryOffer: return .inventory
+            case .groupInvitation: return .groupInvitation
+            }
+        }
     }
 
     // Offer record: id/referenceId are the live offer id; only lure
@@ -498,7 +529,8 @@ public enum NotificationCenterPolicy {
             senderId: storedSenderId(senderId), senderName: senderName,
             senderIsObject: isObject,
             referenceId: offerId,
-            sessionBound: kind == .lure || kind == .teleportRequest
+            sessionBound: kind == .lure || kind == .teleportRequest,
+            offerSubtype: kind.notificationOfferSubtype
         )
     }
 
@@ -1186,5 +1218,85 @@ struct ScriptCautionAndGroupNoticeLabels: Equatable {
               })
         else { return nil }
         return trimmed
+    }
+}
+
+// MARK: - RLVa offer name redaction (Android 2688ebba)
+
+/// Mirrors Android RlvaOfferNameRedaction.kt: under RLVa
+/// @shownames=n (hideNames), a resident offer sender is
+/// anonymized in the offer dialog and on notification
+/// cards, while a task/object inventory offer keeps its
+/// giver name (it is a prim, not a resident). Group and
+/// conference invitation subtitles name the group/event,
+/// never a resident, so they are never redacted; a record
+/// with no subtype (persisted before s2045) is not
+/// redacted either, matching Android's null arm. The
+/// anonymous label is host-localized (Android
+/// system_dialog_anonymous_resident); no iOS catalog key
+/// exists yet, so the host passes the resolved string.
+public enum RlvaOfferNameRedactionPolicy {
+    public static let anonymousResidentKey =
+        "system_dialog_anonymous_resident"
+    public static let blankSenderFallback = "—"
+
+    /// Offer-dialog arm: anonymize unless this is a task
+    /// (object) inventory offer.
+    public static func shouldAnonymizeOfferSender(
+        isTaskInventoryOffer: Bool, hideNames: Bool
+    ) -> Bool {
+        hideNames && !isTaskInventoryOffer
+    }
+
+    /// Display sender for the offer dialog: the anonymous
+    /// label when redacted, else the sender name with a
+    /// dash for a blank name (Android ifBlank).
+    public static func offerDisplaySender(
+        fromName: String,
+        isTaskInventoryOffer: Bool,
+        hideNames: Bool,
+        anonymousResidentLabel: String
+    ) -> String {
+        if shouldAnonymizeOfferSender(
+            isTaskInventoryOffer: isTaskInventoryOffer,
+            hideNames: hideNames) {
+            return anonymousResidentLabel
+        }
+        return fromName.trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty
+            ? blankSenderFallback : fromName
+    }
+
+    /// Notification-card arm: only resident offer subtypes
+    /// redact; object senders, group/conference invitations
+    /// and subtype-less records keep their subtitle.
+    public static func shouldAnonymizeNotificationSubtitle(
+        record: NotificationRecord, hideNames: Bool
+    ) -> Bool {
+        guard hideNames, record.kind == .offer,
+              !record.senderIsObject else { return false }
+        switch record.offerSubtype {
+        case .inventory, .lure, .teleportRequest, .friend:
+            return true
+        case .groupInvitation, .conferenceInvitation, nil:
+            return false
+        }
+    }
+
+    /// Card subtitle: blank stays blank (never replaced by
+    /// the anonymous label), redacted resident offers show
+    /// the label, everything else is verbatim.
+    public static func notificationCardSubtitle(
+        record: NotificationRecord,
+        hideNames: Bool,
+        anonymousResidentLabel: String
+    ) -> String {
+        if record.subtitle.trimmingCharacters(
+            in: .whitespacesAndNewlines).isEmpty {
+            return ""
+        }
+        return shouldAnonymizeNotificationSubtitle(
+            record: record, hideNames: hideNames)
+            ? anonymousResidentLabel : record.subtitle
     }
 }
