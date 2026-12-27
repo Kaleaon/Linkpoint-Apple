@@ -1084,3 +1084,26 @@ final class ThemedInlineScriptInfoAttachmentsS2084Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1158: accessibility settings feedback
+/// adoption plan (dynamic .status/.error role, no
+/// bottom action; no identifier existed on the host).
+final class ThemedInlineAccessibilitySettingsC1158Tests:
+    XCTestCase {
+    func testStatusAndErrorPlans() {
+        let saved = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(saved.tone, .neutral)
+        XCTAssertEqual(saved.priority, .polite)
+        XCTAssertNil(saved.announcementOverride)
+        XCTAssertFalse(saved.hasBottomAction)
+        let failed = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(failed.tone, .error)
+        XCTAssertEqual(failed.priority, .assertive)
+        XCTAssertNil(failed.announcementOverride)
+        XCTAssertFalse(failed.hasBottomAction)
+    }
+}

@@ -145,9 +145,32 @@ struct AccessibilitySettingsView: View {
         Form {
             if let settingsFeedback {
                 Section {
-                    AccessibleStatusBanner(
-                        settingsFeedback.key.localized(in: locale),
-                        role: settingsFeedback.role
+                    // Mirror cycle 1158: ThemedInline
+                    // adoption, accessibility settings
+                    // feedback (first of two sites in
+                    // this file, one per slice). The
+                    // dynamic role (.status saved /
+                    // .error save-failed) resolves via
+                    // the adoption plan: neutral polite
+                    // / error assertive, no bottom
+                    // action; incumbent default font
+                    // .footnote made explicit (host
+                    // default is .subheadline); no
+                    // identifier existed; FOV feedback
+                    // sibling below untouched.
+                    let settingsPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: settingsFeedback.role,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message:
+                            settingsFeedback.key.localized(in: locale),
+                        tone: settingsPlan.tone,
+                        announcementOverride:
+                            settingsPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                 }
             }
