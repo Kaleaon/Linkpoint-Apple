@@ -847,3 +847,29 @@ final class ThemedInlineLocalTextureS2076Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2077: login biometric-feedback adoption
+/// plans for every dynamic banner role (status ->
+/// neutral polite, warning assertive override,
+/// error assertive; no bottom action).
+final class ThemedInlineLoginS2077Tests:
+    XCTestCase {
+    func testDynamicRolePlans() {
+        let status = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(status.tone, .neutral)
+        XCTAssertEqual(status.priority, .polite)
+        let warning = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(warning.tone, .warning)
+        XCTAssertEqual(warning.priority, .assertive)
+        let error = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(error.tone, .error)
+        XCTAssertEqual(error.priority, .assertive)
+        XCTAssertFalse(error.hasBottomAction)
+    }
+}

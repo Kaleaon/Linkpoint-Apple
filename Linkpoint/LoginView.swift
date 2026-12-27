@@ -1885,16 +1885,37 @@ struct LoginView: View {
             }
 
             if let feedback = biometricUnlockFeedback {
-                AccessibleStatusBanner(
-                    feedback.messageKey.localized(in: locale),
-                    role: feedback.bannerRole,
-                    font: .footnote,
-                    announceInitial: BiometricUnlockFeedbackPolicy
+                // Session 2077: ThemedInline adoption,
+                // login biometric-unlock feedback (only
+                // incumbent banner in this file). The
+                // dynamic bannerRole maps through the
+                // adoption plan (status -> neutral,
+                // warning keeps its assertive override,
+                // error assertive), font .footnote and
+                // the token-gated announceInitial pass
+                // through unchanged, no bottom action,
+                // identifier and .id token keying below
+                // preserved.
+                let plan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: feedback.bannerRole,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: feedback.messageKey
+                        .localized(in: locale),
+                    tone: plan.tone,
+                    announcementOverride:
+                        plan.announcementOverride,
+                    announceInitial:
+                        BiometricUnlockFeedbackPolicy
                         .shouldAnnounce(
                             token: biometricUnlockToken,
-                            restoredToken: biometricUnlockRestoredToken
+                            restoredToken:
+                                biometricUnlockRestoredToken
                                 ?? biometricUnlockToken
-                        )
+                        ),
+                    font: .footnote
                 )
                 .accessibilityIdentifier("login_biometric_unlock_feedback")
                 // Keyed by token: a new identical failure
