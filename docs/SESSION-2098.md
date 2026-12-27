@@ -1,0 +1,3 @@
+# Session 2098 (iOS)
+
+CI 88326883 Swift Lint gate/SwiftFormat/ShellCheck failure, Detect success, Detect queued (standing class). Android 2babb7e4..9b52071d ahead1 design-tokens sourceCommit repoint, no iOS banner contract; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: the notifications-denied warning in GridSearchView (last AccessibleStatusBanner in the file) migrates via adoptionPlan for .warning with no bottom action; the Settings button stays an HStack sibling. Warning assertive override preserved; incumbent .footnote kept explicit; both accessibility identifiers kept. Census: 64 AccessibleStatusBanner sites remain in 14 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

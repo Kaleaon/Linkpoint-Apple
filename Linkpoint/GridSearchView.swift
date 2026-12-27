@@ -1634,9 +1634,28 @@ struct EventReminderNotificationsDeniedBanner: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AccessibleStatusBanner(
-                L10n.Shell.Calendar.notificationsDeniedNotice.localized(in: locale),
-                role: .warning,
+            // Session 2098: ThemedInline adoption,
+            // notifications-denied warning (last
+            // AccessibleStatusBanner in file) via
+            // adoptionPlan (.warning, assertive
+            // override, no bottom action; the
+            // Settings button stays an HStack
+            // sibling, not a bottom action),
+            // incumbent .footnote kept explicit;
+            // both accessibility identifiers kept.
+            let notificationsDeniedPlan =
+                ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: .warning,
+                    hasBottomAction: false)
+            ThemedInlineStatusBanner(
+                message: L10n.Shell.Calendar
+                    .notificationsDeniedNotice
+                    .localized(in: locale),
+                tone: notificationsDeniedPlan.tone,
+                announcementOverride:
+                    notificationsDeniedPlan
+                    .announcementOverride,
                 font: .footnote
             )
             Spacer(minLength: 8)

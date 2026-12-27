@@ -1520,3 +1520,20 @@ final class ThemedInlineGridSearchFeedbackC1167Tests:
         XCTAssertFalse(error.hasBottomAction)
     }
 }
+
+/// Session 2098: GridSearchView
+/// notifications-denied warning adoption plan
+/// (Settings sibling, no bottom action).
+final class ThemedInlineGridSearchDeniedS2098Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
