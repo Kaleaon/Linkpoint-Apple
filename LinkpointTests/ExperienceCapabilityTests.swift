@@ -418,3 +418,37 @@ final class Session1884ExperienceLogoTests: XCTestCase {
         XCTAssertNil(parsed.first?.logoId)
     }
 }
+
+// MARK: - Mirror cycle 1135: experience-permission error copy
+
+final class MirrorCycle1135ExperiencePermissionErrorTests: XCTestCase {
+    func testFailureAlwaysPresentsGenericKey() {
+        // Android d040b0e0: raw exception text, blank text, and
+        // the disconnected message all degrade to the localized
+        // core_error_generic fallback; nothing raw is presented.
+        for raw in [
+            "AgentExperiences request failed: NSURLErrorDomain -1009",
+            "experience permission denied by server (HTTP 403)",
+            "Not connected",
+            "",
+            "   ",
+        ] {
+            XCTAssertEqual(
+                ExperiencePermissionErrorPolicy.messageKey(
+                    rawMessage: raw
+                ),
+                "core_error_generic"
+            )
+        }
+        XCTAssertEqual(
+            ExperiencePermissionErrorPolicy.messageKey(
+                rawMessage: nil
+            ),
+            UserFacingErrorClassifier.genericKey
+        )
+        XCTAssertEqual(
+            ExperiencePermissionErrorPolicy.failureMessageKey,
+            "core_error_generic"
+        )
+    }
+}

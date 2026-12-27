@@ -245,6 +245,27 @@ public enum ExperienceGatewayOutcome<Value: Equatable & Sendable>: Equatable, Se
     case failed(String)
 }
 
+/// Mirror cycle 1135: experience-permission failure copy,
+/// mirroring Android d040b0e0 (NotificationCardSections
+/// experience-permission actions). A failed or unavailable
+/// permission decision presents only the localized
+/// `core_error_generic` fallback: raw exception / server
+/// text never reaches the UI, and the disconnected message
+/// is not a fallback either. The store carries the catalog
+/// key; views resolve it through the Environment locale so
+/// live language switching applies (iOS parameters: touch
+/// sheet/hub, VoiceOver polite status reads the resolved
+/// string, no entitlement or lifecycle change).
+enum ExperiencePermissionErrorPolicy {
+    static let failureMessageKey =
+        UserFacingErrorClassifier.genericKey
+
+    static func messageKey(rawMessage: String?) -> String {
+        _ = rawMessage
+        return failureMessageKey
+    }
+}
+
 // MARK: - LLSD XML Codec
 
 /// Pure-Foundation LLSD XML encoder, URL builder, and response parser for
@@ -1012,6 +1033,7 @@ final class ExperienceCacheStore {
     private(set) var isUpdatingPermission = false
     private(set) var statusMessage: String?
     private(set) var errorMessage: String?
+    private(set) var errorMessageKey: String?
     private(set) var capabilityAvailability: CapabilityAvailability = .unavailable
     private(set) var hasRegionExperiencesCapability = false
     private(set) var hasAgentExperiencesCapability = false
@@ -1075,6 +1097,7 @@ final class ExperienceCacheStore {
         isUpdatingPermission = false
         statusMessage = nil
         errorMessage = nil
+        errorMessageKey = nil
         capabilityAvailability = .unavailable
         hasRegionExperiencesCapability = false
         hasAgentExperiencesCapability = false
@@ -1185,10 +1208,12 @@ final class ExperienceCacheStore {
     func refreshTab(_ tab: ExperienceListTab) async {
         guard hasSession, capabilityAvailability == .available else {
             errorMessage = nil
+            errorMessageKey = nil
             return
         }
         isLoading = true
         errorMessage = nil
+        errorMessageKey = nil
         defer { isLoading = false }
 
         switch tab {
@@ -1247,6 +1272,7 @@ final class ExperienceCacheStore {
         guard !trimmed.isEmpty else {
             searchResults = []
             errorMessage = nil
+            errorMessageKey = nil
             return
         }
         guard hasSession, hasFindByNameCapability else {
@@ -1256,6 +1282,7 @@ final class ExperienceCacheStore {
         }
         isLoading = true
         errorMessage = nil
+        errorMessageKey = nil
         defer { isLoading = false }
 
         let outcome = await gateway.findExperiencesByName(query: trimmed, hasSession: hasSession)
@@ -1281,6 +1308,7 @@ final class ExperienceCacheStore {
         }
         isUpdatingPermission = true
         errorMessage = nil
+        errorMessageKey = nil
         statusMessage = nil
         defer { isUpdatingPermission = false }
 
@@ -1310,7 +1338,12 @@ final class ExperienceCacheStore {
             }
             return true
         case .unavailable(let message), .failed(let message):
-            errorMessage = message
+            // Mirror cycle 1135 (Android d040b0e0): raw failure
+            // text must not reach the UI; present only the
+            // localized generic fallback key.
+            errorMessage = nil
+            errorMessageKey = ExperiencePermissionErrorPolicy
+                .messageKey(rawMessage: message)
             return false
         case .capabilityGone:
             hasAgentExperiencesCapability = false

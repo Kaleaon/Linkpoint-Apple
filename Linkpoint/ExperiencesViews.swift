@@ -149,7 +149,10 @@ struct ExperiencesHubView: View {
                 }
             }
 
-            if let error = experienceStore.errorMessage, !error.isEmpty {
+            if let error = experienceStore.errorMessage
+                ?? experienceStore.errorMessageKey.map({
+                    AppLocalization.string($0, locale: locale)
+                }), !error.isEmpty {
                 Section {
                     Text(error)
                         .linkpointFont(.footnote)
@@ -465,7 +468,11 @@ struct ExperienceProfileSheetView: View {
 
     @ViewBuilder
     private var feedbackSection: some View {
-        if let message = localStatusMessage ?? experienceStore.errorMessage, !message.isEmpty {
+        if let message = localStatusMessage
+            ?? experienceStore.errorMessage
+            ?? experienceStore.errorMessageKey.map({
+                AppLocalization.string($0, locale: locale)
+            }), !message.isEmpty {
             Text(message)
                 .linkpointFont(.footnote)
                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -480,6 +487,9 @@ struct ExperienceProfileSheetView: View {
             localStatusMessage = experienceStore.statusMessage
         } else {
             localStatusMessage = experienceStore.errorMessage
+                ?? experienceStore.errorMessageKey.map {
+                    AppLocalization.string($0, locale: locale)
+                }
         }
     }
 }
