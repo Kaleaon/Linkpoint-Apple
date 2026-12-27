@@ -1264,3 +1264,20 @@ final class ThemedInlineDirectorRecordingErrorS2089Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1162: docked-notices offline
+/// adoption plan (warning, assertive override, no
+/// bottom action; identifier stays on the host).
+final class ThemedInlineDockedOfflineC1162Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

@@ -173,9 +173,30 @@ struct DockedNoticesPanelHost: View {
                 .padding(.vertical, 2)
 
                 if !lifecycleStore.hasLiveSession {
-                    AccessibleStatusBanner(
-                        L10n.Shell.Docked.disconnected.localized(in: locale),
-                        role: .warning
+                    // Mirror cycle 1162: ThemedInline
+                    // adoption, docked-notices offline
+                    // warning (first of two
+                    // DockedPanelHostViews sites, one
+                    // per slice). Warning keeps its
+                    // assertive announcement via the
+                    // adoption plan override, no bottom
+                    // action; incumbent default font
+                    // .footnote made explicit (host
+                    // default is .subheadline);
+                    // identifier kept.
+                    let offlinePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message:
+                            L10n.Shell.Docked.disconnected.localized(in: locale),
+                        tone: offlinePlan.tone,
+                        announcementOverride:
+                            offlinePlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("docked_notices_offline_banner")
                 } else if let status = socialChatStore.globalNoticeStatus {
