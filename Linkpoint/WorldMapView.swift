@@ -101,9 +101,34 @@ struct MapTabView: View {
             case .worldMap:
                 if let rlvaWorldMapBlockedNotice {
                     VStack(spacing: 12) {
-                        AccessibleStatusBanner(
-                            rlvaWorldMapBlockedNotice,
-                            role: .warning
+                        // Mirror cycle 1154: ThemedInline
+                        // adoption, RLVA world-map blocked
+                        // notice (only incumbent banner in
+                        // this file). Warning maps through
+                        // the adoption plan, whose
+                        // assertive override keeps the
+                        // incumbent warning priority (the
+                        // host warning tone alone would
+                        // announce polite); no bottom
+                        // action. The incumbent default
+                        // font .footnote is passed
+                        // explicitly so the host default
+                        // .subheadline does not grow it.
+                        // The container identifier
+                        // rlva_world_map_blocked below is
+                        // preserved unchanged.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .warning,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message:
+                                rlvaWorldMapBlockedNotice,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
+                            font: .footnote
                         )
                         .padding(.horizontal)
                         Spacer()

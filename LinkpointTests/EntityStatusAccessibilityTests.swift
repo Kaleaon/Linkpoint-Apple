@@ -916,3 +916,20 @@ final class ThemedInlineScriptDialogS2078Tests:
         XCTAssertFalse(error.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1154: RLVA world-map blocked
+/// notice adoption plan (warning tone, assertive
+/// override preserved, no bottom action).
+final class ThemedInlineWorldMapC1154Tests:
+    XCTestCase {
+    func testWarningNoActionPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
