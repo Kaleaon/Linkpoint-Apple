@@ -2294,3 +2294,56 @@ extension View {
                             Double(cornerSmallPt))))
     }
 }
+
+// Session 2065: desktop-taskbar-toggle bevel host
+// adoption (Android af6aef2a DesktopTaskbarToggle-
+// Button arm: bevelRaised = !active, enabled
+// forwarded). Active toggles read sunken, inactive
+// raised; rim always drawn at the control's existing
+// 4 pt corner (the iOS taskbar pill shape), disabled
+// palette scales to 0.38 (high contrast 0 wins,
+// c1142). The s2063 gate keeps every non-skeuomorph
+// pack rendering its existing chrome unchanged.
+// iOS parameters: applied per toggle (cam-HUD and
+// dock buttons in DesktopTaskbarView), never to the
+// whole bar or the floater window pills; the 40 pt
+// hit frame, VoiceOver selected trait and disabled
+// trait are the caller's and untouched by the
+// decorative overlay. UNVERIFIED-ON-APPLE.
+extension SkeuomorphBevelEnabledPolicy {
+    /// Android af6aef2a taskbar arm verbatim:
+    /// `bevelRaised = !active`, `enabled` forwarded.
+    static func desktopTaskbarToggleState(
+        active: Bool,
+        enabled: Bool,
+        highContrast: Bool = false,
+        controlBorderWidthPt: Double = 1
+    ) -> BevelState {
+        bevelState(
+            surface: .desktopTaskbarToggle,
+            raised: !active,
+            drawRim: true,
+            enabled: enabled,
+            highContrast: highContrast,
+            controlBorderWidthPt:
+                controlBorderWidthPt)
+    }
+}
+
+extension View {
+    /// Adopt the skeuomorph bevel host on one desktop
+    /// taskbar toggle. Apply per toggle, not to the
+    /// taskbar; off the skeuomorph pack this is a
+    /// no-op (s2063 gate).
+    func desktopTaskbarToggleBevelHost(
+        active: Bool,
+        enabled: Bool
+    ) -> some View {
+        skeuomorphBevelHost(
+            surface: .desktopTaskbarToggle,
+            raised: !active,
+            drawRim: true,
+            enabled: enabled,
+            cornerRadius: 4)
+    }
+}

@@ -1203,3 +1203,54 @@ final class SkeuomorphBevelCaptionHostS2064Tests:
                 isLight: false, cornerRadiusPt: 6))
     }
 }
+
+/// Session 2065: desktop taskbar toggle bevel pins
+/// -- raised only when inactive (Android af6aef2a
+/// bevelRaised = !active), enabled forwarded so a
+/// disabled dock toggle scales to 0.38, high
+/// contrast zeroes the sheen and floors the rim.
+final class SkeuomorphBevelTaskbarHostS2065Tests:
+    XCTestCase {
+    func testInactiveRaisedActiveSunken() {
+        let inactive = SkeuomorphBevelEnabledPolicy
+            .desktopTaskbarToggleState(
+                active: false, enabled: true)
+        XCTAssertEqual(
+            inactive.surface, .desktopTaskbarToggle)
+        XCTAssertTrue(inactive.raised)
+        XCTAssertTrue(inactive.drawRim)
+        XCTAssertEqual(inactive.alphaScale, 1)
+        let active = SkeuomorphBevelEnabledPolicy
+            .desktopTaskbarToggleState(
+                active: true, enabled: true)
+        XCTAssertFalse(active.raised)
+        XCTAssertTrue(active.drawRim)
+    }
+
+    func testDisabledAndHighContrast() {
+        let disabled = SkeuomorphBevelEnabledPolicy
+            .desktopTaskbarToggleState(
+                active: false, enabled: false)
+        XCTAssertEqual(disabled.alphaScale, 0.38)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph",
+                state: disabled, isLight: true,
+                cornerRadiusPt: 4)
+        XCTAssertEqual(plan?.cornerRadiusPt, 4)
+        XCTAssertEqual(plan?.rimWidthPt, 1)
+        XCTAssertEqual(plan?.hitTestingEnabled, false)
+        XCTAssertEqual(plan?.voiceOverHidden, true)
+        let hc = SkeuomorphBevelEnabledPolicy
+            .desktopTaskbarToggleState(
+                active: true, enabled: false,
+                highContrast: true,
+                controlBorderWidthPt: 1)
+        XCTAssertEqual(hc.alphaScale, 0)
+        XCTAssertEqual(hc.rimWidthPt, 2)
+        XCTAssertNil(SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "win95", state: hc,
+                isLight: true, cornerRadiusPt: 4))
+    }
+}

@@ -5093,6 +5093,12 @@ struct DesktopTaskbarView: View {
                     : Color.secondary.opacity(0.18),
                 in: RoundedRectangle(cornerRadius: 4)
             )
+            // Session 2065: taskbar-toggle bevel
+            // (raised when inactive, sunken when
+            // active; no-op off skeuomorph).
+            .desktopTaskbarToggleBevelHost(
+                active: state.camHudActive,
+                enabled: true)
         }
         .buttonStyle(.linkpointFocusable)
         .frame(
@@ -5147,6 +5153,13 @@ struct DesktopTaskbarView: View {
                                     cornerRadius: 4
                                 )
                             )
+                            // Session 2065: taskbar-
+                            // toggle bevel, enabled
+                            // forwarded (disabled
+                            // alpha 0.38).
+                            .desktopTaskbarToggleBevelHost(
+                                active: btn.active,
+                                enabled: btn.enabled)
                     }
                     .buttonStyle(.linkpointFocusable)
                     .disabled(!btn.enabled)
