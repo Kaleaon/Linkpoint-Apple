@@ -43,9 +43,29 @@ struct ScriptInfoView: View {
         List {
             if !scriptDebugStore.capabilities.scriptResourceInfo {
                 Section {
-                    AccessibleStatusBanner(
-                        L10n.Shell.ScriptDebug.infoUnavailableBanner.localized(in: locale),
-                        role: .warning
+                    // Session 2082: ThemedInline
+                    // adoption, script-info capability-
+                    // unavailable warning (first of four
+                    // ScriptInfoView sites, one per
+                    // slice). Warning keeps its assertive
+                    // announcement via the adoption
+                    // plan override, no bottom action;
+                    // incumbent default font .footnote
+                    // made explicit (host default is
+                    // .subheadline); identifier kept.
+                    let capabilityPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message:
+                            L10n.Shell.ScriptDebug.infoUnavailableBanner.localized(in: locale),
+                        tone: capabilityPlan.tone,
+                        announcementOverride:
+                            capabilityPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("script_info_capability_unavailable_banner")
                 }

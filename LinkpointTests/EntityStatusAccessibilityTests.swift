@@ -1018,3 +1018,20 @@ final class ThemedInlineCrashLaunchFailedC1156Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2082: script-info capability-unavailable
+/// adoption plan (warning, assertive override, no
+/// bottom action; identifier stays on the host).
+final class ThemedInlineScriptInfoCapabilityS2082Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
