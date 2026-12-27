@@ -1030,3 +1030,120 @@ public enum ChatDisplayPrefsPolicy {
         return formatter.string(from: date)
     }
 }
+
+// MARK: - Queued chat bubble (Android 9dc86623)
+
+/// Outbound queued-message lifecycle, mirroring Android
+/// QueuedChatStatus. The bubble host is owed; this policy pins
+/// the display contract so the host cannot drift from Android.
+public enum QueuedChatStatus: String, Equatable, Sendable {
+    case pending
+    case sending
+    case failed
+
+    /// Android status copy keys, for the host's catalog lookup.
+    public var statusKey: String {
+        switch self {
+        case .pending:
+            return "chat_queued_will_send_on_reconnect"
+        case .sending:
+            return "chat_queued_sending"
+        case .failed:
+            return "chat_queued_failed"
+        }
+    }
+
+    /// Failed rows take the error accent; pending/sending the
+    /// tertiary accent (Android accentColor branch).
+    public var usesErrorAccent: Bool { self == .failed }
+}
+
+/// Surface descriptor for one queued row. Colours stay with the
+/// host (this file is Foundation-only); the numbers are the
+/// Android resolveQueuedChatRowSurfaceStyle contract.
+public struct QueuedChatRowSurface: Equatable, Sendable {
+    /// Press quiet card: transparent container, full width,
+    /// no bubble border. Otherwise the tinted bubble.
+    public var isQuietCard: Bool
+    /// Bubble border alpha over the accent (0.50); 0 when quiet.
+    public var borderAlpha: Double
+    /// Quiet bottom rule, at least 1pt; 0 when not quiet.
+    public var bottomRuleWidthPt: Double
+    /// Quiet start accent bar (3pt); 0 when not quiet. The host
+    /// insets content by this width so text never sits on it.
+    public var startAccentBarWidthPt: Double
+    /// Bubble width cap (320pt); nil means full width (quiet).
+    public var maxWidthPt: Double?
+    /// Host calibrates the quiet accent bar and bottom rule
+    /// against the surface at this floor (Android
+    /// WCAG_AA_CHROME) before painting either.
+    public var chromeContrastFloor: Double
+}
+
+public enum QueuedChatBubblePolicy {
+    public static let bubbleBorderAlpha = 0.50
+    public static let bubbleMaxWidthPt = 320.0
+    public static let quietAccentBarWidthPt = 3.0
+    public static let quietBottomRuleMinPt = 1.0
+    public static let chromeContrastFloor = 3.0
+
+    /// Cancel is offered only when a handler exists and the
+    /// message is not already sending (Android guard).
+    public static func showsCancel(
+        status: QueuedChatStatus, hasCancelHandler: Bool
+    ) -> Bool {
+        hasCancelHandler && status != .sending
+    }
+
+    /// Row surface for the active card style. A garbage host
+    /// bottom-rule width floors to the 1pt minimum on quiet
+    /// cards and is ignored entirely on bubble cards.
+    public static func surface(
+        isQuietCard: Bool, hostBottomRuleWidthPt: Double
+    ) -> QueuedChatRowSurface {
+        if isQuietCard {
+            let rule = hostBottomRuleWidthPt.isFinite
+                ? max(hostBottomRuleWidthPt, quietBottomRuleMinPt)
+                : quietBottomRuleMinPt
+            return QueuedChatRowSurface(
+                isQuietCard: true,
+                borderAlpha: 0,
+                bottomRuleWidthPt: rule,
+                startAccentBarWidthPt: quietAccentBarWidthPt,
+                maxWidthPt: nil,
+                chromeContrastFloor: chromeContrastFloor
+            )
+        }
+        return QueuedChatRowSurface(
+            isQuietCard: false,
+            borderAlpha: bubbleBorderAlpha,
+            bottomRuleWidthPt: 0,
+            startAccentBarWidthPt: 0,
+            maxWidthPt: bubbleMaxWidthPt,
+            chromeContrastFloor: chromeContrastFloor
+        )
+    }
+
+    /// Message text size under the chat font-size preference;
+    /// composes with Dynamic Type at the host, never replaces it.
+    public static func textPointSize(
+        basePt: Double, prefs: ChatDisplayPrefs
+    ) -> Double {
+        ChatDisplayPrefsPolicy.scaledPointSize(
+            basePt: basePt, fontSize: prefs.chatFontSize)
+    }
+
+    /// Header timestamp, or nil when the preference hides it —
+    /// the host omits the separator and label entirely then,
+    /// rather than rendering an empty "· " (Android 9dc86623).
+    public static func headerTimestampText(
+        enqueuedAtMs: Int64,
+        prefs: ChatDisplayPrefs,
+        locale: Locale,
+        timeZone: TimeZone = .current
+    ) -> String? {
+        ChatDisplayPrefsPolicy.timestampText(
+            timestampMs: enqueuedAtMs, prefs: prefs,
+            locale: locale, timeZone: timeZone)
+    }
+}

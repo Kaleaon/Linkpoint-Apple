@@ -3981,3 +3981,59 @@ final class ChatDisplayPrefsPolicyTests: XCTestCase {
         XCTAssertFalse(prefs.showChatTimestampSeconds)
     }
 }
+
+final class QueuedChatBubblePolicyTests: XCTestCase {
+    func testCancelGuardAndStatusKeys() {
+        XCTAssertTrue(QueuedChatBubblePolicy.showsCancel(
+            status: .pending, hasCancelHandler: true))
+        XCTAssertTrue(QueuedChatBubblePolicy.showsCancel(
+            status: .failed, hasCancelHandler: true))
+        XCTAssertFalse(QueuedChatBubblePolicy.showsCancel(
+            status: .sending, hasCancelHandler: true))
+        XCTAssertFalse(QueuedChatBubblePolicy.showsCancel(
+            status: .pending, hasCancelHandler: false))
+        XCTAssertEqual(QueuedChatStatus.pending.statusKey,
+                       "chat_queued_will_send_on_reconnect")
+        XCTAssertTrue(QueuedChatStatus.failed.usesErrorAccent)
+        XCTAssertFalse(QueuedChatStatus.sending.usesErrorAccent)
+    }
+
+    func testQuietAndBubbleSurfaces() {
+        let quiet = QueuedChatBubblePolicy.surface(
+            isQuietCard: true, hostBottomRuleWidthPt: 0.5)
+        XCTAssertEqual(quiet.borderAlpha, 0)
+        XCTAssertEqual(quiet.bottomRuleWidthPt, 1)
+        XCTAssertEqual(quiet.startAccentBarWidthPt, 3)
+        XCTAssertNil(quiet.maxWidthPt)
+        XCTAssertEqual(quiet.chromeContrastFloor, 3.0)
+        let wide = QueuedChatBubblePolicy.surface(
+            isQuietCard: true, hostBottomRuleWidthPt: 2.5)
+        XCTAssertEqual(wide.bottomRuleWidthPt, 2.5)
+        let garbage = QueuedChatBubblePolicy.surface(
+            isQuietCard: true, hostBottomRuleWidthPt: .nan)
+        XCTAssertEqual(garbage.bottomRuleWidthPt, 1)
+        let bubble = QueuedChatBubblePolicy.surface(
+            isQuietCard: false, hostBottomRuleWidthPt: 9)
+        XCTAssertEqual(bubble.borderAlpha, 0.50)
+        XCTAssertEqual(bubble.bottomRuleWidthPt, 0)
+        XCTAssertEqual(bubble.startAccentBarWidthPt, 0)
+        XCTAssertEqual(bubble.maxWidthPt, 320)
+    }
+
+    func testPrefsDriveTextSizeAndTimestamp() {
+        let prefs = ChatDisplayPrefs(chatFontSize: .large)
+        XCTAssertEqual(
+            QueuedChatBubblePolicy.textPointSize(
+                basePt: 16, prefs: prefs),
+            18.4, accuracy: 0.0001)
+        let hidden = ChatDisplayPrefs(showChatTimestamps: false)
+        XCTAssertNil(QueuedChatBubblePolicy.headerTimestampText(
+            enqueuedAtMs: 0, prefs: hidden,
+            locale: Locale(identifier: "en_GB"),
+            timeZone: TimeZone(secondsFromGMT: 0)!))
+        XCTAssertNotNil(QueuedChatBubblePolicy.headerTimestampText(
+            enqueuedAtMs: 0, prefs: ChatDisplayPrefs(),
+            locale: Locale(identifier: "en_GB"),
+            timeZone: TimeZone(secondsFromGMT: 0)!))
+    }
+}
