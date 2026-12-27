@@ -133,12 +133,33 @@ struct VoiceLiveCaptionOverlayView: View {
     private var contentBody: some View {
         if let error = captionState.error {
             VStack(alignment: .leading, spacing: 8) {
-                AccessibleStatusBanner(
-                    error.localizationKey.localized(in: locale),
-                    role: .warning,
+                // Session 2074: first ThemedInline adoption
+                // outside AssetUploadViews (census site:
+                // VoiceLiveCaptionOverlayView, its only
+                // incumbent banner). Warning must stay
+                // assertive -- the adoption plan carries
+                // the .assertive override a blind swap
+                // would lose to polite. Font .footnote
+                // passes through (s2071 host font param),
+                // colourblind preset rides the host, no
+                // bottom action (the settings button below
+                // stays a separate sibling), identifier
+                // preserved.
+                let plan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: error.localizationKey
+                        .localized(in: locale),
+                    tone: plan.tone,
+                    announcementOverride:
+                        plan.announcementOverride,
                     font: .footnote
                 )
-                .accessibilityIdentifier("voice_captions_overlay_error")
+                .accessibilityIdentifier(
+                    "voice_captions_overlay_error")
 
                 if error == .permissionDenied || error == .languageUnavailable {
                     Button {

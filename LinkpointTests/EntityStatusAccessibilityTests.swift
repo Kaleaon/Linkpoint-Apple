@@ -787,3 +787,20 @@ final class ThemedInlineMeshConfigS2073Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2074: voice-caption warning adoption plan
+/// (warning, no bottom action; assertive override is
+/// the point -- a blind swap would go polite).
+final class ThemedInlineVoiceCaptionS2074Tests:
+    XCTestCase {
+    func testWarningNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
