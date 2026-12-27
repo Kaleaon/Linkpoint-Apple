@@ -374,6 +374,37 @@ enum ThemedInlineStatusBannerPolicy {
         role == .warning ? .assertive : nil
     }
 
+    /// One adopting call site's resolved plan: tone and
+    /// announcement override from the adoption table,
+    /// the resulting VoiceOver priority, and whether
+    /// the host must use its bottom-action form. A
+    /// bottom action is only claimed when the caller
+    /// actually has one, so a banner without an action
+    /// keeps the empty-action layout instead of paying
+    /// bottom-action spacing for an empty slot.
+    struct AdoptionPlan: Equatable {
+        let tone: StatusBadgeTone
+        let announcementOverride:
+            LinkpointAnnouncementPriority?
+        let priority: LinkpointAnnouncementPriority
+        let hasBottomAction: Bool
+    }
+
+    static func adoptionPlan(
+        for role: AccessibleStatusBannerRole,
+        hasBottomAction: Bool
+    ) -> AdoptionPlan {
+        let tone = adoptionTone(for: role)
+        let override =
+            adoptionAnnouncementOverride(for: role)
+        return AdoptionPlan(
+            tone: tone,
+            announcementOverride: override,
+            priority: announcementPriority(
+                tone: tone, override: override),
+            hasBottomAction: hasBottomAction)
+    }
+
     /// Spoken text parity with `AccessibleStatusBanner`:
     /// a caller-supplied announcement wins over the
     /// visible message; a blank announcement falls back

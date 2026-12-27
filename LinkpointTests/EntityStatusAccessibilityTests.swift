@@ -593,3 +593,43 @@ final class ThemedInlineHostParityS2069Tests:
             "Settings saved")
     }
 }
+
+/// Session 2070: first ThemedInline host adoption
+/// plan (inventory-picker fetch error + retry).
+final class ThemedInlineAdoptionPlanS2070Tests:
+    XCTestCase {
+    func testErrorRetryPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: true)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertTrue(plan.hasBottomAction)
+    }
+
+    func testWarningPlanKeepsAssertiveOverride() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+
+    func testStatusPlanIsNeutralPolite() {
+        for hasAction in [false, true] {
+            let plan = ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: .status,
+                    hasBottomAction: hasAction)
+            XCTAssertEqual(plan.tone, .neutral)
+            XCTAssertNil(plan.announcementOverride)
+            XCTAssertEqual(plan.priority, .polite)
+            XCTAssertEqual(
+                plan.hasBottomAction, hasAction)
+        }
+    }
+}

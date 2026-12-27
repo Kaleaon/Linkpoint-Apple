@@ -153,21 +153,50 @@ struct InventoryAssetPickerSheetView: View {
                 }
                 .padding(.horizontal, 4)
             } else if let banner = fetchState.errorBanner() {
-                AccessibleStatusBanner(
-                    L10nKey(rawValue: banner.messageKey)
-                        .localized(in: locale),
-                    role: .error
-                )
-                .accessibilityIdentifier(
-                    "inventory_picker_fetch_error_banner"
-                )
-                if banner.showsRetry {
-                    Button(L10n.Common.retry.key) {
-                        fetchState.retry()
-                    }
-                    .frame(minHeight: minTouchTarget)
+                // Session 2070: first ThemedInline host
+                // adoption (cycle 1147 second slice).
+                // Error tone + assertive priority come
+                // from the adoption plan; retry rides
+                // the host's bottom-action slot only
+                // when shown, keeping its own
+                // identifier and touch target. No
+                // other call site migrates here.
+                let plan = ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: banner.showsRetry)
+                let message = L10nKey(
+                    rawValue: banner.messageKey
+                ).localized(in: locale)
+                if plan.hasBottomAction {
+                    ThemedInlineStatusBanner(
+                        message: message,
+                        tone: plan.tone,
+                        announcementOverride:
+                            plan.announcementOverride,
+                        bottomAction: {
+                            Button(L10n.Common.retry.key) {
+                                fetchState.retry()
+                            }
+                            .frame(
+                                minHeight: minTouchTarget)
+                            .accessibilityIdentifier(
+                                "inventory_picker_fetch_retry"
+                            )
+                        }
+                    )
                     .accessibilityIdentifier(
-                        "inventory_picker_fetch_retry"
+                        "inventory_picker_fetch_error_banner"
+                    )
+                } else {
+                    ThemedInlineStatusBanner(
+                        message: message,
+                        tone: plan.tone,
+                        announcementOverride:
+                            plan.announcementOverride
+                    )
+                    .accessibilityIdentifier(
+                        "inventory_picker_fetch_error_banner"
                     )
                 }
             }
