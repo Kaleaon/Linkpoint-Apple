@@ -192,6 +192,188 @@ struct StatusBadgeColors {
     let textTint: LinkpointRGB
 }
 
+/// Android `ThemedInlineStatusBanner`
+/// (ui/components/ThemedInlineStatusBanner.kt, read live
+/// @da2a28ad): the shared inline status banner's tone
+/// colours, card-style routing and live-region default,
+/// as a pure iOS policy. The host view resolves the
+/// container source through the live scheme
+/// (`subtleContainerTint(tone:)` for the tint arms,
+/// `surfaceContainerLow` for the flat arm), strokes the
+/// border only when non-nil, and keeps its own 44 pt
+/// touch targets / safe-area geometry -- this policy
+/// never sizes a control. VoiceOver routing reuses
+/// `LinkpointAnnouncementPriority`: error interrupts
+/// (assertive), every other tone queues (polite), and
+/// an explicit caller priority always wins, matching
+/// Android's `liveRegionMode` default + override.
+enum ThemedInlineStatusBannerPolicy {
+    /// Which scheme container the host paints.
+    enum ContainerSource: Equatable {
+        case subtleErrorTint
+        case subtlePrimaryTint
+        case surfaceContainerLow
+    }
+
+    /// Which look shape the host clips to: Android
+    /// `look.cardShape` for the rule card, else
+    /// `look.tileShape`.
+    enum ShapeSource: Equatable {
+        case cardShape
+        case tileShape
+    }
+
+    struct Colors: Equatable {
+        let containerSource: ContainerSource
+        let borderColor: LinkpointRGB
+        let contentColor: LinkpointRGB
+    }
+
+    struct Style: Equatable {
+        let role: TonalSurfaceBorderSuppressionPolicy
+            .SurfaceRole
+        let shapeSource: ShapeSource
+        let containerSource: ContainerSource
+        /// Nil only for the tonal card at standard
+        /// contrast (Android border suppression arm);
+        /// high contrast always restores the border.
+        let borderColor: LinkpointRGB?
+        let contentColor: LinkpointRGB
+        let iconTint: LinkpointRGB
+    }
+
+    struct Layout: Equatable {
+        let horizontalPaddingPt: Double
+        let verticalPaddingPt: Double
+        let rowSpacingPt: Double
+        let iconSizePt: Double
+        let showsIcon: Bool
+    }
+
+    /// Android `resolveThemedInlineStatusBannerColors`,
+    /// verbatim tone table. `warn`/`ok` are the theme's
+    /// extra tokens, never scheme slots.
+    static func resolveColors(
+        tone: StatusBadgeTone,
+        error: LinkpointRGB,
+        warn: LinkpointRGB,
+        ok: LinkpointRGB,
+        primary: LinkpointRGB,
+        outlineVariant: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        onSurfaceVariant: LinkpointRGB
+    ) -> Colors {
+        switch tone {
+        case .error:
+            return Colors(
+                containerSource: .subtleErrorTint,
+                borderColor: error,
+                contentColor: error)
+        case .warning:
+            return Colors(
+                containerSource: .surfaceContainerLow,
+                borderColor: warn,
+                contentColor: onSurface)
+        case .positive:
+            return Colors(
+                containerSource: .surfaceContainerLow,
+                borderColor: ok,
+                contentColor: onSurface)
+        case .primary:
+            return Colors(
+                containerSource: .subtlePrimaryTint,
+                borderColor: primary,
+                contentColor: primary)
+        case .neutral:
+            return Colors(
+                containerSource: .surfaceContainerLow,
+                borderColor: outlineVariant,
+                contentColor: onSurfaceVariant)
+        }
+    }
+
+    /// Android `resolveThemedInlineStatusBannerStyle`:
+    /// rule card routes to the card role + card shape,
+    /// every other card to tile; tonal at standard
+    /// contrast drops the border; warning/positive icon
+    /// tint is the extra token, else the content colour.
+    static func resolveStyle(
+        tone: StatusBadgeTone,
+        card: CardStyle,
+        highContrast: Bool,
+        error: LinkpointRGB,
+        warn: LinkpointRGB,
+        ok: LinkpointRGB,
+        primary: LinkpointRGB,
+        outlineVariant: LinkpointRGB,
+        onSurface: LinkpointRGB,
+        onSurfaceVariant: LinkpointRGB
+    ) -> Style {
+        let colors = resolveColors(
+            tone: tone, error: error, warn: warn, ok: ok,
+            primary: primary,
+            outlineVariant: outlineVariant,
+            onSurface: onSurface,
+            onSurfaceVariant: onSurfaceVariant)
+        let iconTint: LinkpointRGB
+        switch tone {
+        case .warning: iconTint = warn
+        case .positive: iconTint = ok
+        case .neutral, .primary, .error:
+            iconTint = colors.contentColor
+        }
+        let isRuleCard = card == .rule
+        let borderColor: LinkpointRGB? =
+            card == .tonal && !highContrast
+            ? nil : colors.borderColor
+        return Style(
+            role: isRuleCard ? .card : .tile,
+            shapeSource: isRuleCard
+                ? .cardShape : .tileShape,
+            containerSource: colors.containerSource,
+            borderColor: borderColor,
+            contentColor: colors.contentColor,
+            iconTint: iconTint)
+    }
+
+    /// Android live-region default: assertive for error,
+    /// polite otherwise; explicit override wins.
+    static func announcementPriority(
+        tone: StatusBadgeTone,
+        override: LinkpointAnnouncementPriority? = nil
+    ) -> LinkpointAnnouncementPriority {
+        if let override { return override }
+        return tone == .error ? .assertive : .polite
+    }
+
+    private static func sanitised(_ value: Double) -> Double {
+        value.isFinite ? max(value, 0) : 0
+    }
+
+    /// Android banner geometry: horizontal padding is
+    /// the density screen padding, row/column spacing
+    /// the density list spacing, vertical padding 6 pt
+    /// only when a trailing action rides alone (no
+    /// bottom action), else 10 pt; icon 18 pt when
+    /// present. Garbage density inputs sanitise to 0;
+    /// the host's safe-area insets stay outside this.
+    static func layout(
+        hasTrailingAction: Bool,
+        hasBottomAction: Bool,
+        hasIcon: Bool,
+        screenPaddingPt: Double,
+        listSpacingPt: Double
+    ) -> Layout {
+        Layout(
+            horizontalPaddingPt: sanitised(screenPaddingPt),
+            verticalPaddingPt: hasTrailingAction
+                && !hasBottomAction ? 6 : 10,
+            rowSpacingPt: sanitised(listSpacingPt),
+            iconSizePt: 18,
+            showsIcon: hasIcon)
+    }
+}
+
 /// Programmatic name + state for a status indicator — the iOS
 /// translation of Android's contentDescription + stateDescription
 /// pair (WCAG 2.2 SC 4.1.2): `label` feeds `.accessibilityLabel`,

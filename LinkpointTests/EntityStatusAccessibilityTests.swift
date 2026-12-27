@@ -383,3 +383,120 @@ final class EntityStatusAccessibilityTests: XCTestCase {
         }
     #endif
 }
+
+/// Mirror cycle 1145: Android ThemedInlineStatusBanner
+/// tone/style/live-region arms in iOS parameters.
+final class ThemedInlineStatusBannerC1145Tests:
+    XCTestCase {
+    private let error = LinkpointRGB(
+        red: 1, green: 0, blue: 0)
+    private let warn = LinkpointRGB(
+        red: 1, green: 0.5, blue: 0)
+    private let ok = LinkpointRGB(
+        red: 0, green: 1, blue: 0)
+    private let primary = LinkpointRGB(
+        red: 0, green: 0, blue: 1)
+    private let outline = LinkpointRGB(
+        red: 0.5, green: 0.5, blue: 0.5)
+    private let onSurface = LinkpointRGB(
+        red: 0.1, green: 0.1, blue: 0.1)
+    private let onVariant = LinkpointRGB(
+        red: 0.3, green: 0.3, blue: 0.3)
+
+    private func style(
+        _ tone: StatusBadgeTone,
+        card: CardStyle = .soft,
+        highContrast: Bool = false
+    ) -> ThemedInlineStatusBannerPolicy.Style {
+        ThemedInlineStatusBannerPolicy.resolveStyle(
+            tone: tone, card: card,
+            highContrast: highContrast,
+            error: error, warn: warn, ok: ok,
+            primary: primary, outlineVariant: outline,
+            onSurface: onSurface,
+            onSurfaceVariant: onVariant)
+    }
+
+    func testToneTable() {
+        XCTAssertEqual(
+            style(.error).containerSource,
+            .subtleErrorTint)
+        XCTAssertEqual(style(.error).borderColor, error)
+        XCTAssertEqual(style(.error).contentColor, error)
+        XCTAssertEqual(style(.error).iconTint, error)
+        XCTAssertEqual(
+            style(.primary).containerSource,
+            .subtlePrimaryTint)
+        XCTAssertEqual(style(.primary).iconTint, primary)
+        XCTAssertEqual(
+            style(.warning).containerSource,
+            .surfaceContainerLow)
+        XCTAssertEqual(style(.warning).borderColor, warn)
+        XCTAssertEqual(
+            style(.warning).contentColor, onSurface)
+        XCTAssertEqual(style(.warning).iconTint, warn)
+        XCTAssertEqual(style(.positive).borderColor, ok)
+        XCTAssertEqual(style(.positive).iconTint, ok)
+        XCTAssertEqual(style(.neutral).borderColor, outline)
+        XCTAssertEqual(
+            style(.neutral).contentColor, onVariant)
+        XCTAssertEqual(style(.neutral).iconTint, onVariant)
+    }
+
+    func testRuleTonalAndPriorityArms() {
+        XCTAssertEqual(style(.error, card: .rule).role, .card)
+        XCTAssertEqual(
+            style(.error, card: .rule).shapeSource,
+            .cardShape)
+        XCTAssertEqual(style(.error).role, .tile)
+        XCTAssertEqual(style(.error).shapeSource, .tileShape)
+        XCTAssertNil(style(.error, card: .tonal).borderColor)
+        XCTAssertEqual(
+            style(
+                .error, card: .tonal,
+                highContrast: true).borderColor,
+            error)
+        XCTAssertEqual(
+            ThemedInlineStatusBannerPolicy
+                .announcementPriority(tone: .error),
+            .assertive)
+        XCTAssertEqual(
+            ThemedInlineStatusBannerPolicy
+                .announcementPriority(tone: .warning),
+            .polite)
+        XCTAssertEqual(
+            ThemedInlineStatusBannerPolicy
+                .announcementPriority(
+                    tone: .error, override: .polite),
+            .polite)
+    }
+
+    func testLayoutGeometry() {
+        let trailing = ThemedInlineStatusBannerPolicy
+            .layout(
+                hasTrailingAction: true,
+                hasBottomAction: false, hasIcon: true,
+                screenPaddingPt: 16, listSpacingPt: 8)
+        XCTAssertEqual(trailing.verticalPaddingPt, 6)
+        XCTAssertEqual(trailing.horizontalPaddingPt, 16)
+        XCTAssertEqual(trailing.rowSpacingPt, 8)
+        XCTAssertEqual(trailing.iconSizePt, 18)
+        XCTAssertTrue(trailing.showsIcon)
+        XCTAssertEqual(
+            ThemedInlineStatusBannerPolicy.layout(
+                hasTrailingAction: true,
+                hasBottomAction: true, hasIcon: false,
+                screenPaddingPt: .nan,
+                listSpacingPt: -4).verticalPaddingPt,
+            10)
+        let garbage = ThemedInlineStatusBannerPolicy
+            .layout(
+                hasTrailingAction: false,
+                hasBottomAction: false, hasIcon: false,
+                screenPaddingPt: .infinity,
+                listSpacingPt: -4)
+        XCTAssertEqual(garbage.horizontalPaddingPt, 0)
+        XCTAssertEqual(garbage.rowSpacingPt, 0)
+        XCTAssertFalse(garbage.showsIcon)
+    }
+}
