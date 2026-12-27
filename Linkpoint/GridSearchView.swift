@@ -902,9 +902,29 @@ struct GridSearchInspectorSheet: View {
                     }
 
                     if let feedbackMessage {
-                        AccessibleStatusBanner(
-                            feedbackMessage,
-                            role: feedbackTone.bannerRole,
+                        // Mirror cycle 1167: ThemedInline
+                        // adoption, inspector feedback
+                        // banner. Dynamic role preserved
+                        // via feedbackTone.bannerRole
+                        // (status neutral polite, warning
+                        // assertive override, error
+                        // assertive), no bottom action;
+                        // incumbent .footnote kept
+                        // explicit; the commonStatusLabel
+                        // accessibility label below and
+                        // the notifications-denied site
+                        // at file end are untouched.
+                        let feedbackPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: feedbackTone.bannerRole,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: feedbackMessage,
+                            tone: feedbackPlan.tone,
+                            announcementOverride:
+                                feedbackPlan
+                                .announcementOverride,
                             font: .footnote
                         )
                         .accessibilityLabel(

@@ -1488,3 +1488,35 @@ final class ThemedInlineGesturesWorldStatusS2097Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1167: GridSearch inspector
+/// feedback adoption plans for every dynamic
+/// role (status/warning/error), no bottom
+/// action.
+final class ThemedInlineGridSearchFeedbackC1167Tests:
+    XCTestCase {
+    func testDynamicRolePlans() {
+        let status = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(status.tone, .neutral)
+        XCTAssertEqual(status.priority, .polite)
+        XCTAssertNil(status.announcementOverride)
+        XCTAssertFalse(status.hasBottomAction)
+        let warning = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(warning.tone, .warning)
+        XCTAssertEqual(warning.priority, .assertive)
+        XCTAssertEqual(
+            warning.announcementOverride, .assertive)
+        XCTAssertFalse(warning.hasBottomAction)
+        let error = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(error.tone, .error)
+        XCTAssertEqual(error.priority, .assertive)
+        XCTAssertNil(error.announcementOverride)
+        XCTAssertFalse(error.hasBottomAction)
+    }
+}
