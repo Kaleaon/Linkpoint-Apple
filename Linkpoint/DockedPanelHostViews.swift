@@ -8801,3 +8801,76 @@ extension HopPanelLabels {
         return labels
     }
 }
+
+// MARK: - Shell tab badged icon host (mirror cycle 1128)
+
+/// SwiftUI host for the c1127 badge clearance + s2021 badge
+/// surface, composed by ShellTabBadgeHostLayoutPolicy.
+/// The caller supplies the calibrated badge fill/content
+/// pair (never a glass/gloss treatment: fill renders at
+/// the policy's opaque alpha) and may override the
+/// accessibility label with the tab's own name. Clearance
+/// padding is trailing-edge, so it flips with layout
+/// direction together with the policy's signed icon shift.
+/// The key never shrinks below 44 pt; safe-area placement
+/// stays with the tab strip that mounts this view.
+/// UNVERIFIED-ON-APPLE.
+struct ShellTabBadgedIconView: View {
+    let systemImage: String
+    var iconSizePt: Double = 20
+    let badgeCount: Int
+    let badgeFill: Color
+    let badgeContent: Color
+    var microSpacingPt: Double = 4
+    var fontScale: Double = 1
+    var configuredStartOffsetPt: Double =
+        ShellTabBadgeClearancePolicy
+            .defaultBadgedIconStartOffsetPt
+
+    @Environment(\.layoutDirection)
+    private var layoutDirection
+
+    var body: some View {
+        let layout = ShellTabBadgeHostLayoutPolicy.layout(
+            badgeCount: badgeCount,
+            iconSizePt: iconSizePt,
+            fontScale: fontScale,
+            microSpacingPt: microSpacingPt,
+            configuredStartOffsetPt:
+                configuredStartOffsetPt,
+            isRightToLeft: layoutDirection == .rightToLeft)
+        ZStack(alignment: .topTrailing) {
+            Image(systemName: systemImage)
+                .font(.system(size: iconSizePt))
+                .offset(x: layout.iconXOffsetPt)
+            if layout.isBadgeVisible,
+               let badgeText = layout.badgeText {
+                Text(badgeText)
+                    .font(.caption2.bold())
+                    .foregroundStyle(badgeContent)
+                    .padding(
+                        .horizontal,
+                        layout.badgeHorizontalPaddingPt)
+                    .padding(
+                        .vertical,
+                        layout.badgeVerticalPaddingPt)
+                    .frame(
+                        minWidth: layout.badgeMinWidthPt,
+                        minHeight: layout.badgeMinHeightPt)
+                    .background(
+                        Capsule().fill(
+                            badgeFill.opacity(
+                                layout.fillAlpha)))
+            }
+        }
+        .padding(.top, layout.topClearancePt)
+        .padding(.trailing, layout.endClearancePt)
+        .frame(
+            minWidth: layout.minTouchTargetPt,
+            minHeight: layout.minTouchTargetPt)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            layout.badgeText.map { "\($0) unread" }
+                ?? "No unread")
+    }
+}

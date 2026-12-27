@@ -374,3 +374,53 @@ final class ShellTabBadgeClearance1127Tests: XCTestCase {
             isRightToLeft: false), 0)
     }
 }
+
+final class ShellTabBadgeHostLayoutPolicyTests: XCTestCase {
+    private typealias Policy = ShellTabBadgeHostLayoutPolicy
+
+    func testHiddenBadgeReservesNothing() {
+        let layout = Policy.layout(
+            badgeCount: 0, iconSizePt: 16,
+            microSpacingPt: 4, isRightToLeft: false)
+        XCTAssertFalse(layout.isBadgeVisible)
+        XCTAssertNil(layout.badgeText)
+        XCTAssertEqual(layout.topClearancePt, 0)
+        XCTAssertEqual(layout.endClearancePt, 0)
+        XCTAssertEqual(layout.iconXOffsetPt, 0)
+        XCTAssertEqual(layout.minTouchTargetPt, 44)
+    }
+
+    func testCompactVisibleBadgeComposesClearance() {
+        let layout = Policy.layout(
+            badgeCount: 120, iconSizePt: 16,
+            microSpacingPt: 4, isRightToLeft: false)
+        XCTAssertTrue(layout.isBadgeVisible)
+        XCTAssertEqual(layout.badgeText, "99+")
+        XCTAssertEqual(layout.topClearancePt, 5)
+        XCTAssertEqual(layout.endClearancePt, 26)
+        XCTAssertEqual(layout.iconXOffsetPt, -17)
+        XCTAssertEqual(layout.badgeMinWidthPt, 16)
+        XCTAssertEqual(layout.badgeMinHeightPt, 16)
+        XCTAssertEqual(layout.badgeHorizontalPaddingPt, 4)
+        XCTAssertEqual(layout.badgeVerticalPaddingPt, 1)
+        XCTAssertEqual(layout.fillAlpha, 1)
+    }
+
+    func testWinampCentredAndRtlShiftFlips() {
+        let winamp = Policy.layout(
+            badgeCount: 3, iconSizePt: 16,
+            microSpacingPt: 4,
+            configuredStartOffsetPt:
+                ShellTabBadgeClearancePolicy
+                    .winampBadgedIconStartOffsetPt,
+            isRightToLeft: true)
+        XCTAssertEqual(winamp.iconXOffsetPt, 0)
+        XCTAssertEqual(winamp.endClearancePt, 16)
+        let rtl = Policy.layout(
+            badgeCount: 3, iconSizePt: 20,
+            microSpacingPt: .nan, isRightToLeft: true)
+        XCTAssertEqual(rtl.iconXOffsetPt, 17)
+        XCTAssertEqual(rtl.endClearancePt, 8)
+        XCTAssertEqual(rtl.badgeHorizontalPaddingPt, 0)
+    }
+}

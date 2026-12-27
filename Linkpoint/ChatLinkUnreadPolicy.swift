@@ -737,3 +737,97 @@ enum ShellTabBadgeClearancePolicy {
             : -configuredStartOffsetPt
     }
 }
+
+// MARK: - Shell tab badge host layout (mirror cycle 1128)
+
+// c1127 landed ShellTabBadgeClearancePolicy and s2021 the
+// ShellTabBadgeSurfacePolicy, but no host composed them:
+// the clearance, the badged-icon shift, and the opaque
+// badge surface were three verdicts a tab strip would have
+// to wire by hand (and could wire inconsistently, e.g.
+// reserving clearance for a hidden badge). This layout is
+// the single composition the SwiftUI host
+// (ShellTabBadgedIconView) renders: hidden badge means
+// zero clearance and zero icon shift so the icon centres
+// in its key; a visible badge reserves the c1127 top/end
+// clearance inside the key and shifts the icon start-ward
+// (Winamp's zero offset stays centred), while the s2021
+// surface verdict pins the opaque calibrated fill.
+// iOS parameters: points, single touch window, the key
+// never shrinks below the 44 pt touch target, safe areas
+// are the tab strip's (clearance is inside the key).
+// UNVERIFIED-ON-APPLE.
+enum ShellTabBadgeHostLayoutPolicy {
+    static let minTouchTargetPt = 44.0
+
+    struct Layout: Equatable {
+        var isBadgeVisible: Bool
+        var badgeText: String?
+        var topClearancePt: Double
+        var endClearancePt: Double
+        var iconXOffsetPt: Double
+        var badgeMinWidthPt: Double
+        var badgeMinHeightPt: Double
+        var badgeHorizontalPaddingPt: Double
+        var badgeVerticalPaddingPt: Double
+        var fillAlpha: Double
+        var minTouchTargetPt: Double
+    }
+
+    static func layout(
+        badgeCount: Int,
+        iconSizePt: Double = 20,
+        fontScale: Double = 1,
+        microSpacingPt: Double,
+        configuredStartOffsetPt: Double =
+            ShellTabBadgeClearancePolicy
+                .defaultBadgedIconStartOffsetPt,
+        isRightToLeft: Bool
+    ) -> Layout {
+        let surface = ShellTabBadgeSurfacePolicy.verdict(
+            count: badgeCount,
+            microSpacingPt: microSpacingPt,
+            glassEffectsEnabled: false,
+            decorativeSurfaceTreatment: false)
+        guard surface.isVisible else {
+            return Layout(
+                isBadgeVisible: false,
+                badgeText: nil,
+                topClearancePt: 0,
+                endClearancePt: 0,
+                iconXOffsetPt: 0,
+                badgeMinWidthPt: surface.minWidthPt,
+                badgeMinHeightPt: surface.minHeightPt,
+                badgeHorizontalPaddingPt:
+                    surface.horizontalPaddingPt,
+                badgeVerticalPaddingPt:
+                    surface.verticalPaddingPt,
+                fillAlpha: surface.fillAlpha,
+                minTouchTargetPt: minTouchTargetPt)
+        }
+        let clearance = ShellTabBadgeClearancePolicy
+            .clearance(
+                fontScale: fontScale,
+                iconSizePt: iconSizePt,
+                badgeCount: badgeCount)
+        return Layout(
+            isBadgeVisible: true,
+            badgeText: surface.badgeText,
+            topClearancePt: clearance.topPt,
+            endClearancePt: clearance.endPt,
+            iconXOffsetPt: ShellTabBadgeClearancePolicy
+                .badgedIconXOffsetPt(
+                    badgeCount: badgeCount,
+                    configuredStartOffsetPt:
+                        configuredStartOffsetPt,
+                    isRightToLeft: isRightToLeft),
+            badgeMinWidthPt: surface.minWidthPt,
+            badgeMinHeightPt: surface.minHeightPt,
+            badgeHorizontalPaddingPt:
+                surface.horizontalPaddingPt,
+            badgeVerticalPaddingPt:
+                surface.verticalPaddingPt,
+            fillAlpha: surface.fillAlpha,
+            minTouchTargetPt: minTouchTargetPt)
+    }
+}
