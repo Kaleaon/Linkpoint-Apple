@@ -51,8 +51,28 @@ struct CameraTextureCaptureSheetView: View {
                 previewCard
                 controlsSection
                 if let captureError {
-                    AccessibleStatusBanner(captureError, role: .error, font: .callout)
-                        .accessibilityIdentifier("camera_capture_error")
+                    // Session 2075: ThemedInline adoption,
+                    // camera capture error (only incumbent
+                    // banner in this file). Error stays
+                    // assertive via the adoption plan, font
+                    // .callout passes through (s2071 host
+                    // font/colourblind parity), no bottom
+                    // action (action buttons stay separate
+                    // siblings below), identifier preserved.
+                    let plan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: captureError,
+                        tone: plan.tone,
+                        announcementOverride:
+                            plan.announcementOverride,
+                        font: .callout
+                    )
+                    .accessibilityIdentifier(
+                        "camera_capture_error")
                 }
                 actionButtons
             }

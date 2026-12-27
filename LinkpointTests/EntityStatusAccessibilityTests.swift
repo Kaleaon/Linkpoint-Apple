@@ -804,3 +804,17 @@ final class ThemedInlineVoiceCaptionS2074Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2075: camera-capture error adoption plan
+/// (error, no bottom action; assertive priority).
+final class ThemedInlineCameraCaptureS2075Tests:
+    XCTestCase {
+    func testErrorNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
