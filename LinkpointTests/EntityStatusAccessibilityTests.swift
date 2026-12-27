@@ -1471,3 +1471,20 @@ final class ThemedInlineGesturesCreateCapabilityS2096Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2097: world-gestures status
+/// error adoption plan (error,
+/// assertive, no bottom action).
+final class ThemedInlineGesturesWorldStatusS2097Tests:
+    XCTestCase {
+    func testErrorPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

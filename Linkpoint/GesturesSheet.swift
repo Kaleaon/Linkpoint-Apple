@@ -874,8 +874,26 @@ struct WorldGesturesQuickPlayView: View {
                         )
                 }
                 if let status {
-                    AccessibleStatusBanner(
-                        status, role: .error, font: .footnote
+                    // Session 2097: ThemedInline
+                    // adoption, world-gestures
+                    // status error (last site in
+                    // file). Error tone assertive,
+                    // no bottom action; incumbent
+                    // .footnote kept explicit; no
+                    // identifier existed (disabled
+                    // banner sibling keeps its own).
+                    let worldStatusPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: status,
+                        tone: worldStatusPlan.tone,
+                        announcementOverride:
+                            worldStatusPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                 }
             }
