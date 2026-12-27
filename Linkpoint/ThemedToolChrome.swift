@@ -2425,3 +2425,110 @@ extension View {
                             Double(cornerSmallPt))))
     }
 }
+
+// Session 2067: themed-surface bevel host adoption,
+// the last of the five af6aef2a forwarding sites
+// (Android ThemedSurface: themedSurfaceTreatment(...,
+// drawRim = resolvedSurfaceColors.border == null,
+// bevelRaised = bevelRaised, enabled = enabled)).
+// bevelRaised is the caller's verdict (Android
+// default true; sunken surfaces pass false), the rim
+// strokes only when the surface resolved no border of
+// its own so the bevel never doubles an edge, and
+// enabled forwards so a disabled surface's palette
+// scales to 0.38 (high contrast 0 wins, c1142). The
+// corner is Android's role geometry
+// (resolveThemedSurfaceCornerGeometry): 0 for a
+// rectangular shape, cornerSmall for badge,
+// cornerLarge for panel/viewport overlay,
+// cornerMedium otherwise. The s2063 gate keeps every
+// non-skeuomorph pack on its existing surface chrome.
+// iOS parameters: apply per surface, never to the
+// sheet/window hosting it; content, VoiceOver
+// grouping and any 44 pt interactive target inside
+// are the caller's and untouched by the decorative
+// hit-test-transparent overlay. UNVERIFIED-ON-APPLE.
+extension SkeuomorphBevelEnabledPolicy {
+    /// Android af6aef2a themed-surface arm verbatim:
+    /// `bevelRaised` caller verdict (default raised),
+    /// `drawRim = border == null`, `enabled`
+    /// forwarded.
+    static func themedSurfaceState(
+        bevelRaised: Bool = true,
+        hasResolvedBorder: Bool,
+        enabled: Bool,
+        highContrast: Bool = false,
+        controlBorderWidthPt: Double = 1
+    ) -> BevelState {
+        bevelState(
+            surface: .themedSurface,
+            raised: bevelRaised,
+            drawRim: !hasResolvedBorder,
+            enabled: enabled,
+            highContrast: highContrast,
+            controlBorderWidthPt:
+                controlBorderWidthPt)
+    }
+
+    /// Android resolveThemedSurfaceCornerGeometry
+    /// default arm in iOS points: rectangle 0, badge
+    /// cornerSmall, panel/viewport overlay
+    /// cornerLarge, else cornerMedium; non-finite or
+    /// negative pack corners sanitise to 0, never an
+    /// unbounded radius.
+    static func themedSurfaceCornerRadiusPt(
+        role: TonalSurfaceBorderSuppressionPolicy
+            .SurfaceRole,
+        isRectangular: Bool,
+        cornerSmallPt: Double,
+        cornerMediumPt: Double,
+        cornerLargePt: Double
+    ) -> Double {
+        if isRectangular { return 0 }
+        let corner: Double
+        switch role {
+        case .badge:
+            corner = cornerSmallPt
+        case .panel, .viewportOverlay:
+            corner = cornerLargePt
+        case .card, .tile:
+            corner = cornerMediumPt
+        }
+        return corner.isFinite ? max(corner, 0) : 0
+    }
+}
+
+extension View {
+    /// Adopt the skeuomorph bevel host on one themed
+    /// surface. Apply per surface, not to its host
+    /// sheet; off the skeuomorph pack this is a
+    /// no-op (s2063 gate).
+    func themedSurfaceBevelHost(
+        bevelRaised: Bool = true,
+        hasResolvedBorder: Bool,
+        enabled: Bool,
+        role: TonalSurfaceBorderSuppressionPolicy
+            .SurfaceRole = .card,
+        isRectangular: Bool = false,
+        cornerSmallPt: CGFloat,
+        cornerMediumPt: CGFloat,
+        cornerLargePt: CGFloat
+    ) -> some View {
+        skeuomorphBevelHost(
+            surface: .themedSurface,
+            raised: bevelRaised,
+            drawRim: !hasResolvedBorder,
+            enabled: enabled,
+            cornerRadius: CGFloat(
+                SkeuomorphBevelEnabledPolicy
+                    .themedSurfaceCornerRadiusPt(
+                        role: role,
+                        isRectangular: isRectangular,
+                        cornerSmallPt:
+                            Double(cornerSmallPt),
+                        cornerMediumPt:
+                            Double(cornerMediumPt),
+                        cornerLargePt:
+                            Double(cornerLargePt))))
+    }
+}

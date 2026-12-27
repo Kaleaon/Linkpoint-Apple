@@ -1317,3 +1317,75 @@ final class SkeuomorphBevelTextFieldWellS2066Tests:
                 isLight: true, cornerRadiusPt: 8))
     }
 }
+
+final class SkeuomorphBevelThemedSurfaceS2067Tests:
+    XCTestCase {
+    func testSurfaceRaisedRimOnlyWithoutBorder() {
+        let policy = SkeuomorphBevelEnabledPolicy.self
+        let rimless = policy.themedSurfaceState(
+            hasResolvedBorder: false, enabled: true)
+        XCTAssertEqual(rimless.surface, .themedSurface)
+        XCTAssertTrue(rimless.raised)
+        XCTAssertTrue(rimless.drawRim)
+        XCTAssertEqual(rimless.alphaScale, 1)
+        let bordered = policy.themedSurfaceState(
+            bevelRaised: false,
+            hasResolvedBorder: true, enabled: true)
+        XCTAssertFalse(bordered.raised)
+        XCTAssertFalse(bordered.drawRim)
+        let plan = policy.hostPlan(
+            layoutKey: "skeuomorph",
+            state: bordered, isLight: false,
+            cornerRadiusPt: 12)
+        XCTAssertEqual(plan?.drawsRim, false)
+        XCTAssertEqual(plan?.rimWidthPt, 0)
+        XCTAssertEqual(plan?.hitTestingEnabled, false)
+        XCTAssertEqual(plan?.voiceOverHidden, true)
+    }
+
+    func testSurfaceCornerByRole() {
+        let policy = SkeuomorphBevelEnabledPolicy.self
+        func corner(
+            _ role: TonalSurfaceBorderSuppressionPolicy
+                .SurfaceRole,
+            rectangular: Bool = false
+        ) -> Double {
+            policy.themedSurfaceCornerRadiusPt(
+                role: role,
+                isRectangular: rectangular,
+                cornerSmallPt: 4,
+                cornerMediumPt: 12,
+                cornerLargePt: 20)
+        }
+        XCTAssertEqual(corner(.badge), 4)
+        XCTAssertEqual(corner(.card), 12)
+        XCTAssertEqual(corner(.tile), 12)
+        XCTAssertEqual(corner(.panel), 20)
+        XCTAssertEqual(corner(.viewportOverlay), 20)
+        XCTAssertEqual(
+            corner(.card, rectangular: true), 0)
+        XCTAssertEqual(
+            policy.themedSurfaceCornerRadiusPt(
+                role: .card, isRectangular: false,
+                cornerSmallPt: 4,
+                cornerMediumPt: .infinity,
+                cornerLargePt: 20),
+            0)
+    }
+
+    func testDisabledAndHighContrast() {
+        let policy = SkeuomorphBevelEnabledPolicy.self
+        let disabled = policy.themedSurfaceState(
+            hasResolvedBorder: false, enabled: false)
+        XCTAssertEqual(disabled.alphaScale, 0.38)
+        let hc = policy.themedSurfaceState(
+            hasResolvedBorder: false, enabled: false,
+            highContrast: true,
+            controlBorderWidthPt: 1)
+        XCTAssertEqual(hc.alphaScale, 0)
+        XCTAssertEqual(hc.rimWidthPt, 2)
+        XCTAssertNil(policy.hostPlan(
+            layoutKey: "win95", state: hc,
+            isLight: true, cornerRadiusPt: 12))
+    }
+}
