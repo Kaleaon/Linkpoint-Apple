@@ -4207,3 +4207,66 @@ enum LiquidGlassChromeContrastPolicy {
                     minRatio: chrome))
     }
 }
+
+// MARK: - Capsule endcap inset (session 2039)
+
+/// Android 903839ef: inner content of a full-pill
+/// (999 radius) frosted capsule bar must clear the
+/// semicircular endcaps, or leading/trailing items
+/// clip into the arc. Only liquidGlass + orbitalHud
+/// use frosted capsule corners (Android
+/// usesFrostedCapsuleFloaterCorners); other glass
+/// chromes (frutigerAero/macAqua/bottomDock/pspXmb)
+/// keep their base padding untouched.
+enum CapsuleEndcapInsetPolicy {
+    static func usesFrostedCapsuleCorners(
+        navChrome: NavChrome
+    ) -> Bool {
+        navChrome == .liquidGlass
+            || navChrome == .orbitalHud
+    }
+
+    /// Minimum horizontal inset at vertical inset
+    /// `verticalPaddingPt` inside a capsule bar of
+    /// total height `barHeightPt`: radius
+    /// r = height/2, v clamped to 0...r, clearance
+    /// r - sqrt(v * (2r - v)) rounded up to whole
+    /// points. Non-positive or non-finite height
+    /// resolves 0; garbage vertical padding
+    /// sanitises to 0 (full-radius clearance).
+    static func endcapHorizontalInsetPt(
+        barHeightPt: Double,
+        verticalPaddingPt: Double = 0
+    ) -> Double {
+        guard barHeightPt.isFinite, barHeightPt > 0
+        else { return 0 }
+        let radius = barHeightPt / 2
+        let v = verticalPaddingPt.isFinite
+            ? min(max(verticalPaddingPt, 0), radius)
+            : 0
+        let span = (v * (2 * radius - v)).squareRoot()
+        return max(radius - span, 0).rounded(.up)
+    }
+
+    /// Row padding for a capsule bar: at least the
+    /// endcap clearance, never below the caller's
+    /// base padding. Non-capsule chromes return the
+    /// (sanitised) base unchanged.
+    static func barHorizontalPaddingPt(
+        navChrome: NavChrome,
+        basePaddingPt: Double,
+        barHeightPt: Double,
+        verticalPaddingPt: Double = 0
+    ) -> Double {
+        let base = basePaddingPt.isFinite
+            ? max(basePaddingPt, 0) : 0
+        guard usesFrostedCapsuleCorners(
+            navChrome: navChrome)
+        else { return base }
+        return max(
+            base,
+            endcapHorizontalInsetPt(
+                barHeightPt: barHeightPt,
+                verticalPaddingPt: verticalPaddingPt))
+    }
+}

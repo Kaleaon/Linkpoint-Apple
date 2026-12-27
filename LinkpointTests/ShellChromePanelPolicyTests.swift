@@ -282,3 +282,79 @@ final class ShellChromePanelPolicyTests: XCTestCase {
         XCTAssertNil(G.fromRouteName("nope"))
     }
 }
+
+// MARK: - Capsule endcap inset (session 2039)
+
+final class CapsuleEndcapInset2039Tests: XCTestCase {
+    private typealias Policy = CapsuleEndcapInsetPolicy
+
+    func testOnlyLiquidGlassAndOrbitalAreCapsule() {
+        XCTAssertTrue(Policy.usesFrostedCapsuleCorners(
+            navChrome: .liquidGlass))
+        XCTAssertTrue(Policy.usesFrostedCapsuleCorners(
+            navChrome: .orbitalHud))
+        // Glass, but not capsule-cornered.
+        for chrome in [NavChrome.frutigerAero, .macAqua,
+                       .bottomDock, .pspXmb, .win95Classic] {
+            XCTAssertFalse(
+                Policy.usesFrostedCapsuleCorners(
+                    navChrome: chrome), "\(chrome)")
+        }
+    }
+
+    func testEndcapInsetAndroidVectors() {
+        // v=0: full radius. v=2: r - sqrt(2(2r-2)) ceil.
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 48), 24)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 48, verticalPaddingPt: 2), 15)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 52), 26)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 60, verticalPaddingPt: 2), 20)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 64, verticalPaddingPt: 2), 21)
+        // At/past the centreline the arc is cleared.
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 56, verticalPaddingPt: 28), 0)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 56, verticalPaddingPt: 99), 0)
+    }
+
+    func testEndcapInsetGarbageSanitised() {
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 0), 0)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: -48), 0)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: .nan), 0)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 48, verticalPaddingPt: .nan), 24)
+        XCTAssertEqual(Policy.endcapHorizontalInsetPt(
+            barHeightPt: 48, verticalPaddingPt: -3), 24)
+    }
+
+    func testBarPaddingRouting() {
+        // Capsule: clearance wins over a small base,
+        // a larger base is never shrunk.
+        XCTAssertEqual(Policy.barHorizontalPaddingPt(
+            navChrome: .liquidGlass, basePaddingPt: 12,
+            barHeightPt: 48), 24)
+        XCTAssertEqual(Policy.barHorizontalPaddingPt(
+            navChrome: .orbitalHud, basePaddingPt: 30,
+            barHeightPt: 48), 30)
+        XCTAssertEqual(Policy.barHorizontalPaddingPt(
+            navChrome: .liquidGlass, basePaddingPt: 12,
+            barHeightPt: 48, verticalPaddingPt: 2), 15)
+        // Non-capsule packs retain base padding.
+        for chrome in [NavChrome.bottomDock, .macAqua,
+                       .win95Classic, .stargateCommand] {
+            XCTAssertEqual(Policy.barHorizontalPaddingPt(
+                navChrome: chrome, basePaddingPt: 12,
+                barHeightPt: 48), 12, "\(chrome)")
+        }
+        XCTAssertEqual(Policy.barHorizontalPaddingPt(
+            navChrome: .liquidGlass, basePaddingPt: .nan,
+            barHeightPt: 48), 24)
+    }
+}
