@@ -336,9 +336,16 @@ enum QuickPrefsMath {
         abs(hoverHeight) > hoverResetEpsilon
     }
 
-    /// Hover label: "Hover Height · +0.25 m" (V8, Locale.US "%+.2f m").
-    static func hoverLabel(_ value: Float) -> String {
-        String(format: "Hover Height · %+.2f m", locale: Locale(identifier: "en_US_POSIX"), value)
+    /// Hover label: "Hover Height · +0.25 m" (V8, "%+.2f m"
+    /// in the active UI locale since s2036; the editable
+    /// hover field stays en_US_POSIX via formatHoverInput).
+    static func hoverLabel(
+        _ value: Float, locale: Locale = .current
+    ) -> String {
+        let finite = value.isFinite ? value : 0
+        return String(
+            format: "Hover Height · %+.2f m", locale: locale, finite
+        )
     }
 
     /// Locale-grouped integer (Android LocaleFormatters
@@ -946,7 +953,7 @@ enum QuickPrefsMath {
                             renderingSettingsStore.setQuickPrefsHoverHeight(snapped, syncImmediately: false)
                         }
                     },
-                    formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0)) }
+                    formatValue: { AccessibleControlsDefaults.formatSignedMeters(Double($0), locale: locale) }
                 )
                 HStack(spacing: 8) {
                     Button {

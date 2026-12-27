@@ -179,9 +179,11 @@ struct WorldBottomEndState: Equatable {
     /// |hover| > 0.004. (The "Hover" word itself is the
     /// `hover_height_chip` string — value unverified, see
     /// LANDING-NOTE.md §8 pin H1.)
-    var hoverChipLabel: String {
+    func hoverChipLabel(locale: Locale = .current) -> String {
         if abs(localHoverHeight) > WorldCameraConstants.hoverDeadZoneMeters {
-            return String(format: "Hover %+.2fm", localHoverHeight)
+            return String(
+                format: "Hover %+.2fm", locale: locale, localHoverHeight
+            )
         }
         return "Hover"
     }
@@ -469,7 +471,7 @@ struct WorldBottomEndCluster: View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 6) {
                 ThemedHudChip(
-                    label: state.hoverChipLabel,
+                    label: state.hoverChipLabel(locale: locale),
                     active: state.hoverChipSelected,
                     selected: state.hoverChipSelected,
                     accessibilityId: "world_hover_chip",
@@ -514,12 +516,12 @@ struct WorldBottomEndCluster: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
                 #if canImport(UIKit)
-                    Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
+                    Text(QuickPrefsMath.hoverLabel(state.localHoverHeight, locale: locale))
                         .linkpointFont(.headline)
                         .foregroundStyle(foreground)
                         .linkpointHeading(.h2)
                 #else
-                    Text(String(format: "Hover Height · %+.2f m", state.localHoverHeight))
+                    Text(QuickPrefsMath.hoverLabel(state.localHoverHeight, locale: locale))
                         .linkpointFont(.headline)
                         .foregroundStyle(foreground)
                         .accessibilityAddTraits(.isHeader)
@@ -547,7 +549,7 @@ struct WorldBottomEndCluster: View {
                         commitHoverDraft()
                     }
                 },
-                formatValue: { AccessibleControlsDefaults.formatSignedMeters($0) }
+                formatValue: { AccessibleControlsDefaults.formatSignedMeters($0, locale: locale) }
             )
             .onAppear {
                 hoverDraftSync.syncFromState(state.localHoverHeight)

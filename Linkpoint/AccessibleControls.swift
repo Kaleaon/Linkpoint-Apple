@@ -414,9 +414,16 @@ enum AccessibleControlsDefaults {
         "\(saturatingRoundedInt(meters)) m"
     }
 
-    /// "+0.25 m" / "-0.10 m" (en-US, two decimals, signed) for hover height.
-    static func formatSignedMeters(_ meters: Double) -> String {
-        String(format: "%+.2f m", locale: Locale(identifier: "en_US"), meters)
+    /// "+0.25 m" / "-0.10 m" (two decimals, signed) for hover
+    /// height, in the active UI locale (session 2036, Android
+    /// 9de17795: appearance hover readouts follow the in-app
+    /// language, not the device default). Non-finite slider
+    /// values degrade to zero rather than printing NaN.
+    static func formatSignedMeters(
+        _ meters: Double, locale: Locale = .current
+    ) -> String {
+        let finite = meters.isFinite ? meters : 0
+        return String(format: "%+.2f m", locale: locale, finite)
     }
 
     /// Combines a control row's title and optional summary into a single

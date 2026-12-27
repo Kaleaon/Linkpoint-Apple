@@ -649,17 +649,19 @@ extension ShapeImportSliderDiff {
     /// (|m| < 0.016 -> 0, so neutral bytes 127/128 read
     /// +0.00 m, never -0.00/+0.02 m); formatting reuses
     /// AccessibleControlsDefaults.formatSignedMeters
-    /// (en-US %+0.2f m, the existing iOS hover format;
-    /// Android uses the device locale — disclosed).
+    /// (%+0.2f m in the active UI locale since s2036,
+    /// Android 9de17795 appearance-hover arm).
     /// Was percent for hover too (c949 owed note).
-    func formattedValue(isAfter: Bool) -> String {
+    func formattedValue(
+        isAfter: Bool, locale: Locale = .current
+    ) -> String {
         if spec.id == UnifiedShapeEditorPolicy.paramIdHover {
             let normalized = isAfter
                 ? afterNormalized : beforeNormalized
             let metres = -2.0 + normalized * 4.0
             return AccessibleControlsDefaults
                 .formatSignedMeters(
-                    abs(metres) < 0.016 ? 0 : metres
+                    abs(metres) < 0.016 ? 0 : metres, locale: locale
                 )
         }
         return "\(isAfter ? afterPercent : beforePercent)%"

@@ -1333,9 +1333,37 @@ final class DiagnosticsAndShellTests: XCTestCase {
         XCTAssertEqual(AccessibleControlsDefaults.formatInteger(1e30), "\(Int.max)")
         XCTAssertEqual(AccessibleControlsDefaults.formatWholeMeters(.nan), "0 m")
         XCTAssertEqual(AccessibleControlsDefaults.formatDecimal(0.5, places: 100), "0.500000000")
-        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.0), "+0.00 m")
-        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(0.25), "+0.25 m")
-        XCTAssertEqual(AccessibleControlsDefaults.formatSignedMeters(-0.15), "-0.15 m")
+        let enUS = Locale(identifier: "en_US")
+        let deDE = Locale(identifier: "de_DE")
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(0.0, locale: enUS), "+0.00 m"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(0.25, locale: enUS), "+0.25 m"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(-0.15, locale: enUS), "-0.15 m"
+        )
+        // s2036 (Android 9de17795): hover readouts follow the
+        // active UI locale's decimal separator.
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(0.25, locale: deDE), "+0,25 m"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(-0.15, locale: deDE), "-0,15 m"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(.nan, locale: enUS), "+0.00 m"
+        )
+        XCTAssertEqual(
+            AccessibleControlsDefaults.formatSignedMeters(.infinity, locale: deDE), "+0,00 m"
+        )
+        XCTAssertEqual(
+            QuickPrefsMath.hoverLabel(0.25, locale: enUS), "Hover Height \u{00B7} +0.25 m"
+        )
+        XCTAssertEqual(
+            QuickPrefsMath.hoverLabel(0.25, locale: deDE), "Hover Height \u{00B7} +0,25 m"
+        )
         XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: nil), "Reduce motion")
         XCTAssertEqual(AccessibleControlsDefaults.combineRowLabel(title: "Reduce motion", summary: ""), "Reduce motion")
         XCTAssertEqual(
