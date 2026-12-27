@@ -1051,3 +1051,48 @@ final class SkeuomorphBevelHostS2062Tests: XCTestCase {
             accuracy: 0.0001)
     }
 }
+
+/// Session 2063: bevel host gate pins -- only the
+/// skeuomorph tactile pack bevels; retro win95/winamp
+/// and every other/unknown key render unchanged.
+final class SkeuomorphBevelHostGateS2063Tests: XCTestCase {
+    private func state()
+        -> SkeuomorphBevelEnabledPolicy.BevelState {
+        SkeuomorphBevelEnabledPolicy.bevelState(
+            surface: .themedSurface, raised: true,
+            drawRim: true, enabled: true)
+    }
+
+    func testOnlySkeuomorphApplies() {
+        XCTAssertTrue(SkeuomorphBevelEnabledPolicy
+            .hostApplies(layoutKey: "skeuomorph"))
+        for key in ["win95", "winamp", "brutalist",
+                    "cyberpunk", "swiss"] {
+            XCTAssertFalse(SkeuomorphBevelEnabledPolicy
+                .hostApplies(layoutKey: key), "\(key)")
+        }
+    }
+
+    func testUnknownAndNilKeysDoNotApply() {
+        XCTAssertFalse(SkeuomorphBevelEnabledPolicy
+            .hostApplies(layoutKey: nil))
+        XCTAssertFalse(SkeuomorphBevelEnabledPolicy
+            .hostApplies(layoutKey: "not_a_pack"))
+        XCTAssertFalse(SkeuomorphBevelEnabledPolicy
+            .hostApplies(layoutKey: ""))
+    }
+
+    func testGatedPlanNilOffSkeuomorph() {
+        XCTAssertNil(SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "win95", state: state(),
+                isLight: true, cornerRadiusPt: 8))
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state(),
+                isLight: true, cornerRadiusPt: 8)
+        XCTAssertEqual(plan?.surface, .themedSurface)
+        XCTAssertEqual(plan?.rimWidthPt, 1)
+        XCTAssertEqual(plan?.cornerRadiusPt, 8)
+    }
+}

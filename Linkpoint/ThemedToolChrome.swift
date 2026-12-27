@@ -2049,6 +2049,39 @@ extension SkeuomorphBevelEnabledPolicy {
         let voiceOverHidden: Bool
     }
 
+    /// Session 2063: the bevel host applies only on
+    /// the skeuomorph tactile pack (Android
+    /// `usesSkeuomorphTactileBevel`, key-keyed bevel
+    /// surface on skeuomorph only; win95/winamp retro
+    /// bevel is a different family). The s2062
+    /// modifier drew the overlay unconditionally, so
+    /// any call-site adoption would have beveled
+    /// every pack; this gate is the prerequisite for
+    /// adopting at the five forwarding sites.
+    static func hostApplies(layoutKey: String?) -> Bool {
+        SurfaceChromePolicy
+            .usesSkeuomorphTactileBevel(
+                forLayoutKey: layoutKey)
+    }
+
+    /// Gated host plan: nil off the skeuomorph pack,
+    /// so hosts render their existing chrome
+    /// unchanged (border, fill, focus ring) and the
+    /// bevel never doubles another family's edge.
+    static func hostPlan(
+        layoutKey: String?,
+        state: BevelState,
+        isLight: Bool,
+        cornerRadiusPt: Double
+    ) -> HostPlan? {
+        guard hostApplies(layoutKey: layoutKey)
+        else { return nil }
+        return hostPlan(
+            state: state,
+            isLight: isLight,
+            cornerRadiusPt: cornerRadiusPt)
+    }
+
     static func hostPlan(
         state: BevelState,
         isLight: Bool,
@@ -2125,6 +2158,7 @@ private struct SkeuomorphBevelHostModifier: ViewModifier {
 
     @Environment(\.linkpointTheme) private var theme
 
+    @ViewBuilder
     func body(content: Content) -> some View {
         let state = SkeuomorphBevelEnabledPolicy
             .bevelState(
@@ -2135,15 +2169,19 @@ private struct SkeuomorphBevelHostModifier: ViewModifier {
                 highContrast: theme.highContrast,
                 controlBorderWidthPt:
                     Double(theme.controlBorderWidth))
-        let plan = SkeuomorphBevelEnabledPolicy
+        if let plan = SkeuomorphBevelEnabledPolicy
             .hostPlan(
+                layoutKey: theme.layout.key,
                 state: state,
                 isLight: theme.extra.isLight,
-                cornerRadiusPt: Double(cornerRadius))
-        content.overlay {
-            SkeuomorphBevelHostOverlay(
-                plan: plan,
-                rimColor: theme.scheme.outline.color)
+                cornerRadiusPt: Double(cornerRadius)) {
+            content.overlay {
+                SkeuomorphBevelHostOverlay(
+                    plan: plan,
+                    rimColor: theme.scheme.outline.color)
+            }
+        } else {
+            content
         }
     }
 }

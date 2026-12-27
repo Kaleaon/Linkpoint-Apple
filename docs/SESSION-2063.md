@@ -1,0 +1,3 @@
+# Session 2063 — bevel host skeuomorph gate
+
+The s2062 skeuomorphBevelHost modifier drew its overlay unconditionally, so adopting it at any of the five af6aef2a forwarding sites would have beveled every layout pack. SkeuomorphBevelEnabledPolicy.hostApplies(layoutKey:) now delegates to SurfaceChromePolicy.usesSkeuomorphTactileBevel (bevel surface on the skeuomorph pack only; win95/winamp retro bevel is a different family), hostPlan(layoutKey:...) returns nil off that pack, and the modifier passes content through unchanged there so existing border/fill/focus chrome is never doubled. XCTest x3 (skeuomorph only, unknown/nil keys, gated plan nil vs rim/corner pins). Call-site adoption at the actual five views is next, now safe. UNVERIFIED-ON-APPLE.
