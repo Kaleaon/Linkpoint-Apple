@@ -377,8 +377,8 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
     }
 
     func testPreviewCardBevelPlanOtherChromeCycle1139() {
-        for key in ["brutalist", "stargate", "cyberpunk",
-                    "compact", "unknown_pack"] {
+        for key in ["brutalist", "compact",
+                    "unknown_pack"] {
             let plan = LiveDesignPreviewCard
                 .previewCardBevelPlan(
                     layout: bevelLayout(
@@ -387,6 +387,25 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
                 )
             XCTAssertFalse(plan.appliesBevel, key)
             XCTAssertEqual(plan.shadowElevationPt, 0, key)
+        }
+    }
+
+    // Session 2057: stargate/cyberpunk preview
+    // elevation (Android AppearancePicker gate +
+    // resolveCardShadowElevation CHAMFER/ELEVATED 2;
+    // cyberpunk cornerMedium 0 still elevates).
+    func testPreviewCardElevationStargateCyberpunkS2057() {
+        for (key, corner) in [("stargate", CGFloat(6)),
+                              ("cyberpunk", CGFloat(0)),
+                              ("cyberpunk", CGFloat(16))] {
+            let plan = LiveDesignPreviewCard
+                .previewCardBevelPlan(
+                    layout: bevelLayout(
+                        key: key, cornerMedium: corner
+                    )
+                )
+            XCTAssertFalse(plan.appliesBevel, key)
+            XCTAssertEqual(plan.shadowElevationPt, 2, key)
         }
     }
 }

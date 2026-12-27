@@ -125,23 +125,35 @@ struct LiveDesignPreviewCard: View {
     }
 
     /// Mirror cycle 1139 bevel preview-card host plan
-    /// (Android 348f248f, policy s2054): only the
-    /// skeuomorph tactile preview chrome bevels
-    /// (raised, rimless, cornerMedium). Android gates
-    /// cardElevation to skeuomorph/stargate/cyberpunk
-    /// and the bevel card elevation is 2 when
-    /// non-sharp (cornerMedium > 0), else 0; this host
-    /// passes only the skeuomorph arm, so other
-    /// chromes keep no bevel and no shadow here
-    /// (stargate/cyberpunk elevation still owed).
+    /// (Android 348f248f, policy s2054), completed
+    /// s2057: only the skeuomorph tactile preview
+    /// chrome bevels (raised, rimless, cornerMedium).
+    /// Android AppearancePicker gates cardElevation
+    /// (tonal + shadow) to skeuomorph/stargate/
+    /// cyberpunk preview chromes, else 0; the value
+    /// is previewLook.cardElevation =
+    /// resolveCardShadowElevation: skeuomorph BEVEL
+    /// non-sharp 2 (sharp 0), cyberpunk/stargate
+    /// CHAMFER 2 under ShadowPolicy.ELEVATED (both
+    /// packs elevated; cyberpunk cornerMedium is 0
+    /// and still elevates -- chamfer ignores corner).
+    /// Other chromes keep no bevel and no shadow.
     static func previewCardBevelPlan(
         layout: LayoutPack
     ) -> SkeuomorphBevelEnabledPolicy.PreviewCardBevel {
         let chrome = SurfaceChromePolicy
             .previewCardChrome(forLayoutKey: layout.key)
-        let elevation: Double =
-            chrome == .skeuomorphTactile
-            && layout.cornerMedium > 0 ? 2 : 0
+        let elevated = SemanticLookPrimitivesPolicy
+            .shadowPolicy(forKey: layout.key) == .elevated
+        let elevation: Double
+        switch chrome {
+        case .skeuomorphTactile:
+            elevation = layout.cornerMedium > 0 ? 2 : 0
+        case .stargateCommand, .cyberpunkChamfer:
+            elevation = elevated ? 2 : 0
+        default:
+            elevation = 0
+        }
         return SkeuomorphBevelEnabledPolicy
             .previewCardBevel(
                 chrome: chrome,
