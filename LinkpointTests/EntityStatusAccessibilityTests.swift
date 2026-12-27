@@ -818,3 +818,18 @@ final class ThemedInlineCameraCaptureS2075Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1152: update-failed error adoption
+/// plan (error, no bottom action; assertive priority,
+/// retry stays a sibling button).
+final class ThemedInlineAppUpdateC1152Tests:
+    XCTestCase {
+    func testErrorNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

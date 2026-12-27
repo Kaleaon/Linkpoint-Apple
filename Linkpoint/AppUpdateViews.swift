@@ -244,7 +244,26 @@ struct UpdateSettingsView: View {
                     .accessibilityHint(L10n.Shell.Ui.hidesPromptsForThisRelease.key)
                     .accessibilityIdentifier("update_skip_button")
                 case .failed(let message, _):
-                    AccessibleStatusBanner(message, role: .error, font: .body)
+                    // Mirror cycle 1152: ThemedInline
+                    // adoption, update-failed error (c1151
+                    // spec). Error stays assertive via the
+                    // adoption plan, font .body passes
+                    // through (s2071 host font/colourblind
+                    // parity), no bottom action (Retry
+                    // stays a separate sibling below), no
+                    // banner identifier existed to preserve.
+                    let plan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: message,
+                        tone: plan.tone,
+                        announcementOverride:
+                            plan.announcementOverride,
+                        font: .body
+                    )
                     Button(L10n.Common.retry.key) {
                         controller.retry()
                     }
