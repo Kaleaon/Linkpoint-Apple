@@ -276,9 +276,27 @@ struct GesturesView: View {
         }
         if !commerceInventoryStore.hasUploadCapability {
             Section {
-                AccessibleStatusBanner(
-                    L10n.Shell.Gestures.createCapabilityMissing.localized(in: locale),
-                    role: .warning,
+                // Session 2096: ThemedInline
+                // adoption, gesture create-
+                // capability warning. Warning
+                // tone assertive override, no
+                // bottom action; incumbent
+                // .footnote kept explicit; no
+                // identifier existed; world-
+                // status sibling kept.
+                let createCapabilityPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.Gestures
+                        .createCapabilityMissing
+                        .localized(in: locale),
+                    tone: createCapabilityPlan.tone,
+                    announcementOverride:
+                        createCapabilityPlan
+                        .announcementOverride,
                     font: .footnote
                 )
             }

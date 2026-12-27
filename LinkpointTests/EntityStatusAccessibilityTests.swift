@@ -1453,3 +1453,21 @@ final class ThemedInlineGesturesSaveCapabilityC1166Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2096: gesture create-
+/// capability warning adoption plan
+/// (warning, assertive override, no
+/// bottom action).
+final class ThemedInlineGesturesCreateCapabilityS2096Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

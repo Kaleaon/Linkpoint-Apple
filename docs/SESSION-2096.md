@@ -1,0 +1,3 @@
+# Session 2096 (iOS)
+
+CI bf1dda29 SwiftFormat/SwiftLint and Detect queued, ShellCheck failure, Detect success (standing class). Android 3de93dd8..b1f39518 ahead2 lint plurals in strings_settings/strings_world (all locales), no iOS banner contract. ThemedInline adoption, one census site: the gesture create-capability warning in GesturesSheet migrates via adoptionPlan for .warning with no bottom action. Warning tone with assertive override preserved; incumbent .footnote kept explicit (host default is .subheadline); no identifier existed; world-status site remains. Census: 67 AccessibleStatusBanner sites remain in 16 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
