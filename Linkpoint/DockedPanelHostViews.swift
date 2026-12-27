@@ -200,9 +200,28 @@ struct DockedNoticesPanelHost: View {
                     )
                     .accessibilityIdentifier("docked_notices_offline_banner")
                 } else if let status = socialChatStore.globalNoticeStatus {
-                    AccessibleStatusBanner(
-                        status.message,
-                        role: status.isError ? .error : .status
+                    // Session 2090: ThemedInline
+                    // adoption, docked global-notice
+                    // status (last DockedPanelHostViews
+                    // site). Dynamic role: status maps
+                    // to neutral polite, error stays
+                    // assertive, no bottom action;
+                    // incumbent default font .footnote
+                    // made explicit (host default is
+                    // .subheadline); identifier kept.
+                    let noticePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: status.isError
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: status.message,
+                        tone: noticePlan.tone,
+                        announcementOverride:
+                            noticePlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("docked_notices_status_banner")
                 }

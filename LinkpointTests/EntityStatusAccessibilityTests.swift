@@ -1281,3 +1281,25 @@ final class ThemedInlineDockedOfflineC1162Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2090: docked global-notice adoption
+/// plans (status -> neutral polite, error
+/// assertive, no bottom action; identifier stays
+/// on the host).
+final class ThemedInlineDockedNoticeS2090Tests:
+    XCTestCase {
+    func testStatusAndErrorPlans() {
+        let status = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(status.tone, .neutral)
+        XCTAssertEqual(status.priority, .polite)
+        XCTAssertNil(status.announcementOverride)
+        let error = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(error.tone, .error)
+        XCTAssertEqual(error.priority, .assertive)
+        XCTAssertFalse(error.hasBottomAction)
+    }
+}
