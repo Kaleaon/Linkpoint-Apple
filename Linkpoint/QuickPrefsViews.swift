@@ -341,9 +341,69 @@ enum QuickPrefsMath {
         String(format: "Hover Height · %+.2f m", locale: Locale(identifier: "en_US_POSIX"), value)
     }
 
-    /// Draw-distance display: rounded metres, "129 m" (V17).
-    static func drawDistanceLabel(_ metres: Float) -> String {
-        "\(Int(metres.rounded())) m"
+    /// Locale-grouped integer (Android LocaleFormatters
+    /// .formatInteger, eaa345cd): "2,000" en_US, "2.000"
+    /// de_DE. Slider readouts take the active UI locale;
+    /// editable bound-number fields stay en_US_POSIX so
+    /// typed values remain parseable (formatHoverInput).
+    static func groupedInteger(_ value: Int, locale: Locale) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = locale
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 0
+        return formatter.string(from: NSNumber(value: value))
+            ?? String(value)
+    }
+
+    /// Multiplier readout (Android formatMultiplier):
+    /// "1.50x" en_US, "1,50x" de_DE. Non-finite slider
+    /// values degrade to zero rather than printing NaN.
+    static func multiplierLabel(_ value: Double, locale: Locale) -> String {
+        let finite = value.isFinite ? value : 0
+        return String(format: "%.2fx", locale: locale, finite)
+    }
+
+    /// Multiplier range readout: "0.5-4.0x" with the
+    /// locale decimal separator (en dash in output).
+    static func multiplierRangeLabel(
+        _ minValue: Double, _ maxValue: Double, locale: Locale
+    ) -> String {
+        let low = minValue.isFinite ? minValue : 0
+        let high = maxValue.isFinite ? maxValue : 0
+        let lowText = String(format: "%.1f", locale: locale, low)
+        let highText = String(format: "%.1fx", locale: locale, high)
+        return lowText + "\u{2013}" + highText
+    }
+
+    /// Percent readout from a fraction, grouped integer
+    /// percent (Android physics-percent form): 0.72 ->
+    /// "72%", 12.5 -> "1,250%" en_US.
+    static func percentLabel(_ fraction: Double, locale: Locale) -> String {
+        let finite = fraction.isFinite ? fraction : 0
+        let percent = Int((finite * 100).rounded())
+        return groupedInteger(percent, locale: locale) + "%"
+    }
+
+    /// Draw-distance display: rounded metres, grouped,
+    /// "129 m" (V17; locale-aware since s2035).
+    static func drawDistanceLabel(
+        _ metres: Float, locale: Locale = .current
+    ) -> String {
+        let finite = metres.isFinite ? metres : 0
+        let rounded = Int(finite.rounded())
+        return groupedInteger(rounded, locale: locale) + " m"
+    }
+
+    /// Draw-distance range readout: "64-256 m" (en dash).
+    static func drawDistanceRangeLabel(
+        _ minMetres: Float, _ maxMetres: Float, locale: Locale
+    ) -> String {
+        let low = drawDistanceLabel(minMetres, locale: locale)
+        let high = drawDistanceLabel(maxMetres, locale: locale)
+        let lowValue = String(low.dropLast(2))
+        return lowValue + "\u{2013}" + high
     }
 
     /// Quantise a complexity slider value to 5,000-ARC steps (V18).
@@ -353,9 +413,23 @@ enum QuickPrefsMath {
         return Int(steps) * complexityStep
     }
 
-    /// Complexity display: "120k ARC" (V18).
-    static func complexityLabel(_ arc: Int) -> String {
-        "\(Int((Float(arc) / 1_000).rounded()))k ARC"
+    /// Complexity display: "120k ARC" (V18), grouped
+    /// thousands-of-ARC in the active locale (s2035).
+    static func complexityLabel(
+        _ arc: Int, locale: Locale = .current
+    ) -> String {
+        let thousands = Int((Float(arc) / 1_000).rounded())
+        return groupedInteger(thousands, locale: locale) + "k ARC"
+    }
+
+    /// Complexity range readout: "20k-350k ARC" (en dash).
+    static func complexityRangeLabel(
+        _ minArc: Int, _ maxArc: Int, locale: Locale
+    ) -> String {
+        let low = complexityLabel(minArc, locale: locale)
+        let high = complexityLabel(maxArc, locale: locale)
+        let lowValue = String(low.dropLast(4))
+        return lowValue + "\u{2013}" + high
     }
 }
 
@@ -1025,7 +1099,7 @@ enum QuickPrefsMath {
                                 gyroPrefs.save()
                             }
                         },
-                        formatValue: { String(format: "%.2fx", $0) }
+                        formatValue: { QuickPrefsMath.multiplierLabel(Double($0), locale: locale) }
                     )
                 }
             }
@@ -1095,7 +1169,7 @@ enum QuickPrefsMath {
                     ),
                     range: Float(plan.scaleRange.lowerBound) ... Float(plan.scaleRange.upperBound),
                     accessibilityIdentifier: "quick_prefs_hud_scale_slider",
-                    formatValue: { "\(Int((Double($0) * 100).rounded()))%" }
+                    formatValue: { QuickPrefsMath.percentLabel(Double($0), locale: locale) }
                 )
 
                 AccessibleLabeledSlider(
@@ -1110,7 +1184,7 @@ enum QuickPrefsMath {
                     ),
                     range: Float(plan.paddingRange.lowerBound) ... Float(plan.paddingRange.upperBound),
                     accessibilityIdentifier: "quick_prefs_hud_horizontal_padding_slider",
-                    formatValue: { "\(Int((Double($0) * 100).rounded()))%" }
+                    formatValue: { QuickPrefsMath.percentLabel(Double($0), locale: locale) }
                 )
                 hudVisibilityControls
             }
@@ -1274,7 +1348,7 @@ enum QuickPrefsMath {
                             renderingSettingsStore.setDrawDistance(Int(drawDistanceDraft.rounded()))
                         }
                     },
-                    formatValue: { QuickPrefsMath.drawDistanceLabel($0) }
+                    formatValue: { QuickPrefsMath.drawDistanceLabel($0, locale: locale) }
                 )
                 AccessibleLabeledSlider(
                     label: L10n.Shell.QuickPrefs.maxAvatarComplexity.localized(in: locale),
@@ -1289,7 +1363,7 @@ enum QuickPrefsMath {
                             renderingSettingsStore.setQuickPrefsMaxAvatarComplexity(quantised)
                         }
                     },
-                    formatValue: { QuickPrefsMath.complexityLabel(Int($0)) }
+                    formatValue: { QuickPrefsMath.complexityLabel(Int($0), locale: locale) }
                 )
                 AccessibleSwitchRow(
                     title: AlwaysShowFriendsLabels

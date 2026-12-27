@@ -623,3 +623,46 @@ final class AlwaysShowFriends1801Tests: XCTestCase {
         )
     }
 }
+
+final class QuickPrefsLocaleFormatter2035Tests: XCTestCase {
+    private let us = Locale(identifier: "en_US")
+    private let de = Locale(identifier: "de_DE")
+
+    func testMultiplierUsesSuppliedLocale() {
+        // Android sliderFormattersUseSuppliedLocale vectors.
+        XCTAssertEqual(QuickPrefsMath.multiplierLabel(1.5, locale: us), "1.50x")
+        XCTAssertEqual(QuickPrefsMath.multiplierLabel(1.5, locale: de), "1,50x")
+        XCTAssertEqual(
+            QuickPrefsMath.multiplierRangeLabel(0.5, 4.0, locale: us),
+            "0.5\u{2013}4.0x")
+        XCTAssertEqual(
+            QuickPrefsMath.multiplierRangeLabel(0.5, 4.0, locale: de),
+            "0,5\u{2013}4,0x")
+        XCTAssertEqual(QuickPrefsMath.multiplierLabel(.nan, locale: us), "0.00x")
+    }
+
+    func testGroupedIntegerUsesSuppliedLocale() {
+        XCTAssertEqual(QuickPrefsMath.groupedInteger(2_000, locale: us), "2,000")
+        XCTAssertEqual(QuickPrefsMath.groupedInteger(2_000, locale: de), "2.000")
+        XCTAssertEqual(QuickPrefsMath.groupedInteger(128, locale: de), "128")
+    }
+
+    func testDrawAndComplexityLabelsUseSuppliedLocale() {
+        XCTAssertEqual(QuickPrefsMath.drawDistanceLabel(128, locale: us), "128 m")
+        XCTAssertEqual(
+            QuickPrefsMath.drawDistanceRangeLabel(64, 256, locale: de),
+            "64\u{2013}256 m")
+        XCTAssertEqual(
+            QuickPrefsMath.complexityLabel(120_000, locale: us), "120k ARC")
+        XCTAssertEqual(
+            QuickPrefsMath.complexityRangeLabel(20_000, 350_000, locale: us),
+            "20k\u{2013}350k ARC")
+    }
+
+    func testPercentLabelGroupsAndSanitises() {
+        XCTAssertEqual(QuickPrefsMath.percentLabel(0.72, locale: us), "72%")
+        XCTAssertEqual(QuickPrefsMath.percentLabel(12.5, locale: us), "1,250%")
+        XCTAssertEqual(QuickPrefsMath.percentLabel(12.5, locale: de), "1.250%")
+        XCTAssertEqual(QuickPrefsMath.percentLabel(.infinity, locale: us), "0%")
+    }
+}
