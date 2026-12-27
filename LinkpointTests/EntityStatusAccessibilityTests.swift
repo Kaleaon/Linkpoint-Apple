@@ -1003,3 +1003,18 @@ final class ThemedInlineCrashSendNoticeS2081Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1156: crash-report launch-failed
+/// adoption plan (error, assertive, no bottom
+/// action; Copy / Not now stay siblings).
+final class ThemedInlineCrashLaunchFailedC1156Tests:
+    XCTestCase {
+    func testErrorPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

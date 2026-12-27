@@ -714,9 +714,31 @@ extension GitHubIssuePayload: Identifiable {
                         }
                     }
                     if launchFailed {
-                        AccessibleStatusBanner(
-                            L10n.Shell.Crash.couldnTOpenGithubThe.localized(in: locale),
-                            role: .error
+                        // Mirror cycle 1156: ThemedInline
+                        // adoption, crash-report
+                        // launch-failed error (last of
+                        // the CrashReport trio, one per
+                        // slice). Error stays assertive
+                        // via the adoption plan, no
+                        // bottom action (Copy / Not now
+                        // stay siblings above);
+                        // incumbent default font
+                        // .footnote made explicit (host
+                        // default is .subheadline); no
+                        // banner identifier existed.
+                        let launchFailedPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message:
+                                L10n.Shell.Crash.couldnTOpenGithubThe.localized(in: locale),
+                            tone: launchFailedPlan.tone,
+                            announcementOverride:
+                                launchFailedPlan
+                                .announcementOverride,
+                            font: .footnote
                         )
                     }
                 }
