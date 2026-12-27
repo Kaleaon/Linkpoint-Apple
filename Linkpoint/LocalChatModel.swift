@@ -932,3 +932,101 @@ public enum TranscriptLayoutPolicy {
         (hasHeader ? 1 : 0) + (hasFooter ? 1 : 0)
     }
 }
+
+// MARK: - Chat display preferences (mirror cycle 1126)
+
+/// Android 22a15154: independent chat font size and timestamp
+/// preferences. iOS had no chat font-size or timestamp-visibility
+/// preference at all (search: chatFontSize/showTimestamps 0).
+/// iOS parameters: the scale multiplies the transcript point
+/// size and composes with Dynamic Type / large-type settings
+/// (never replaces them); timestamps render in the Environment
+/// locale the host passes in. Settings host wiring (picker +
+/// toggles + persistence under the Android keys) is owed with
+/// the settings section; this policy pins the contract.
+public enum ChatFontSize: String, CaseIterable, Sendable {
+    case small
+    case medium
+    case large
+    case huge
+
+    /// Multiplicative scale over the base transcript size.
+    public var scale: Double {
+        switch self {
+        case .small: return 0.85
+        case .medium: return 1.0
+        case .large: return 1.15
+        case .huge: return 1.30
+        }
+    }
+
+    /// Persisted key, identical to Android storageKey.
+    public var storageKey: String { rawValue }
+
+    /// Unknown/blank keys fall back to medium (Android fromKey).
+    public static func fromKey(_ raw: String?) -> ChatFontSize {
+        let key = (raw ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return ChatFontSize(rawValue: key) ?? .medium
+    }
+}
+
+/// Snapshot of the three independent chat display preferences.
+public struct ChatDisplayPrefs: Equatable, Sendable {
+    public var chatFontSize: ChatFontSize
+    public var showChatTimestamps: Bool
+    public var showChatTimestampSeconds: Bool
+
+    public init(
+        chatFontSize: ChatFontSize = .medium,
+        showChatTimestamps: Bool = true,
+        showChatTimestampSeconds: Bool = false
+    ) {
+        self.chatFontSize = chatFontSize
+        self.showChatTimestamps = showChatTimestamps
+        self.showChatTimestampSeconds = showChatTimestampSeconds
+    }
+
+    /// Android preference keys, for the owed settings host.
+    public static let fontSizeKey = "chat_font_size"
+    public static let showTimestampsKey = "show_chat_timestamps"
+    public static let showTimestampSecondsKey =
+        "show_chat_timestamp_seconds"
+}
+
+public enum ChatDisplayPrefsPolicy {
+    /// Base point size scaled by the chat font-size preference.
+    /// Medium is identity; non-finite/negative bases floor to 0
+    /// so a garbage host value cannot produce a negative size.
+    public static func scaledPointSize(
+        basePt: Double, fontSize: ChatFontSize
+    ) -> Double {
+        guard basePt.isFinite, basePt > 0 else { return 0 }
+        return basePt * fontSize.scale
+    }
+
+    /// Chat timestamp text, or nil when timestamps are hidden.
+    /// Seconds on -> medium time style, off -> short, matching
+    /// Android formatChatTimestamp; locale/time zone are the
+    /// host's Environment values, never the device default
+    /// behind the in-app language's back.
+    public static func timestampText(
+        timestampMs: Int64,
+        prefs: ChatDisplayPrefs,
+        locale: Locale,
+        timeZone: TimeZone = .current
+    ) -> String? {
+        guard prefs.showChatTimestamps else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = prefs.showChatTimestampSeconds
+            ? .medium : .short
+        let date = Date(
+            timeIntervalSince1970: TimeInterval(timestampMs) / 1000
+        )
+        return formatter.string(from: date)
+    }
+}

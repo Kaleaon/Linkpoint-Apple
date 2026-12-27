@@ -3896,3 +3896,88 @@ final class GestureWaitSecondsFormatterTests: XCTestCase {
         XCTAssertNil(GestureWaitSecondsFormatter.parse("inf", locale: enUS))
     }
 }
+
+// MARK: - Chat display preferences (mirror cycle 1126)
+
+final class ChatDisplayPrefsPolicyTests: XCTestCase {
+    func testFontSizeScalesAndKeysMatchAndroid() {
+        XCTAssertEqual(ChatFontSize.small.scale, 0.85, accuracy: 1e-9)
+        XCTAssertEqual(ChatFontSize.medium.scale, 1.0, accuracy: 1e-9)
+        XCTAssertEqual(ChatFontSize.large.scale, 1.15, accuracy: 1e-9)
+        XCTAssertEqual(ChatFontSize.huge.scale, 1.30, accuracy: 1e-9)
+        XCTAssertEqual(ChatFontSize.fromKey("small"), .small)
+        XCTAssertEqual(ChatFontSize.fromKey(" HUGE "), .huge)
+        XCTAssertEqual(ChatFontSize.fromKey("bogus"), .medium)
+        XCTAssertEqual(ChatFontSize.fromKey(nil), .medium)
+        XCTAssertEqual(ChatDisplayPrefs.fontSizeKey, "chat_font_size")
+        XCTAssertEqual(
+            ChatDisplayPrefs.showTimestampsKey, "show_chat_timestamps"
+        )
+        XCTAssertEqual(
+            ChatDisplayPrefs.showTimestampSecondsKey,
+            "show_chat_timestamp_seconds"
+        )
+    }
+
+    func testScaledPointSize() {
+        // Android vector: 14pt base, medium identity, small 0.85x.
+        XCTAssertEqual(
+            ChatDisplayPrefsPolicy.scaledPointSize(
+                basePt: 14, fontSize: .medium
+            ), 14, accuracy: 1e-9
+        )
+        XCTAssertEqual(
+            ChatDisplayPrefsPolicy.scaledPointSize(
+                basePt: 14, fontSize: .small
+            ), 14 * 0.85, accuracy: 1e-9
+        )
+        XCTAssertEqual(
+            ChatDisplayPrefsPolicy.scaledPointSize(
+                basePt: 14, fontSize: .huge
+            ), 14 * 1.30, accuracy: 1e-9
+        )
+        XCTAssertEqual(
+            ChatDisplayPrefsPolicy.scaledPointSize(
+                basePt: .nan, fontSize: .large
+            ), 0
+        )
+        XCTAssertEqual(
+            ChatDisplayPrefsPolicy.scaledPointSize(
+                basePt: -5, fontSize: .large
+            ), 0
+        )
+    }
+
+    func testTimestampVisibilityAndSeconds() {
+        // Android vector: 2026-01-15 14:22:08 UTC, en_GB.
+        let ms: Int64 = 1_768_486_928_000
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let gb = Locale(identifier: "en_GB")
+        XCTAssertNil(ChatDisplayPrefsPolicy.timestampText(
+            timestampMs: ms,
+            prefs: ChatDisplayPrefs(
+                showChatTimestamps: false,
+                showChatTimestampSeconds: true
+            ),
+            locale: gb, timeZone: utc
+        ))
+        let short = ChatDisplayPrefsPolicy.timestampText(
+            timestampMs: ms, prefs: ChatDisplayPrefs(),
+            locale: gb, timeZone: utc
+        )
+        XCTAssertEqual(short, "14:22")
+        let medium = ChatDisplayPrefsPolicy.timestampText(
+            timestampMs: ms,
+            prefs: ChatDisplayPrefs(showChatTimestampSeconds: true),
+            locale: gb, timeZone: utc
+        )
+        XCTAssertEqual(medium, "14:22:08")
+    }
+
+    func testDefaultsMatchAndroid() {
+        let prefs = ChatDisplayPrefs()
+        XCTAssertEqual(prefs.chatFontSize, .medium)
+        XCTAssertTrue(prefs.showChatTimestamps)
+        XCTAssertFalse(prefs.showChatTimestampSeconds)
+    }
+}
