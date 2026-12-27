@@ -950,3 +950,20 @@ final class ThemedInlineUpdateAvailableS2079Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2080: up-to-date notice adoption plan
+/// (status -> neutral, never positive, polite,
+/// no override, no bottom action).
+final class ThemedInlineUpToDateS2080Tests:
+    XCTestCase {
+    func testStatusPlanIsNeutralPolite() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

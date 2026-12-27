@@ -1,0 +1,3 @@
+# Session 2080
+
+ThemedInline adoption, one census site: the up-to-date notice in AppUpdateViews (last AccessibleStatusBanner in that file) migrates via adoptionPlan for .status with no bottom action. Status maps to neutral, never positive, per the adoption table -- polite with no announcement override; incumbent default font .footnote made explicit (host default is .subheadline); settings_up_to_date identifier preserved. Android unchanged at 818a7533, no iOS banner contract. CI 2547210f: failure across CI gate/lint/format/guardrails/visionOS/iphoneos/simulator/macOS/ShellCheck, Detect success x2, Appetize skipped (standing class). XCTest x1. UNVERIFIED-ON-APPLE.

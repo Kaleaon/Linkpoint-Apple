@@ -318,9 +318,32 @@ struct UpdateSettingsView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityIdentifier("update_cancel_check_button")
                     } else if case .upToDate(let version) = controller.state {
-                        AccessibleStatusBanner(
-                            "You're on the latest version — \(version)",
-                            role: .status
+                        // Session 2080: ThemedInline
+                        // adoption, up-to-date notice
+                        // (last AccessibleStatusBanner
+                        // in this file). Status maps to
+                        // neutral, never positive, per
+                        // the adoption table -- polite
+                        // with no announcement override,
+                        // no bottom action. Incumbent
+                        // default font .footnote made
+                        // explicit (host default is
+                        // .subheadline); the
+                        // settings_up_to_date identifier
+                        // below is preserved.
+                        let upToDatePlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message:
+                                "You're on the latest version — \(version)",
+                            tone: upToDatePlan.tone,
+                            announcementOverride:
+                                upToDatePlan
+                                .announcementOverride,
+                            font: .footnote
                         )
                         .accessibilityIdentifier("settings_up_to_date")
                     }
