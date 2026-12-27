@@ -722,3 +722,19 @@ final class ThemedInlineColourblindS2071Tests:
             onVariant)
     }
 }
+
+/// Mirror cycle 1149: upload parse-error adoption
+/// plan (error, no bottom action -- unlike the
+/// s2070 picker retry, a parse error offers none).
+final class ThemedInlineParseErrorC1149Tests:
+    XCTestCase {
+    func testErrorNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

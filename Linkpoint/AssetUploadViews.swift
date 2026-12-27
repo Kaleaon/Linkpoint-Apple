@@ -295,8 +295,30 @@ struct AssetUploadView: View {
                         )
                     }
                     if let selectedItem, let validationError = selectedItem.validationError {
-                        AccessibleStatusBanner(validationError, role: .error, font: .body)
-                            .accessibilityIdentifier("upload_parse_error")
+                        // Mirror cycle 1149: third ThemedInline
+                        // adoption, one AssetUpload site only.
+                        // Font/colourblind settled in s2071
+                        // (host font param + preset accent), so
+                        // .body passes through and neither
+                        // regresses; error stays assertive via
+                        // the adoption plan, no bottom action
+                        // (parse error has no retry), and the
+                        // identifier is preserved. The other
+                        // three upload banners stay incumbent.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: validationError,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
+                            font: .body
+                        )
+                        .accessibilityIdentifier(
+                            "upload_parse_error")
                     } else if let selectedItem, let unsupportedFormat = selectedItem.unsupportedFormatMessage {
                         AccessibleStatusBanner(unsupportedFormat, role: .error, font: .body)
                             .accessibilityIdentifier("upload_format_error")
@@ -311,7 +333,7 @@ struct AssetUploadView: View {
                         // host, so neither regresses.
                         // Error stays assertive via the
                         // adoption plan; identifier kept.
-                        // The other four upload banners
+                        // The other three upload banners
                         // stay on AccessibleStatusBanner.
                         let plan =
                             ThemedInlineStatusBannerPolicy
