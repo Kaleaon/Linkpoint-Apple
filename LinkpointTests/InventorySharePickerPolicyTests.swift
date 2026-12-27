@@ -158,4 +158,134 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         XCTAssertTrue(searchFolder.isGlobalSearch)
         XCTAssertEqual(searchFolder.folders, [notes])
     }
+
+    // Session 2047: inventory picker fetch state (Android
+    // dbf052c3 InventoryPickerFetchStateTest vectors).
+
+    @MainActor
+    func testPickerFetchTracksLoadingAndClearsErrorOnSuccess() async {
+        let state = InventoryPickerFetchState()
+        var loadingDuringFetch = false
+        let succeeded = try? await state.runFetch {
+            loadingDuringFetch = state.isLoading
+        }
+        XCTAssertEqual(succeeded, true)
+        XCTAssertTrue(loadingDuringFetch)
+        XCTAssertFalse(state.isLoading)
+        XCTAssertNil(state.errorMessageKey)
+    }
+
+    @MainActor
+    func testPickerFetchMapsErrorsToKeysWithoutRawDetails() async {
+        let state = InventoryPickerFetchState()
+        func failure(_ message: String) -> NSError {
+            NSError(
+                domain: "PickerFetchTest",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            )
+        }
+        let secret = "https://cap.example/11111111-2222-3333"
+        var succeeded = try? await state.runFetch {
+            throw failure("internal failure \(secret)")
+        }
+        XCTAssertEqual(succeeded, false)
+        XCTAssertFalse(state.isLoading)
+        XCTAssertEqual(
+            state.errorMessageKey,
+            "inventory_share_picker_folder_load_failed"
+        )
+        succeeded = try? await state.runFetch {
+            throw failure("HTTP 503 \(secret)")
+        }
+        XCTAssertEqual(succeeded, false)
+        XCTAssertEqual(
+            state.errorMessageKey,
+            "core_error_server_request_failed"
+        )
+        succeeded = try? await state.runFetch {
+            throw failure("Unable to resolve host sim.example")
+        }
+        XCTAssertEqual(succeeded, false)
+        XCTAssertEqual(state.errorMessageKey, "core_error_offline")
+        // Typed URLError arm: host failures classify offline,
+        // never by raw text.
+        succeeded = try? await state.runFetch {
+            throw URLError(.cannotFindHost)
+        }
+        XCTAssertEqual(succeeded, false)
+        XCTAssertEqual(state.errorMessageKey, "core_error_offline")
+    }
+
+    @MainActor
+    func testPickerFetchRethrowsCancellationAndResetsLoading() async {
+        let state = InventoryPickerFetchState()
+        do {
+            _ = try await state.runFetch {
+                throw CancellationError()
+            }
+            XCTFail("cancellation must propagate")
+        } catch is CancellationError {
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+        XCTAssertFalse(state.isLoading)
+        XCTAssertNil(state.errorMessageKey)
+        do {
+            _ = try await state.runFetch {
+                throw URLError(.cancelled)
+            }
+            XCTFail("URLError cancellation must propagate")
+        } catch let error as URLError {
+            XCTAssertEqual(error.code, .cancelled)
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+        XCTAssertFalse(state.isLoading)
+        XCTAssertNil(state.errorMessageKey)
+    }
+
+    @MainActor
+    func testPickerFetchRetryConsumeAndClearHelpers() async {
+        let state = InventoryPickerFetchState()
+        XCTAssertFalse(state.consumeManualRefresh())
+        _ = try? await state.runFetch {
+            throw URLError(.cannotConnectToHost)
+        }
+        XCTAssertNotNil(state.errorMessageKey)
+        // Banner: visible + not loading shows, retry offered;
+        // hidden or handler-less variants follow Android.
+        XCTAssertEqual(
+            state.errorBanner(),
+            InventoryPickerFetchErrorBanner(
+                messageKey: "core_error_offline",
+                showsRetry: true
+            )
+        )
+        XCTAssertNil(state.errorBanner(visible: false))
+        XCTAssertEqual(
+            state.errorBanner(hasRetryHandler: false)?.showsRetry,
+            false
+        )
+        state.retry()
+        XCTAssertNil(state.errorMessageKey)
+        XCTAssertNil(state.errorBanner())
+        XCTAssertEqual(state.retryNonce, 1)
+        XCTAssertTrue(state.consumeManualRefresh())
+        XCTAssertFalse(state.consumeManualRefresh())
+        _ = try? await state.runFetch {
+            throw URLError(.timedOut)
+        }
+        XCTAssertEqual(state.errorMessageKey, "core_error_timeout")
+        state.clearError()
+        XCTAssertNil(state.errorMessageKey)
+        XCTAssertEqual(state.retryNonce, 1)
+        _ = try? await state.runFetch {
+            throw URLError(.timedOut)
+        }
+        state.clearAll()
+        XCTAssertFalse(state.isLoading)
+        XCTAssertNil(state.errorMessageKey)
+        XCTAssertEqual(state.retryNonce, 1)
+    }
 }

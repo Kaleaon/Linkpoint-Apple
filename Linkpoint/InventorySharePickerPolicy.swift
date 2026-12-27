@@ -255,3 +255,128 @@ enum InventorySharePickerPolicy {
         return lhs.id.uuidString < rhs.id.uuidString
     }
 }
+
+// MARK: - Session 2047: inventory picker fetch state
+
+// Android dbf052c3 extracted a shared fetch-state holder for
+// inventory pickers (single- and multi-folder): loading flag,
+// localized error copy mapped through toUserFacingError with
+// inventory_share_picker_folder_load_failed as the default
+// fallback, and a monotonic retry nonce, always propagating
+// cancellation. iOS had no counterpart (search 0); the error
+// classifier already exists (LocalizedMessage.swift), so this
+// is the state holder plus the error-banner verdict, in iOS
+// parameters: a main-actor reference type the sheet owns for
+// its scope (switching personal/Library root or asset type
+// makes a fresh holder, as Android remember(keys) does), and
+// catalog keys instead of resolved strings -- the host
+// resolves errorMessageKey through the catalog (the fallback
+// key still needs its catalog entry) and renders the banner
+// with a 44pt retry control. Raw error text (capability URLs,
+// status codes, host names) never reaches the state: only the
+// classified key is stored.
+
+/// What the picker error banner shows, when it shows.
+struct InventoryPickerFetchErrorBanner: Equatable {
+    let messageKey: String
+    let showsRetry: Bool
+}
+
+@MainActor
+final class InventoryPickerFetchState {
+    /// Android default fallback
+    /// `R.string.inventory_share_picker_folder_load_failed`.
+    static let defaultFallbackKey =
+        "inventory_share_picker_folder_load_failed"
+
+    private(set) var isLoading = false
+    private(set) var errorMessageKey: String?
+    private(set) var retryNonce = 0
+    private var handledRetryNonce = 0
+
+    /// True when `retry()` has fired since the previous call;
+    /// marks the current nonce handled. Android
+    /// `consumeManualRefresh()`.
+    func consumeManualRefresh() -> Bool {
+        let isManual = retryNonce != handledRetryNonce
+        handledRetryNonce = retryNonce
+        return isManual
+    }
+
+    /// Clears any active error and requests a fresh fetch.
+    func retry() {
+        errorMessageKey = nil
+        retryNonce += 1
+    }
+
+    /// Clears any active error without touching loading or
+    /// the retry nonce.
+    func clearError() {
+        errorMessageKey = nil
+    }
+
+    /// Resets loading and error (for example when RLVa locks
+    /// inventory); the retry nonce survives, as on Android.
+    func clearAll() {
+        isLoading = false
+        errorMessageKey = nil
+    }
+
+    /// Android `InventoryPickerFetchErrorBanner`: the banner
+    /// shows only with an active error, while visible, and
+    /// never while a fetch is loading. A nil retry handler
+    /// hides the retry control.
+    func errorBanner(
+        visible: Bool = true,
+        hasRetryHandler: Bool = true
+    ) -> InventoryPickerFetchErrorBanner? {
+        guard visible, !isLoading, let errorMessageKey else {
+            return nil
+        }
+        return InventoryPickerFetchErrorBanner(
+            messageKey: errorMessageKey,
+            showsRetry: hasRetryHandler
+        )
+    }
+
+    /// Runs `block` tracking loading and error state. True on
+    /// normal completion; false when a non-cancellation error
+    /// is caught and mapped to its user-facing catalog key;
+    /// cancellation (`CancellationError`, or `URLError`
+    /// `.cancelled` in iOS parameters) always propagates and
+    /// surfaces no error. Loading resets on every path.
+    func runFetch(
+        fallbackKey: String = InventoryPickerFetchState
+            .defaultFallbackKey,
+        block: () async throws -> Void
+    ) async throws -> Bool {
+        isLoading = true
+        errorMessageKey = nil
+        do {
+            try await block()
+            isLoading = false
+            return true
+        } catch let error as CancellationError {
+            isLoading = false
+            throw error
+        } catch let error as URLError
+            where error.code == .cancelled {
+            isLoading = false
+            throw error
+        } catch let error as URLError {
+            errorMessageKey = UserFacingErrorClassifier
+                .messageKey(
+                    urlErrorCode: error.code,
+                    fallbackKey: fallbackKey
+                ) ?? fallbackKey
+            isLoading = false
+            return false
+        } catch {
+            errorMessageKey = error.userFacingMessageKey(
+                fallbackKey: fallbackKey
+            )
+            isLoading = false
+            return false
+        }
+    }
+}
