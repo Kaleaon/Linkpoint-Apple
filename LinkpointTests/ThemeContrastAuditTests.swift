@@ -2626,45 +2626,12 @@ final class Session2053TonalBorderSuppressionTests: XCTestCase {
         ), 0)
     }
 
-    func testCycle1137TonalBorderSuppression() {
-        typealias P = TonalBorderSuppressionPolicy
-        for role in [P.SurfaceRole.card, .tile, .badge,
-                     .panel] {
-            XCTAssertTrue(P.shouldSuppressTonalBorder(
-                role: role, card: .tonal,
-                highContrast: false, useDefaultBorder: true,
-                callerBorder: .solid))
-            XCTAssertTrue(P.shouldSuppressTonalBorder(
-                role: role, card: .tonal,
-                highContrast: false, useDefaultBorder: true,
-                callerBorder: .none))
-        }
-        XCTAssertFalse(P.shouldSuppressTonalBorder(
-            role: .viewportOverlay, card: .tonal,
-            highContrast: false, useDefaultBorder: true,
-            callerBorder: .solid))
-        XCTAssertFalse(P.shouldSuppressTonalSurfaceBorder(
-            card: .tonal, highContrast: true,
-            useDefaultBorder: true, callerBorder: .solid))
-        XCTAssertFalse(P.shouldSuppressTonalSurfaceBorder(
-            card: .tonal, highContrast: false,
-            useDefaultBorder: false, callerBorder: .solid))
-        XCTAssertFalse(P.shouldSuppressTonalSurfaceBorder(
-            card: .tonal, highContrast: false,
-            useDefaultBorder: true,
-            allowRuleBorderRouting: false,
-            callerBorder: .solid))
-        XCTAssertFalse(P.shouldSuppressTonalSurfaceBorder(
-            card: .tonal, highContrast: false,
-            useDefaultBorder: true, callerBorder: .nonSolid))
-        XCTAssertNil(P.surfaceBorderWidthPt(
-            role: .card, card: .tonal, highContrast: false,
-            useDefaultBorder: true, callerBorder: .solid,
-            standardWidthPt: 1))
-        XCTAssertEqual(P.surfaceBorderWidthPt(
-            role: .card, card: .tonal, highContrast: true,
-            useDefaultBorder: true, callerBorder: .solid,
-            standardWidthPt: 2), 2)
+    func testCycle1137TonalDirectControlBorder() {
+        typealias P = TonalDirectControlBorderPolicy
+        XCTAssertTrue(P.isBorderlessTonal(
+            card: .tonal, highContrast: false))
+        XCTAssertFalse(P.isBorderlessTonal(
+            card: .tonal, highContrast: true))
         XCTAssertNil(P.directControlBorderWidthPt(
             card: .tonal, highContrast: false,
             standardWidthPt: 1))
@@ -2672,7 +2639,7 @@ final class Session2053TonalBorderSuppressionTests: XCTestCase {
             card: .tonal, highContrast: true,
             standardWidthPt: 2), 2)
         XCTAssertNil(P.directControlBorderWidthPt(
-            card: .boxed, highContrast: true,
+            card: .box, highContrast: true,
             standardWidthPt: 2, isSharpBevel: true))
         XCTAssertEqual(P.inlineTextFieldBorderWidthPt(
             card: .tonal, highContrast: false,

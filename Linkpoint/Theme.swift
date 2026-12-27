@@ -5144,35 +5144,26 @@ enum TonalSurfaceBorderSuppressionPolicy {
     }
 }
 
-
-/// Mirror cycle 1137: Android 3005a24c centralised M3
-/// tonal border suppression. A tonal card at standard
-/// contrast is borderless: caller borders on card, tile,
-/// badge and panel surfaces are suppressed (null or solid
-/// caller border only; a non-solid brush is preserved),
-/// viewport overlays keep their border, and high contrast
-/// always keeps it. Direct controls that bypassed the
-/// surface policy (master-audio mute, dropdown selector,
-/// inline text field, command-palette search, texture
-/// console, parcel audio, reader typography toggle,
-/// teleport-history trigger/panel) now resolve through
-/// the same gate; an expanded/listening tonal control
-/// signals state with the secondary-container fill and
-/// its on-colour instead of a border. iOS translation:
-/// pure pt policy for the touch shell -- hosts apply it
-/// inside the single window's safe areas, border removal
-/// never shrinks the 44 pt touch target, expanded state
-/// is touch/VoiceOver state (never hover), and Increase
-/// Contrast feeds `highContrast`. UNVERIFIED-ON-APPLE.
-enum TonalBorderSuppressionPolicy {
-    enum SurfaceRole {
-        case card, tile, badge, panel, viewportOverlay
-    }
-
-    enum CallerBorder {
-        case none, solid, nonSolid
-    }
-
+/// Mirror cycle 1137: the direct-control arms of
+/// Android 3005a24c that s2053's surface policy left
+/// owed. Controls bypassing the surface policy
+/// (master-audio mute, dropdown selector, inline text
+/// field, command-palette search, texture console,
+/// parcel audio, reader typography toggle,
+/// teleport-history trigger/panel) resolve their border
+/// through the same borderless-tonal gate; an expanded
+/// or listening tonal control signals state with the
+/// secondary-container fill and its on-colour instead
+/// of a border. iOS translation: pure pt policy for
+/// the touch shell -- hosts apply it inside the single
+/// window's safe areas, border removal never shrinks
+/// the 44 pt touch target, expanded state is
+/// touch/VoiceOver state (never hover), and Increase
+/// Contrast feeds `highContrast`. Surface-role
+/// suppression itself is s2053's
+/// TonalSurfaceBorderSuppressionPolicy, not duplicated
+/// here. UNVERIFIED-ON-APPLE.
+enum TonalDirectControlBorderPolicy {
     enum ContainerTone {
         case input, secondaryContainer, surfaceContainer
     }
@@ -5196,69 +5187,16 @@ enum TonalBorderSuppressionPolicy {
     static func isBorderlessTonal(
         card: CardStyle, highContrast: Bool
     ) -> Bool {
-        card == .tonal && !highContrast
+        TonalSurfaceBorderSuppressionPolicy
+            .shouldSuppressTonalSurfaceBorder(
+                card: card, highContrast: highContrast,
+                useDefaultBorder: true, callerBorder: .none)
     }
 
-    /// Android `shouldSuppressTonalSurfaceBorder`: every
-    /// opt-out preserves the border.
-    static func shouldSuppressTonalSurfaceBorder(
-        card: CardStyle,
-        highContrast: Bool,
-        useDefaultBorder: Bool,
-        allowRuleBorderRouting: Bool = true,
-        callerBorder: CallerBorder
-    ) -> Bool {
-        useDefaultBorder && allowRuleBorderRouting
-            && isBorderlessTonal(
-                card: card, highContrast: highContrast)
-            && callerBorder != .nonSolid
-    }
-
-    /// Android `shouldSuppressSurfaceRoleBorder`, tonal
-    /// arm: card/tile/badge/panel suppress, the viewport
-    /// overlay never does.
-    static func shouldSuppressTonalBorder(
-        role: SurfaceRole,
-        card: CardStyle,
-        highContrast: Bool,
-        useDefaultBorder: Bool,
-        allowRuleBorderRouting: Bool = true,
-        callerBorder: CallerBorder
-    ) -> Bool {
-        if role == .viewportOverlay { return false }
-        return shouldSuppressTonalSurfaceBorder(
-            card: card, highContrast: highContrast,
-            useDefaultBorder: useDefaultBorder,
-            allowRuleBorderRouting: allowRuleBorderRouting,
-            callerBorder: callerBorder)
-    }
-
-    /// Resolved caller-border width, nil when suppressed.
-    static func surfaceBorderWidthPt(
-        role: SurfaceRole,
-        card: CardStyle,
-        highContrast: Bool,
-        useDefaultBorder: Bool,
-        allowRuleBorderRouting: Bool = true,
-        callerBorder: CallerBorder,
-        standardWidthPt: Double
-    ) -> Double? {
-        if shouldSuppressTonalBorder(
-            role: role, card: card,
-            highContrast: highContrast,
-            useDefaultBorder: useDefaultBorder,
-            allowRuleBorderRouting: allowRuleBorderRouting,
-            callerBorder: callerBorder) {
-            return nil
-        }
-        return sanitised(standardWidthPt)
-    }
-
-    /// Direct-control gate (mute, texture-console,
-    /// parcel-audio, teleport trigger/panel, command
-    /// palette): borderless tonal resolves to no border.
-    /// The reader typography toggle additionally drops
-    /// its border on a sharp bevel, in any contrast.
+    /// Direct-control gate: borderless tonal resolves
+    /// to no border. The reader typography toggle
+    /// additionally drops its border on a sharp bevel,
+    /// in any contrast.
     static func directControlBorderWidthPt(
         card: CardStyle,
         highContrast: Bool,
@@ -5276,8 +5214,8 @@ enum TonalBorderSuppressionPolicy {
     /// Android `resolveLinkpointInlineTextFieldBorder`:
     /// an explicit caller border wins even on tonal;
     /// otherwise tonal standard contrast is borderless
-    /// (the 3005a24c fix: high contrast keeps the border
-    /// the old tonal-only arm dropped).
+    /// (the 3005a24c fix: high contrast keeps the
+    /// border the old tonal-only arm dropped).
     static func inlineTextFieldBorderWidthPt(
         card: CardStyle,
         highContrast: Bool,
@@ -5293,9 +5231,10 @@ enum TonalBorderSuppressionPolicy {
     }
 
     /// Android `ThemedDropdownSelector`: expanded tonal
-    /// fills secondaryContainer with onSecondaryContainer
-    /// content and no border; a disabled selector keeps
-    /// the variant content colour even expanded.
+    /// fills secondaryContainer with
+    /// onSecondaryContainer content and no border; a
+    /// disabled selector keeps the variant content
+    /// colour even expanded.
     static func dropdownSelectorStyle(
         expanded: Bool,
         enabled: Bool,
@@ -5337,9 +5276,9 @@ enum TonalBorderSuppressionPolicy {
                 card: card, highContrast: highContrast))
     }
 
-    /// Command-palette search bar: listening tonal fills
-    /// secondaryContainer; the border gate is the direct
-    /// control gate in every state.
+    /// Command-palette search bar: listening tonal
+    /// fills secondaryContainer; the border gate is
+    /// the direct-control gate in every state.
     static func commandPaletteSearchStyle(
         isListening: Bool,
         card: CardStyle,
@@ -5359,9 +5298,10 @@ enum TonalBorderSuppressionPolicy {
                 card: card, highContrast: highContrast))
     }
 
-    /// Estate terrain swatch opt-out: a selected swatch
-    /// disables rule-border routing so its primary
-    /// selection border survives tonal suppression.
+    /// Estate terrain swatch opt-out: a selected
+    /// swatch disables rule-border routing so its
+    /// primary selection border survives tonal
+    /// suppression.
     static func selectedSwatchAllowRuleBorderRouting(
         isSelected: Bool
     ) -> Bool {
