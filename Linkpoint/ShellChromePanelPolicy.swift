@@ -542,3 +542,75 @@ enum GroupsPrimaryNavigationPolicy {
         }
     }
 }
+
+/// Brutalist compact nav-tab borders + aligned spacing
+/// (Android debf561a, PR #6098). Every compact tab -- active
+/// and inactive alike -- carries a structural outline border:
+/// the look's panel border when present, otherwise a
+/// `borderStroke(outline, chromeRuleWidth)` fallback, where
+/// the rule width is the layout border width or 1 pt when the
+/// pack declares none (`resolveShellRuleWidth`). For the
+/// Brutalist box card the panel border is present exactly
+/// when borderWidth > 0 and carries that width, so the tab
+/// border is 1 pt in the shipped pack either way. The tab
+/// row arrangement is the same spaced arrangement whether
+/// the bar scrolls or not: quarter list spacing clamped to
+/// 0...4 pt (previously the non-scroll row packed flush).
+/// Bar content padding is quarter spacing-unit clamped to
+/// the density micro spacing. Host adoption (SwiftUI tab
+/// surface stroke + row spacing) is owed; this pins the
+/// numbers. UNVERIFIED-ON-APPLE.
+enum BrutalistCompactNavTabPolicy {
+    private static func sanitised(_ value: Double) -> Double {
+        value.isFinite ? value : 0
+    }
+
+    /// `resolveShellRuleWidth`: positive layout border width
+    /// wins, otherwise the fallback (1 pt shipped).
+    static func ruleWidthPt(
+        layoutBorderWidthPt: Double,
+        fallbackPt: Double = 1
+    ) -> Double {
+        let width = sanitised(layoutBorderWidthPt)
+        if width > 0 { return width }
+        let fallback = sanitised(fallbackPt)
+        return fallback > 0 ? fallback : 1
+    }
+
+    /// Border width for one compact tab. `active` is taken
+    /// explicitly because Android's contract is that it does
+    /// not matter: selected (primary fill) and unselected
+    /// (surface fill) tabs both render the outline.
+    static func tabBorderWidthPt(
+        active: Bool,
+        panelBorderWidthPt: Double?,
+        layoutBorderWidthPt: Double
+    ) -> Double {
+        _ = active
+        if let panel = panelBorderWidthPt {
+            let width = sanitised(panel)
+            if width > 0 { return width }
+        }
+        return ruleWidthPt(
+            layoutBorderWidthPt: layoutBorderWidthPt)
+    }
+
+    /// Aligned tab spacing for the scrollable and the
+    /// non-scrollable compact bar alike.
+    static func tabSpacingPt(
+        listSpacingPt: Double,
+        scrollable: Bool
+    ) -> Double {
+        _ = scrollable
+        return min(max(sanitised(listSpacingPt) * 0.25, 0), 4)
+    }
+
+    /// Compact bar horizontal content padding.
+    static func contentHorizontalPaddingPt(
+        spacingUnitPt: Double,
+        microSpacingPt: Double
+    ) -> Double {
+        let cap = max(sanitised(microSpacingPt), 0)
+        return min(max(sanitised(spacingUnitPt) * 0.25, 0), cap)
+    }
+}

@@ -358,3 +358,60 @@ final class CapsuleEndcapInset2039Tests: XCTestCase {
             barHeightPt: 48), 24)
     }
 }
+
+final class BrutalistCompactNavTab2048Tests: XCTestCase {
+    private typealias Policy = BrutalistCompactNavTabPolicy
+
+    func testEveryTabBorderedActiveAndInactive() {
+        // Shipped Brutalist pack: 1 pt panel border present.
+        for active in [true, false] {
+            XCTAssertEqual(Policy.tabBorderWidthPt(
+                active: active, panelBorderWidthPt: 1,
+                layoutBorderWidthPt: 1), 1)
+            // No panel border (borderWidth 0): the
+            // borderStroke fallback still outlines at 1 pt.
+            XCTAssertEqual(Policy.tabBorderWidthPt(
+                active: active, panelBorderWidthPt: nil,
+                layoutBorderWidthPt: 0), 1)
+        }
+        // A declared wider border flows through both arms.
+        XCTAssertEqual(Policy.tabBorderWidthPt(
+            active: true, panelBorderWidthPt: 2,
+            layoutBorderWidthPt: 2), 2)
+        XCTAssertEqual(Policy.tabBorderWidthPt(
+            active: false, panelBorderWidthPt: nil,
+            layoutBorderWidthPt: 2), 2)
+        // Garbage never drops the outline.
+        XCTAssertEqual(Policy.tabBorderWidthPt(
+            active: false, panelBorderWidthPt: .nan,
+            layoutBorderWidthPt: .nan), 1)
+        XCTAssertEqual(Policy.ruleWidthPt(
+            layoutBorderWidthPt: -3), 1)
+    }
+
+    func testAlignedTabSpacing() {
+        // Same arrangement scrollable or not: quarter list
+        // spacing clamped to 0...4.
+        for scrollable in [true, false] {
+            XCTAssertEqual(Policy.tabSpacingPt(
+                listSpacingPt: 8, scrollable: scrollable), 2)
+            XCTAssertEqual(Policy.tabSpacingPt(
+                listSpacingPt: 32, scrollable: scrollable), 4)
+            XCTAssertEqual(Policy.tabSpacingPt(
+                listSpacingPt: 0, scrollable: scrollable), 0)
+            XCTAssertEqual(Policy.tabSpacingPt(
+                listSpacingPt: .nan, scrollable: scrollable), 0)
+        }
+    }
+
+    func testContentPadding() {
+        XCTAssertEqual(Policy.contentHorizontalPaddingPt(
+            spacingUnitPt: 16, microSpacingPt: 2), 2)
+        XCTAssertEqual(Policy.contentHorizontalPaddingPt(
+            spacingUnitPt: 4, microSpacingPt: 2), 1)
+        XCTAssertEqual(Policy.contentHorizontalPaddingPt(
+            spacingUnitPt: .nan, microSpacingPt: 2), 0)
+        XCTAssertEqual(Policy.contentHorizontalPaddingPt(
+            spacingUnitPt: 16, microSpacingPt: -1), 0)
+    }
+}
