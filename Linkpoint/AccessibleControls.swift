@@ -350,6 +350,20 @@ enum ThemedInlineStatusBannerPolicy {
         value.isFinite ? max(value, 0) : 0
     }
 
+    /// iOS shape translation: Android `look.cardShape`
+    /// rides the pack's medium corner, `look.tileShape`
+    /// its small corner (LayoutPack has no shape
+    /// tokens); garbage corners sanitise to 0.
+    static func cornerRadiusPt(
+        shapeSource: ShapeSource,
+        cornerSmallPt: Double,
+        cornerMediumPt: Double
+    ) -> Double {
+        sanitised(
+            shapeSource == .cardShape
+                ? cornerMediumPt : cornerSmallPt)
+    }
+
     /// Android banner geometry: horizontal padding is
     /// the density screen padding, row/column spacing
     /// the density list spacing, vertical padding 6 pt
@@ -3636,6 +3650,267 @@ struct AccessibleHoldOrToggleAction: Equatable {
             .accessibilityLabel(semantics.label ?? label)
             .accessibilityValue(semantics.value)
             .accessibilityAddTraits(.isStaticText)
+        }
+    }
+
+    /// Host view for `ThemedInlineStatusBannerPolicy`
+    /// (mirror cycle 1146; Android
+    /// `ThemedInlineStatusBanner` @0d78ca6e): resolves
+    /// the container source through the live scheme
+    /// (subtle tint at its AA-searched alpha, else
+    /// `surfaceContainerLow`), strokes the border only
+    /// when the style carries one, and lays out
+    /// icon/message/trailing in one row with an
+    /// optional full-width bottom action. iOS
+    /// parameters: single-window width, safe areas stay
+    /// the caller's, Dynamic Type text, and the
+    /// trailing/bottom actions keep their own VoiceOver
+    /// stops and 44 pt targets (Android merges
+    /// descendants; iOS must not swallow interactive
+    /// children) -- the live-region announcement still
+    /// fires assertive for error, polite otherwise.
+    struct ThemedInlineStatusBanner<
+        Trailing: View, Bottom: View
+    >: View {
+        @Environment(\.linkpointTheme) private var theme
+        @Environment(\.linkpointHighContrast)
+        private var envHighContrast
+
+        let message: String
+        var tone: StatusBadgeTone = .error
+        var showsIcon: Bool = true
+        var announcementOverride:
+            LinkpointAnnouncementPriority?
+        let hasTrailingAction: Bool
+        let hasBottomAction: Bool
+        let trailingAction: () -> Trailing
+        let bottomAction: () -> Bottom
+
+        init(
+            message: String,
+            tone: StatusBadgeTone = .error,
+            showsIcon: Bool = true,
+            announcementOverride:
+                LinkpointAnnouncementPriority? = nil,
+            hasTrailingAction: Bool = true,
+            hasBottomAction: Bool = true,
+            @ViewBuilder trailingAction:
+                @escaping () -> Trailing,
+            @ViewBuilder bottomAction:
+                @escaping () -> Bottom
+        ) {
+            self.message = message
+            self.tone = tone
+            self.showsIcon = showsIcon
+            self.announcementOverride =
+                announcementOverride
+            self.hasTrailingAction = hasTrailingAction
+            self.hasBottomAction = hasBottomAction
+            self.trailingAction = trailingAction
+            self.bottomAction = bottomAction
+        }
+
+        private var style:
+            ThemedInlineStatusBannerPolicy.Style {
+            ThemedInlineStatusBannerPolicy.resolveStyle(
+                tone: tone,
+                card: theme.layout.semanticLook.card,
+                highContrast: theme.highContrast
+                    || envHighContrast,
+                error: theme.scheme.error,
+                warn: theme.extra.warn,
+                ok: theme.extra.ok,
+                primary: theme.scheme.primary,
+                outlineVariant:
+                    theme.scheme.outlineVariant,
+                onSurface: theme.scheme.onSurface,
+                onSurfaceVariant:
+                    theme.scheme.onSurfaceVariant)
+        }
+
+        private var layout:
+            ThemedInlineStatusBannerPolicy.Layout {
+            let tokens = theme.layout.densityTokens()
+            return ThemedInlineStatusBannerPolicy
+                .layout(
+                    hasTrailingAction: hasTrailingAction,
+                    hasBottomAction: hasBottomAction,
+                    hasIcon: showsIcon,
+                    screenPaddingPt: tokens?
+                        .screenPaddingPt
+                        ?? Double(theme.layout.spacingUnit),
+                    listSpacingPt: tokens?
+                        .listSpacingPt
+                        ?? Double(theme.layout.spacingUnit))
+        }
+
+        private var containerColor: Color {
+            switch style.containerSource {
+            case .subtleErrorTint:
+                let tint = theme.scheme
+                    .subtleContainerTint(tone: .error)
+                return tint.color.color
+                    .opacity(tint.alpha)
+            case .subtlePrimaryTint:
+                let tint = theme.scheme
+                    .subtleContainerTint(tone: .primary)
+                return tint.color.color
+                    .opacity(tint.alpha)
+            case .surfaceContainerLow:
+                return theme.scheme
+                    .surfaceContainerLow.color
+            }
+        }
+
+        private var cornerRadius: CGFloat {
+            CGFloat(
+                ThemedInlineStatusBannerPolicy
+                    .cornerRadiusPt(
+                        shapeSource: style.shapeSource,
+                        cornerSmallPt: Double(
+                            theme.layout.cornerSmall),
+                        cornerMediumPt: Double(
+                            theme.layout.cornerMedium)))
+        }
+
+        private var banner: some View {
+            let shape = RoundedRectangle(
+                cornerRadius: cornerRadius,
+                style: .continuous)
+            return VStack(
+                alignment: .leading,
+                spacing: CGFloat(layout.rowSpacingPt)
+            ) {
+                HStack(
+                    alignment: .center,
+                    spacing: CGFloat(
+                        layout.rowSpacingPt)
+                ) {
+                    if layout.showsIcon {
+                        Image(systemName: tone.systemImage)
+                            .font(.system(
+                                size: CGFloat(
+                                    layout.iconSizePt)))
+                            .foregroundStyle(
+                                style.iconTint.color)
+                            .frame(
+                                width: CGFloat(
+                                    layout.iconSizePt),
+                                height: CGFloat(
+                                    layout.iconSizePt))
+                            .accessibilityHidden(true)
+                    }
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(
+                            style.contentColor.color)
+                        .fixedSize(
+                            horizontal: false,
+                            vertical: true)
+                        .frame(
+                            maxWidth: .infinity,
+                            alignment: .leading)
+                    trailingAction()
+                }
+                bottomAction()
+            }
+            .padding(
+                .horizontal,
+                CGFloat(layout.horizontalPaddingPt))
+            .padding(
+                .vertical,
+                CGFloat(layout.verticalPaddingPt))
+            .frame(maxWidth: .infinity)
+            .background(containerColor, in: shape)
+            .overlay {
+                if let border = style.borderColor {
+                    shape.stroke(
+                        border.color,
+                        lineWidth: theme
+                            .effectiveCardBorderWidth)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(message)
+        }
+
+        var body: some View {
+            if ThemedInlineStatusBannerPolicy
+                .announcementPriority(
+                    tone: tone,
+                    override: announcementOverride)
+                == .assertive {
+                banner.linkpointAssertiveAlert(message)
+            } else {
+                banner.linkpointPoliteStatus(message)
+            }
+        }
+    }
+
+    extension ThemedInlineStatusBanner
+    where Trailing == EmptyView, Bottom == EmptyView {
+        init(
+            message: String,
+            tone: StatusBadgeTone = .error,
+            showsIcon: Bool = true,
+            announcementOverride:
+                LinkpointAnnouncementPriority? = nil
+        ) {
+            self.init(
+                message: message, tone: tone,
+                showsIcon: showsIcon,
+                announcementOverride:
+                    announcementOverride,
+                hasTrailingAction: false,
+                hasBottomAction: false,
+                trailingAction: { EmptyView() },
+                bottomAction: { EmptyView() })
+        }
+    }
+
+    extension ThemedInlineStatusBanner
+    where Bottom == EmptyView {
+        init(
+            message: String,
+            tone: StatusBadgeTone = .error,
+            showsIcon: Bool = true,
+            announcementOverride:
+                LinkpointAnnouncementPriority? = nil,
+            @ViewBuilder trailingAction:
+                @escaping () -> Trailing
+        ) {
+            self.init(
+                message: message, tone: tone,
+                showsIcon: showsIcon,
+                announcementOverride:
+                    announcementOverride,
+                hasTrailingAction: true,
+                hasBottomAction: false,
+                trailingAction: trailingAction,
+                bottomAction: { EmptyView() })
+        }
+    }
+
+    extension ThemedInlineStatusBanner
+    where Trailing == EmptyView {
+        init(
+            message: String,
+            tone: StatusBadgeTone = .error,
+            showsIcon: Bool = true,
+            announcementOverride:
+                LinkpointAnnouncementPriority? = nil,
+            @ViewBuilder bottomAction:
+                @escaping () -> Bottom
+        ) {
+            self.init(
+                message: message, tone: tone,
+                showsIcon: showsIcon,
+                announcementOverride:
+                    announcementOverride,
+                hasTrailingAction: false,
+                hasBottomAction: true,
+                trailingAction: { EmptyView() },
+                bottomAction: bottomAction)
         }
     }
 

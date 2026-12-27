@@ -500,3 +500,34 @@ final class ThemedInlineStatusBannerC1145Tests:
         XCTAssertFalse(garbage.showsIcon)
     }
 }
+
+/// Mirror cycle 1146: host corner translation for the
+/// ThemedInline banner (card shape -> medium corner,
+/// tile shape -> small corner, garbage sanitised).
+final class ThemedInlineBannerHostC1146Tests:
+    XCTestCase {
+    func testCornerRadiusMapping() {
+        let policy = ThemedInlineStatusBannerPolicy.self
+        XCTAssertEqual(
+            policy.cornerRadiusPt(
+                shapeSource: .cardShape,
+                cornerSmallPt: 8, cornerMediumPt: 16),
+            16)
+        XCTAssertEqual(
+            policy.cornerRadiusPt(
+                shapeSource: .tileShape,
+                cornerSmallPt: 8, cornerMediumPt: 16),
+            8)
+        XCTAssertEqual(
+            policy.cornerRadiusPt(
+                shapeSource: .cardShape,
+                cornerSmallPt: 8,
+                cornerMediumPt: .infinity),
+            0)
+        XCTAssertEqual(
+            policy.cornerRadiusPt(
+                shapeSource: .tileShape,
+                cornerSmallPt: -4, cornerMediumPt: 16),
+            0)
+    }
+}
