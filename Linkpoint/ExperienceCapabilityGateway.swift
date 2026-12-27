@@ -245,10 +245,10 @@ public enum ExperienceGatewayOutcome<Value: Equatable & Sendable>: Equatable, Se
     case failed(String)
 }
 
-/// Mirror cycle 1135: experience-permission failure copy,
+/// Mirror cycle 1135 + session 2052: experience failure copy,
 /// mirroring Android d040b0e0 (NotificationCardSections
 /// experience-permission actions). A failed or unavailable
-/// permission decision presents only the localized
+/// experience operation presents only the localized
 /// `core_error_generic` fallback: raw exception / server
 /// text never reaches the UI, and the disconnected message
 /// is not a fallback either. The store carries the catalog
@@ -265,6 +265,11 @@ enum ExperiencePermissionErrorPolicy {
         return failureMessageKey
     }
 }
+
+/// Session 2052: canonical name for the store-wide rule;
+/// the cycle-1135 permission name remains as an alias.
+typealias ExperienceFailureErrorPolicy =
+    ExperiencePermissionErrorPolicy
 
 // MARK: - LLSD XML Codec
 
@@ -1034,6 +1039,18 @@ final class ExperienceCacheStore {
     private(set) var statusMessage: String?
     private(set) var errorMessage: String?
     private(set) var errorMessageKey: String?
+
+    /// Session 2052: raw gateway failure text never reaches
+    /// the UI on any store arm (fetch, refresh tabs, search,
+    /// permission update) -- the Android d040b0e0 rule from
+    /// mirror cycle 1135, generalised. Only the localized
+    /// generic catalog key is presented; views resolve it
+    /// through the Environment locale.
+    private func presentRawFailure(_ message: String) {
+        errorMessage = nil
+        errorMessageKey = ExperienceFailureErrorPolicy
+            .messageKey(rawMessage: message)
+    }
     private(set) var capabilityAvailability: CapabilityAvailability = .unavailable
     private(set) var hasRegionExperiencesCapability = false
     private(set) var hasAgentExperiencesCapability = false
@@ -1158,9 +1175,10 @@ final class ExperienceCacheStore {
                 self.store(fetched)
                 return fetched.first { $0.id == id }
             case .unavailable(let message), .failed(let message):
-                self.errorMessage = message
+                self.presentRawFailure(message)
                 return nil
             case .capabilityGone:
+                self.errorMessageKey = nil
                 self.errorMessage = "Experience lookup capability expired on this region."
                 return nil
             case .notAuthorized:
@@ -1225,11 +1243,13 @@ final class ExperienceCacheStore {
                 blockedIds = snapshot.blocked
                 await prefetchProfiles(ids: snapshot.allowed + snapshot.blocked)
             case .unavailable(let message), .failed(let message):
-                errorMessage = message
+                presentRawFailure(message)
             case .capabilityGone:
                 hasAgentExperiencesCapability = false
+                errorMessageKey = nil
                 errorMessage = "AgentExperiences capability expired on this region."
             case .notAuthorized:
+                errorMessageKey = nil
                 errorMessage = "Not authorized to view avatar Experiences."
             }
 
@@ -1240,10 +1260,12 @@ final class ExperienceCacheStore {
                 adminIds = ids
                 await prefetchProfiles(ids: ids)
             case .unavailable(let message), .failed(let message):
-                errorMessage = message
+                presentRawFailure(message)
             case .capabilityGone:
+                errorMessageKey = nil
                 errorMessage = "GetAdminExperiences capability expired on this region."
             case .notAuthorized:
+                errorMessageKey = nil
                 errorMessage = "Not authorized to view admin Experiences."
             }
 
@@ -1255,10 +1277,12 @@ final class ExperienceCacheStore {
                 contributorIds = ids
                 await prefetchProfiles(ids: ids)
             case .unavailable(let message), .failed(let message):
-                errorMessage = message
+                presentRawFailure(message)
             case .capabilityGone:
+                errorMessageKey = nil
                 errorMessage = "GetCreatorExperiences capability expired on this region."
             case .notAuthorized:
+                errorMessageKey = nil
                 errorMessage = "Not authorized to view creator Experiences."
             }
 
@@ -1277,6 +1301,7 @@ final class ExperienceCacheStore {
         }
         guard hasSession, hasFindByNameCapability else {
             searchResults = []
+            errorMessageKey = nil
             errorMessage = "Experience search is unavailable on this region."
             return
         }
@@ -1291,11 +1316,13 @@ final class ExperienceCacheStore {
             store(profiles)
             searchResults = profiles
         case .unavailable(let message), .failed(let message):
-            errorMessage = message
+            presentRawFailure(message)
         case .capabilityGone:
             hasFindByNameCapability = false
+            errorMessageKey = nil
             errorMessage = "FindExperienceByName capability expired on this region."
         case .notAuthorized:
+            errorMessageKey = nil
             errorMessage = "Not authorized to search Experiences."
         }
     }
@@ -1303,6 +1330,7 @@ final class ExperienceCacheStore {
     @discardableResult
     func setAgentPermission(id: UUID, action: AgentExperienceAction) async -> Bool {
         guard hasSession, hasAgentExperiencesCapability else {
+            errorMessageKey = nil
             errorMessage = "AgentExperiences capability is unavailable on this region."
             return false
         }
@@ -1341,15 +1369,15 @@ final class ExperienceCacheStore {
             // Mirror cycle 1135 (Android d040b0e0): raw failure
             // text must not reach the UI; present only the
             // localized generic fallback key.
-            errorMessage = nil
-            errorMessageKey = ExperiencePermissionErrorPolicy
-                .messageKey(rawMessage: message)
+            presentRawFailure(message)
             return false
         case .capabilityGone:
             hasAgentExperiencesCapability = false
+            errorMessageKey = nil
             errorMessage = "AgentExperiences capability expired on this region."
             return false
         case .notAuthorized:
+            errorMessageKey = nil
             errorMessage = "Not authorized to update Experience permissions."
             return false
         }

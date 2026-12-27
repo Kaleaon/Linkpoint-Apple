@@ -452,3 +452,41 @@ final class MirrorCycle1135ExperiencePermissionErrorTests: XCTestCase {
         )
     }
 }
+
+// MARK: - Session 2052: store-wide raw-error rule
+
+final class Session2052ExperienceFailureErrorTests: XCTestCase {
+    func testFetchRefreshSearchFailuresPresentGenericKey() {
+        // Every raw gateway arm (profile fetch, agent/admin/
+        // creator refresh, name search) routes through the
+        // same policy as the permission update: raw server
+        // or exception text is never presented.
+        for raw in [
+            "GetExperiences request failed: HTTP 500",
+            "AgentExperiences capability error: <llsd>raw</llsd>",
+            "FindExperienceByName timed out (NSURLError -1001)",
+            "Not connected",
+            "",
+        ] {
+            XCTAssertEqual(
+                ExperienceFailureErrorPolicy.messageKey(
+                    rawMessage: raw
+                ),
+                "core_error_generic"
+            )
+        }
+    }
+
+    func testFailurePolicyAliasMatchesPermissionPolicy() {
+        XCTAssertEqual(
+            ExperienceFailureErrorPolicy.failureMessageKey,
+            ExperiencePermissionErrorPolicy.failureMessageKey
+        )
+        XCTAssertEqual(
+            ExperienceFailureErrorPolicy.messageKey(
+                rawMessage: nil
+            ),
+            UserFacingErrorClassifier.genericKey
+        )
+    }
+}
