@@ -330,4 +330,63 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
             0.22, accuracy: 0.0001
         )
     }
+
+    // Mirror cycle 1139: bevel preview-card host plan
+    // (Android 348f248f, s2054 policy).
+    private func bevelLayout(
+        key: String, cornerMedium: CGFloat
+    ) -> LayoutPack {
+        LayoutPack(
+            key: key,
+            name: "Bevel Test",
+            subtitle: "Synthetic test pack",
+            navChrome: .bottomDock,
+            cornerSmall: 6, cornerMedium: cornerMedium,
+            cornerLarge: 14,
+            borderWidth: 1,
+            useVoidBackground: false,
+            uppercaseHeaders: false,
+            displayDesign: .default, bodyDesign: .default,
+            spacingUnit: 8,
+            headerLetterSpacing: 0.2,
+            headlineWeight: .semibold
+        )
+    }
+
+    func testPreviewCardBevelPlanSkeuomorphCycle1139() {
+        let plan = LiveDesignPreviewCard
+            .previewCardBevelPlan(
+                layout: bevelLayout(
+                    key: "skeuomorph", cornerMedium: 16
+                )
+            )
+        XCTAssertTrue(plan.appliesBevel)
+        XCTAssertEqual(plan.cornerRadiusPt, 16)
+        XCTAssertTrue(plan.raised)
+        XCTAssertFalse(plan.drawRim)
+        XCTAssertEqual(plan.shadowElevationPt, 2)
+        let sharp = LiveDesignPreviewCard
+            .previewCardBevelPlan(
+                layout: bevelLayout(
+                    key: "skeuomorph", cornerMedium: 0
+                )
+            )
+        XCTAssertTrue(sharp.appliesBevel)
+        XCTAssertEqual(sharp.cornerRadiusPt, 0)
+        XCTAssertEqual(sharp.shadowElevationPt, 0)
+    }
+
+    func testPreviewCardBevelPlanOtherChromeCycle1139() {
+        for key in ["brutalist", "stargate", "cyberpunk",
+                    "compact", "unknown_pack"] {
+            let plan = LiveDesignPreviewCard
+                .previewCardBevelPlan(
+                    layout: bevelLayout(
+                        key: key, cornerMedium: 16
+                    )
+                )
+            XCTAssertFalse(plan.appliesBevel, key)
+            XCTAssertEqual(plan.shadowElevationPt, 0, key)
+        }
+    }
 }

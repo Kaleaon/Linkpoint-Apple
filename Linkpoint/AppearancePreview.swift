@@ -124,6 +124,32 @@ struct LiveDesignPreviewCard: View {
         max(layout.borderWidth, 1)
     }
 
+    /// Mirror cycle 1139 bevel preview-card host plan
+    /// (Android 348f248f, policy s2054): only the
+    /// skeuomorph tactile preview chrome bevels
+    /// (raised, rimless, cornerMedium). Android gates
+    /// cardElevation to skeuomorph/stargate/cyberpunk
+    /// and the bevel card elevation is 2 when
+    /// non-sharp (cornerMedium > 0), else 0; this host
+    /// passes only the skeuomorph arm, so other
+    /// chromes keep no bevel and no shadow here
+    /// (stargate/cyberpunk elevation still owed).
+    static func previewCardBevelPlan(
+        layout: LayoutPack
+    ) -> SkeuomorphBevelEnabledPolicy.PreviewCardBevel {
+        let chrome = SurfaceChromePolicy
+            .previewCardChrome(forLayoutKey: layout.key)
+        let elevation: Double =
+            chrome == .skeuomorphTactile
+            && layout.cornerMedium > 0 ? 2 : 0
+        return SkeuomorphBevelEnabledPolicy
+            .previewCardBevel(
+                chrome: chrome,
+                cornerMediumPt: Double(layout.cornerMedium),
+                cardElevationPt: elevation
+            )
+    }
+
     /// Canonical layout keys shipped on iOS (Android
     /// `LayoutPacks.isCanonical`; the full canonical set also
     /// holds swiss/brutalist/skeuomorph/cyberpunk, not yet on iOS).
@@ -187,6 +213,7 @@ struct LiveDesignPreviewCard: View {
 
     var body: some View {
         let borderWidth = Self.cardBorderWidth(layout: layout)
+        let bevel = Self.previewCardBevelPlan(layout: layout)
         HStack(spacing: 12) {
             // LayoutWireframePreview lives in AppearanceViews.swift, which
             // Package.swift excludes from the SwiftPM core target (it uses
@@ -262,7 +289,72 @@ struct LiveDesignPreviewCard: View {
             RoundedRectangle(cornerRadius: layout.cornerMedium)
                 .stroke(theme.scheme.primary.color.opacity(0.65), lineWidth: borderWidth)
         }
+        .overlay {
+            if bevel.appliesBevel {
+                SkeuomorphPreviewCardBevelOverlay(
+                    cornerRadius: CGFloat(bevel.cornerRadiusPt),
+                    isLight: palette.light
+                )
+            }
+        }
+        .shadow(
+            color: .black.opacity(
+                bevel.shadowElevationPt > 0 ? 0.18 : 0
+            ),
+            radius: CGFloat(bevel.shadowElevationPt),
+            x: 0,
+            y: bevel.shadowElevationPt > 0 ? 1 : 0
+        )
         .accessibilityIdentifier("appearance_live_preview_card")
+    }
+}
+
+/// Mirror cycle 1139: raised rimless tactile bevel
+/// drawn over the skeuomorph preview card, using the
+/// s2054 palette alphas verbatim (highlight sheen/arc
+/// on top, shadow sheen/arc at the bottom, enabled
+/// scale 1). Decorative only: hit testing and
+/// VoiceOver pass through to the card, and the card
+/// keeps its single-window touch geometry and safe
+/// areas untouched.
+private struct SkeuomorphPreviewCardBevelOverlay: View {
+    var cornerRadius: CGFloat
+    var isLight: Bool
+
+    var body: some View {
+        let alphas = SkeuomorphBevelEnabledPolicy
+            .paletteAlphas(
+                isLight: isLight, raised: true, enabled: true
+            )
+        ZStack {
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(alphas.topSheen),
+                            Color.black.opacity(
+                                alphas.bottomSheen
+                            ),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(alphas.topArc),
+                            Color.black.opacity(alphas.bottomArc),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
