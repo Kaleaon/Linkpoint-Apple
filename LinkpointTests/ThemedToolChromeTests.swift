@@ -1096,3 +1096,60 @@ final class SkeuomorphBevelHostGateS2063Tests: XCTestCase {
         XCTAssertEqual(plan?.cornerRadiusPt, 8)
     }
 }
+
+/// Mirror cycle 1144: segmented-segment bevel host
+/// pins (Android af6aef2a segmented arm).
+final class SegmentedSegmentBevelHostC1144Tests:
+    XCTestCase {
+    func testRaisedOnlyUnselectedUnpressed() {
+        let idle = SkeuomorphBevelEnabledPolicy
+            .segmentedSegmentState(
+                selected: false, isPressed: false,
+                enabled: true)
+        XCTAssertEqual(idle.surface, .segmentedSelector)
+        XCTAssertTrue(idle.raised)
+        XCTAssertTrue(idle.drawRim)
+        XCTAssertEqual(idle.alphaScale, 1)
+        for (selected, pressed) in
+            [(true, false), (false, true), (true, true)] {
+            let state = SkeuomorphBevelEnabledPolicy
+                .segmentedSegmentState(
+                    selected: selected,
+                    isPressed: pressed, enabled: true)
+            XCTAssertFalse(state.raised)
+            XCTAssertTrue(state.drawRim)
+        }
+    }
+
+    func testDisabledAndHighContrastAlpha() {
+        let disabled = SkeuomorphBevelEnabledPolicy
+            .segmentedSegmentState(
+                selected: false, isPressed: false,
+                enabled: false)
+        XCTAssertEqual(disabled.alphaScale, 0.38,
+                       accuracy: 1e-9)
+        let hc = SkeuomorphBevelEnabledPolicy
+            .segmentedSegmentState(
+                selected: false, isPressed: false,
+                enabled: false, highContrast: true,
+                controlBorderWidthPt: 1)
+        XCTAssertEqual(hc.alphaScale, 0)
+        XCTAssertEqual(hc.rimWidthPt, 2)
+    }
+
+    func testCornerFloorEightPoints() {
+        let policy = SkeuomorphBevelEnabledPolicy.self
+        XCTAssertEqual(
+            policy.segmentedSegmentCornerRadiusPt(
+                cornerSmallPt: 4), 8)
+        XCTAssertEqual(
+            policy.segmentedSegmentCornerRadiusPt(
+                cornerSmallPt: 12), 12)
+        XCTAssertEqual(
+            policy.segmentedSegmentCornerRadiusPt(
+                cornerSmallPt: .nan), 8)
+        XCTAssertEqual(
+            policy.segmentedSegmentCornerRadiusPt(
+                cornerSmallPt: -3), 8)
+    }
+}

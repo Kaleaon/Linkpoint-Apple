@@ -2208,3 +2208,73 @@ extension View {
             cornerRadius: cornerRadius))
     }
 }
+
+// Mirror cycle 1144: segmented-segment bevel host
+// adoption (Android af6aef2a ThemedSegmentedSelector
+// arm). The bevel is per segment, never on the whole
+// selector bar: raised only when the segment is
+// neither selected nor pressed, rim always drawn,
+// corner is the pack cornerSmall floored at 8 pt,
+// and enabled forwards so a disabled selector's
+// bevel palette scales to 0.38 (high contrast 0
+// still wins, c1142). The s2063 gate keeps every
+// non-skeuomorph pack rendering its existing chrome
+// unchanged. iOS parameters: touch press state and
+// point radii on the single-window shell; the
+// 44 pt segment touch target is the caller's and
+// is not shrunk by the overlay. UNVERIFIED-ON-APPLE.
+extension SkeuomorphBevelEnabledPolicy {
+    /// Android af6aef2a segmented arm verbatim:
+    /// `raised = !selected && !isSegmentPressed`,
+    /// `drawRim = true`, `enabled` forwarded.
+    static func segmentedSegmentState(
+        selected: Bool,
+        isPressed: Bool,
+        enabled: Bool,
+        highContrast: Bool = false,
+        controlBorderWidthPt: Double = 1
+    ) -> BevelState {
+        bevelState(
+            surface: .segmentedSelector,
+            raised: !selected && !isPressed,
+            drawRim: true,
+            enabled: enabled,
+            highContrast: highContrast,
+            controlBorderWidthPt:
+                controlBorderWidthPt)
+    }
+
+    /// Android `layout.cornerSmall.coerceAtLeast(8.dp)`
+    /// in iOS points; non-finite input resolves to
+    /// the 8 pt floor, never an unbounded radius.
+    static func segmentedSegmentCornerRadiusPt(
+        cornerSmallPt: Double
+    ) -> Double {
+        guard cornerSmallPt.isFinite else { return 8 }
+        return max(cornerSmallPt, 8)
+    }
+}
+
+extension View {
+    /// Adopt the skeuomorph bevel host on one
+    /// segmented-selector segment. Apply per
+    /// segment, not to the selector bar; off the
+    /// skeuomorph pack this is a no-op (s2063 gate).
+    func segmentedSegmentBevelHost(
+        selected: Bool,
+        isPressed: Bool,
+        enabled: Bool,
+        cornerSmallPt: CGFloat
+    ) -> some View {
+        skeuomorphBevelHost(
+            surface: .segmentedSelector,
+            raised: !selected && !isPressed,
+            drawRim: true,
+            enabled: enabled,
+            cornerRadius: CGFloat(
+                SkeuomorphBevelEnabledPolicy
+                    .segmentedSegmentCornerRadiusPt(
+                        cornerSmallPt:
+                            Double(cornerSmallPt))))
+    }
+}
