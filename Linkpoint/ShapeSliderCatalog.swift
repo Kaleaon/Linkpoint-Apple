@@ -220,6 +220,151 @@ enum ShapeSliderCatalog {
             guard value.isFinite else { return 1.0 }
             return min(max(value, 0.0), 1.0)
         }
+
+        // MARK: Mirror cycle 1123 — unified tint picker policy
+        // (Android ec6e03d8 WearableColorTintUi/BodyShapeEditorState,
+        // translated to iOS parameters: the sheet host presents this
+        // in a single-window touch sheet with 44pt targets and safe
+        // areas; the policy itself is presentation-free.)
+
+        /// Quantized 8-bit channel, matching the wire byte the tint
+        /// will actually bake to. Non-finite channels quantize as
+        /// white, consistent with `clamped`.
+        static func quantizedByte(_ value: Double) -> Int {
+            Int((clampChannel(value) * 255.0).rounded())
+        }
+
+        /// Uppercase `#RRGGBB` for the quantized tint.
+        var hexString: String {
+            String(
+                format: "#%02X%02X%02X",
+                Self.quantizedByte(red),
+                Self.quantizedByte(green),
+                Self.quantizedByte(blue)
+            )
+        }
+
+        /// Parses `#RGB`, `RGB`, `#RRGGBB` or `RRGGBB` (surrounding
+        /// whitespace ignored). Strictly hex digits only — signs,
+        /// `0x` prefixes and other lengths are rejected, never
+        /// partially parsed.
+        static func parseHex(_ raw: String) -> WearableTintRGB? {
+            var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.hasPrefix("#") { text.removeFirst() }
+            guard text.count == 3 || text.count == 6,
+                  text.allSatisfy({ $0.isHexDigit }) else { return nil }
+            let expanded = text.count == 3
+                ? text.map { "\($0)\($0)" }.joined()
+                : text
+            guard let value = Int(expanded, radix: 16) else { return nil }
+            return WearableTintRGB(
+                red: Double((value >> 16) & 0xFF) / 255.0,
+                green: Double((value >> 8) & 0xFF) / 255.0,
+                blue: Double(value & 0xFF) / 255.0
+            )
+        }
+
+        /// True when both tints bake to the same wire bytes, even if
+        /// their raw channels differ below one quantization step.
+        func matchesQuantized(_ other: WearableTintRGB) -> Bool {
+            Self.quantizedByte(red) == Self.quantizedByte(other.red)
+                && Self.quantizedByte(green) == Self.quantizedByte(other.green)
+                && Self.quantizedByte(blue) == Self.quantizedByte(other.blue)
+        }
+
+        /// HSV form for slider presentation: hue in degrees
+        /// `[0, 360)`, saturation and value in `[0, 1]`.
+        struct HSV: Equatable {
+            var hue: Double
+            var saturation: Double
+            var value: Double
+        }
+
+        var hsv: HSV {
+            let c = clamped
+            let maxChannel = max(c.red, c.green, c.blue)
+            let minChannel = min(c.red, c.green, c.blue)
+            let delta = maxChannel - minChannel
+            var hue: Double
+            if delta <= 1e-9 {
+                hue = 0
+            } else if maxChannel == c.red {
+                hue = 60.0 * ((c.green - c.blue) / delta)
+                    .truncatingRemainder(dividingBy: 6.0)
+            } else if maxChannel == c.green {
+                hue = 60.0 * (((c.blue - c.red) / delta) + 2.0)
+            } else {
+                hue = 60.0 * (((c.red - c.green) / delta) + 4.0)
+            }
+            if hue < 0 { hue += 360.0 }
+            let saturation = maxChannel <= 1e-9 ? 0 : delta / maxChannel
+            return HSV(hue: hue, saturation: saturation, value: maxChannel)
+        }
+
+        /// Inverse of `hsv`; hue wraps, saturation/value clamp, and
+        /// non-finite input degrades to white via `clamped`.
+        static func fromHSV(_ hsv: HSV) -> WearableTintRGB {
+            guard hsv.hue.isFinite, hsv.saturation.isFinite, hsv.value.isFinite else {
+                return .white
+            }
+            let hue = hsv.hue.truncatingRemainder(dividingBy: 360.0)
+            let h = hue < 0 ? hue + 360.0 : hue
+            let s = min(max(hsv.saturation, 0.0), 1.0)
+            let v = min(max(hsv.value, 0.0), 1.0)
+            let chroma = v * s
+            let x = chroma * (1.0 - abs((h / 60.0).truncatingRemainder(dividingBy: 2.0) - 1.0))
+            let m = v - chroma
+            let sector: (Double, Double, Double)
+            switch h {
+            case ..<60.0: sector = (chroma, x, 0)
+            case ..<120.0: sector = (x, chroma, 0)
+            case ..<180.0: sector = (0, chroma, x)
+            case ..<240.0: sector = (0, x, chroma)
+            case ..<300.0: sector = (x, 0, chroma)
+            default: sector = (chroma, 0, x)
+            }
+            return WearableTintRGB(
+                red: sector.0 + m, green: sector.1 + m, blue: sector.2 + m
+            ).clamped
+        }
+
+        /// One-tap quick swatch; `key` is the stable localization /
+        /// accessibility-identifier suffix, never display copy.
+        struct QuickSwatch: Equatable {
+            let key: String
+            let rgb: WearableTintRGB
+        }
+
+        /// The eight quick swatches shared with Android's picker, in
+        /// presentation order.
+        static let quickSwatches: [QuickSwatch] = [
+            QuickSwatch(key: "white", rgb: WearableTintRGB(red: 1.0, green: 1.0, blue: 1.0)),
+            QuickSwatch(key: "silver", rgb: WearableTintRGB(red: 0.75, green: 0.75, blue: 0.75)),
+            QuickSwatch(key: "charcoal", rgb: WearableTintRGB(red: 0.20, green: 0.20, blue: 0.20)),
+            QuickSwatch(key: "black", rgb: WearableTintRGB(red: 0.0, green: 0.0, blue: 0.0)),
+            QuickSwatch(key: "crimson", rgb: WearableTintRGB(red: 0.85, green: 0.15, blue: 0.20)),
+            QuickSwatch(key: "amber", rgb: WearableTintRGB(red: 0.95, green: 0.65, blue: 0.15)),
+            QuickSwatch(key: "emerald", rgb: WearableTintRGB(red: 0.15, green: 0.65, blue: 0.35)),
+            QuickSwatch(key: "cobalt", rgb: WearableTintRGB(red: 0.15, green: 0.40, blue: 0.85)),
+        ]
+
+        /// Reset policy: a draft that differs (quantized) from the
+        /// saved tint resets to the saved tint; a saved tint that is
+        /// itself non-white then resets to untinted white; already
+        /// at the reset target returns nil so the host disables the
+        /// reset control instead of offering a no-op.
+        static func resetTarget(
+            current: WearableTintRGB,
+            saved: WearableTintRGB?
+        ) -> WearableTintRGB? {
+            if let saved, !current.matchesQuantized(saved) {
+                return saved.clamped
+            }
+            if !current.matchesQuantized(.white) {
+                return .white
+            }
+            return nil
+        }
     }
 
     /// Standard Second Life / Firestorm wearable color tint swatch bound to

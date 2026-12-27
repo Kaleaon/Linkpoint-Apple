@@ -1215,3 +1215,72 @@ final class ShapeStudioIntegrationTests: XCTestCase {
         XCTAssertEqual(downgradeTransport.requests.count, 1)
     }
 }
+
+final class WearableTintPickerPolicy1123Tests: XCTestCase {
+    private typealias RGB = ShapeSliderCatalog.WearableTintRGB
+
+    func testHexStringQuantizesAndClamps() {
+        XCTAssertEqual(RGB.white.hexString, "#FFFFFF")
+        XCTAssertEqual(RGB(red: 0, green: 0.5, blue: 1).hexString, "#0080FF")
+        XCTAssertEqual(RGB(red: -1, green: .nan, blue: 2).hexString, "#00FFFF")
+    }
+
+    func testParseHexAcceptsShortAndLongForms() {
+        XCTAssertEqual(RGB.parseHex("#0F8")?.hexString, "#00FF88")
+        XCTAssertEqual(RGB.parseHex(" 336699 ")?.hexString, "#336699")
+        XCTAssertEqual(RGB.parseHex("#aabbcc")?.hexString, "#AABBCC")
+    }
+
+    func testParseHexRejectsNonHexAndWrongLengths() {
+        for raw in ["", "#12", "#1234", "#12345", "#1234567", "0x336699",
+                    "-33669", "+33669", "#GGGGGG", "#33 669"] {
+            XCTAssertNil(RGB.parseHex(raw), raw)
+        }
+    }
+
+    func testMatchesQuantizedIgnoresSubByteDifferences() {
+        XCTAssertTrue(RGB(red: 0.5, green: 0.5, blue: 0.5)
+            .matchesQuantized(RGB(red: 128.0 / 255.0, green: 0.501, blue: 0.499)))
+        XCTAssertFalse(RGB(red: 0.5, green: 0.5, blue: 0.5)
+            .matchesQuantized(RGB(red: 0.6, green: 0.5, blue: 0.5)))
+    }
+
+    func testHSVRoundTripsPrimariesAndGreys() {
+        for rgb in [RGB(red: 1, green: 0, blue: 0),
+                    RGB(red: 0, green: 1, blue: 0),
+                    RGB(red: 0, green: 0, blue: 1),
+                    RGB(red: 0.25, green: 0.5, blue: 0.75),
+                    RGB(red: 0.4, green: 0.4, blue: 0.4),
+                    RGB(red: 0, green: 0, blue: 0)] {
+            XCTAssertTrue(RGB.fromHSV(rgb.hsv).matchesQuantized(rgb), rgb.hexString)
+        }
+        XCTAssertEqual(RGB(red: 1, green: 0, blue: 0).hsv.hue, 0, accuracy: 1e-9)
+        XCTAssertEqual(RGB(red: 0, green: 1, blue: 0).hsv.hue, 120, accuracy: 1e-9)
+        XCTAssertEqual(RGB(red: 0.4, green: 0.4, blue: 0.4).hsv.saturation, 0, accuracy: 1e-9)
+    }
+
+    func testFromHSVWrapsHueAndRejectsNonFinite() {
+        XCTAssertTrue(RGB.fromHSV(RGB.HSV(hue: 360, saturation: 1, value: 1))
+            .matchesQuantized(RGB(red: 1, green: 0, blue: 0)))
+        XCTAssertTrue(RGB.fromHSV(RGB.HSV(hue: -120, saturation: 1, value: 1))
+            .matchesQuantized(RGB(red: 0, green: 0, blue: 1)))
+        XCTAssertEqual(RGB.fromHSV(RGB.HSV(hue: .nan, saturation: 1, value: 1)), .white)
+    }
+
+    func testQuickSwatchesMatchAndroidTable() {
+        XCTAssertEqual(RGB.quickSwatches.map(\.key),
+                       ["white", "silver", "charcoal", "black",
+                        "crimson", "amber", "emerald", "cobalt"])
+        XCTAssertEqual(RGB.quickSwatches.first?.rgb, .white)
+        XCTAssertEqual(RGB.quickSwatches.last?.rgb.hexString, "#2666D9")
+    }
+
+    func testResetTargetPrefersSavedThenWhiteThenNil() {
+        let saved = RGB(red: 0.2, green: 0.4, blue: 0.6)
+        XCTAssertEqual(RGB.resetTarget(current: .white, saved: saved), saved)
+        XCTAssertEqual(RGB.resetTarget(current: saved, saved: saved), .white)
+        XCTAssertNil(RGB.resetTarget(current: .white, saved: .white))
+        XCTAssertEqual(RGB.resetTarget(current: saved, saved: nil), .white)
+        XCTAssertNil(RGB.resetTarget(current: .white, saved: nil))
+    }
+}
