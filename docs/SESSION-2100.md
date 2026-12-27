@@ -1,0 +1,3 @@
+# Session 2100 (iOS)
+
+CI 6285b17a in progress/queued, Detect success (standing class). Android 14855079..a96e346f ahead51 merge-storm/core/UI/CI delta, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: GroupChatView group-session action feedback banner migrates via adoptionPlan for dynamic error/status with no bottom action; error assertive / status neutral polite preserved, incumbent default .footnote kept explicit, group_session_feedback_banner identifier kept, other 5 sites in file untouched. Census: 61 AccessibleStatusBanner sites remain in 14 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

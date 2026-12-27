@@ -985,9 +985,30 @@ struct GroupSessionView: View {
                     }
                 }
                 if let actionFeedback {
-                    AccessibleStatusBanner(
-                        actionFeedback.message,
-                        role: actionFeedback.isError ? .error : .status
+                    // Session 2100: ThemedInline
+                    // adoption, group-session action
+                    // feedback (next GroupChatView
+                    // census site) via adoptionPlan
+                    // (dynamic error assertive /
+                    // status neutral polite, no
+                    // bottom action; incumbent
+                    // default .footnote kept
+                    // explicit, host default is
+                    // .subheadline); identifier
+                    // kept; other 5 sites untouched.
+                    let sessionFeedbackPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: actionFeedback.isError
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: actionFeedback.message,
+                        tone: sessionFeedbackPlan.tone,
+                        announcementOverride:
+                            sessionFeedbackPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("group_session_feedback_banner")
                 }
