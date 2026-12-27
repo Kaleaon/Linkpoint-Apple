@@ -1,0 +1,3 @@
+# Session 2061 — state-block call-site adoption
+
+AsyncLoadStateView loading/timedOut/error arms now render the s2060 LinkpointStateBlockView host via AsyncLoadStateBlockPolicy (loading -> loading kind with indeterminate loader; timedOut/error -> error kind, assertive, retry CTA only with a handler). Caller accessibility prefixes are preserved (container + _retry); empty keeps caller emptyContent, idle/loaded unchanged, and a rejected plan (blank message or blank retry label) falls back to the previous AccessibleLoadingRow/ActionErrorBanner. Reduce Motion and scene phase feed the plan shimmer gate. XCTest x3. UNVERIFIED-ON-APPLE.

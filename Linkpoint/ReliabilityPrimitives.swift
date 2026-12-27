@@ -386,6 +386,11 @@ struct LinkpointStateBlockView: View {
     let plan: StateBlockPlan
     var onPrimaryAction: (() -> Void)?
     var onSecondaryAction: (() -> Void)?
+    /// Session 2061: call-site adoption may keep its own
+    /// established identifiers (AsyncLoadStateView
+    /// prefixes); nil keeps the state-block defaults.
+    var containerAccessibilityIdentifier: String?
+    var primaryAccessibilityIdentifier: String?
 
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointHighContrast)
@@ -579,7 +584,8 @@ struct LinkpointStateBlockView: View {
                                 minHeight: CGFloat(
                                     plan.minimumCtaHeightPt))
                             .accessibilityIdentifier(
-                                "linkpoint_state_block_primary_cta")
+                                primaryAccessibilityIdentifier
+                                    ?? "linkpoint_state_block_primary_cta")
                     }
                 }
             }
@@ -622,13 +628,72 @@ struct LinkpointStateBlockView: View {
             }
         }
         .accessibilityIdentifier(
-            plan.kind.accessibilityIdentifier)
+            containerAccessibilityIdentifier
+                ?? plan.kind.accessibilityIdentifier)
+    }
+}
+
+
+/// Session 2061: AsyncLoadStateView call-site adoption
+/// of the s2060 state-block host. Loading maps to the
+/// loading kind (indeterminate loader, polite), timed
+/// out and error both map to the error kind (assertive,
+/// feedback border, accent bar) -- timeout is a failure
+/// the user can retry, never an empty/offline state.
+/// Idle/loaded render caller content and empty keeps
+/// the caller's emptyContent, so those map to nil.
+/// Retry is offered only on the retryable arms and
+/// only with a handler; a blank message or a blank
+/// retry label with a handler rejects the plan and the
+/// view falls back to its previous row/banner, so no
+/// arm can render blank or a dead CTA.
+enum AsyncLoadStateBlockPolicy {
+    static func blockKind(
+        for kind: AsyncStateKind
+    ) -> StateBlockKind? {
+        switch kind {
+        case .loading: return .loading
+        case .timedOut, .error: return .error
+        case .idle, .loaded, .empty: return nil
+        }
+    }
+
+    static func plan(
+        kind: AsyncStateKind,
+        message: String,
+        retryLabel: String,
+        hasRetryHandler: Bool,
+        reduceMotion: Bool,
+        sceneActive: Bool
+    ) -> StateBlockPlan? {
+        guard let blockKind = blockKind(for: kind) else {
+            return nil
+        }
+        let offersRetry = (kind == .timedOut
+            || kind == .error) && hasRetryHandler
+        return try? SharedStateSimStatsPolicy
+            .stateBlockPlan(
+                kind: blockKind,
+                title: nil,
+                message: message,
+                progress: nil,
+                diagnosticLog: nil,
+                primaryActionLabel: offersRetry
+                    ? retryLabel : nil,
+                hasPrimaryHandler: offersRetry,
+                secondaryActionLabel: nil,
+                hasSecondaryHandler: false,
+                reduceMotion: reduceMotion,
+                sceneActive: sceneActive
+            ).get()
     }
 }
 
 /// Shared SwiftUI state view adapter mapping `AsyncLoadState` to loading,
 /// loaded, empty, timed-out, and error states using `AccessibleLoadingRow`
-/// and `ActionErrorBanner`.
+/// and the s2060 `LinkpointStateBlockView` host
+/// (s2061 adoption; row/banner remain the fallback
+/// when a plan rejects).
 struct AsyncLoadStateView<Value, LoadedContent: View, EmptyContent: View>: View {
     let state: AsyncLoadState<Value>
     let loadingMessage: String
@@ -640,6 +705,30 @@ struct AsyncLoadStateView<Value, LoadedContent: View, EmptyContent: View>: View 
     let onRetry: (() -> Void)?
     @ViewBuilder let emptyContent: (String) -> EmptyContent
     @ViewBuilder let content: (Value) -> LoadedContent
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    private func stateBlockPlan(
+        kind: AsyncStateKind, message: String
+    ) -> StateBlockPlan? {
+        AsyncLoadStateBlockPolicy.plan(
+            kind: kind,
+            message: message,
+            retryLabel: retryLabel,
+            hasRetryHandler: onRetry != nil,
+            reduceMotion: reduceMotion,
+            sceneActive: scenePhase == .active)
+    }
+
+    private func containerId(
+        _ kind: AsyncStateKind
+    ) -> String? {
+        accessibilityIdentifierPrefix.flatMap {
+            AsyncStateFeedbackPolicy
+                .containerIdentifier(prefix: $0, kind: kind)
+        }
+    }
 
     init(
         state: AsyncLoadState<Value>,
@@ -675,12 +764,20 @@ struct AsyncLoadStateView<Value, LoadedContent: View, EmptyContent: View>: View 
                 override: nil,
                 fallback: loadingMessage
             )
-            let row = AccessibleLoadingRow(resolved, font: .subheadline)
-            if let prefix = accessibilityIdentifierPrefix,
-               let id = AsyncStateFeedbackPolicy.containerIdentifier(prefix: prefix, kind: .loading) {
-                row.accessibilityIdentifier(id)
+            if let plan = stateBlockPlan(
+                kind: .loading, message: resolved) {
+                LinkpointStateBlockView(
+                    plan: plan,
+                    containerAccessibilityIdentifier:
+                        containerId(.loading))
             } else {
-                row
+                let row = AccessibleLoadingRow(
+                    resolved, font: .subheadline)
+                if let id = containerId(.loading) {
+                    row.accessibilityIdentifier(id)
+                } else {
+                    row
+                }
             }
         case .loaded(let value):
             content(value)
@@ -705,15 +802,27 @@ struct AsyncLoadStateView<Value, LoadedContent: View, EmptyContent: View>: View 
                 fallback: AsyncStateFeedbackPolicy.englishDefaults["async_state_timeout_default"]
                     ?? "This request timed out. Please try again."
             )
-            ActionErrorBanner(
-                message: resolved,
-                retryLabel: retryLabel,
-                onRetry: onRetry,
-                messageAccessibilityIdentifier: accessibilityIdentifierPrefix.flatMap {
-                    AsyncStateFeedbackPolicy.containerIdentifier(prefix: $0, kind: .timedOut)
-                },
-                retryAccessibilityIdentifier: accessibilityIdentifierPrefix.map { $0 + "_retry" }
-            )
+            if let plan = stateBlockPlan(
+                kind: .timedOut, message: resolved) {
+                LinkpointStateBlockView(
+                    plan: plan,
+                    onPrimaryAction: onRetry,
+                    containerAccessibilityIdentifier:
+                        containerId(.timedOut),
+                    primaryAccessibilityIdentifier:
+                        accessibilityIdentifierPrefix
+                            .map { $0 + "_retry" })
+            } else {
+                ActionErrorBanner(
+                    message: resolved,
+                    retryLabel: retryLabel,
+                    onRetry: onRetry,
+                    messageAccessibilityIdentifier:
+                        containerId(.timedOut),
+                    retryAccessibilityIdentifier:
+                        accessibilityIdentifierPrefix
+                            .map { $0 + "_retry" })
+            }
         case .error(let message):
             let resolved = AsyncStateFeedbackPolicy.resolveMessage(
                 primary: message,
@@ -721,15 +830,27 @@ struct AsyncLoadStateView<Value, LoadedContent: View, EmptyContent: View>: View 
                 fallback: AsyncStateFeedbackPolicy.englishDefaults["async_state_error_default"]
                     ?? "Something went wrong. Please try again."
             )
-            ActionErrorBanner(
-                message: resolved,
-                retryLabel: retryLabel,
-                onRetry: onRetry,
-                messageAccessibilityIdentifier: accessibilityIdentifierPrefix.flatMap {
-                    AsyncStateFeedbackPolicy.containerIdentifier(prefix: $0, kind: .error)
-                },
-                retryAccessibilityIdentifier: accessibilityIdentifierPrefix.map { $0 + "_retry" }
-            )
+            if let plan = stateBlockPlan(
+                kind: .error, message: resolved) {
+                LinkpointStateBlockView(
+                    plan: plan,
+                    onPrimaryAction: onRetry,
+                    containerAccessibilityIdentifier:
+                        containerId(.error),
+                    primaryAccessibilityIdentifier:
+                        accessibilityIdentifierPrefix
+                            .map { $0 + "_retry" })
+            } else {
+                ActionErrorBanner(
+                    message: resolved,
+                    retryLabel: retryLabel,
+                    onRetry: onRetry,
+                    messageAccessibilityIdentifier:
+                        containerId(.error),
+                    retryAccessibilityIdentifier:
+                        accessibilityIdentifierPrefix
+                            .map { $0 + "_retry" })
+            }
         }
     }
 }

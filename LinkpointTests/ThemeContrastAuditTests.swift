@@ -2918,3 +2918,61 @@ final class FeedbackCardStateBlockHostS2060Tests:
             .accentBarApplies(kind: .loading))
     }
 }
+
+/// Session 2061: AsyncLoadStateView state-block
+/// adoption pins -- kind mapping, retry pairing, and
+/// rejection fallback (blank message / blank retry
+/// label never produce a plan).
+final class AsyncLoadStateBlockS2061Tests: XCTestCase {
+    func testKindMapping() {
+        XCTAssertEqual(
+            AsyncLoadStateBlockPolicy
+                .blockKind(for: .loading), .loading)
+        XCTAssertEqual(
+            AsyncLoadStateBlockPolicy
+                .blockKind(for: .timedOut), .error)
+        XCTAssertEqual(
+            AsyncLoadStateBlockPolicy
+                .blockKind(for: .error), .error)
+        for kind in [AsyncStateKind.idle, .loaded, .empty] {
+            XCTAssertNil(AsyncLoadStateBlockPolicy
+                .blockKind(for: kind), "\(kind)")
+        }
+    }
+
+    func testRetryOnlyOnRetryableArmsWithHandler() {
+        let error = AsyncLoadStateBlockPolicy.plan(
+            kind: .error, message: "Failed.",
+            retryLabel: "Retry", hasRetryHandler: true,
+            reduceMotion: false, sceneActive: true)
+        XCTAssertEqual(error?.primaryActionLabel, "Retry")
+        XCTAssertEqual(error?.kind, .error)
+        let noHandler = AsyncLoadStateBlockPolicy.plan(
+            kind: .timedOut, message: "Timed out.",
+            retryLabel: "Retry", hasRetryHandler: false,
+            reduceMotion: false, sceneActive: true)
+        XCTAssertNil(noHandler?.primaryActionLabel)
+        let loading = AsyncLoadStateBlockPolicy.plan(
+            kind: .loading, message: "Loading.",
+            retryLabel: "Retry", hasRetryHandler: true,
+            reduceMotion: false, sceneActive: true)
+        XCTAssertNil(loading?.primaryActionLabel)
+        XCTAssertEqual(
+            loading?.showsIndeterminateLoader, true)
+    }
+
+    func testBlankInputsRejectPlan() {
+        XCTAssertNil(AsyncLoadStateBlockPolicy.plan(
+            kind: .error, message: "  ",
+            retryLabel: "Retry", hasRetryHandler: true,
+            reduceMotion: false, sceneActive: true))
+        XCTAssertNil(AsyncLoadStateBlockPolicy.plan(
+            kind: .error, message: "Failed.",
+            retryLabel: " ", hasRetryHandler: true,
+            reduceMotion: false, sceneActive: true))
+        XCTAssertNil(AsyncLoadStateBlockPolicy.plan(
+            kind: .empty, message: "Nothing.",
+            retryLabel: "Retry", hasRetryHandler: true,
+            reduceMotion: false, sceneActive: true))
+    }
+}
