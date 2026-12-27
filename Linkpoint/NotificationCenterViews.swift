@@ -275,6 +275,24 @@ private struct NotificationCardRowView: View {
         )
     }
 
+    /// `@shownames=n` (s2045 policy, c1132 host): a
+    /// resident offer card subtitle anonymises in the
+    /// drawer; object/group/conference subtitles keep
+    /// their names. Same gate source as the offers
+    /// banner (`RlvaUiGateDecision.hideNames`).
+    private var cardSubtitle: String {
+        RlvaOfferNameRedactionPolicy.notificationCardSubtitle(
+            record: item,
+            hideNames: RlvaUiGateDecision.decide(
+                store: commerceInventoryStore.rlvaRestrictions
+            ).hideNames,
+            anonymousResidentLabel: AppLocalization.string(
+                RlvaOfferNameRedactionPolicy.anonymousResidentKey,
+                locale: locale
+            )
+        )
+    }
+
     private var matchingPermission: ScriptPermissionPrompt? {
         guard let ref = item.referenceId else { return nil }
         return socialChatStore.pendingScriptPermissions.first { $0.referenceId == ref }
@@ -342,8 +360,8 @@ private struct NotificationCardRowView: View {
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
 
-            if !item.subtitle.isEmpty {
-                Text(item.subtitle)
+            if !cardSubtitle.isEmpty {
+                Text(cardSubtitle)
                     .linkpointFont(.caption)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             }
