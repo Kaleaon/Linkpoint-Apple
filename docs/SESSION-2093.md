@@ -1,0 +1,3 @@
+# Session 2093 (iOS)
+
+CI d3251d1f failure across CI gate/Swift Lint gate/SwiftFormat/iphoneos/simulator/visionOS/macOS/guardrails/ShellCheck, Detect success x2, Appetize skipped (standing class). Android 94706cc2..e7e71ef0 ahead1 a11y gesture-editor read-only warning assertive announcement (mirror c1164 parity), no new iOS banner contract. ThemedInline adoption, one census site: the gesture-editor load error in GestureEditorSheetView (last AccessibleStatusBanner in the file) migrates via adoptionPlan for .error with no bottom action. Error tone assertive preserved; incumbent .footnote kept explicit (host default is .subheadline); no identifier existed. Census: 71 AccessibleStatusBanner sites remain in 16 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

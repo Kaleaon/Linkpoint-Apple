@@ -1378,3 +1378,20 @@ final class ThemedInlineGestureReadOnlyC1164Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2093: gesture-editor load
+/// error adoption plan (error,
+/// assertive, no bottom action).
+final class ThemedInlineGestureLoadErrorS2093Tests:
+    XCTestCase {
+    func testErrorPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

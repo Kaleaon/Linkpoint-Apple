@@ -299,7 +299,26 @@ struct GestureEditorSheetView: View {
         }
         if let loadError {
             Section {
-                AccessibleStatusBanner(loadError, role: .error, font: .footnote)
+                // Session 2093: ThemedInline
+                // adoption, gesture-editor
+                // load error (last site in
+                // file). Error tone assertive,
+                // no bottom action; incumbent
+                // .footnote kept explicit; no
+                // identifier existed.
+                let loadErrorPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: loadError,
+                    tone: loadErrorPlan.tone,
+                    announcementOverride:
+                        loadErrorPlan
+                        .announcementOverride,
+                    font: .footnote
+                )
             }
         }
     }
