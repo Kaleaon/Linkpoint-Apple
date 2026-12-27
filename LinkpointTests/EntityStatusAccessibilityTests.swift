@@ -1130,3 +1130,27 @@ final class ThemedInlineFovFeedbackS2085Tests:
         XCTAssertFalse(failed.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1159: reconnect biometric-unlock
+/// feedback adoption plan (dynamic .status
+/// cancelled / .error failure roles, no bottom
+/// action; identifier preserved on the host).
+final class ThemedInlineReconnectBiometricC1159Tests:
+    XCTestCase {
+    func testStatusAndErrorPlans() {
+        let cancelled = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(cancelled.tone, .neutral)
+        XCTAssertEqual(cancelled.priority, .polite)
+        XCTAssertNil(cancelled.announcementOverride)
+        XCTAssertFalse(cancelled.hasBottomAction)
+        let failed = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(failed.tone, .error)
+        XCTAssertEqual(failed.priority, .assertive)
+        XCTAssertNil(failed.announcementOverride)
+        XCTAssertFalse(failed.hasBottomAction)
+    }
+}

@@ -2441,9 +2441,33 @@ private struct ReconnectRecoveryBannerView: View {
                     }
 
                     if let feedback = biometricUnlockFeedback {
-                        AccessibleStatusBanner(
-                            feedback.messageKey.localized(in: locale),
-                            role: feedback.bannerRole,
+                        // Mirror cycle 1159: ThemedInline
+                        // adoption, reconnect biometric-
+                        // unlock feedback (last incumbent
+                        // banner in this file; the login
+                        // twin adopted in session 2077).
+                        // Dynamic bannerRole (.status
+                        // cancelled, .error not-found/
+                        // unavailable/failed) resolves
+                        // via the adoption plan: neutral
+                        // polite / error assertive, no
+                        // bottom action; incumbent font
+                        // .footnote and identifier kept.
+                        // No token/announceInitial gate
+                        // exists on this reconnect site,
+                        // so none is invented.
+                        let reconnectPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: feedback.bannerRole,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: feedback.messageKey
+                                .localized(in: locale),
+                            tone: reconnectPlan.tone,
+                            announcementOverride:
+                                reconnectPlan
+                                .announcementOverride,
                             font: .footnote
                         )
                         .accessibilityIdentifier("reconnect_biometric_unlock_feedback")
