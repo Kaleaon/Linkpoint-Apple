@@ -216,9 +216,28 @@ struct GestureEditorSheetView: View {
         }
         if socialChatStore.textModePreferences.noAssetFetch {
             Section {
-                AccessibleStatusBanner(
-                    L10n.Shell.Gestures.gesturePlayNeedsTheAsset.localized(in: locale),
-                    role: .warning,
+                // Mirror cycle 1163: ThemedInline
+                // adoption, gesture-editor
+                // no-asset-fetch warning.
+                // Warning tone with assertive
+                // override preserved, no bottom
+                // action; incumbent .footnote
+                // kept explicit; no identifier
+                // existed; sibling warnings and
+                // loadError kept.
+                let assetFetchPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.Gestures
+                        .gesturePlayNeedsTheAsset
+                        .localized(in: locale),
+                    tone: assetFetchPlan.tone,
+                    announcementOverride:
+                        assetFetchPlan
+                        .announcementOverride,
                     font: .footnote
                 )
             }

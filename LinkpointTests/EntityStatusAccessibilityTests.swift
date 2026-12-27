@@ -1324,3 +1324,21 @@ final class ThemedInlineGestureEditorS2091Tests:
         XCTAssertFalse(error.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1163: gesture-editor
+/// no-asset-fetch warning adoption plan
+/// (warning, assertive override, no bottom
+/// action).
+final class ThemedInlineGestureAssetC1163Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
