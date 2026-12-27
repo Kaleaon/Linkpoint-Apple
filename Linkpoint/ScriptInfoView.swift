@@ -73,8 +73,30 @@ struct ScriptInfoView: View {
 
             if let errorMessage = scriptDebugStore.scriptInfoError, !errorMessage.isEmpty {
                 Section {
-                    AccessibleStatusBanner(errorMessage, role: .error)
-                        .accessibilityIdentifier("script_info_error_banner")
+                    // Session 2083: ThemedInline
+                    // adoption, script-info error
+                    // banner (second of four
+                    // ScriptInfoView sites, one per
+                    // slice). Error keeps its assertive
+                    // announcement via the adoption
+                    // plan, no bottom action;
+                    // incumbent default font .footnote
+                    // made explicit (host default is
+                    // .subheadline); identifier kept.
+                    let errorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: errorMessage,
+                        tone: errorPlan.tone,
+                        announcementOverride:
+                            errorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("script_info_error_banner")
                 }
             }
 

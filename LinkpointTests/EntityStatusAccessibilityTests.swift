@@ -1035,3 +1035,18 @@ final class ThemedInlineScriptInfoCapabilityS2082Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2083: script-info error adoption plan
+/// (error, assertive, no bottom action; identifier
+/// stays on the host).
+final class ThemedInlineScriptInfoErrorS2083Tests:
+    XCTestCase {
+    func testErrorPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

@@ -1,0 +1,3 @@
+# Session 2083
+
+ThemedInline adoption, one census site: the script-info error banner in ScriptInfoView (second of its four sites, one per slice) migrates via adoptionPlan for .error with no bottom action. Error keeps its assertive announcement via the plan; incumbent default font .footnote made explicit (host default is .subheadline); identifier script_info_error_banner kept; the parcel/attachments warning banners stay for later slices. Android unchanged at c11bb47e -- no new iOS banner contract. CI 8169eac0: failure across CI gate/lint/format/guardrails/visionOS/iphoneos/simulator/macOS/ShellCheck, Detect success x2, Appetize skipped (standing class). XCTest x1. UNVERIFIED-ON-APPLE.
