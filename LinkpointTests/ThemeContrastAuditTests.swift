@@ -2533,3 +2533,96 @@ final class Cycle1136HighContrastOverlayBorderTests: XCTestCase {
         XCTAssertFalse(empty.isVisible)
     }
 }
+
+// MARK: - Session 2053: tonal border suppression
+
+final class Session2053TonalBorderSuppressionTests: XCTestCase {
+    private typealias Policy = TonalSurfaceBorderSuppressionPolicy
+
+    func testTonalPredicateArmOrder() {
+        // Android 3005a24c vectors: tonal + default +
+        // routing + standard contrast suppresses an
+        // absent or solid caller border.
+        for border in [Policy.CallerBorder.none, .solid] {
+            XCTAssertTrue(Policy.shouldSuppressTonalSurfaceBorder(
+                card: .tonal, highContrast: false,
+                useDefaultBorder: true, callerBorder: border
+            ))
+        }
+        // Every opt-out preserves the border.
+        XCTAssertFalse(Policy.shouldSuppressTonalSurfaceBorder(
+            card: .tonal, highContrast: true,
+            useDefaultBorder: true, callerBorder: .solid
+        ))
+        XCTAssertFalse(Policy.shouldSuppressTonalSurfaceBorder(
+            card: .tonal, highContrast: false,
+            useDefaultBorder: false, callerBorder: .solid
+        ))
+        XCTAssertFalse(Policy.shouldSuppressTonalSurfaceBorder(
+            card: .tonal, highContrast: false,
+            useDefaultBorder: true,
+            allowRuleBorderRouting: false,
+            callerBorder: .solid
+        ))
+        XCTAssertFalse(Policy.shouldSuppressTonalSurfaceBorder(
+            card: .tonal, highContrast: false,
+            useDefaultBorder: true,
+            callerBorder: .nonSolidBrush
+        ))
+        for card in CardStyle.allCases where card != .tonal {
+            XCTAssertFalse(Policy.shouldSuppressTonalSurfaceBorder(
+                card: card, highContrast: false,
+                useDefaultBorder: true, callerBorder: .solid
+            ))
+        }
+    }
+
+    func testRoleRoutingAndViewportOverlay() {
+        for role in [Policy.SurfaceRole.card, .tile, .badge, .panel] {
+            XCTAssertTrue(Policy.tonalArmSuppresses(
+                role: role, card: .tonal,
+                highContrast: false, useDefaultBorder: true,
+                callerBorder: .solid
+            ))
+            XCTAssertFalse(Policy.tonalArmSuppresses(
+                role: role, card: .tonal,
+                highContrast: true, useDefaultBorder: true,
+                callerBorder: .solid
+            ))
+        }
+        XCTAssertFalse(Policy.tonalArmSuppresses(
+            role: .viewportOverlay, card: .tonal,
+            highContrast: false, useDefaultBorder: true,
+            callerBorder: .solid
+        ))
+    }
+
+    func testEffectiveCallerBorderWidth() {
+        XCTAssertEqual(Policy.effectiveCallerBorderWidthPt(
+            role: .card, card: .tonal, highContrast: false,
+            useDefaultBorder: true, callerBorder: .solid,
+            callerBorderWidthPt: 1
+        ), 0)
+        XCTAssertEqual(Policy.effectiveCallerBorderWidthPt(
+            role: .viewportOverlay, card: .tonal,
+            highContrast: false, useDefaultBorder: true,
+            callerBorder: .solid, callerBorderWidthPt: 1
+        ), 1)
+        XCTAssertEqual(Policy.effectiveCallerBorderWidthPt(
+            role: .panel, card: .tonal, highContrast: true,
+            useDefaultBorder: true, callerBorder: .solid,
+            callerBorderWidthPt: 2
+        ), 2)
+        XCTAssertEqual(Policy.effectiveCallerBorderWidthPt(
+            role: .badge, card: .soft, highContrast: false,
+            useDefaultBorder: true,
+            callerBorder: .nonSolidBrush,
+            callerBorderWidthPt: .nan
+        ), 0)
+        XCTAssertEqual(Policy.effectiveCallerBorderWidthPt(
+            role: .tile, card: .soft, highContrast: false,
+            useDefaultBorder: true, callerBorder: .solid,
+            callerBorderWidthPt: -3
+        ), 0)
+    }
+}

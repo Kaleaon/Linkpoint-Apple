@@ -5039,3 +5039,107 @@ enum HighContrastOverlayBorderPolicy {
         )
     }
 }
+
+/// Session 2053: Android 3005a24c (queued tonal arm;
+/// newest Android 7d6bc1e3 ExperiencesScreen raw-error
+/// audited already-iOS -- s2052 store keeps only fixed
+/// capability strings + core_error_generic key, so no
+/// raw text reaches the hub/profile banner) --
+/// centralised M3 tonal border suppression. Android
+/// shouldSuppressTonalSurfaceBorder: a default-routed
+/// solid (or absent) caller border is suppressed only
+/// for the tonal card at standard contrast;
+/// high contrast, a caller opting out of the default
+/// border, rule-border routing opted out, and
+/// non-solid brush (gradient) borders all preserve
+/// the border. The role routing suppresses card,
+/// tile, badge and panel surfaces and never a
+/// viewport overlay. iOS translation: pure policy
+/// for the touch shell -- suppression only removes a
+/// stroke inside the host's existing safe-area / 44 pt
+/// touch geometry, which it never changes; no
+/// hover-only reveal is introduced.
+enum TonalSurfaceBorderSuppressionPolicy {
+    /// Android ThemedSurfaceRole cases this arm routes.
+    enum SurfaceRole: Equatable, CaseIterable {
+        case card, tile, badge, panel, viewportOverlay
+    }
+
+    /// Android caller BorderStroke shape: absent, a
+    /// SolidColor brush, or any non-solid brush.
+    enum CallerBorder: Equatable, CaseIterable {
+        case none, solid, nonSolidBrush
+    }
+
+    private static func sanitised(_ value: Double) -> Double {
+        value.isFinite ? max(value, 0) : 0
+    }
+
+    /// Android shouldSuppressTonalSurfaceBorder,
+    /// verbatim arm order.
+    static func shouldSuppressTonalSurfaceBorder(
+        card: CardStyle,
+        highContrast: Bool,
+        useDefaultBorder: Bool,
+        allowRuleBorderRouting: Bool = true,
+        callerBorder: CallerBorder
+    ) -> Bool {
+        useDefaultBorder
+            && allowRuleBorderRouting
+            && card == .tonal
+            && !highContrast
+            && callerBorder != .nonSolidBrush
+    }
+
+    /// The tonal arm of Android
+    /// shouldSuppressSurfaceRoleBorder: card, tile,
+    /// badge and panel route through the tonal
+    /// predicate; a viewport overlay never suppresses
+    /// on this arm. (The flat/rule arms of the Android
+    /// role router are separate policies, not folded
+    /// in here.)
+    static func tonalArmSuppresses(
+        role: SurfaceRole,
+        card: CardStyle,
+        highContrast: Bool,
+        useDefaultBorder: Bool,
+        allowRuleBorderRouting: Bool = true,
+        callerBorder: CallerBorder
+    ) -> Bool {
+        if role == .viewportOverlay { return false }
+        return shouldSuppressTonalSurfaceBorder(
+            card: card,
+            highContrast: highContrast,
+            useDefaultBorder: useDefaultBorder,
+            allowRuleBorderRouting: allowRuleBorderRouting,
+            callerBorder: callerBorder
+        )
+    }
+
+    /// Caller border width after the tonal arm:
+    /// suppressed surfaces stroke nothing; every
+    /// preserved arm keeps the caller's sanitised
+    /// width (high-contrast floors stay with
+    /// HighContrastOverlayBorderPolicy / the host).
+    static func effectiveCallerBorderWidthPt(
+        role: SurfaceRole,
+        card: CardStyle,
+        highContrast: Bool,
+        useDefaultBorder: Bool,
+        allowRuleBorderRouting: Bool = true,
+        callerBorder: CallerBorder,
+        callerBorderWidthPt: Double
+    ) -> Double {
+        if tonalArmSuppresses(
+            role: role,
+            card: card,
+            highContrast: highContrast,
+            useDefaultBorder: useDefaultBorder,
+            allowRuleBorderRouting: allowRuleBorderRouting,
+            callerBorder: callerBorder
+        ) {
+            return 0
+        }
+        return sanitised(callerBorderWidthPt)
+    }
+}
