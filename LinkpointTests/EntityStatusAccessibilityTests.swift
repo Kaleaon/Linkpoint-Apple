@@ -1232,3 +1232,19 @@ final class ThemedInlineDirectorValidationS2088Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1161: director denial
+/// adoption plan (.error, no bottom action,
+/// Dismiss sibling preserved at call site).
+final class ThemedInlineDirectorDenialC1161Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

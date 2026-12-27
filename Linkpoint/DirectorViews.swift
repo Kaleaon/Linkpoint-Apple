@@ -272,9 +272,28 @@ struct DirectorView: View {
     private var playbackSection: some View {
         Section(L10n.Shell.Director.playback.key) {
             if let denial = cameraDirectorStore.directorDenial {
-                AccessibleStatusBanner(
-                    "Director stopped: \(denial)",
-                    role: .error,
+                // Mirror cycle 1161: ThemedInline
+                // adoption, director denial
+                // (second of three sites in
+                // this file). Error role
+                // resolves via the adoption
+                // plan: error tone, assertive,
+                // no bottom action; Dismiss
+                // stays a sibling button,
+                // incumbent font .caption
+                // kept, no identifier existed.
+                let denialPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message:
+                        "Director stopped: \(denial)",
+                    tone: denialPlan.tone,
+                    announcementOverride:
+                        denialPlan
+                        .announcementOverride,
                     font: .caption
                 )
                 Button(L10n.Common.dismiss.key) {
