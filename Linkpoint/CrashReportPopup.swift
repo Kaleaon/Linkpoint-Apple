@@ -583,9 +583,31 @@ extension GitHubIssuePayload: Identifiable {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     if previewPayload?.isTruncated == true {
-                        AccessibleStatusBanner(
-                            L10n.Shell.Crash.longStackTraceWillBe.localized(in: locale),
-                            role: .status
+                        // Mirror cycle 1155: ThemedInline
+                        // adoption, crash-report truncation
+                        // notice (first of the CrashReport
+                        // trio, one per slice). Status maps
+                        // to neutral, never positive, per
+                        // the adoption table -- polite with
+                        // no announcement override, no
+                        // bottom action; incumbent default
+                        // font .footnote made explicit
+                        // (host default is .subheadline);
+                        // the crash_dialog_truncation_notice
+                        // identifier below is preserved.
+                        let truncationPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message:
+                                L10n.Shell.Crash.longStackTraceWillBe.localized(in: locale),
+                            tone: truncationPlan.tone,
+                            announcementOverride:
+                                truncationPlan
+                                .announcementOverride,
+                            font: .footnote
                         )
                         .accessibilityIdentifier("crash_dialog_truncation_notice")
                     }

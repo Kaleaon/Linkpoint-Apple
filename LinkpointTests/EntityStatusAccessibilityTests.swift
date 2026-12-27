@@ -967,3 +967,21 @@ final class ThemedInlineUpToDateS2080Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1155: crash-report truncation
+/// notice adoption plan (status -> neutral,
+/// never positive, polite, no override,
+/// no bottom action).
+final class ThemedInlineCrashTruncationC1155Tests:
+    XCTestCase {
+    func testStatusPlanIsNeutralPolite() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
