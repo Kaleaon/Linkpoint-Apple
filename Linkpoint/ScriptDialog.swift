@@ -493,12 +493,14 @@ private extension Array {
 // will consume: points, single window, the host
 // feeds usesWireframeHudChrome + sharpCorners
 // from its resolved look. The recording dot is
-// 8 pt, clipped rectangle under sharp corners
-// and circle otherwise (Android statusDotShape
-// keys on CornerProfile.SHARP, not on wireframe
-// chrome itself -- the two usually coincide in
-// Brutalist but are separate inputs here, as on
-// Android). Touch targets stay >= 48 pt.
+// 8 pt; its shape is Android statusDotShape
+// (35434491): a CHAMFER card (Cyberpunk/Stargate)
+// resolves to the badge cut-corner shape BEFORE
+// the sharp-corner rectangle fallback, then
+// rectangle under sharp corners, else circle.
+// It keys on card + corner profile, not on
+// wireframe chrome itself -- separate inputs
+// here, as on Android. Touch targets >= 48 pt.
 enum ScriptDialogWireframeChromePolicy {
     /// Android record-toggle / tab-pill minimum
     /// height (48 dp; contract-tested >= 48).
@@ -517,13 +519,55 @@ enum ScriptDialogWireframeChromePolicy {
         case translucent(LinkpointRGB, alpha: Double)
     }
 
+    /// Android `statusDotShape` (35434491): chamfer
+    /// card -> badge cut-corner, else sharp ->
+    /// rectangle, else circle.
+    enum StatusDotShape: Equatable {
+        case rectangle
+        case circle
+        case chamfer(cut: Double)
+    }
+
+    /// Chamfer resolves first, whatever the corner
+    /// profile says (Android `when` order); the cut
+    /// is badgeShapeFor's `max(cornerSmall, 4)`,
+    /// garbage corner sanitised to the 4 pt floor.
+    static func statusDotShape(
+        card: CardStyle,
+        sharpCorners: Bool,
+        cornerSmallPt: Double
+    ) -> StatusDotShape {
+        if card == .chamfer {
+            let corner = cornerSmallPt.isFinite
+                ? max(cornerSmallPt, 0) : 0
+            return .chamfer(cut: max(corner, 4))
+        }
+        return sharpCorners ? .rectangle : .circle
+    }
+
     struct RecordingPlan: Equatable {
         var containerFill: ContainerFill
         var content: LinkpointRGB
         var dotColor: LinkpointRGB
-        /// True = rectangle clip (sharp corners),
-        /// false = circle clip.
-        var dotIsRectangle: Bool
+        var dotShape: StatusDotShape
+
+        /// Legacy rectangle test for existing hosts.
+        var dotIsRectangle: Bool {
+            dotShape == .rectangle
+        }
+
+        /// Cut to actually clip the 8 pt dot with:
+        /// the badge cut clamped to half the dot so
+        /// opposite cuts cannot self-intersect (the
+        /// progress-track resolvedRadius precedent).
+        var dotCutPt: Double {
+            guard case .chamfer(let cut) = dotShape
+            else { return 0 }
+            return min(
+                cut,
+                ScriptDialogWireframeChromePolicy
+                    .recordingDotSizePt / 2)
+        }
     }
 
     /// Android macro-record toggle: recording +
@@ -533,14 +577,20 @@ enum ScriptDialogWireframeChromePolicy {
     /// alpha with tertiary content/dot; idle is
     /// surfaceContainerHigh / onSurface in both
     /// chromes (Android only swaps the recording
-    /// arm). The dot shape follows sharpCorners
-    /// in every arm.
+    /// arm). The dot shape is statusDotShape in
+    /// every arm; card/corner default to the
+    /// pre-35434491 sharp/circle behaviour.
     static func recordingPlan(
         isRecording: Bool,
         usesWireframeHudChrome: Bool,
         sharpCorners: Bool,
-        scheme: LinkpointScheme
+        scheme: LinkpointScheme,
+        card: CardStyle = .soft,
+        cornerSmallPt: Double = 0
     ) -> RecordingPlan {
+        let dotShape = statusDotShape(
+            card: card, sharpCorners: sharpCorners,
+            cornerSmallPt: cornerSmallPt)
         if isRecording && usesWireframeHudChrome {
             let pair = scheme.opaqueContainerColors(
                 tone: .tertiary)
@@ -548,7 +598,7 @@ enum ScriptDialogWireframeChromePolicy {
                 containerFill: .opaque(pair.container),
                 content: pair.content,
                 dotColor: pair.content,
-                dotIsRectangle: sharpCorners)
+                dotShape: dotShape)
         }
         if isRecording {
             return RecordingPlan(
@@ -556,14 +606,14 @@ enum ScriptDialogWireframeChromePolicy {
                     scheme.tertiaryContainer, alpha: 0.28),
                 content: scheme.tertiary,
                 dotColor: scheme.tertiary,
-                dotIsRectangle: sharpCorners)
+                dotShape: dotShape)
         }
         return RecordingPlan(
             containerFill: .opaque(
                 scheme.surfaceContainerHigh),
             content: scheme.onSurface,
             dotColor: scheme.tertiary,
-            dotIsRectangle: sharpCorners)
+            dotShape: dotShape)
     }
 
     struct TabPillPlan: Equatable {

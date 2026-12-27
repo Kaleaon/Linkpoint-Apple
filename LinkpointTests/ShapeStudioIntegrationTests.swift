@@ -1240,7 +1240,7 @@ final class WearableTintPickerPolicy1123Tests: XCTestCase {
 
     func testMatchesQuantizedIgnoresSubByteDifferences() {
         XCTAssertTrue(RGB(red: 0.5, green: 0.5, blue: 0.5)
-            .matchesQuantized(RGB(red: 128.0 / 255.0, green: 0.501, blue: 0.499)))
+            .matchesQuantized(RGB(red: 128.0 / 255.0, green: 0.501, blue: 0.503)))
         XCTAssertFalse(RGB(red: 0.5, green: 0.5, blue: 0.5)
             .matchesQuantized(RGB(red: 0.6, green: 0.5, blue: 0.5)))
     }

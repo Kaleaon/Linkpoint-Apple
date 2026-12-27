@@ -998,3 +998,99 @@ final class DocumentPickerFailurePolicyTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Status dot shape (session 2038)
+
+final class StatusDotShape2038Tests: XCTestCase {
+    private typealias Policy =
+        ScriptDialogWireframeChromePolicy
+
+    func testChamferResolvesBeforeSharpFallback() {
+        // Android 35434491: Cyberpunk/Stargate dot
+        // matches badgeShape (cut corner), even
+        // though the packs are sharp-cornered.
+        XCTAssertEqual(
+            Policy.statusDotShape(
+                card: .chamfer, sharpCorners: true,
+                cornerSmallPt: 2),
+            .chamfer(cut: 4))
+        XCTAssertEqual(
+            Policy.statusDotShape(
+                card: .chamfer, sharpCorners: true,
+                cornerSmallPt: 6),
+            .chamfer(cut: 6))
+        XCTAssertEqual(
+            Policy.statusDotShape(
+                card: .chamfer, sharpCorners: false,
+                cornerSmallPt: .nan),
+            .chamfer(cut: 4))
+    }
+
+    func testSharpRectangleElseCircle() {
+        XCTAssertEqual(
+            Policy.statusDotShape(
+                card: .box, sharpCorners: true,
+                cornerSmallPt: 6),
+            .rectangle)
+        XCTAssertEqual(
+            Policy.statusDotShape(
+                card: .soft, sharpCorners: false,
+                cornerSmallPt: 6),
+            .circle)
+    }
+
+    func testRecordingPlanCarriesChamferDot() {
+        func rgb(_ v: Double) -> LinkpointRGB {
+            LinkpointRGB(red: v, green: v, blue: v)
+        }
+        let scheme = LinkpointScheme(
+            primary: rgb(0.11), onPrimary: rgb(0.12),
+            primaryContainer: rgb(0.13),
+            onPrimaryContainer: rgb(0.14),
+            inversePrimary: rgb(0.15),
+            secondary: rgb(0.21), onSecondary: rgb(0.22),
+            secondaryContainer: rgb(0.23),
+            onSecondaryContainer: rgb(0.24),
+            tertiary: rgb(0.31), onTertiary: rgb(0.32),
+            tertiaryContainer: rgb(0.33),
+            onTertiaryContainer: rgb(0.34),
+            background: rgb(0.41), onBackground: rgb(0.42),
+            surface: rgb(0.43), onSurface: rgb(0.44),
+            surfaceVariant: rgb(0.45),
+            onSurfaceVariant: rgb(0.46),
+            surfaceTint: rgb(0.47),
+            inverseSurface: rgb(0.48),
+            inverseOnSurface: rgb(0.49),
+            error: rgb(0.51), onError: rgb(0.52),
+            errorContainer: rgb(0.53),
+            onErrorContainer: rgb(0.54),
+            outline: rgb(0.61), outlineVariant: rgb(0.62),
+            scrim: rgb(0.63), surfaceBright: rgb(0.64),
+            surfaceDim: rgb(0.65),
+            surfaceContainerLowest: rgb(0.66),
+            surfaceContainerLow: rgb(0.67),
+            surfaceContainer: rgb(0.68),
+            surfaceContainerHigh: rgb(0.69),
+            surfaceContainerHighest: rgb(0.70))
+        let plan = Policy.recordingPlan(
+            isRecording: true,
+            usesWireframeHudChrome: true,
+            sharpCorners: true, scheme: scheme,
+            card: .chamfer, cornerSmallPt: 6)
+        XCTAssertEqual(plan.dotShape, .chamfer(cut: 6))
+        XCTAssertFalse(plan.dotIsRectangle)
+        // 8 pt dot: clip cut clamps to half the dot.
+        XCTAssertEqual(plan.dotCutPt, 4)
+        XCTAssertEqual(
+            plan.containerFill,
+            .opaque(scheme.tertiaryContainer))
+        // Defaults preserve pre-35434491 behaviour.
+        let legacy = Policy.recordingPlan(
+            isRecording: true,
+            usesWireframeHudChrome: true,
+            sharpCorners: true, scheme: scheme)
+        XCTAssertEqual(legacy.dotShape, .rectangle)
+        XCTAssertTrue(legacy.dotIsRectangle)
+        XCTAssertEqual(legacy.dotCutPt, 0)
+    }
+}
