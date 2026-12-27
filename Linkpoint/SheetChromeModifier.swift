@@ -86,6 +86,12 @@ struct SheetChromeModifier: ViewModifier {
     let embeddedInNavigationStack: Bool
     let showsDismissButtonOverride: Bool?
     private let onDismiss: (() -> Void)?
+    // Session 2056: phone-sheet compact chrome
+    // host inputs (s2055 policy). Nil surface
+    // keeps every other sheet unchanged.
+    let phoneSheetSurface:
+        PhoneSheetCompactChromePolicy.Surface?
+    private let onDismissBlocked: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     // Session 1847: optional so docked panels, previews
@@ -110,7 +116,10 @@ struct SheetChromeModifier: ViewModifier {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false,
         showsDismissButton: Bool? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        phoneSheetSurface:
+            PhoneSheetCompactChromePolicy.Surface? = nil,
+        onDismissBlocked: (() -> Void)? = nil
     ) {
         self.title = .verbatim(verbatimTitle)
         self.dismissLabel = .localized(dismissLabel.key)
@@ -119,6 +128,8 @@ struct SheetChromeModifier: ViewModifier {
         self.embeddedInNavigationStack = embeddedInNavigationStack
         self.showsDismissButtonOverride = showsDismissButton
         self.onDismiss = onDismiss
+        self.phoneSheetSurface = phoneSheetSurface
+        self.onDismissBlocked = onDismissBlocked
     }
 
     init(
@@ -128,7 +139,10 @@ struct SheetChromeModifier: ViewModifier {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false,
         showsDismissButton: Bool? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        phoneSheetSurface:
+            PhoneSheetCompactChromePolicy.Surface? = nil,
+        onDismissBlocked: (() -> Void)? = nil
     ) {
         self.title = .verbatim(title)
         self.dismissLabel = .localized(dismissLabel.key)
@@ -137,6 +151,8 @@ struct SheetChromeModifier: ViewModifier {
         self.embeddedInNavigationStack = embeddedInNavigationStack
         self.showsDismissButtonOverride = showsDismissButton
         self.onDismiss = onDismiss
+        self.phoneSheetSurface = phoneSheetSurface
+        self.onDismissBlocked = onDismissBlocked
     }
 
     init(
@@ -146,7 +162,10 @@ struct SheetChromeModifier: ViewModifier {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false,
         showsDismissButton: Bool? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        phoneSheetSurface:
+            PhoneSheetCompactChromePolicy.Surface? = nil,
+        onDismissBlocked: (() -> Void)? = nil
     ) {
         self.title = .localized(title.key)
         self.dismissLabel = .localized(dismissLabel.key)
@@ -155,6 +174,8 @@ struct SheetChromeModifier: ViewModifier {
         self.embeddedInNavigationStack = embeddedInNavigationStack
         self.showsDismissButtonOverride = showsDismissButton
         self.onDismiss = onDismiss
+        self.phoneSheetSurface = phoneSheetSurface
+        self.onDismissBlocked = onDismissBlocked
     }
 
     /// Resolves whether a dismiss button should be shown for the given
@@ -165,6 +186,59 @@ struct SheetChromeModifier: ViewModifier {
         embeddedInNavigationStack: Bool = false
     ) -> Bool {
         !embeddedInNavigationStack && (override ?? environment) == .modalSheet
+    }
+
+    /// Session 2056: phone-sheet host verdicts
+    /// (Android a51712c8 via s2055 policy). A nil
+    /// surface is not a phone sheet: no close
+    /// identifier is imposed and the close stays
+    /// enabled exactly as before. A phone sheet
+    /// carries ONE close identifier (explicit in
+    /// its spec, else tool_panel_close) and its
+    /// close is enabled when the host can dismiss
+    /// or a dismiss-blocked handler can explain
+    /// the refusal; only a sheet that can neither
+    /// dismiss nor explain disables it.
+    static func phoneSheetCloseIdentifier(
+        surface: PhoneSheetCompactChromePolicy.Surface?,
+        fontScale: Double = 1
+    ) -> String? {
+        guard let surface else { return nil }
+        return PhoneSheetCompactChromePolicy
+            .resolvedCloseIdentifier(
+                PhoneSheetCompactChromePolicy.spec(
+                    for: surface, fontScale: fontScale
+                ).closeIdentifier
+            )
+    }
+
+    static func phoneSheetCloseEnabled(
+        surface: PhoneSheetCompactChromePolicy.Surface?,
+        canDismiss: Bool,
+        hasDismissBlockedHandler: Bool
+    ) -> Bool {
+        guard surface != nil else { return true }
+        return PhoneSheetCompactChromePolicy
+            .closeEnabled(
+                canDismiss: canDismiss,
+                hasDismissBlockedHandler:
+                    hasDismissBlockedHandler
+            )
+    }
+
+    private var closeIdentifier: String? {
+        Self.phoneSheetCloseIdentifier(
+            surface: phoneSheetSurface
+        )
+    }
+
+    private var closeEnabled: Bool {
+        Self.phoneSheetCloseEnabled(
+            surface: phoneSheetSurface,
+            canDismiss: environmentCanDismiss,
+            hasDismissBlockedHandler:
+                onDismissBlocked != nil
+        )
     }
 
     private var showsDismissButton: Bool {
@@ -415,6 +489,16 @@ struct SheetChromeModifier: ViewModifier {
                             ToolbarItem(placement: dismissPlacement) {
                                 Button(
                                     action: {
+                                        // Session 2056: a guarded
+                                        // phone sheet explains the
+                                        // blocked close instead of
+                                        // dismissing or sounding
+                                        // the close cue.
+                                        if phoneSheetSurface != nil,
+                                            !environmentCanDismiss {
+                                            onDismissBlocked?()
+                                            return
+                                        }
                                         // Session 1850: mark the
                                         // header ending so the
                                         // disappearance is not
@@ -445,6 +529,12 @@ struct SheetChromeModifier: ViewModifier {
                                         }
                                     },
                                     label: { styledDismissLabel }
+                                )
+                                .disabled(!closeEnabled)
+                                .modifier(
+                                    OptionalAccessibilityIdentifier(
+                                        identifier: closeIdentifier
+                                    )
                                 )
                             }
                         }
@@ -543,7 +633,10 @@ extension View {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false,
         showsDismissButton: Bool? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        phoneSheetSurface:
+            PhoneSheetCompactChromePolicy.Surface? = nil,
+        onDismissBlocked: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -553,7 +646,9 @@ extension View {
                 presentationContext: presentationContext,
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 showsDismissButton: showsDismissButton,
-                onDismiss: onDismiss
+                onDismiss: onDismiss,
+                phoneSheetSurface: phoneSheetSurface,
+                onDismissBlocked: onDismissBlocked
             )
         )
     }
@@ -567,7 +662,10 @@ extension View {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false,
         showsDismissButton: Bool? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        phoneSheetSurface:
+            PhoneSheetCompactChromePolicy.Surface? = nil,
+        onDismissBlocked: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -577,7 +675,9 @@ extension View {
                 presentationContext: presentationContext,
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 showsDismissButton: showsDismissButton,
-                onDismiss: onDismiss
+                onDismiss: onDismiss,
+                phoneSheetSurface: phoneSheetSurface,
+                onDismissBlocked: onDismissBlocked
             )
         )
     }
@@ -591,7 +691,10 @@ extension View {
         presentationContext: SheetPresentationContext? = nil,
         embeddedInNavigationStack: Bool = false,
         showsDismissButton: Bool? = nil,
-        onDismiss: (() -> Void)? = nil
+        onDismiss: (() -> Void)? = nil,
+        phoneSheetSurface:
+            PhoneSheetCompactChromePolicy.Surface? = nil,
+        onDismissBlocked: (() -> Void)? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -601,7 +704,9 @@ extension View {
                 presentationContext: presentationContext,
                 embeddedInNavigationStack: embeddedInNavigationStack,
                 showsDismissButton: showsDismissButton,
-                onDismiss: onDismiss
+                onDismiss: onDismiss,
+                phoneSheetSurface: phoneSheetSurface,
+                onDismissBlocked: onDismissBlocked
             )
         )
     }
@@ -697,5 +802,23 @@ extension View {
                 isPresented: isPresented
             )
         )
+    }
+}
+
+/// Session 2056: applies an accessibility
+/// identifier only when one is resolved, so
+/// non-phone sheets keep having none instead
+/// of an empty identifier.
+private struct OptionalAccessibilityIdentifier:
+    ViewModifier {
+    let identifier: String?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let identifier {
+            content.accessibilityIdentifier(identifier)
+        } else {
+            content
+        }
     }
 }

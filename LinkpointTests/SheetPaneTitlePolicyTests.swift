@@ -3616,4 +3616,62 @@ final class WinampLedHeaderLayoutPolicyTests: XCTestCase {
             0
         )
     }
+
+    func testPhoneSheetCloseHostSession2056() {
+        // Non-phone sheets are unchanged: no imposed
+        // identifier, close always enabled.
+        XCTAssertNil(
+            SheetChromeModifier
+                .phoneSheetCloseIdentifier(surface: nil)
+        )
+        XCTAssertTrue(
+            SheetChromeModifier.phoneSheetCloseEnabled(
+                surface: nil,
+                canDismiss: false,
+                hasDismissBlockedHandler: false
+            )
+        )
+        // Explicit spec identifiers win; surfaces
+        // without one take the single default.
+        XCTAssertEqual(
+            SheetChromeModifier
+                .phoneSheetCloseIdentifier(
+                    surface: .bulkContentPermissions
+                ),
+            "bulk_content_close"
+        )
+        XCTAssertEqual(
+            SheetChromeModifier
+                .phoneSheetCloseIdentifier(
+                    surface: .proxySettings
+                ),
+            "proxy_settings_close_button"
+        )
+        XCTAssertEqual(
+            SheetChromeModifier
+                .phoneSheetCloseIdentifier(
+                    surface: .worldGestures
+                ),
+            "tool_panel_close"
+        )
+    }
+
+    func testPhoneSheetCloseGateSession2056() {
+        typealias Modifier = SheetChromeModifier
+        XCTAssertTrue(Modifier.phoneSheetCloseEnabled(
+            surface: .worldGestures,
+            canDismiss: true,
+            hasDismissBlockedHandler: false
+        ))
+        XCTAssertTrue(Modifier.phoneSheetCloseEnabled(
+            surface: .worldGestures,
+            canDismiss: false,
+            hasDismissBlockedHandler: true
+        ))
+        XCTAssertFalse(Modifier.phoneSheetCloseEnabled(
+            surface: .worldGestures,
+            canDismiss: false,
+            hasDismissBlockedHandler: false
+        ))
+    }
 }

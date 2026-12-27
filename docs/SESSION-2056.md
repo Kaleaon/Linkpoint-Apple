@@ -1,0 +1,6 @@
+# Session 2056 - phone-sheet close host
+
+Android unchanged at 5b892cde; CI 3f059b3a Lint and Swift failure (standing class), Appetize in progress. Host adoption for the s2055 PhoneSheetCompactChromePolicy (Android a51712c8): SheetChromeModifier gains optional phoneSheetSurface and onDismissBlocked inputs on all three inits and all three linkpointSheetChrome overloads. A nil surface leaves every other sheet unchanged (no imposed identifier, close enabled). A phone sheet carries one close accessibility identifier (bulk_content_close / proxy_settings_close_button explicit, else tool_panel_close), its close is disabled only when it can neither dismiss nor explain via a dismiss-blocked handler, and a guarded tap runs that handler instead of dismissing or sounding the close cue. WorldGesturesQuickPlayView adopts .worldGestures. The 44 pt target and VoiceOver order are untouched; a disabled close is conveyed by the disabled trait, never dimming alone.
+
+UNVERIFIED-ON-APPLE (no Xcode on this host).
+Host adoption owed: bulk-content, proxy, quick-prefs and texture-console surfaces pass their surface (plus subtitle forwarding and compact reserves), flow-row hosts; mac phone-sheet seam owed at the gate, staged-only.

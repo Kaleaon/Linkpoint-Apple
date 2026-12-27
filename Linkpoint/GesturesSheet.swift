@@ -873,7 +873,8 @@ struct WorldGesturesQuickPlayView: View {
             }
         }
         .linkpointSheetChrome(
-            title: L10n.Shell.Connected.gestures
+            title: L10n.Shell.Connected.gestures,
+            phoneSheetSurface: .worldGestures
         )
     }
 
