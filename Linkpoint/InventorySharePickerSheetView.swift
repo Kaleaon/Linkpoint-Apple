@@ -30,6 +30,11 @@ struct InventorySharePickerSheetView: View {
     @State private var isSending = false
     @State private var feedback: String?
     @State private var feedbackIsError = false
+    // Mirror cycle 1134: s2047 fetch-state host. Folder
+    // fetches route through runFetch so failures surface
+    // as a classified banner with retry instead of being
+    // discarded.
+    @State private var fetchState = InventoryPickerFetchState()
 
     private var snapshot: InventorySnapshot { store.inventorySnapshot }
 
@@ -72,6 +77,43 @@ struct InventorySharePickerSheetView: View {
             Section {
                 AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
                     .accessibilityIdentifier("inventory_share_picker_feedback_banner")
+            }
+        }
+        if let banner = fetchState.errorBanner(
+            visible: guardMessage == nil
+        ) {
+            Section {
+                AccessibleStatusBanner(
+                    L10nKey(rawValue: banner.messageKey)
+                        .localized(in: locale),
+                    role: .error
+                )
+                .accessibilityIdentifier(
+                    "inventory_share_picker_fetch_error_banner"
+                )
+                if banner.showsRetry {
+                    Button(L10n.Common.retry.key) {
+                        retryFetch()
+                    }
+                    .frame(
+                        minHeight: CGFloat(
+                            InventoryGiveConsolidationPolicy
+                                .minimumTouchTargetPoints
+                        )
+                    )
+                    .accessibilityIdentifier(
+                        "inventory_share_picker_fetch_retry"
+                    )
+                }
+            }
+        }
+        if fetchState.isLoading, !isVerifyingSubtree {
+            Section {
+                ProgressView()
+                    .frame(minHeight: 48)
+                    .accessibilityIdentifier(
+                        "inventory_share_picker_fetch_loading"
+                    )
             }
         }
     }
@@ -162,6 +204,7 @@ struct InventorySharePickerSheetView: View {
                         minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints)
                     )
             }
+            .disabled(fetchState.isLoading)
             .accessibilityLabel(L10n.Shell.InventoryExt.refreshFolder.key)
             .accessibilityIdentifier("inventory_share_picker_refresh")
         }
@@ -427,14 +470,33 @@ struct InventorySharePickerSheetView: View {
 
     private func refreshCurrentFolder() {
         guard let activeFolderId else { return }
+        _ = fetchState.consumeManualRefresh()
         Task { await fetchFolder(activeFolderId) }
     }
 
+    private func retryFetch() {
+        fetchState.retry()
+        refreshCurrentFolder()
+    }
+
     private func fetchFolder(_ folderId: UUID) async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            store.fetchInventoryFolder(id: folderId) { _ in
-                continuation.resume()
+        do {
+            _ = try await fetchState.runFetch {
+                try await withCheckedThrowingContinuation {
+                    (continuation: CheckedContinuation<Void, Error>) in
+                    store.fetchInventoryFolder(id: folderId) { error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else {
+                            continuation.resume()
+                        }
+                    }
+                }
             }
+        } catch {
+            // runFetch rethrows only cancellation (sheet or
+            // task teardown); classified failures already
+            // landed in fetchState for the banner.
         }
     }
 }

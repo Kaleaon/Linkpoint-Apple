@@ -14,6 +14,7 @@
 // InventorySharePickerSheetView.swift (app target only).
 
 import Foundation
+import Observation
 
 /// Why a candidate cannot be offered, in Android
 /// `shareValidationError` order. The message is the sheet text.
@@ -270,9 +271,11 @@ enum InventorySharePickerPolicy {
 // its scope (switching personal/Library root or asset type
 // makes a fresh holder, as Android remember(keys) does), and
 // catalog keys instead of resolved strings -- the host
-// resolves errorMessageKey through the catalog (the fallback
-// key still needs its catalog entry) and renders the banner
-// with a 44pt retry control. Raw error text (capability URLs,
+// resolves errorMessageKey through the catalog (fallback
+// key landed in Localizable.xcstrings, mirror cycle 1134)
+// and renders the banner with a 44pt retry control. The
+// holder is @Observable (Android mutableStateOf) so the
+// SwiftUI sheet re-renders on loading/error changes. Raw error text (capability URLs,
 // status codes, host names) never reaches the state: only the
 // classified key is stored.
 
@@ -283,6 +286,7 @@ struct InventoryPickerFetchErrorBanner: Equatable {
 }
 
 @MainActor
+@Observable
 final class InventoryPickerFetchState {
     /// Android default fallback
     /// `R.string.inventory_share_picker_folder_load_failed`.
