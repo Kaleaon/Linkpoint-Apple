@@ -895,3 +895,24 @@ final class ThemedInlineMacroC1153Tests:
         XCTAssertFalse(error.hasBottomAction)
     }
 }
+
+/// Session 2078: script-dialog notice adoption
+/// plans for the dynamic error/status role
+/// (status -> neutral polite, error assertive;
+/// no bottom action).
+final class ThemedInlineScriptDialogS2078Tests:
+    XCTestCase {
+    func testDynamicRolePlans() {
+        let status = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(status.tone, .neutral)
+        XCTAssertEqual(status.priority, .polite)
+        let error = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(error.tone, .error)
+        XCTAssertEqual(error.priority, .assertive)
+        XCTAssertFalse(error.hasBottomAction)
+    }
+}

@@ -145,7 +145,31 @@ struct ScriptDialogView: View {
                         }
                     }
                     if let notice {
-                        AccessibleStatusBanner(notice, role: noticeIsError ? .error : .status)
+                        // Session 2078: ThemedInline
+                        // adoption, script-dialog notice
+                        // (only incumbent banner in this
+                        // file). The dynamic error/status
+                        // role maps through the adoption
+                        // plan (status -> neutral polite,
+                        // error assertive), no bottom
+                        // action; the incumbent default
+                        // font .footnote is passed
+                        // explicitly so the host default
+                        // .subheadline does not grow it.
+                        // Answer/ignore siblings kept.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: noticeIsError
+                                    ? .error : .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: notice,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
+                            font: .footnote
+                        )
                     }
                 }
                 .padding()
