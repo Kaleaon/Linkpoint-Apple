@@ -4270,3 +4270,226 @@ enum CapsuleEndcapInsetPolicy {
                 verticalPaddingPt: verticalPaddingPt))
     }
 }
+
+// Session 2043: Frutiger Aero native-control gloss gate
+// (Android e56655cb FrutigerAeroNativeControls.kt).
+// Gloss only when the surface treatment is GLOSS, high
+// contrast is off, and glass is enabled; HC / glass-off
+// controls are fully opaque and every border/thumb/check
+// colour is calibrated against the opaque base AND the
+// peak-glossed surface (unchecked borders also against
+// the host surface). Caller feeds the resolved scheme,
+// specular highlight and control tokens; rendering the
+// switch/checkbox/radio (44pt targets, VoiceOver) is
+// the host's. UNVERIFIED-ON-APPLE.
+
+/// A control fill colour with its render alpha
+/// (LinkpointRGB itself stays opaque).
+struct FrutigerAeroControlTint: Equatable {
+    var color: LinkpointRGB
+    var alpha: Double
+}
+
+struct FrutigerAeroSwitchColors: Equatable {
+    var useGloss: Bool
+    var trackTint: FrutigerAeroControlTint
+    var trackBorder: LinkpointRGB
+    var thumbTopFill: LinkpointRGB
+    var thumbBottomFill: LinkpointRGB
+    var thumbBorder: LinkpointRGB
+}
+
+struct FrutigerAeroCheckboxColors: Equatable {
+    var useGloss: Bool
+    var boxTint: FrutigerAeroControlTint
+    var boxBorder: LinkpointRGB
+    var checkTint: LinkpointRGB
+}
+
+struct FrutigerAeroRadioColors: Equatable {
+    var useGloss: Bool
+    var ringTint: FrutigerAeroControlTint
+    var ringBorder: LinkpointRGB
+    var dotColor: LinkpointRGB
+}
+
+enum FrutigerAeroControlPolicy {
+    static let switchUncheckedAlpha = 0.78
+    static let checkboxUncheckedAlpha = 0.72
+    static let radioUnselectedAlpha = 0.75
+
+    static func useGloss(
+        surfaceTreatment: SurfaceTreatment?,
+        highContrast: Bool,
+        glassEnabled: Bool
+    ) -> Bool {
+        surfaceTreatment == .gloss
+            && !highContrast && glassEnabled
+    }
+
+    static func chromeFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagHighContrastChrome
+            : ColorContrast.wcagAAChrome
+    }
+
+    static func textFloor(highContrast: Bool) -> Double {
+        highContrast
+            ? ColorContrast.wcagAAAText
+            : ColorContrast.wcagAAText
+    }
+
+    private static func opaqueBase(
+        active: Bool, scheme: LinkpointScheme
+    ) -> LinkpointRGB {
+        active ? scheme.primary
+            : scheme.surfaceContainerHighest
+    }
+
+    private static func glossed(
+        _ base: LinkpointRGB, useGloss: Bool,
+        highlight: LinkpointRGB
+    ) -> LinkpointRGB {
+        useGloss
+            ? ColorContrast.aeroGlossCompositedSurface(
+                base: base, highlight: highlight)
+            : base
+    }
+
+    private static func border(
+        controlBorder: LinkpointRGB, active: Bool,
+        base: LinkpointRGB, glossedBase: LinkpointRGB,
+        scheme: LinkpointScheme, floor: Double
+    ) -> LinkpointRGB {
+        if active {
+            return ColorContrast
+                .ensureMinContrastAgainstBoth(
+                    controlBorder, bg1: base,
+                    bg2: glossedBase, minRatio: floor)
+        }
+        return ColorContrast.ensureMinContrastAgainstAll(
+            controlBorder,
+            backgrounds: [base, glossedBase, scheme.surface],
+            minRatio: floor)
+    }
+
+    static func switchColors(
+        surfaceTreatment: SurfaceTreatment?,
+        highContrast: Bool, glassEnabled: Bool,
+        scheme: LinkpointScheme,
+        specularHighlight: LinkpointRGB,
+        controlBorder: LinkpointRGB,
+        controlThumbOn: LinkpointRGB,
+        controlThumbOff: LinkpointRGB,
+        checked: Bool
+    ) -> FrutigerAeroSwitchColors {
+        let gloss = useGloss(
+            surfaceTreatment: surfaceTreatment,
+            highContrast: highContrast,
+            glassEnabled: glassEnabled)
+        let floor = chromeFloor(highContrast: highContrast)
+        let base = opaqueBase(active: checked, scheme: scheme)
+        let glossedBase = glossed(
+            base, useGloss: gloss, highlight: specularHighlight)
+        let preferredTop = gloss
+            ? specularHighlight
+            : (checked ? controlThumbOn : controlThumbOff)
+        let thumbTop = ColorContrast
+            .ensureMinContrastAgainstBoth(
+                preferredTop, bg1: base, bg2: glossedBase,
+                minRatio: floor)
+        let thumbBottom = gloss
+            ? ColorContrast.ensureMinContrastAgainstBoth(
+                scheme.surfaceContainerHigh, bg1: base,
+                bg2: glossedBase, minRatio: floor)
+            : thumbTop
+        return FrutigerAeroSwitchColors(
+            useGloss: gloss,
+            trackTint: FrutigerAeroControlTint(
+                color: base,
+                alpha: gloss && !checked
+                    ? switchUncheckedAlpha : 1),
+            trackBorder: border(
+                controlBorder: controlBorder,
+                active: checked, base: base,
+                glossedBase: glossedBase, scheme: scheme,
+                floor: floor),
+            thumbTopFill: thumbTop,
+            thumbBottomFill: thumbBottom,
+            thumbBorder: ColorContrast
+                .ensureMinContrastAgainstBoth(
+                    gloss ? specularHighlight : controlBorder,
+                    bg1: base, bg2: glossedBase,
+                    minRatio: floor))
+    }
+
+    static func checkboxColors(
+        surfaceTreatment: SurfaceTreatment?,
+        highContrast: Bool, glassEnabled: Bool,
+        scheme: LinkpointScheme,
+        specularHighlight: LinkpointRGB,
+        controlBorder: LinkpointRGB,
+        checked: Bool
+    ) -> FrutigerAeroCheckboxColors {
+        let gloss = useGloss(
+            surfaceTreatment: surfaceTreatment,
+            highContrast: highContrast,
+            glassEnabled: glassEnabled)
+        let base = opaqueBase(active: checked, scheme: scheme)
+        let glossedBase = glossed(
+            base, useGloss: gloss, highlight: specularHighlight)
+        return FrutigerAeroCheckboxColors(
+            useGloss: gloss,
+            boxTint: FrutigerAeroControlTint(
+                color: base,
+                alpha: gloss && !checked
+                    ? checkboxUncheckedAlpha : 1),
+            boxBorder: border(
+                controlBorder: controlBorder,
+                active: checked, base: base,
+                glossedBase: glossedBase, scheme: scheme,
+                floor: chromeFloor(
+                    highContrast: highContrast)),
+            checkTint: ColorContrast.bestOnGlossedColor(
+                base: base, highlight: specularHighlight,
+                preferred: scheme.onPrimary,
+                alternate: scheme.onSurface,
+                minRatio: textFloor(
+                    highContrast: highContrast)))
+    }
+
+    static func radioColors(
+        surfaceTreatment: SurfaceTreatment?,
+        highContrast: Bool, glassEnabled: Bool,
+        scheme: LinkpointScheme,
+        specularHighlight: LinkpointRGB,
+        controlBorder: LinkpointRGB,
+        selected: Bool
+    ) -> FrutigerAeroRadioColors {
+        let gloss = useGloss(
+            surfaceTreatment: surfaceTreatment,
+            highContrast: highContrast,
+            glassEnabled: glassEnabled)
+        let base = opaqueBase(active: selected, scheme: scheme)
+        let glossedBase = glossed(
+            base, useGloss: gloss, highlight: specularHighlight)
+        return FrutigerAeroRadioColors(
+            useGloss: gloss,
+            ringTint: FrutigerAeroControlTint(
+                color: base,
+                alpha: gloss && !selected
+                    ? radioUnselectedAlpha : 1),
+            ringBorder: border(
+                controlBorder: controlBorder,
+                active: selected, base: base,
+                glossedBase: glossedBase, scheme: scheme,
+                floor: chromeFloor(
+                    highContrast: highContrast)),
+            dotColor: ColorContrast.bestOnGlossedColor(
+                base: base, highlight: specularHighlight,
+                preferred: scheme.onPrimary,
+                alternate: scheme.onSurface,
+                minRatio: textFloor(
+                    highContrast: highContrast)))
+    }
+}

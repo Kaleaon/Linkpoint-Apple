@@ -2005,4 +2005,139 @@ final class LiquidGlassChromeContrastPolicyTests:
             ColorContrast.contrastRatio(
                 tokens.rimBorder, base), 3.0 - 0.001)
     }
+
+    // Session 2043: Frutiger Aero control gloss gate
+    // (Android e56655cb).
+    private func aeroScheme2043() -> LinkpointScheme {
+        let black = LinkpointRGB.black
+        let white = LinkpointRGB.white
+        return LinkpointScheme(
+            primary: black, onPrimary: white,
+            primaryContainer: white,
+            onPrimaryContainer: black,
+            inversePrimary: white, secondary: black,
+            onSecondary: white, secondaryContainer: white,
+            onSecondaryContainer: black, tertiary: black,
+            onTertiary: white, tertiaryContainer: white,
+            onTertiaryContainer: black, background: white,
+            onBackground: black, surface: white,
+            onSurface: black, surfaceVariant: white,
+            onSurfaceVariant: black, surfaceTint: black,
+            inverseSurface: black, inverseOnSurface: white,
+            error: black, onError: white,
+            errorContainer: white, onErrorContainer: black,
+            outline: black, outlineVariant: black,
+            scrim: black, surfaceBright: white,
+            surfaceDim: white, surfaceContainerLowest: white,
+            surfaceContainerLow: white,
+            surfaceContainer: white,
+            surfaceContainerHigh: white,
+            surfaceContainerHighest: white)
+    }
+
+    func testFrutigerAeroGlossGate2043() {
+        typealias P = FrutigerAeroControlPolicy
+        XCTAssertTrue(P.useGloss(
+            surfaceTreatment: .gloss, highContrast: false,
+            glassEnabled: true))
+        XCTAssertFalse(P.useGloss(
+            surfaceTreatment: .gloss, highContrast: true,
+            glassEnabled: true))
+        XCTAssertFalse(P.useGloss(
+            surfaceTreatment: .gloss, highContrast: false,
+            glassEnabled: false))
+        XCTAssertFalse(P.useGloss(
+            surfaceTreatment: .frosted, highContrast: false,
+            glassEnabled: true))
+        XCTAssertFalse(P.useGloss(
+            surfaceTreatment: nil, highContrast: false,
+            glassEnabled: true))
+        XCTAssertEqual(P.chromeFloor(highContrast: true), 4.5)
+        XCTAssertEqual(P.chromeFloor(highContrast: false), 3.0)
+        XCTAssertEqual(P.textFloor(highContrast: true), 7.0)
+        XCTAssertEqual(P.textFloor(highContrast: false), 4.5)
+    }
+
+    func testFrutigerAeroUncheckedAlphas2043() {
+        typealias P = FrutigerAeroControlPolicy
+        let scheme = aeroScheme2043()
+        let grey = LinkpointRGB(
+            red: 0.5, green: 0.5, blue: 0.5)
+        let sw = P.switchColors(
+            surfaceTreatment: .gloss, highContrast: false,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            controlThumbOn: .white, controlThumbOff: grey,
+            checked: false)
+        XCTAssertTrue(sw.useGloss)
+        XCTAssertEqual(sw.trackTint.alpha, 0.78)
+        let cb = P.checkboxColors(
+            surfaceTreatment: .gloss, highContrast: false,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            checked: false)
+        XCTAssertEqual(cb.boxTint.alpha, 0.72)
+        let ra = P.radioColors(
+            surfaceTreatment: .gloss, highContrast: false,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            selected: false)
+        XCTAssertEqual(ra.ringTint.alpha, 0.75)
+        // Checked and HC arms are fully opaque.
+        let on = P.switchColors(
+            surfaceTreatment: .gloss, highContrast: false,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            controlThumbOn: .white, controlThumbOff: grey,
+            checked: true)
+        XCTAssertEqual(on.trackTint.alpha, 1)
+        XCTAssertEqual(on.trackTint.color, scheme.primary)
+        let hc = P.checkboxColors(
+            surfaceTreatment: .gloss, highContrast: true,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            checked: false)
+        XCTAssertFalse(hc.useGloss)
+        XCTAssertEqual(hc.boxTint.alpha, 1)
+    }
+
+    func testFrutigerAeroCalibratedFills2043() {
+        typealias P = FrutigerAeroControlPolicy
+        let scheme = aeroScheme2043()
+        let grey = LinkpointRGB(
+            red: 0.5, green: 0.5, blue: 0.5)
+        // No gloss: thumb bottom is the top fill verbatim.
+        let flat = P.switchColors(
+            surfaceTreatment: .gloss, highContrast: true,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            controlThumbOn: .white, controlThumbOff: grey,
+            checked: true)
+        XCTAssertEqual(
+            flat.thumbBottomFill, flat.thumbTopFill)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                flat.thumbTopFill, scheme.primary),
+            4.5 - 0.001)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                flat.trackBorder, scheme.primary),
+            4.5 - 0.001)
+        // HC check tint meets the 7.0 text floor on the
+        // primary base and its peak-glossed surface.
+        let cb = P.checkboxColors(
+            surfaceTreatment: .gloss, highContrast: true,
+            glassEnabled: true, scheme: scheme,
+            specularHighlight: .white, controlBorder: grey,
+            checked: true)
+        let glossed = ColorContrast
+            .aeroGlossCompositedSurface(
+                base: scheme.primary, highlight: .white)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                cb.checkTint, scheme.primary), 7.0 - 0.001)
+        XCTAssertGreaterThanOrEqual(
+            ColorContrast.contrastRatio(
+                cb.checkTint, glossed), 7.0 - 0.001)
+    }
 }
