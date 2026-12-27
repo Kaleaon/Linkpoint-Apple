@@ -1537,3 +1537,19 @@ final class ThemedInlineGridSearchDeniedS2098Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1168: GroupChatView
+/// notice-composer offline error adoption
+/// plan (no bottom action).
+final class ThemedInlineGroupNoticeOfflineC1168Tests:
+    XCTestCase {
+    func testErrorPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

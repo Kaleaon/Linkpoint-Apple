@@ -1872,9 +1872,30 @@ struct GroupNoticeComposerSheetView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if !lifecycleStore.hasLiveSession {
-                    AccessibleStatusBanner(
-                        "Not connected. Reconnect to send a group notice.",
-                        role: .error
+                    // Mirror cycle 1168: ThemedInline
+                    // adoption, notice-composer offline
+                    // error (first GroupChatView census
+                    // site) via adoptionPlan (.error,
+                    // assertive, no announcement
+                    // override, no bottom action);
+                    // incumbent default .footnote kept
+                    // explicit (host default is
+                    // .subheadline); identifier kept;
+                    // other 7 sites untouched.
+                    let offlinePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: "Not connected. "
+                            + "Reconnect to send a "
+                            + "group notice.",
+                        tone: offlinePlan.tone,
+                        announcementOverride:
+                            offlinePlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("group_notice_composer_offline_banner")
                 }
