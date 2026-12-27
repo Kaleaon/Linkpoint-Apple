@@ -272,9 +272,27 @@ struct GestureEditorSheetView: View {
         }
         if !item.canOwnerModify {
             Section {
-                AccessibleStatusBanner(
-                    L10n.Shell.Gestures.editorReadOnlyNotice.localized(in: locale),
-                    role: .warning,
+                // Mirror cycle 1164: ThemedInline
+                // adoption, gesture-editor
+                // read-only warning. Warning tone
+                // with assertive override
+                // preserved, no bottom action;
+                // incumbent .footnote kept
+                // explicit; no identifier
+                // existed; loadError kept.
+                let readOnlyPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.Gestures
+                        .editorReadOnlyNotice
+                        .localized(in: locale),
+                    tone: readOnlyPlan.tone,
+                    announcementOverride:
+                        readOnlyPlan
+                        .announcementOverride,
                     font: .footnote
                 )
             }

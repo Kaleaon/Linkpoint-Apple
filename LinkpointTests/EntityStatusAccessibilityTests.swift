@@ -1360,3 +1360,21 @@ final class ThemedInlineGestureSaveS2092Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1164: gesture-editor
+/// read-only warning adoption plan
+/// (warning, assertive override, no bottom
+/// action).
+final class ThemedInlineGestureReadOnlyC1164Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
