@@ -923,3 +923,71 @@ final class HudIconButtonBevel1932Tests: XCTestCase {
         XCTAssertEqual(garbage.shadowElevationPt, 0)
     }
 }
+
+
+/// Mirror cycle 1142: bevel high-contrast rim
+/// forwarding (Android ec13f6c4) -- every one of
+/// the five af6aef2a forwarding surfaces floors
+/// its rim at max(controlBorderWidth, 2 pt) in
+/// high contrast, keeps the 1 pt rim otherwise,
+/// and zeroes the sheen alpha scale in HC even
+/// when disabled.
+final class SkeuomorphBevelHighContrastRimC1142Tests:
+    XCTestCase
+{
+    func testRimFloorsAtTwoInHighContrast() {
+        for surface in SkeuomorphBevelEnabledPolicy
+            .Surface.allCases {
+            let state = SkeuomorphBevelEnabledPolicy
+                .bevelState(
+                    surface: surface, raised: true,
+                    drawRim: true, enabled: true,
+                    highContrast: true,
+                    controlBorderWidthPt: 1)
+            XCTAssertEqual(state.rimWidthPt, 2,
+                           "\(surface)")
+            XCTAssertTrue(state.highContrast)
+        }
+    }
+
+    func testRimKeepsWiderControlWidthInHighContrast() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy.rimWidthPt(
+                highContrast: true,
+                controlBorderWidthPt: 3.5),
+            3.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy.rimWidthPt(
+                highContrast: true,
+                controlBorderWidthPt: .nan),
+            2)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy.rimWidthPt(
+                highContrast: true,
+                controlBorderWidthPt: -4),
+            2)
+    }
+
+    func testStandardRimAndAlphaScaleUnchanged() {
+        let enabled = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .themedSurface, raised: false,
+                drawRim: true, enabled: true,
+                controlBorderWidthPt: 4)
+        XCTAssertEqual(enabled.rimWidthPt, 1)
+        XCTAssertEqual(enabled.alphaScale, 1)
+        XCTAssertFalse(enabled.highContrast)
+        let disabledHC = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .textFieldWell, raised: false,
+                drawRim: true, enabled: false,
+                highContrast: true)
+        XCTAssertEqual(disabledHC.alphaScale, 0)
+        let disabled = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .textFieldWell, raised: false,
+                drawRim: true, enabled: false)
+        XCTAssertEqual(disabled.alphaScale, 0.38)
+        XCTAssertEqual(disabled.rimWidthPt, 1)
+    }
+}

@@ -1884,20 +1884,52 @@ enum SkeuomorphBevelEnabledPolicy {
         let drawRim: Bool
         let enabled: Bool
         let alphaScale: Double
+        /// Mirror cycle 1142 (Android ec13f6c4 rim
+        /// arm): high contrast forwarded to every
+        /// forwarding surface, and the rim width the
+        /// host strokes when `drawRim` is true.
+        let highContrast: Bool
+        let rimWidthPt: Double
+    }
+
+    /// Android ec13f6c4: the bevel rim is 1 dp
+    /// normally; in high contrast it floors at
+    /// `max(controlBorderWidth, 2 dp)` so the edge
+    /// survives the suppressed sheen. Garbage
+    /// control widths sanitise to the 2 pt floor,
+    /// never below it.
+    static func rimWidthPt(
+        highContrast: Bool,
+        controlBorderWidthPt: Double
+    ) -> Double {
+        guard highContrast else { return 1 }
+        let control = controlBorderWidthPt.isFinite
+            ? max(controlBorderWidthPt, 0) : 0
+        return max(control, 2)
     }
 
     static func bevelState(
         surface: Surface,
         raised: Bool,
         drawRim: Bool,
-        enabled: Bool
+        enabled: Bool,
+        highContrast: Bool = false,
+        controlBorderWidthPt: Double = 1
     ) -> BevelState {
         BevelState(
             surface: surface,
             raised: raised,
             drawRim: drawRim,
             enabled: enabled,
-            alphaScale: enabled ? 1 : 0.38
+            // Android ec13f6c4: HC alpha scale 0
+            // wins over the disabled 0.38.
+            alphaScale: highContrast
+                ? 0 : (enabled ? 1 : 0.38),
+            highContrast: highContrast,
+            rimWidthPt: rimWidthPt(
+                highContrast: highContrast,
+                controlBorderWidthPt:
+                    controlBorderWidthPt)
         )
     }
 
