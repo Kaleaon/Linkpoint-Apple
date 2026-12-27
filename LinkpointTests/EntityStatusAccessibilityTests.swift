@@ -873,3 +873,25 @@ final class ThemedInlineLoginS2077Tests:
         XCTAssertFalse(error.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1153: macro save-note adoption
+/// plans for both dynamic roles (status ->
+/// neutral polite, error assertive; no bottom
+/// action, .caption font kept at the call site).
+final class ThemedInlineMacroC1153Tests:
+    XCTestCase {
+    func testDynamicRolePlans() {
+        let status = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(status.tone, .neutral)
+        XCTAssertEqual(status.priority, .polite)
+        let error = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(error.tone, .error)
+        XCTAssertEqual(error.priority, .assertive)
+        XCTAssertFalse(status.hasBottomAction)
+        XCTAssertFalse(error.hasBottomAction)
+    }
+}

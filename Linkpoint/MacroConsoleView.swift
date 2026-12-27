@@ -105,9 +105,26 @@ struct MacroConsoleView: View {
                     .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     Spacer()
                     if !saveNote.isEmpty {
-                        AccessibleStatusBanner(
-                            saveNote,
-                            role: saveFailed ? .error : .status,
+                        // Mirror cycle 1153: ThemedInline
+                        // adoption, macro save-note banner
+                        // (only incumbent banner in this
+                        // file). The dynamic error/status
+                        // role maps through the adoption
+                        // plan (status -> neutral polite,
+                        // error assertive), font .caption
+                        // preserved, no bottom action;
+                        // save/run sibling buttons kept.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: saveFailed
+                                    ? .error : .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: saveNote,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
                             font: .caption
                         )
                     }
