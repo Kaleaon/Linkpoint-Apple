@@ -271,9 +271,32 @@ struct AccessibilitySettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 if let fovFeedback {
-                    AccessibleStatusBanner(
-                        fovFeedback.key.localized(in: locale),
-                        role: fovFeedback.role
+                    // Session 2085: ThemedInline
+                    // adoption, FOV feedback (last
+                    // site in this file). Dynamic
+                    // role (.status applied/offline/
+                    // already/no-account, .error
+                    // save-failed) resolves via the
+                    // adoption plan: neutral polite
+                    // / error assertive, no bottom
+                    // action; incumbent default
+                    // font .footnote made explicit
+                    // (host default is
+                    // .subheadline); no identifier
+                    // existed.
+                    let fovPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: fovFeedback.role,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message:
+                            fovFeedback.key.localized(in: locale),
+                        tone: fovPlan.tone,
+                        announcementOverride:
+                            fovPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                 }
             } header: {

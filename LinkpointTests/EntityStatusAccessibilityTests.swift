@@ -1107,3 +1107,26 @@ final class ThemedInlineAccessibilitySettingsC1158Tests:
         XCTAssertFalse(failed.hasBottomAction)
     }
 }
+
+/// Session 2085: FOV feedback adoption plan
+/// (dynamic .status/.error role, no bottom
+/// action; no identifier existed on the host).
+final class ThemedInlineFovFeedbackS2085Tests:
+    XCTestCase {
+    func testStatusAndErrorPlans() {
+        let applied = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(applied.tone, .neutral)
+        XCTAssertEqual(applied.priority, .polite)
+        XCTAssertNil(applied.announcementOverride)
+        XCTAssertFalse(applied.hasBottomAction)
+        let failed = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(failed.tone, .error)
+        XCTAssertEqual(failed.priority, .assertive)
+        XCTAssertNil(failed.announcementOverride)
+        XCTAssertFalse(failed.hasBottomAction)
+    }
+}
