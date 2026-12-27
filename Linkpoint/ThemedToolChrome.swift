@@ -1026,6 +1026,22 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                         .foregroundStyle(tint)
                 }
                 .frame(minWidth: minTarget, minHeight: minTarget)
+                // Session 2064: bevel host call site
+                // (floater caption button, Android
+                // af6aef2a). Raised with rim, always
+                // enabled (close is never disabled);
+                // the s2063 gate makes this a no-op off
+                // the skeuomorph pack, so other packs'
+                // caption chrome is unchanged. Overlay
+                // is decorative: hit testing and the
+                // VoiceOver label/identifier below are
+                // untouched, 48 pt target preserved.
+                .skeuomorphBevelHost(
+                    surface: .floaterCaptionButton,
+                    raised: true,
+                    drawRim: true,
+                    enabled: true,
+                    cornerRadius: pack.cornerSmall)
                 .accessibilityIdentifier(closeTestTag ?? PanelChromeStyle.closeIdentifier)
                 .accessibilityLabel(L10n.Shell.Ui.close.formatted(in: locale, ["v1": "\(title)"]))
             }

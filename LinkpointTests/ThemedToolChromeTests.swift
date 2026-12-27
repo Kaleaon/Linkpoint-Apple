@@ -1153,3 +1153,53 @@ final class SegmentedSegmentBevelHostC1144Tests:
                 cornerSmallPt: -3), 8)
     }
 }
+
+/// Session 2064: floater caption bevel host pins --
+/// the close-button call site is raised, rimmed and
+/// always enabled; high contrast floors the rim and
+/// zeroes the sheen (Android ec13f6c4).
+final class SkeuomorphBevelCaptionHostS2064Tests:
+    XCTestCase {
+    func testCaptionPlanRaisedRimmedEnabled() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .floaterCaptionButton,
+                raised: true, drawRim: true,
+                enabled: true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph",
+                state: state, isLight: true,
+                cornerRadiusPt: 6)
+        XCTAssertEqual(
+            plan?.surface, .floaterCaptionButton)
+        XCTAssertEqual(plan?.drawsRim, true)
+        XCTAssertEqual(plan?.rimWidthPt, 1)
+        XCTAssertEqual(plan?.cornerRadiusPt, 6)
+        XCTAssertEqual(plan?.hitTestingEnabled, false)
+        XCTAssertEqual(plan?.voiceOverHidden, true)
+        XCTAssertGreaterThan(
+            plan?.alphas.topArc ?? 0, 0)
+    }
+
+    func testCaptionPlanHighContrast() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .floaterCaptionButton,
+                raised: true, drawRim: true,
+                enabled: true, highContrast: true,
+                controlBorderWidthPt: 1)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph",
+                state: state, isLight: false,
+                cornerRadiusPt: 6)
+        XCTAssertEqual(plan?.rimWidthPt, 2)
+        XCTAssertEqual(plan?.alphas.topArc, 0)
+        XCTAssertEqual(plan?.alphas.bottomArc, 0)
+        XCTAssertNil(SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "win95", state: state,
+                isLight: false, cornerRadiusPt: 6))
+    }
+}
