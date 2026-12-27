@@ -1301,3 +1301,106 @@ final class RlvaTrustPolicy1122Tests: XCTestCase {
                 policy.persistedString), policy)
     }
 }
+
+/// Session 2033: targeted `=n` restrictions never collide
+/// with `=add` exceptions (Android 2850d7a6
+/// RlvaImEnforcementTest restriction/exception storage).
+final class RlvaTargetedRestriction2033Tests: XCTestCase {
+    private let collar = UUID(
+        uuidString: "11111111-1111-1111-1111-111111111111")!
+    private let cuff = UUID(
+        uuidString: "22222222-2222-2222-2222-222222222222")!
+    private let alice = UUID(
+        uuidString: "33333333-3333-3333-3333-333333333333")!
+    private let bob = UUID(
+        uuidString: "44444444-4444-4444-4444-444444444444")!
+    private let hud = UUID(
+        uuidString: "55555555-5555-5555-5555-555555555555")!
+
+    func testTargetedRestrictionBlocksOnlyThatTarget() {
+        var s = RlvaRestrictionStore(enabled: true)
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: alice.uuidString, param: "n")
+        _ = s.handle(object: collar, behaviour: "recvim",
+                     option: alice.uuidString, param: "n")
+        _ = s.handle(object: collar, behaviour: "share",
+                     option: alice.uuidString, param: "n")
+        _ = s.handle(object: collar, behaviour: "tplure",
+                     option: alice.uuidString, param: "n")
+        _ = s.handle(object: collar, behaviour: "touchhud",
+                     option: hud.uuidString, param: "n")
+        XCTAssertFalse(s.canSendIm(targetId: alice))
+        XCTAssertTrue(s.canSendIm(targetId: bob))
+        XCTAssertTrue(s.canSendIm())
+        XCTAssertFalse(s.hasException("sendim", option: alice.uuidString))
+        XCTAssertFalse(s.canReceiveIm(senderId: alice))
+        XCTAssertTrue(s.canReceiveIm(senderId: bob))
+        XCTAssertFalse(s.hasException("recvim", option: alice.uuidString))
+        XCTAssertFalse(s.canShare(recipientId: alice))
+        XCTAssertTrue(s.canShare(recipientId: bob))
+        XCTAssertFalse(s.canAcceptTeleportLure(senderId: alice))
+        XCTAssertTrue(s.canAcceptTeleportLure(senderId: bob))
+        XCTAssertFalse(s.canTouchHud(hudObjectId: hud))
+        XCTAssertTrue(s.canTouchHud(hudObjectId: bob))
+    }
+
+    func testBareLockDoesNotTurnTargetedIntoException() {
+        var s = RlvaRestrictionStore(enabled: true)
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: alice.uuidString, param: "n")
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: "", param: "n")
+        _ = s.handle(object: collar, behaviour: "share",
+                     option: alice.uuidString, param: "n")
+        _ = s.handle(object: collar, behaviour: "share",
+                     option: "", param: "n")
+        XCTAssertFalse(s.canSendIm(targetId: alice))
+        XCTAssertFalse(s.canSendIm(targetId: bob))
+        XCTAssertFalse(s.canShareWithAnyResident())
+        // A real =add exception for Bob allows Bob only.
+        _ = s.handle(object: cuff, behaviour: "sendim",
+                     option: bob.uuidString, param: "add")
+        _ = s.handle(object: cuff, behaviour: "share",
+                     option: bob.uuidString, param: "add")
+        XCTAssertTrue(s.hasException("sendim", option: bob.uuidString))
+        XCTAssertTrue(s.canSendIm(targetId: bob))
+        XCTAssertFalse(s.canSendIm(targetId: alice))
+        XCTAssertFalse(s.canSendIm())
+        XCTAssertTrue(s.canShareWithAnyResident())
+    }
+
+    func testClearAndReleaseDropExceptionsOnly() {
+        var s = RlvaRestrictionStore(enabled: true)
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: "", param: "n")
+        _ = s.handle(object: cuff, behaviour: "sendim",
+                     option: bob.uuidString, param: "add")
+        _ = s.handle(object: cuff, behaviour: "recvim",
+                     option: bob.uuidString, param: "add")
+        _ = s.handle(object: cuff, behaviour: "clear",
+                     option: "sendim", param: "")
+        XCTAssertFalse(s.hasException("sendim", option: bob.uuidString))
+        XCTAssertTrue(s.hasException("recvim", option: bob.uuidString))
+        s.releaseObject(cuff)
+        XCTAssertFalse(s.hasException("recvim", option: bob.uuidString))
+        // The collar's bare lock survives both.
+        XCTAssertFalse(s.canSendIm(targetId: bob))
+        s.clearAll()
+        XCTAssertTrue(s.canSendIm(targetId: bob))
+    }
+
+    func testTargetedReleaseAndDisabledStore() {
+        var s = RlvaRestrictionStore(enabled: true)
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: alice.uuidString, param: "n")
+        XCTAssertFalse(s.canSendIm(targetId: alice))
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: alice.uuidString, param: "y")
+        XCTAssertTrue(s.canSendIm(targetId: alice))
+        _ = s.handle(object: collar, behaviour: "sendim",
+                     option: alice.uuidString, param: "n")
+        s.enabled = false
+        XCTAssertTrue(s.canSendIm(targetId: alice))
+        XCTAssertFalse(s.hasException("sendim", option: alice.uuidString))
+    }
+}

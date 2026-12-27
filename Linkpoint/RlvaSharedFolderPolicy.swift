@@ -208,6 +208,10 @@ enum RlvaCommandParser {
 struct RlvaRestrictionStore: Equatable {
     var enabled: Bool = false
     private(set) var byObject: [UUID: Set<String>] = [:]
+    /// Per-option exceptions (`@behaviour:option=add`), kept
+    /// apart from restrictions so a targeted `=n` can never
+    /// read back as an exception (session 2033).
+    private(set) var exceptionsByObject: [UUID: Set<String>] = [:]
     private(set) var sphereByObject: [UUID: RlvaVisionSphereState] = [:]
 
     static func normalizeOption(_ option: String) -> String {
@@ -220,12 +224,30 @@ struct RlvaRestrictionStore: Equatable {
                                            option: String, param: String) {
         let norm = Self.normalizeOption(option)
         let key = norm.isEmpty ? behaviour : "\(behaviour):\(norm)"
-        switch param.lowercased() {
+        // Session 2033 (Android 2850d7a6 RlvaRestrictionStore):
+        // a per-option =add/=rem is an exception and lives in
+        // exceptionsByObject; =n/=y and bare =add/=rem are
+        // restrictions. One shared set made @sendim:<uuid>=n
+        // indistinguishable from @sendim:<uuid>=add.
+        let p = param.lowercased()
+        let isException = !norm.isEmpty && (p == "add" || p == "rem")
+        switch p {
         case "n", "add":
-            byObject[object, default: []].insert(key)
+            if isException {
+                exceptionsByObject[object, default: []].insert(key)
+            } else {
+                byObject[object, default: []].insert(key)
+            }
         case "y", "rem":
-            byObject[object]?.remove(key)
-            if byObject[object]?.isEmpty == true { byObject[object] = nil }
+            if isException {
+                exceptionsByObject[object]?.remove(key)
+                if exceptionsByObject[object]?.isEmpty == true {
+                    exceptionsByObject[object] = nil
+                }
+            } else {
+                byObject[object]?.remove(key)
+                if byObject[object]?.isEmpty == true { byObject[object] = nil }
+            }
         default:
             break
         }
@@ -242,12 +264,19 @@ struct RlvaRestrictionStore: Equatable {
         case "clear":
             if option.isEmpty {
                 byObject[object] = nil
+                exceptionsByObject[object] = nil
                 sphereByObject[object] = nil
             } else {
                 byObject[object] = byObject[object]?.filter {
                     $0.range(of: option, options: .caseInsensitive) == nil
                 }
                 if byObject[object]?.isEmpty == true { byObject[object] = nil }
+                exceptionsByObject[object] = exceptionsByObject[object]?.filter {
+                    $0.range(of: option, options: .caseInsensitive) == nil
+                }
+                if exceptionsByObject[object]?.isEmpty == true {
+                    exceptionsByObject[object] = nil
+                }
                 if option.range(of: "setsphere", options: .caseInsensitive) != nil
                     || option.range(of: "sphere", options: .caseInsensitive) != nil {
                     sphereByObject[object] = nil
@@ -355,11 +384,13 @@ struct RlvaRestrictionStore: Equatable {
 
     mutating func releaseObject(_ object: UUID) {
         byObject[object] = nil
+        exceptionsByObject[object] = nil
         sphereByObject[object] = nil
     }
 
     mutating func clearAll() {
         byObject.removeAll()
+        exceptionsByObject.removeAll()
         sphereByObject.removeAll()
     }
 
@@ -372,12 +403,30 @@ struct RlvaRestrictionStore: Equatable {
     }
 
     /// Explicit per-option exception (`@behaviour:option=add`).
+    /// Reads the exceptions map only: a targeted restriction
+    /// (`@behaviour:option=n`) is never an exception.
     func hasException(_ behaviour: String, option: String) -> Bool {
         guard enabled else { return false }
         let norm = Self.normalizeOption(option)
         guard !norm.isEmpty else { return false }
         let exact = "\(behaviour.lowercased()):\(norm)"
-        return byObject.values.contains { $0.contains(exact) }
+        return exceptionsByObject.values.contains { $0.contains(exact) }
+    }
+
+    /// True when any per-resident `@behaviour:<uuid>=add`
+    /// exception is active (Android hasUuidException).
+    func hasUuidException(_ behaviour: String) -> Bool {
+        guard enabled else { return false }
+        let prefix = "\(behaviour.lowercased()):"
+        for set in exceptionsByObject.values {
+            for key in set where key.hasPrefix(prefix) {
+                let option = String(key.dropFirst(prefix.count))
+                if !option.isEmpty && UUID(uuidString: option) != nil {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private func isRestrictedExact(_ behaviour: String, option: String) -> Bool {
@@ -419,6 +468,13 @@ struct RlvaRestrictionStore: Equatable {
     func canTouchHud(hudObjectId: UUID? = nil) -> Bool {
         guard enabled else { return true }
         guard canShowHud() else { return false }
+        // Targeted @touchhud:<uuid>=n blocks that HUD even
+        // with no bare lock and no exception (Android
+        // canTouchHud exact check, session 2033).
+        if let hudObjectId,
+           isRestrictedExact("touchhud", option: hudObjectId.uuidString) {
+            return false
+        }
         guard isRestricted("touchhud") || isRestricted("touchall") else {
             return true
         }
@@ -455,9 +511,36 @@ struct RlvaRestrictionStore: Equatable {
         return limit
     }
 
+    /// Android canPerformExceptable: a targeted
+    /// `@behaviour:<uuid>=n` blocks that target outright;
+    /// otherwise a bare lock blocks everyone except a
+    /// per-target `=add` exception. A nil target probes
+    /// the bare lock only.
+    func canPerformExceptable(_ behaviour: String, targetId: UUID?) -> Bool {
+        guard enabled else { return true }
+        if let targetId,
+           isRestrictedExact(behaviour, option: targetId.uuidString) {
+            return false
+        }
+        return !isRestricted(behaviour)
+            || (targetId != nil
+                && hasException(behaviour, option: targetId!.uuidString))
+    }
+
     func canAcceptTeleportLure(senderId: UUID? = nil) -> Bool {
-        !isRestricted("tplure")
-            || (senderId != nil && hasException("tplure", option: senderId!.uuidString))
+        canPerformExceptable("tplure", targetId: senderId)
+    }
+
+    /// `@share` inventory-share gate (Android canShare).
+    func canShare(recipientId: UUID? = nil) -> Bool {
+        canPerformExceptable("share", targetId: recipientId)
+    }
+
+    /// True when sharing is unrestricted or at least one
+    /// resident is excepted (Android canShareWithAnyResident).
+    func canShareWithAnyResident() -> Bool {
+        if !isRestricted("share") { return true }
+        return hasUuidException("share")
     }
 
     /// Session 1895 (Android RlvaEngine.canSendChat):
@@ -473,13 +556,11 @@ struct RlvaRestrictionStore: Equatable {
     }
 
     func canSendIm(targetId: UUID? = nil) -> Bool {
-        !isRestricted("sendim")
-            || (targetId != nil && hasException("sendim", option: targetId!.uuidString))
+        canPerformExceptable("sendim", targetId: targetId)
     }
 
     func canReceiveIm(senderId: UUID? = nil) -> Bool {
-        !isRestricted("recvim")
-            || (senderId != nil && hasException("recvim", option: senderId!.uuidString))
+        canPerformExceptable("recvim", targetId: senderId)
     }
 
     /// Teleport-home needs both location and landmark allowed.
