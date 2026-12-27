@@ -408,4 +408,53 @@ final class LayoutPackTileChromePolicyTests: XCTestCase {
             XCTAssertEqual(plan.shadowElevationPt, 2, key)
         }
     }
+
+    // Mirror cycle 1141: preview HC zeroing
+    // (Android ec13f6c4). HC drops shadow to 0 for
+    // skeuomorph/stargate/cyberpunk, bevel plan and
+    // corner unchanged; non-HC unchanged; palette
+    // sheen alphas zero in HC, disabled 0.38 kept.
+    func testPreviewCardHighContrastZeroingCycle1141() {
+        for (key, corner) in [("skeuomorph", CGFloat(16)),
+                              ("stargate", CGFloat(6)),
+                              ("cyberpunk", CGFloat(0))] {
+            let hc = LiveDesignPreviewCard
+                .previewCardBevelPlan(
+                    layout: bevelLayout(
+                        key: key, cornerMedium: corner
+                    ),
+                    highContrast: true
+                )
+            XCTAssertEqual(hc.shadowElevationPt, 0, key)
+            let normal = LiveDesignPreviewCard
+                .previewCardBevelPlan(
+                    layout: bevelLayout(
+                        key: key, cornerMedium: corner
+                    )
+                )
+            XCTAssertEqual(normal.shadowElevationPt, 2, key)
+            XCTAssertEqual(
+                hc.appliesBevel, normal.appliesBevel, key
+            )
+            XCTAssertEqual(
+                hc.cornerRadiusPt, normal.cornerRadiusPt, key
+            )
+        }
+        let hcAlphas = SkeuomorphBevelEnabledPolicy
+            .paletteAlphas(
+                isLight: true, raised: true, enabled: true,
+                highContrast: true
+            )
+        XCTAssertEqual(hcAlphas.topSheen, 0)
+        XCTAssertEqual(hcAlphas.bottomSheen, 0)
+        XCTAssertEqual(hcAlphas.topArc, 0)
+        XCTAssertEqual(hcAlphas.bottomArc, 0)
+        let disabled = SkeuomorphBevelEnabledPolicy
+            .paletteAlphas(
+                isLight: true, raised: true, enabled: false
+            )
+        XCTAssertEqual(
+            disabled.topArc, 0.42 * 0.38, accuracy: 0.0001
+        )
+    }
 }

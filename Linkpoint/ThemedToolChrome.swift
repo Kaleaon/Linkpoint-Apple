@@ -1915,9 +1915,13 @@ enum SkeuomorphBevelEnabledPolicy {
     static func paletteAlphas(
         isLight: Bool,
         raised: Bool,
-        enabled: Bool
+        enabled: Bool,
+        highContrast: Bool = false
     ) -> PaletteAlphas {
-        let scale = enabled ? 1.0 : 0.38
+        // Android ec13f6c4: high contrast suppresses
+        // decorative sheen/arcs entirely (alpha 0);
+        // non-HC unchanged, incl. disabled 0.38.
+        let scale = highContrast ? 0.0 : (enabled ? 1.0 : 0.38)
         if raised {
             return PaletteAlphas(
                 topSheen: (isLight ? 0.14 : 0.08) * scale,

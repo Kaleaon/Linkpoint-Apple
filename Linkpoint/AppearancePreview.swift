@@ -138,8 +138,20 @@ struct LiveDesignPreviewCard: View {
     /// packs elevated; cyberpunk cornerMedium is 0
     /// and still elevates -- chamfer ignores corner).
     /// Other chromes keep no bevel and no shadow.
+    /// Mirror cycle 1141 (Android ec13f6c4): under
+    /// high contrast the preview card keeps its tonal
+    /// surface but shadow elevation drops to 0 for
+    /// every chrome (skeuomorph/stargate/cyberpunk
+    /// alike), and the bevel sheen alphas zero via
+    /// paletteAlphas(highContrast:) at the overlay.
+    /// iOS parameters: theme.highContrast is the
+    /// single HC source (no separate local flag);
+    /// touch geometry, safe areas and the card
+    /// border are untouched -- HC borders are
+    /// carried by the theme, not the shadow.
     static func previewCardBevelPlan(
-        layout: LayoutPack
+        layout: LayoutPack,
+        highContrast: Bool = false
     ) -> SkeuomorphBevelEnabledPolicy.PreviewCardBevel {
         let chrome = SurfaceChromePolicy
             .previewCardChrome(forLayoutKey: layout.key)
@@ -158,7 +170,7 @@ struct LiveDesignPreviewCard: View {
             .previewCardBevel(
                 chrome: chrome,
                 cornerMediumPt: Double(layout.cornerMedium),
-                cardElevationPt: elevation
+                cardElevationPt: highContrast ? 0 : elevation
             )
     }
 
@@ -225,7 +237,9 @@ struct LiveDesignPreviewCard: View {
 
     var body: some View {
         let borderWidth = Self.cardBorderWidth(layout: layout)
-        let bevel = Self.previewCardBevelPlan(layout: layout)
+        let bevel = Self.previewCardBevelPlan(
+            layout: layout, highContrast: theme.highContrast
+        )
         HStack(spacing: 12) {
             // LayoutWireframePreview lives in AppearanceViews.swift, which
             // Package.swift excludes from the SwiftPM core target (it uses
@@ -305,7 +319,8 @@ struct LiveDesignPreviewCard: View {
             if bevel.appliesBevel {
                 SkeuomorphPreviewCardBevelOverlay(
                     cornerRadius: CGFloat(bevel.cornerRadiusPt),
-                    isLight: palette.light
+                    isLight: palette.light,
+                    highContrast: theme.highContrast
                 )
             }
         }
@@ -332,11 +347,13 @@ struct LiveDesignPreviewCard: View {
 private struct SkeuomorphPreviewCardBevelOverlay: View {
     var cornerRadius: CGFloat
     var isLight: Bool
+    var highContrast: Bool = false
 
     var body: some View {
         let alphas = SkeuomorphBevelEnabledPolicy
             .paletteAlphas(
-                isLight: isLight, raised: true, enabled: true
+                isLight: isLight, raised: true, enabled: true,
+                highContrast: highContrast
             )
         ZStack {
             RoundedRectangle(cornerRadius: cornerRadius)
