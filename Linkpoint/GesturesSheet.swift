@@ -36,7 +36,28 @@ struct RlvaInventoryLockedSectionView: View {
 
     var body: some View {
         Section {
-            AccessibleStatusBanner(notice, role: .warning)
+            // Session 2094: ThemedInline
+            // adoption, RLVa inventory-
+            // locked notice (first of five
+            // sites in file). Warning tone
+            // assertive override, no bottom
+            // action (emergency controls
+            // stay siblings); incumbent
+            // default .footnote explicit;
+            // no identifier existed.
+            let rlvaLockedPlan =
+                ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: .warning,
+                    hasBottomAction: false)
+            ThemedInlineStatusBanner(
+                message: notice,
+                tone: rlvaLockedPlan.tone,
+                announcementOverride:
+                    rlvaLockedPlan
+                    .announcementOverride,
+                font: .footnote
+            )
             Button(role: .destructive) {
                 onEmergencyClear()
             } label: {

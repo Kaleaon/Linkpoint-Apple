@@ -1395,3 +1395,21 @@ final class ThemedInlineGestureLoadErrorS2093Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2094: gestures RLVa
+/// inventory-locked notice adoption
+/// plan (warning, assertive override,
+/// no bottom action).
+final class ThemedInlineGesturesRlvaLockedS2094Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
