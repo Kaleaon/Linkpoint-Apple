@@ -304,7 +304,7 @@ struct AssetUploadView: View {
                         // the adoption plan, no bottom action
                         // (parse error has no retry), and the
                         // identifier is preserved. The other
-                        // two upload banners stay incumbent.
+                        // upload banner stays incumbent.
                         let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
@@ -320,8 +320,28 @@ struct AssetUploadView: View {
                         .accessibilityIdentifier(
                             "upload_parse_error")
                     } else if let selectedItem, let unsupportedFormat = selectedItem.unsupportedFormatMessage {
-                        AccessibleStatusBanner(unsupportedFormat, role: .error, font: .body)
-                            .accessibilityIdentifier("upload_format_error")
+                        // Mirror cycle 1150: fifth ThemedInline
+                        // adoption, one AssetUpload site only.
+                        // Font/colourblind settled in s2071, so
+                        // .body passes through; error stays
+                        // assertive via the adoption plan, no
+                        // bottom action (an unsupported format
+                        // offers no retry), identifier kept.
+                        // Mesh config banner stays incumbent.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: unsupportedFormat,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
+                            font: .body
+                        )
+                        .accessibilityIdentifier(
+                            "upload_format_error")
                     }
                     if let balanceShortfallMessage {
                         // Session 2071: second ThemedInline
@@ -333,8 +353,8 @@ struct AssetUploadView: View {
                         // host, so neither regresses.
                         // Error stays assertive via the
                         // adoption plan; identifier kept.
-                        // The other two upload banners
-                        // stay on AccessibleStatusBanner.
+                        // The other upload banner
+                        // stays on AccessibleStatusBanner.
                         let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
@@ -386,7 +406,7 @@ struct AssetUploadView: View {
                         // incumbent. Font .body passes
                         // through (s2071 host parity), no
                         // bottom action, identifier kept.
-                        // Format/mesh error banners stay.
+                        // Mesh error banner stays incumbent.
                         let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(

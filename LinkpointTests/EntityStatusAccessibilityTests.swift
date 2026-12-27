@@ -755,3 +755,19 @@ final class ThemedInlineStatusNoticeS2072Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1150: upload format-error adoption
+/// plan (error, no bottom action -- an unsupported
+/// format offers no retry, like the parse error).
+final class ThemedInlineFormatErrorC1150Tests:
+    XCTestCase {
+    func testErrorNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
