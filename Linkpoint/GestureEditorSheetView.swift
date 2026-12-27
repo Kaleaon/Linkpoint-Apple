@@ -141,7 +141,29 @@ struct GestureEditorSheetView: View {
                 stepsSection
                 if let statusMessage {
                     Section {
-                        AccessibleStatusBanner(statusMessage, role: statusRole, font: .footnote)
+                        // Session 2091: ThemedInline
+                        // adoption, gesture-editor
+                        // status. Dynamic role:
+                        // status maps to neutral
+                        // polite, error stays
+                        // assertive, no bottom
+                        // action; incumbent .footnote
+                        // kept explicit (host default
+                        // is .subheadline); no
+                        // identifier existed.
+                        let editorPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: statusRole,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: statusMessage,
+                            tone: editorPlan.tone,
+                            announcementOverride:
+                                editorPlan
+                                .announcementOverride,
+                            font: .footnote
+                        )
                     }
                 }
             }
