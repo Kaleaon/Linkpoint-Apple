@@ -1154,3 +1154,33 @@ final class ThemedInlineReconnectBiometricC1159Tests:
         XCTAssertFalse(failed.hasBottomAction)
     }
 }
+
+/// Session 2086: calendar composer feedback
+/// adoption plan (dynamic .status/.warning/
+/// .error tone, no bottom action; identifier
+/// preserved on the host).
+final class ThemedInlineCalendarComposerS2086Tests:
+    XCTestCase {
+    func testStatusWarningAndErrorPlans() {
+        let scheduled = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(scheduled.tone, .neutral)
+        XCTAssertEqual(scheduled.priority, .polite)
+        XCTAssertNil(scheduled.announcementOverride)
+        XCTAssertFalse(scheduled.hasBottomAction)
+        let savedOff = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(savedOff.priority, .assertive)
+        XCTAssertNotNil(savedOff.announcementOverride)
+        XCTAssertFalse(savedOff.hasBottomAction)
+        let failed = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(failed.tone, .error)
+        XCTAssertEqual(failed.priority, .assertive)
+        XCTAssertNil(failed.announcementOverride)
+        XCTAssertFalse(failed.hasBottomAction)
+    }
+}

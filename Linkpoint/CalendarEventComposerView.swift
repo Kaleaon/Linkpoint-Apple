@@ -150,9 +150,32 @@ struct CalendarEventComposerView: View {
 
             Section {
                 if let feedback {
-                    AccessibleStatusBanner(
-                        feedback.message,
-                        role: feedback.tone.bannerRole,
+                    // Session 2086: ThemedInline
+                    // adoption, calendar composer
+                    // feedback (first of three
+                    // sites in this file). Dynamic
+                    // tone (.status scheduled,
+                    // .warning saved without
+                    // permission, .error
+                    // notification failed)
+                    // resolves via the adoption
+                    // plan: neutral polite /
+                    // warning assertive override /
+                    // error assertive, no bottom
+                    // action; incumbent font
+                    // .footnote and identifier
+                    // kept.
+                    let feedbackPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: feedback.tone.bannerRole,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: feedback.message,
+                        tone: feedbackPlan.tone,
+                        announcementOverride:
+                            feedbackPlan
+                            .announcementOverride,
                         font: .footnote
                     )
                     .accessibilityIdentifier("calendar_composer_feedback")
