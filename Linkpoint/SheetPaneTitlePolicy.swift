@@ -3908,3 +3908,183 @@ enum WinampLedHeaderLayoutPolicy {
             .uppercased(with: locale)
     }
 }
+
+/// Session 2055: Android a51712c8 (queued phone
+/// sheets; Android head 5b892cde is a robolectric
+/// qualifier fix with no iOS contract) -- five
+/// phone sheets unified onto the shared compact
+/// chrome with wrapping controls. Android facts:
+/// bulk-content permissions, proxy settings and
+/// quick-prefs edit opt into
+/// compactHeightScrollAdaptive; quick-prefs
+/// reserves a 124 pt compact body header and the
+/// texture console 320 pt at font scale >= 1.5,
+/// else 160 pt. Bulk content forwards subtitle
+/// identifier bulk_content_header_subtitle and
+/// close identifier bulk_content_close; proxy
+/// forwards proxy_settings_close_button. The
+/// shared sheet forwards the subtitle identifier
+/// to BOTH header arms (inline and below-title)
+/// and enables its close button when the sheet
+/// can dismiss OR a dismiss-blocked handler is
+/// present, so a blocked close stays tappable
+/// and can explain itself. The close button now
+/// carries ONE identifier (explicit, else
+/// tool_panel_close), replacing the old double
+/// tag. Wrapping control rows (bulk content,
+/// texture console, world-gestures mode bar) use
+/// the flow row with compact spacing on both
+/// axes and no weight spacer pushing the last
+/// control to the trailing edge. iOS translation:
+/// pure policy; identifiers are accessibility
+/// identifiers, the 44 pt close target and
+/// VoiceOver order are untouched, and a disabled
+/// close is never conveyed by dimming alone.
+enum PhoneSheetCompactChromePolicy {
+    /// Android a51712c8 surfaces, in commit order.
+    enum Surface: Equatable, CaseIterable {
+        case bulkContentPermissions
+        case proxySettings
+        case quickPrefsEdit
+        case textureConsole
+        case worldGestures
+    }
+
+    /// Per-surface compact-chrome inputs. A nil
+    /// adaptive flag means a51712c8 did not set it
+    /// on that surface (its prior value stands);
+    /// nil reserve/identifiers mean none forwarded.
+    struct Spec: Equatable {
+        let compactHeightScrollAdaptive: Bool?
+        let compactBodyHeaderReservePt: Double?
+        let subtitleIdentifier: String?
+        let closeIdentifier: String?
+    }
+
+    static func spec(
+        for surface: Surface,
+        fontScale: Double
+    ) -> Spec {
+        switch surface {
+        case .bulkContentPermissions:
+            return Spec(
+                compactHeightScrollAdaptive: true,
+                compactBodyHeaderReservePt: nil,
+                subtitleIdentifier:
+                    "bulk_content_header_subtitle",
+                closeIdentifier: "bulk_content_close"
+            )
+        case .proxySettings:
+            return Spec(
+                compactHeightScrollAdaptive: true,
+                compactBodyHeaderReservePt: nil,
+                subtitleIdentifier: nil,
+                closeIdentifier:
+                    "proxy_settings_close_button"
+            )
+        case .quickPrefsEdit:
+            return Spec(
+                compactHeightScrollAdaptive: true,
+                compactBodyHeaderReservePt: 124,
+                subtitleIdentifier: nil,
+                closeIdentifier: nil
+            )
+        case .textureConsole:
+            return Spec(
+                compactHeightScrollAdaptive: nil,
+                compactBodyHeaderReservePt:
+                    textureConsoleHeaderReservePt(
+                        fontScale: fontScale
+                    ),
+                subtitleIdentifier: nil,
+                closeIdentifier: nil
+            )
+        case .worldGestures:
+            return Spec(
+                compactHeightScrollAdaptive: nil,
+                compactBodyHeaderReservePt: nil,
+                subtitleIdentifier: nil,
+                closeIdentifier: nil
+            )
+        }
+    }
+
+    /// Android texture console: 320 pt reserve at
+    /// font scale >= 1.5, else 160 pt. A
+    /// non-finite scale compares false, so it
+    /// takes the 160 pt arm, as on Android.
+    static func textureConsoleHeaderReservePt(
+        fontScale: Double
+    ) -> Double {
+        fontScale >= 1.5 ? 320 : 160
+    }
+
+    /// Android ThemedBottomSheet: the header close
+    /// is enabled when dismissal is allowed or a
+    /// dismiss-blocked handler exists to explain
+    /// the refusal; only a sheet that can neither
+    /// dismiss nor explain disables it.
+    static func closeEnabled(
+        canDismiss: Bool,
+        hasDismissBlockedHandler: Bool
+    ) -> Bool {
+        canDismiss || hasDismissBlockedHandler
+    }
+
+    /// Android ToolPanelCloseButton after
+    /// a51712c8: exactly one identifier, the
+    /// explicit one when given, else the shared
+    /// default. The pre-change double tag (default
+    /// plus explicit) is gone.
+    static func resolvedCloseIdentifier(
+        _ explicit: String?
+    ) -> String {
+        explicit ?? "tool_panel_close"
+    }
+
+    /// The subtitle identifier reaches both header
+    /// arms unchanged, so whichever arm renders,
+    /// the subtitle keeps its identity.
+    struct SubtitleIdentifiers: Equatable {
+        let inline: String?
+        let belowTitle: String?
+    }
+
+    static func subtitleIdentifiers(
+        explicit: String?
+    ) -> SubtitleIdentifiers {
+        SubtitleIdentifiers(
+            inline: explicit,
+            belowTitle: explicit
+        )
+    }
+
+    /// Wrapping control row replacing the fixed
+    /// row: compact spacing on both axes, items
+    /// centred vertically, and no weight spacer
+    /// (the world-gestures mode bar drops its
+    /// Spacer(weight) so the quick-strip toggle
+    /// wraps with the mode chips instead of being
+    /// pinned trailing).
+    struct FlowActionRow: Equatable {
+        let horizontalSpacingPt: Double
+        let verticalSpacingPt: Double
+        let wraps: Bool
+        let hasWeightSpacer: Bool
+        let centresItemsVertically: Bool
+    }
+
+    static func flowActionRow(
+        compactSpacingPt: Double
+    ) -> FlowActionRow {
+        let spacing = compactSpacingPt.isFinite
+            ? max(compactSpacingPt, 0) : 0
+        return FlowActionRow(
+            horizontalSpacingPt: spacing,
+            verticalSpacingPt: spacing,
+            wraps: true,
+            hasWeightSpacer: false,
+            centresItemsVertically: true
+        )
+    }
+}

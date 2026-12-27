@@ -3516,4 +3516,104 @@ final class WinampLedHeaderLayoutPolicyTests: XCTestCase {
                 " ahern ", fallbackStatus: "online",
                 locale: Locale(identifier: "en_US")), "AHERN")
     }
+
+    func testPhoneSheetSpecsSession2055() {
+        typealias Policy = PhoneSheetCompactChromePolicy
+        XCTAssertEqual(Policy.Surface.allCases.count, 5)
+        let bulk = Policy.spec(
+            for: .bulkContentPermissions, fontScale: 1
+        )
+        XCTAssertEqual(bulk.compactHeightScrollAdaptive, true)
+        XCTAssertEqual(
+            bulk.subtitleIdentifier,
+            "bulk_content_header_subtitle"
+        )
+        XCTAssertEqual(bulk.closeIdentifier, "bulk_content_close")
+        let proxy = Policy.spec(
+            for: .proxySettings, fontScale: 1
+        )
+        XCTAssertEqual(proxy.compactHeightScrollAdaptive, true)
+        XCTAssertEqual(
+            proxy.closeIdentifier, "proxy_settings_close_button"
+        )
+        XCTAssertNil(proxy.subtitleIdentifier)
+        let quick = Policy.spec(
+            for: .quickPrefsEdit, fontScale: 1
+        )
+        XCTAssertEqual(quick.compactHeightScrollAdaptive, true)
+        XCTAssertEqual(quick.compactBodyHeaderReservePt, 124)
+        XCTAssertEqual(
+            Policy.spec(for: .textureConsole, fontScale: 1.4)
+                .compactBodyHeaderReservePt,
+            160
+        )
+        XCTAssertEqual(
+            Policy.spec(for: .textureConsole, fontScale: 1.5)
+                .compactBodyHeaderReservePt,
+            320
+        )
+        XCTAssertEqual(
+            Policy.textureConsoleHeaderReservePt(fontScale: .nan),
+            160
+        )
+        let gestures = Policy.spec(
+            for: .worldGestures, fontScale: 1
+        )
+        XCTAssertNil(gestures.compactHeightScrollAdaptive)
+        XCTAssertNil(gestures.compactBodyHeaderReservePt)
+    }
+
+    func testPhoneSheetCloseRulesSession2055() {
+        typealias Policy = PhoneSheetCompactChromePolicy
+        XCTAssertTrue(Policy.closeEnabled(
+            canDismiss: true, hasDismissBlockedHandler: false
+        ))
+        XCTAssertTrue(Policy.closeEnabled(
+            canDismiss: false, hasDismissBlockedHandler: true
+        ))
+        XCTAssertTrue(Policy.closeEnabled(
+            canDismiss: true, hasDismissBlockedHandler: true
+        ))
+        XCTAssertFalse(Policy.closeEnabled(
+            canDismiss: false, hasDismissBlockedHandler: false
+        ))
+        XCTAssertEqual(
+            Policy.resolvedCloseIdentifier(nil),
+            "tool_panel_close"
+        )
+        XCTAssertEqual(
+            Policy.resolvedCloseIdentifier("bulk_content_close"),
+            "bulk_content_close"
+        )
+        let ids = Policy.subtitleIdentifiers(
+            explicit: "bulk_content_header_subtitle"
+        )
+        XCTAssertEqual(ids.inline, "bulk_content_header_subtitle")
+        XCTAssertEqual(
+            ids.belowTitle, "bulk_content_header_subtitle"
+        )
+        XCTAssertNil(
+            Policy.subtitleIdentifiers(explicit: nil).inline
+        )
+    }
+
+    func testPhoneSheetFlowRowSession2055() {
+        typealias Policy = PhoneSheetCompactChromePolicy
+        let row = Policy.flowActionRow(compactSpacingPt: 8)
+        XCTAssertEqual(row.horizontalSpacingPt, 8)
+        XCTAssertEqual(row.verticalSpacingPt, 8)
+        XCTAssertTrue(row.wraps)
+        XCTAssertFalse(row.hasWeightSpacer)
+        XCTAssertTrue(row.centresItemsVertically)
+        XCTAssertEqual(
+            Policy.flowActionRow(compactSpacingPt: .nan)
+                .horizontalSpacingPt,
+            0
+        )
+        XCTAssertEqual(
+            Policy.flowActionRow(compactSpacingPt: -4)
+                .verticalSpacingPt,
+            0
+        )
+    }
 }
