@@ -991,3 +991,63 @@ final class SkeuomorphBevelHighContrastRimC1142Tests:
         XCTAssertEqual(disabled.rimWidthPt, 1)
     }
 }
+
+/// Session 2062: bevel five-site host plan pins --
+/// rim stroke gating, HC rim floor with zeroed
+/// sheen, disabled scaling, garbage sanitising and
+/// the decorative-only contract.
+final class SkeuomorphBevelHostS2062Tests: XCTestCase {
+    func testRimlessPlanDrawsNoRim() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .floaterCaptionButton,
+                raised: true, drawRim: false,
+                enabled: true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                state: state, isLight: true,
+                cornerRadiusPt: 8)
+        XCTAssertFalse(plan.drawsRim)
+        XCTAssertEqual(plan.rimWidthPt, 0)
+        XCTAssertEqual(plan.cornerRadiusPt, 8)
+        XCTAssertFalse(plan.hitTestingEnabled)
+        XCTAssertTrue(plan.voiceOverHidden)
+    }
+
+    func testHighContrastRimFloorAndZeroSheen() {
+        for surface in SkeuomorphBevelEnabledPolicy
+            .Surface.allCases {
+            let state = SkeuomorphBevelEnabledPolicy
+                .bevelState(
+                    surface: surface, raised: false,
+                    drawRim: true, enabled: false,
+                    highContrast: true,
+                    controlBorderWidthPt: 1)
+            let plan = SkeuomorphBevelEnabledPolicy
+                .hostPlan(
+                    state: state, isLight: false,
+                    cornerRadiusPt: 6)
+            XCTAssertTrue(plan.drawsRim, "\(surface)")
+            XCTAssertEqual(plan.rimWidthPt, 2)
+            XCTAssertEqual(plan.alphas.topSheen, 0)
+            XCTAssertEqual(plan.alphas.bottomArc, 0)
+        }
+    }
+
+    func testDisabledScalingAndGarbageCorner() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: .segmentedSelector,
+                raised: true, drawRim: true,
+                enabled: false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                state: state, isLight: true,
+                cornerRadiusPt: .nan)
+        XCTAssertEqual(plan.rimWidthPt, 1)
+        XCTAssertEqual(plan.cornerRadiusPt, 0)
+        XCTAssertEqual(
+            plan.alphas.topArc, 0.42 * 0.38,
+            accuracy: 0.0001)
+    }
+}

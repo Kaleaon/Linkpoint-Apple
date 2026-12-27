@@ -2010,3 +2010,163 @@ enum SkeuomorphBevelEnabledPolicy {
         )
     }
 }
+
+// MARK: - Skeuomorph bevel five-site host (s2062)
+
+/// Session 2062: host stroke adoption for the five
+/// af6aef2a forwarding surfaces. The s2054 policy and
+/// the c1142 HC rim width were hostless on iOS -- no
+/// view stroked `rimWidthPt` or drew the palette
+/// sheen/arcs outside the preview card. This host
+/// bundles the verdict into a pure plan, then draws
+/// it as a decorative overlay: sheen fill and arc
+/// stroke from `paletteAlphas` (zero under high
+/// contrast, 0.38-scaled when disabled), plus the
+/// rim stroke at `rimWidthPt` when `drawRim` is
+/// true (1 pt standard, floored at
+/// `max(controlBorderWidth, 2 pt)` under HC, so the
+/// edge survives the suppressed sheen -- Android
+/// ec13f6c4). iOS parameters: hit testing and
+/// VoiceOver pass through to the host control, the
+/// host keeps its disabled content colours and
+/// trait (bevel alpha never conveys disabled alone),
+/// and 44 pt touch geometry / safe areas are
+/// untouched. Callers at the five sites pass their
+/// surface, raised/drawRim/enabled verdicts and
+/// corner radius; high contrast, control border
+/// width and light/dark come from the live theme.
+extension SkeuomorphBevelEnabledPolicy {
+    struct HostPlan: Equatable {
+        let surface: Surface
+        let drawsRim: Bool
+        let rimWidthPt: Double
+        let cornerRadiusPt: Double
+        let alphas: PaletteAlphas
+        /// Decorative only, pinned in the plan so a
+        /// host cannot accidentally make the bevel
+        /// interactive or VoiceOver-visible.
+        let hitTestingEnabled: Bool
+        let voiceOverHidden: Bool
+    }
+
+    static func hostPlan(
+        state: BevelState,
+        isLight: Bool,
+        cornerRadiusPt: Double
+    ) -> HostPlan {
+        HostPlan(
+            surface: state.surface,
+            drawsRim: state.drawRim,
+            rimWidthPt: state.drawRim
+                ? sanitised(state.rimWidthPt) : 0,
+            cornerRadiusPt: sanitised(cornerRadiusPt),
+            alphas: paletteAlphas(
+                isLight: isLight,
+                raised: state.raised,
+                enabled: state.enabled,
+                highContrast: state.highContrast),
+            hitTestingEnabled: false,
+            voiceOverHidden: true
+        )
+    }
+}
+
+/// Decorative bevel overlay drawn from a `HostPlan`.
+struct SkeuomorphBevelHostOverlay: View {
+    var plan: SkeuomorphBevelEnabledPolicy.HostPlan
+    var rimColor: Color
+
+    var body: some View {
+        let shape = RoundedRectangle(
+            cornerRadius: CGFloat(plan.cornerRadiusPt))
+        ZStack {
+            shape.fill(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(
+                            plan.alphas.topSheen),
+                        Color.black.opacity(
+                            plan.alphas.bottomSheen),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
+            shape.stroke(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(
+                            plan.alphas.topArc),
+                        Color.black.opacity(
+                            plan.alphas.bottomArc),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 1
+            )
+            if plan.drawsRim {
+                shape.stroke(
+                    rimColor,
+                    lineWidth: CGFloat(plan.rimWidthPt))
+            }
+        }
+        .allowsHitTesting(plan.hitTestingEnabled)
+        .accessibilityHidden(plan.voiceOverHidden)
+    }
+}
+
+private struct SkeuomorphBevelHostModifier: ViewModifier {
+    var surface: SkeuomorphBevelEnabledPolicy.Surface
+    var raised: Bool
+    var drawRim: Bool
+    var enabled: Bool
+    var cornerRadius: CGFloat
+
+    @Environment(\.linkpointTheme) private var theme
+
+    func body(content: Content) -> some View {
+        let state = SkeuomorphBevelEnabledPolicy
+            .bevelState(
+                surface: surface,
+                raised: raised,
+                drawRim: drawRim,
+                enabled: enabled,
+                highContrast: theme.highContrast,
+                controlBorderWidthPt:
+                    Double(theme.controlBorderWidth))
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                state: state,
+                isLight: theme.extra.isLight,
+                cornerRadiusPt: Double(cornerRadius))
+        content.overlay {
+            SkeuomorphBevelHostOverlay(
+                plan: plan,
+                rimColor: theme.scheme.outline.color)
+        }
+    }
+}
+
+extension View {
+    /// Adopts the skeuomorph bevel host at one of the
+    /// five af6aef2a forwarding surfaces (floater
+    /// caption button, desktop taskbar toggle,
+    /// segmented selector, themed surface, text-field
+    /// well). The caller owns layout, background and
+    /// clipping; this only strokes the bevel overlay.
+    func skeuomorphBevelHost(
+        surface: SkeuomorphBevelEnabledPolicy.Surface,
+        raised: Bool,
+        drawRim: Bool,
+        enabled: Bool,
+        cornerRadius: CGFloat
+    ) -> some View {
+        modifier(SkeuomorphBevelHostModifier(
+            surface: surface,
+            raised: raised,
+            drawRim: drawRim,
+            enabled: enabled,
+            cornerRadius: cornerRadius))
+    }
+}
