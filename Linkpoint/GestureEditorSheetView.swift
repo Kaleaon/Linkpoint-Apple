@@ -9,6 +9,51 @@
 import Foundation
 import SwiftUI
 
+/// Wait-step seconds in the active UI locale (Android cc831aae:
+/// the gesture-editor wait dialog formats and parses its seconds
+/// field with the in-app locale, not the device default). iOS
+/// formatted the editable field en_US_POSIX and parsed with
+/// `Double(_:)`, so a de_DE user saw "1.50" and typing "1,5"
+/// silently failed; the preview readout formatted with no locale
+/// at all (device locale). Field text keeps two decimals; parse
+/// accepts the locale decimal separator or a pasted "." (never
+/// both - ambiguous grouping), rejects negative/non-finite.
+enum GestureWaitSecondsFormatter {
+    static func fieldText(_ seconds: Double, locale: Locale) -> String {
+        String(
+            format: "%.2f", locale: locale,
+            seconds.isFinite ? seconds : 0
+        )
+    }
+
+    static func previewText(_ seconds: Double, locale: Locale) -> String {
+        String(
+            format: "%.1f", locale: locale,
+            seconds.isFinite ? seconds : 0
+        )
+    }
+
+    static func parse(_ raw: String, locale: Locale) -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let separator = locale.decimalSeparator ?? "."
+        var normalized = trimmed
+        if separator != "." {
+            let hasSeparator = trimmed.contains(separator)
+            let hasDot = trimmed.contains(".")
+            if hasSeparator && hasDot { return nil }
+            if hasSeparator {
+                normalized = trimmed.replacingOccurrences(
+                    of: separator, with: "."
+                )
+            }
+        }
+        guard let value = Double(normalized),
+              value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+}
+
 /// Native SwiftUI Gesture Editor for creating and editing Second Life v2 gestures.
 struct GestureEditorSheetView: View {
     @Environment(\.locale) private var locale
@@ -382,10 +427,9 @@ struct GestureEditorSheetView: View {
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorWaitSecondsLabel.key,
                 text: Binding(
-                    get: { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), seconds) },
+                    get: { GestureWaitSecondsFormatter.fieldText(seconds, locale: locale) },
                     set: { raw in
-                        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if let parsed = Double(trimmed), parsed.isFinite, parsed >= 0 {
+                        if let parsed = GestureWaitSecondsFormatter.parse(raw, locale: locale) {
                             updateStep(
                                 at: index,
                                 to: .wait(
@@ -551,11 +595,11 @@ struct GestureEditorSheetView: View {
                     let clamped = min(max(seconds, 0), 3.0)
                     statusRole = .status
                     if waitForTime && waitForAnimations {
-                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(String(format: "%.1f", seconds))s and animations…"
+                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(GestureWaitSecondsFormatter.previewText(seconds, locale: locale))s and animations…"
                     } else if waitForAnimations {
                         statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait for animations…"
                     } else {
-                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(String(format: "%.1f", seconds))s…"
+                        statusMessage = "Preview (\(index + 1)/\(steps.count)): Wait \(GestureWaitSecondsFormatter.previewText(seconds, locale: locale))s…"
                     }
                     if waitForTime && clamped > 0 {
                         try? await Task.sleep(for: .seconds(clamped))

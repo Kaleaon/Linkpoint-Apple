@@ -3849,3 +3849,50 @@ final class Mirror1024CompanionStartGateTests: XCTestCase {
         )
     }
 }
+
+// MARK: - Gesture wait seconds active locale (s2037)
+
+final class GestureWaitSecondsFormatterTests: XCTestCase {
+    private let enUS = Locale(identifier: "en_US")
+    private let deDE = Locale(identifier: "de_DE")
+
+    func testFieldAndPreviewTextUseLocaleSeparator() {
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.fieldText(1.5, locale: enUS), "1.50"
+        )
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.fieldText(1.5, locale: deDE), "1,50"
+        )
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.previewText(1.5, locale: deDE), "1,5"
+        )
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.fieldText(.nan, locale: deDE), "0,00"
+        )
+    }
+
+    func testParseAcceptsLocaleSeparatorAndPastedDot() {
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.parse("1,5", locale: deDE), 1.5
+        )
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.parse("1.5", locale: deDE), 1.5
+        )
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.parse(" 2.25 ", locale: enUS), 2.25
+        )
+        XCTAssertEqual(
+            GestureWaitSecondsFormatter.parse("0", locale: deDE), 0
+        )
+    }
+
+    func testParseRejectsAmbiguousAndInvalid() {
+        // Both separators: ambiguous grouping, never guess.
+        XCTAssertNil(GestureWaitSecondsFormatter.parse("1.234,5", locale: deDE))
+        XCTAssertNil(GestureWaitSecondsFormatter.parse("1,5", locale: enUS))
+        XCTAssertNil(GestureWaitSecondsFormatter.parse("", locale: deDE))
+        XCTAssertNil(GestureWaitSecondsFormatter.parse("-1,5", locale: deDE))
+        XCTAssertNil(GestureWaitSecondsFormatter.parse("abc", locale: deDE))
+        XCTAssertNil(GestureWaitSecondsFormatter.parse("inf", locale: enUS))
+    }
+}
