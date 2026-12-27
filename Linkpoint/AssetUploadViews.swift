@@ -304,7 +304,7 @@ struct AssetUploadView: View {
                         // the adoption plan, no bottom action
                         // (parse error has no retry), and the
                         // identifier is preserved. The other
-                        // three upload banners stay incumbent.
+                        // two upload banners stay incumbent.
                         let plan =
                             ThemedInlineStatusBannerPolicy
                             .adoptionPlan(
@@ -333,7 +333,7 @@ struct AssetUploadView: View {
                         // host, so neither regresses.
                         // Error stays assertive via the
                         // adoption plan; identifier kept.
-                        // The other three upload banners
+                        // The other two upload banners
                         // stay on AccessibleStatusBanner.
                         let plan =
                             ThemedInlineStatusBannerPolicy
@@ -376,8 +376,31 @@ struct AssetUploadView: View {
                     UploadReceiptsCard(receipts: receipts)
                     uploadRow
                     if let statusNotice {
-                        AccessibleStatusBanner(statusNotice, role: .status, font: .body)
-                            .accessibilityIdentifier("upload_status_notice")
+                        // Session 2072: fourth ThemedInline
+                        // adoption, one AssetUpload site
+                        // only -- the first status-role one.
+                        // Status maps to neutral (never
+                        // positive: a notice is not a
+                        // success claim) and stays polite
+                        // with no override, matching the
+                        // incumbent. Font .body passes
+                        // through (s2071 host parity), no
+                        // bottom action, identifier kept.
+                        // Format/mesh error banners stay.
+                        let plan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: statusNotice,
+                            tone: plan.tone,
+                            announcementOverride:
+                                plan.announcementOverride,
+                            font: .body
+                        )
+                        .accessibilityIdentifier(
+                            "upload_status_notice")
                     }
                     if let errorText {
                         ActionErrorBanner(

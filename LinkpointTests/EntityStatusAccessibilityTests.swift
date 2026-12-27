@@ -738,3 +738,20 @@ final class ThemedInlineParseErrorC1149Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2072: upload status-notice adoption
+/// plan (status -> neutral, polite, no override;
+/// a notice must not read as a success claim).
+final class ThemedInlineStatusNoticeS2072Tests:
+    XCTestCase {
+    func testStatusPlanIsNeutralPolite() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
