@@ -273,3 +273,80 @@ extension View {
         )
     }
 }
+
+// MARK: - Active-locale amounts (mirror cycle 1129)
+//
+// Android 53239dab ("chat, conference and buy-land
+// formatting follow active UI locale") threads the
+// active UI locale — not the process default — into
+// buy-land area, price, balance, projected balance and
+// shortfall amounts, grouping whole numbers per that
+// locale (LocaleFormatters.formatInteger/formatLinden,
+// projected balance via the formatSignedLinden seam).
+//
+// iOS audit at 1cf00085: chat timestamps already render
+// through SwiftUI Text(Date, format:) under the
+// Environment locale (SharedChatComponents), and the
+// commerce seam above accepts an injected grouping
+// closure — but its default is the ungrouped plain
+// interpolation, and no locale-aware amount policy
+// existed for buy-land/commerce callers to pass. That
+// default is the genuine gap mirrored here; the seam
+// itself is unchanged so existing callers keep their
+// formatting until they adopt this policy.
+//
+// iOS parameters, never an Android/macOS copy: the
+// caller passes the SwiftUI Environment locale (the
+// active UI locale on iOS, single-window touch sheet
+// included); Foundation NumberFormatter does the
+// grouping in that locale. No process-default locale
+// is read here, matching the Android contract that a
+// UI-language switch re-formats amounts immediately.
+enum ActiveLocaleAmountPolicy {
+    /// Whole number grouped per `locale` (parcel area,
+    /// sale price, shortfall): 12500 -> "12,500" in
+    /// en_US, "12.500" in de_DE. Falls back to the
+    /// plain interpolation only if Foundation cannot
+    /// format the value.
+    static func wholeNumber(
+        _ value: Int,
+        locale: Locale
+    ) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = locale
+        formatter.usesGroupingSeparator = true
+        formatter.minimumFractionDigits = 0
+        formatter.maximumFractionDigits = 0
+        return formatter.string(
+            from: NSNumber(value: value)
+        ) ?? "\(value)"
+    }
+
+    /// Signed L$ amount grouped per `locale`, keeping
+    /// the "-L$ X" negative shape of
+    /// `CommerceConfirmationPolicy.formatSignedLinden`.
+    static func signedLinden(
+        _ amount: Int,
+        locale: Locale
+    ) -> String {
+        CommerceConfirmationPolicy.formatSignedLinden(
+            amount
+        ) { wholeNumber($0, locale: locale) }
+    }
+
+    /// Commerce ledger rows (amount / current balance /
+    /// projected balance) grouped per `locale` — the
+    /// buy-land projected-balance arm of Android
+    /// 53239dab, through the existing ledger seam.
+    static func ledgerRows(
+        amount: Int,
+        currentBalance: Int?,
+        locale: Locale
+    ) -> [CommerceConfirmationPolicy.LedgerRow] {
+        CommerceConfirmationPolicy.ledgerRows(
+            amount: amount,
+            currentBalance: currentBalance
+        ) { wholeNumber($0, locale: locale) }
+    }
+}

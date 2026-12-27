@@ -254,4 +254,73 @@ final class CommerceConfirmationPolicyTests: XCTestCase {
         )
         XCTAssertEqual(clamped.map(\.value), [0, 100, 100])
     }
+
+    func testActiveLocaleWholeNumberGrouping1129() {
+        // Mirror cycle 1129 (Android 53239dab): grouping
+        // follows the passed active UI locale, never the
+        // process default.
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.wholeNumber(
+                12500,
+                locale: Locale(identifier: "en_US")
+            ),
+            "12,500"
+        )
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.wholeNumber(
+                12500,
+                locale: Locale(identifier: "de_DE")
+            ),
+            "12.500"
+        )
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.wholeNumber(
+                0,
+                locale: Locale(identifier: "en_US")
+            ),
+            "0"
+        )
+    }
+
+    func testActiveLocaleSignedLinden1129() {
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.signedLinden(
+                12500,
+                locale: Locale(identifier: "en_US")
+            ),
+            "L$ 12,500"
+        )
+        XCTAssertEqual(
+            ActiveLocaleAmountPolicy.signedLinden(
+                -12500,
+                locale: Locale(identifier: "de_DE")
+            ),
+            "-L$ 12.500"
+        )
+    }
+
+    func testActiveLocaleLedgerRows1129() {
+        let rows = ActiveLocaleAmountPolicy.ledgerRows(
+            amount: 12500,
+            currentBalance: 10000,
+            locale: Locale(identifier: "en_US")
+        )
+        XCTAssertEqual(
+            rows.map(\.formatted),
+            ["L$ 12,500", "L$ 10,000", "-L$ 2,500"]
+        )
+        XCTAssertEqual(
+            rows.map(\.isError),
+            [false, true, true]
+        )
+        let unknown = ActiveLocaleAmountPolicy.ledgerRows(
+            amount: 12500,
+            currentBalance: nil,
+            locale: Locale(identifier: "en_US")
+        )
+        XCTAssertEqual(
+            unknown.map(\.formatted),
+            ["L$ 12,500", "—", "—"]
+        )
+    }
 }
