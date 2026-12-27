@@ -1,0 +1,3 @@
+# Session 2087
+
+ThemedInline adoption, one census site: the cancelled-reminder undo notice in CalendarEventComposerView (last AccessibleStatusBanner in the file) migrates via adoptionPlan for .status with no bottom action. Status resolves to neutral (never positive), polite; the Undo button stays a sibling in the HStack (not a bottom slot), incumbent font .footnote and identifiers calendar_upcoming_undo_banner / calendar_upcoming_undo_cancel_button preserved. Android unchanged at fbf4c293, no iOS banner contract. CI 9875be16: failure across CI gate/lint/format/guardrails/visionOS/iphoneos/simulator/macOS/ShellCheck, Detect success x2, Appetize skipped (standing class). Census: 81 AccessibleStatusBanner sites remain in 19 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

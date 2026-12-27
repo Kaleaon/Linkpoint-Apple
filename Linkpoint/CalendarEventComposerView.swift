@@ -359,12 +359,41 @@ struct CalendarEventComposerView: View {
 
             if let deletedReminder = pendingUndoReminder {
                 HStack(spacing: 8) {
-                    AccessibleStatusBanner(
-                        L10n.Shell.Calendar.reminderCancelledUndoNotice.formatted(
-                            in: locale,
-                            values: ["name": deletedReminder.effectiveTitle]
-                        ),
-                        role: .status,
+                    // Session 2087: ThemedInline
+                    // adoption, calendar undo
+                    // notice (last site in this
+                    // file). Status role resolves
+                    // via the adoption plan:
+                    // neutral tone (never
+                    // positive), polite, no
+                    // bottom action -- the Undo
+                    // button stays a sibling in
+                    // this HStack, not a bottom
+                    // slot, so the row layout is
+                    // unchanged; incumbent font
+                    // .footnote and the container
+                    // and button identifiers are
+                    // kept.
+                    let undoNoticePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: L10n.Shell.Calendar
+                            .reminderCancelledUndoNotice
+                            .formatted(
+                                in: locale,
+                                values: [
+                                    "name":
+                                        deletedReminder
+                                        .effectiveTitle
+                                ]
+                            ),
+                        tone: undoNoticePlan.tone,
+                        announcementOverride:
+                            undoNoticePlan
+                            .announcementOverride,
                         font: .footnote
                     )
                     Spacer(minLength: 8)

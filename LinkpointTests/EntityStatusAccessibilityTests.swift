@@ -1201,3 +1201,19 @@ final class ThemedInlineCalendarTeleportC1160Tests:
         XCTAssertFalse(failed.hasBottomAction)
     }
 }
+
+/// Session 2087: calendar undo-notice adoption
+/// plan (.status, no bottom action; Undo stays
+/// an HStack sibling, identifiers preserved).
+final class ThemedInlineCalendarUndoS2087Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let notice = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(notice.tone, .neutral)
+        XCTAssertEqual(notice.priority, .polite)
+        XCTAssertNil(notice.announcementOverride)
+        XCTAssertFalse(notice.hasBottomAction)
+    }
+}
