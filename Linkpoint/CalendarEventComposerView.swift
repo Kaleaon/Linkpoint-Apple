@@ -327,9 +327,31 @@ struct CalendarEventComposerView: View {
             }
 
             if let teleportErrorMessage {
-                AccessibleStatusBanner(
-                    teleportErrorMessage,
-                    role: .error,
+                // Mirror cycle 1160 (iOS):
+                // ThemedInline adoption,
+                // upcoming-events teleport
+                // error (second of three
+                // sites in this file; undo
+                // notice remains). Error
+                // tone resolves via the
+                // adoption plan: error tone,
+                // assertive, no bottom
+                // action; incumbent font
+                // .footnote and identifier
+                // kept, denied-notifications
+                // and undo siblings
+                // untouched.
+                let teleportErrorPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: teleportErrorMessage,
+                    tone: teleportErrorPlan.tone,
+                    announcementOverride:
+                        teleportErrorPlan
+                        .announcementOverride,
                     font: .footnote
                 )
                 .accessibilityIdentifier("calendar_upcoming_teleport_error")

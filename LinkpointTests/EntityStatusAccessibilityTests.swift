@@ -1184,3 +1184,20 @@ final class ThemedInlineCalendarComposerS2086Tests:
         XCTAssertFalse(failed.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1160 (iOS): calendar upcoming
+/// teleport-error adoption plan (.error, no
+/// bottom action; identifier preserved on the
+/// host, undo sibling untouched).
+final class ThemedInlineCalendarTeleportC1160Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let failed = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(failed.tone, .error)
+        XCTAssertEqual(failed.priority, .assertive)
+        XCTAssertNil(failed.announcementOverride)
+        XCTAssertFalse(failed.hasBottomAction)
+    }
+}
