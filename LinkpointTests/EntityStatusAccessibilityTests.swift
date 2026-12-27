@@ -531,3 +531,65 @@ final class ThemedInlineBannerHostC1146Tests:
             0)
     }
 }
+
+/// Session 2069: ThemedInline host parity with
+/// AccessibleStatusBanner (mirror cycle 1147 first
+/// slice) -- adoption priority table, warning
+/// regression guard, spoken-text fallback.
+final class ThemedInlineHostParityS2069Tests:
+    XCTestCase {
+    func testAdoptionPreservesRolePriority() {
+        let policy = ThemedInlineStatusBannerPolicy.self
+        for role in AccessibleStatusBannerRole.allCases {
+            XCTAssertEqual(
+                policy.announcementPriority(
+                    tone: policy.adoptionTone(for: role),
+                    override: policy
+                        .adoptionAnnouncementOverride(
+                            for: role)),
+                role.priority)
+        }
+        XCTAssertEqual(
+            policy.adoptionTone(for: .status), .neutral)
+        XCTAssertEqual(
+            policy.adoptionTone(for: .warning), .warning)
+        XCTAssertEqual(
+            policy.adoptionTone(for: .error), .error)
+    }
+
+    func testWarningNeedsAssertiveOverride() {
+        let policy = ThemedInlineStatusBannerPolicy.self
+        // Without the adoption override, warning would
+        // regress assertive -> polite.
+        XCTAssertEqual(
+            policy.announcementPriority(tone: .warning),
+            .polite)
+        XCTAssertEqual(
+            policy.adoptionAnnouncementOverride(
+                for: .warning),
+            .assertive)
+        XCTAssertNil(
+            policy.adoptionAnnouncementOverride(
+                for: .status))
+        XCTAssertNil(
+            policy.adoptionAnnouncementOverride(
+                for: .error))
+    }
+
+    func testSpokenTextFallback() {
+        let policy = ThemedInlineStatusBannerPolicy.self
+        XCTAssertEqual(
+            policy.spokenText(
+                message: "Saved", announcement: nil),
+            "Saved")
+        XCTAssertEqual(
+            policy.spokenText(
+                message: "Saved", announcement: "  "),
+            "Saved")
+        XCTAssertEqual(
+            policy.spokenText(
+                message: "Saved",
+                announcement: "Settings saved"),
+            "Settings saved")
+    }
+}

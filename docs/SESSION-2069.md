@@ -1,0 +1,3 @@
+# Session 2069
+
+ThemedInline host parity (mirror cycle 1147 first slice): ThemedInlineStatusBanner gains announcement (custom spoken text) and announceInitial (restored banners render without re-announcing, cycle 728 parity), threaded through all three convenience inits to linkpointAssertiveAlert/linkpointPoliteStatus exactly as AccessibleStatusBanner does. Policy adoption table: status->neutral (never positive), warning->warning with required assertive override (tone default is polite, incumbent is assertive), error->error; spokenText blank-announcement fallback. No call sites adopted yet -- one action-bearing host is the next slice, no mass-swap. Android unchanged 0bea9b72; CI 7b4bb742 Lint+Swift failure/Appetize queued, standing class. XCTest x3. UNVERIFIED-ON-APPLE.

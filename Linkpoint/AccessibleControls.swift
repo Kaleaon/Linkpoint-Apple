@@ -158,7 +158,7 @@ enum SliderValueUnit {
 /// Android PR #182 `StatusBadgeTone`, same order). Tone is never
 /// the only signal: the badge always carries text (and usually an
 /// icon), per WCAG 2.2 SC 1.4.1.
-enum StatusBadgeTone: CaseIterable {
+enum StatusBadgeTone: CaseIterable, Equatable {
     case neutral
     case primary
     case positive
@@ -344,6 +344,47 @@ enum ThemedInlineStatusBannerPolicy {
     ) -> LinkpointAnnouncementPriority {
         if let override { return override }
         return tone == .error ? .assertive : .polite
+    }
+
+    /// Adoption table for migrating an
+    /// `AccessibleStatusBanner` call site (mirror cycle
+    /// 1147 spec): status maps to neutral, never
+    /// positive -- positive is only for a genuine
+    /// success confirmation, not a mechanical mapping.
+    static func adoptionTone(
+        for role: AccessibleStatusBannerRole
+    ) -> StatusBadgeTone {
+        switch role {
+        case .status: return .neutral
+        case .warning: return .warning
+        case .error: return .error
+        }
+    }
+
+    /// The override an adopting call site must pass so
+    /// VoiceOver priority is preserved: the incumbent
+    /// banner announces warning assertively, while this
+    /// banner's tone default is polite for warning, so
+    /// warning requires an explicit assertive override.
+    /// Error (assertive) and status (polite) already
+    /// match their tone defaults and need none.
+    static func adoptionAnnouncementOverride(
+        for role: AccessibleStatusBannerRole
+    ) -> LinkpointAnnouncementPriority? {
+        role == .warning ? .assertive : nil
+    }
+
+    /// Spoken text parity with `AccessibleStatusBanner`:
+    /// a caller-supplied announcement wins over the
+    /// visible message; a blank announcement falls back
+    /// to the message instead of speaking nothing.
+    static func spokenText(
+        message: String, announcement: String?
+    ) -> String {
+        let trimmed = announcement?
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? message : trimmed
     }
 
     private static func sanitised(_ value: Double) -> Double {
@@ -3681,6 +3722,15 @@ struct AccessibleHoldOrToggleAction: Equatable {
         var showsIcon: Bool = true
         var announcementOverride:
             LinkpointAnnouncementPriority?
+        /// Custom spoken text, parity with
+        /// `AccessibleStatusBanner.announcement`; nil or
+        /// blank speaks the visible message.
+        var announcement: String?
+        /// False for a banner restored after scene or
+        /// process recreation: it renders without
+        /// re-announcing feedback VoiceOver already
+        /// heard (mirror cycle 728 parity).
+        var announceInitial: Bool = true
         let hasTrailingAction: Bool
         let hasBottomAction: Bool
         let trailingAction: () -> Trailing
@@ -3692,6 +3742,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
             showsIcon: Bool = true,
             announcementOverride:
                 LinkpointAnnouncementPriority? = nil,
+            announcement: String? = nil,
+            announceInitial: Bool = true,
             hasTrailingAction: Bool = true,
             hasBottomAction: Bool = true,
             @ViewBuilder trailingAction:
@@ -3704,6 +3756,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
             self.showsIcon = showsIcon
             self.announcementOverride =
                 announcementOverride
+            self.announcement = announcement
+            self.announceInitial = announceInitial
             self.hasTrailingAction = hasTrailingAction
             self.hasBottomAction = hasBottomAction
             self.trailingAction = trailingAction
@@ -3834,15 +3888,25 @@ struct AccessibleHoldOrToggleAction: Equatable {
             .accessibilityLabel(message)
         }
 
+        private var spokenText: String {
+            ThemedInlineStatusBannerPolicy.spokenText(
+                message: message,
+                announcement: announcement)
+        }
+
         var body: some View {
             if ThemedInlineStatusBannerPolicy
                 .announcementPriority(
                     tone: tone,
                     override: announcementOverride)
                 == .assertive {
-                banner.linkpointAssertiveAlert(message)
+                banner.linkpointAssertiveAlert(
+                    spokenText,
+                    announceInitial: announceInitial)
             } else {
-                banner.linkpointPoliteStatus(message)
+                banner.linkpointPoliteStatus(
+                    spokenText,
+                    announceInitial: announceInitial)
             }
         }
     }
@@ -3854,13 +3918,17 @@ struct AccessibleHoldOrToggleAction: Equatable {
             tone: StatusBadgeTone = .error,
             showsIcon: Bool = true,
             announcementOverride:
-                LinkpointAnnouncementPriority? = nil
+                LinkpointAnnouncementPriority? = nil,
+            announcement: String? = nil,
+            announceInitial: Bool = true
         ) {
             self.init(
                 message: message, tone: tone,
                 showsIcon: showsIcon,
                 announcementOverride:
                     announcementOverride,
+                announcement: announcement,
+                announceInitial: announceInitial,
                 hasTrailingAction: false,
                 hasBottomAction: false,
                 trailingAction: { EmptyView() },
@@ -3876,6 +3944,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
             showsIcon: Bool = true,
             announcementOverride:
                 LinkpointAnnouncementPriority? = nil,
+            announcement: String? = nil,
+            announceInitial: Bool = true,
             @ViewBuilder trailingAction:
                 @escaping () -> Trailing
         ) {
@@ -3884,6 +3954,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 showsIcon: showsIcon,
                 announcementOverride:
                     announcementOverride,
+                announcement: announcement,
+                announceInitial: announceInitial,
                 hasTrailingAction: true,
                 hasBottomAction: false,
                 trailingAction: trailingAction,
@@ -3899,6 +3971,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
             showsIcon: Bool = true,
             announcementOverride:
                 LinkpointAnnouncementPriority? = nil,
+            announcement: String? = nil,
+            announceInitial: Bool = true,
             @ViewBuilder bottomAction:
                 @escaping () -> Bottom
         ) {
@@ -3907,6 +3981,8 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 showsIcon: showsIcon,
                 announcementOverride:
                     announcementOverride,
+                announcement: announcement,
+                announceInitial: announceInitial,
                 hasTrailingAction: false,
                 hasBottomAction: true,
                 trailingAction: { EmptyView() },
