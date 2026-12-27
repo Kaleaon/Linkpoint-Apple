@@ -1477,3 +1477,198 @@ enum RlvaSharedEffectPlanner {
         return actions
     }
 }
+
+// MARK: - Mirror cycle 1122: RLVa fail-closed trust policy
+//
+// Android 1c7f455b (Enforce fail-closed CUSTOM RLVa trust
+// policy and non-owner clamping). iOS had no RlvaTrustPolicy
+// at all (grep-verified absent at 505bf427), so this lands
+// the pure policy half in iOS parameters: a touch Safety
+// sheet toggle calls withCategoryAllowed (any manual edit
+// drops to CUSTOM and clears non-owner access, fail
+// closed), persistence is the same pipe format in
+// UserDefaults, and the session host (owed) supplies
+// ownerAuthorized from its owner check before dispatch.
+// No macOS code; single-window sheet, safe-area host owed.
+
+enum RlvaCommandCategory: String, CaseIterable, Sendable {
+    case movementAndSit = "MOVEMENT_AND_SIT"
+    case teleportAndMap = "TELEPORT_AND_MAP"
+    case outfitAndInventory = "OUTFIT_AND_INVENTORY"
+    case chatAndIm = "CHAT_AND_IM"
+    case cameraAndVision = "CAMERA_AND_VISION"
+    case worldAndEnvironment = "WORLD_AND_ENVIRONMENT"
+
+    init?(key: String?) {
+        let raw = (key ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines).uppercased()
+        guard let value = Self(rawValue: raw) else { return nil }
+        self = value
+    }
+}
+
+enum RlvaTrustPreset: String, CaseIterable, Sendable {
+    case strictOwnerOnly = "STRICT_OWNER_ONLY"
+    case furnitureSafe = "FURNITURE_SAFE"
+    case roleplayRelay = "ROLEPLAY_RELAY"
+    case custom = "CUSTOM"
+
+    static func fromKey(_ key: String?) -> RlvaTrustPreset {
+        let raw = (key ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines).uppercased()
+        return RlvaTrustPreset(rawValue: raw) ?? .strictOwnerOnly
+    }
+}
+
+struct RlvaTrustPolicy: Equatable, Sendable {
+    var preset: RlvaTrustPreset
+    var allowedCategories: Set<RlvaCommandCategory>
+    var allowNonOwnerSafeCategories: Bool
+
+    init(
+        preset: RlvaTrustPreset = .strictOwnerOnly,
+        allowedCategories: Set<RlvaCommandCategory> =
+            Set(RlvaCommandCategory.allCases),
+        allowNonOwnerSafeCategories: Bool = false
+    ) {
+        self.preset = preset
+        self.allowedCategories = allowedCategories
+        self.allowNonOwnerSafeCategories =
+            allowNonOwnerSafeCategories
+    }
+
+    static let furnitureSafeCategories: Set<RlvaCommandCategory> =
+        [.movementAndSit]
+
+    static let roleplayRelayCategories: Set<RlvaCommandCategory> = [
+        .movementAndSit, .teleportAndMap, .chatAndIm,
+        .cameraAndVision, .worldAndEnvironment,
+    ]
+
+    static func forPreset(
+        _ preset: RlvaTrustPreset
+    ) -> RlvaTrustPolicy {
+        switch preset {
+        case .strictOwnerOnly:
+            return RlvaTrustPolicy(preset: .strictOwnerOnly)
+        case .furnitureSafe:
+            return RlvaTrustPolicy(
+                preset: .furnitureSafe,
+                allowedCategories: furnitureSafeCategories,
+                allowNonOwnerSafeCategories: true)
+        case .roleplayRelay:
+            return RlvaTrustPolicy(
+                preset: .roleplayRelay,
+                allowedCategories: roleplayRelayCategories)
+        case .custom:
+            return RlvaTrustPolicy(preset: .custom)
+        }
+    }
+
+    func isCategoryAllowed(
+        _ category: RlvaCommandCategory
+    ) -> Bool {
+        allowedCategories.contains(category)
+    }
+
+    /// Non-owners clamp to furniture-safe categories even
+    /// when every category is enabled (Android 1c7f455b).
+    func isCategoryAllowed(
+        _ category: RlvaCommandCategory,
+        ownerAuthorized: Bool
+    ) -> Bool {
+        if ownerAuthorized {
+            return allowedCategories.contains(category)
+        }
+        return allowNonOwnerSafeCategories
+            && allowedCategories.contains(category)
+            && Self.furnitureSafeCategories.contains(category)
+    }
+
+    /// Any manual category edit becomes CUSTOM and clears
+    /// non-owner access: fail closed, never inherited.
+    func withCategoryAllowed(
+        _ category: RlvaCommandCategory,
+        _ allowed: Bool
+    ) -> RlvaTrustPolicy {
+        var next = allowedCategories
+        if allowed { next.insert(category) }
+        else { next.remove(category) }
+        return RlvaTrustPolicy(
+            preset: .custom,
+            allowedCategories: next,
+            allowNonOwnerSafeCategories: false)
+    }
+
+    /// @getstatusall is owner-only (cross-object locks);
+    /// @clear/@version*/@getstatus and =y/=rem releases
+    /// stay exempt so locks can never trap.
+    static func isPolicyExemptCommand(
+        behaviour: String,
+        param: String,
+        ownerAuthorized: Bool
+    ) -> Bool {
+        let b = behaviour.trimmingCharacters(
+            in: .whitespacesAndNewlines).lowercased()
+        if ["clear", "version", "versionnew", "versionnum",
+            "getstatus"].contains(b) {
+            return true
+        }
+        if b == "getstatusall" { return ownerAuthorized }
+        let p = param.trimmingCharacters(
+            in: .whitespacesAndNewlines).lowercased()
+        return p == "y" || p == "rem"
+    }
+
+    func allowsCommand(
+        category: RlvaCommandCategory,
+        behaviour: String,
+        param: String,
+        ownerAuthorized: Bool
+    ) -> Bool {
+        Self.isPolicyExemptCommand(
+            behaviour: behaviour, param: param,
+            ownerAuthorized: ownerAuthorized)
+            || isCategoryAllowed(
+                category, ownerAuthorized: ownerAuthorized)
+    }
+
+    /// Persisted "PRESET|1|CAT,CAT" decode, fail closed:
+    /// the non-owner flag survives only for FURNITURE_SAFE.
+    static func decodedPersisted(
+        _ raw: String?
+    ) -> RlvaTrustPolicy? {
+        let text = (raw ?? "").trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        if text.isEmpty { return nil }
+        let parts = text.split(
+            separator: "|", maxSplits: 2,
+            omittingEmptySubsequences: false)
+            .map(String.init)
+        let preset = RlvaTrustPreset.fromKey(parts.first)
+        if parts.count < 3 { return forPreset(preset) }
+        let flag = parts[1].trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let allowNonOwner = preset == .furnitureSafe
+            && (flag == "1" || flag.lowercased() == "true")
+        let categoriesPart = parts[2].trimmingCharacters(
+            in: .whitespacesAndNewlines)
+        let categories: Set<RlvaCommandCategory> =
+            categoriesPart.isEmpty ? [] : Set(
+                categoriesPart.split(separator: ",")
+                    .compactMap {
+                        RlvaCommandCategory(key: String($0))
+                    })
+        return RlvaTrustPolicy(
+            preset: preset,
+            allowedCategories: categories,
+            allowNonOwnerSafeCategories: allowNonOwner)
+    }
+
+    var persistedString: String {
+        let flag = allowNonOwnerSafeCategories ? "1" : "0"
+        let categories = allowedCategories
+            .map(\.rawValue).sorted().joined(separator: ",")
+        return "\(preset.rawValue)|\(flag)|\(categories)"
+    }
+}

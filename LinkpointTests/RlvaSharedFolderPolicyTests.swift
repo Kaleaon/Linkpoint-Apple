@@ -1211,3 +1211,93 @@ final class RlvaSharedFolderPolicyTests: XCTestCase {
         XCTAssertTrue(shielded.hideNames)
     }
 }
+
+// MARK: - Mirror cycle 1122 RLVa trust policy tests
+
+final class RlvaTrustPolicy1122Tests: XCTestCase {
+    func testFurnitureSafeToCustomClearsNonOwner() {
+        let updated = RlvaTrustPolicy.forPreset(.furnitureSafe)
+            .withCategoryAllowed(.outfitAndInventory, true)
+        XCTAssertEqual(updated.preset, .custom)
+        XCTAssertFalse(updated.allowNonOwnerSafeCategories)
+        XCTAssertTrue(updated.isCategoryAllowed(.movementAndSit))
+        XCTAssertTrue(
+            updated.isCategoryAllowed(.outfitAndInventory))
+        XCTAssertFalse(updated.isCategoryAllowed(
+            .movementAndSit, ownerAuthorized: false))
+        XCTAssertFalse(updated.isCategoryAllowed(
+            .outfitAndInventory, ownerAuthorized: false))
+    }
+
+    func testNonOwnerClampsToFurnitureSafeEvenAllEnabled() {
+        let policy = RlvaTrustPolicy(
+            preset: .custom,
+            allowedCategories: Set(RlvaCommandCategory.allCases),
+            allowNonOwnerSafeCategories: true)
+        XCTAssertTrue(policy.isCategoryAllowed(
+            .movementAndSit, ownerAuthorized: false))
+        for category in RlvaCommandCategory.allCases
+        where category != .movementAndSit {
+            XCTAssertFalse(policy.isCategoryAllowed(
+                category, ownerAuthorized: false), "\(category)")
+            XCTAssertTrue(policy.isCategoryAllowed(
+                category, ownerAuthorized: true), "\(category)")
+        }
+    }
+
+    func testGetStatusAllOwnerOnlyReleasesExempt() {
+        XCTAssertFalse(RlvaTrustPolicy.isPolicyExemptCommand(
+            behaviour: "getstatusall", param: "4444",
+            ownerAuthorized: false))
+        XCTAssertTrue(RlvaTrustPolicy.isPolicyExemptCommand(
+            behaviour: " GetStatusAll ", param: "4444",
+            ownerAuthorized: true))
+        XCTAssertTrue(RlvaTrustPolicy.isPolicyExemptCommand(
+            behaviour: "getstatus", param: "4444",
+            ownerAuthorized: false))
+        XCTAssertTrue(RlvaTrustPolicy.isPolicyExemptCommand(
+            behaviour: "unsit", param: "y",
+            ownerAuthorized: false))
+        XCTAssertTrue(RlvaTrustPolicy.isPolicyExemptCommand(
+            behaviour: "detach", param: "rem",
+            ownerAuthorized: false))
+        XCTAssertFalse(RlvaTrustPolicy.isPolicyExemptCommand(
+            behaviour: "detach", param: "force",
+            ownerAuthorized: false))
+    }
+
+    func testPersistedDecodeFailClosed() {
+        let custom = RlvaTrustPolicy.decodedPersisted(
+            "CUSTOM|1|MOVEMENT_AND_SIT,OUTFIT_AND_INVENTORY")
+        XCTAssertEqual(custom?.preset, .custom)
+        XCTAssertEqual(custom?.allowNonOwnerSafeCategories, false)
+        XCTAssertEqual(custom?.allowedCategories,
+                       [.movementAndSit, .outfitAndInventory])
+        let relay = RlvaTrustPolicy.decodedPersisted(
+            "ROLEPLAY_RELAY|true|MOVEMENT_AND_SIT,TELEPORT_AND_MAP")
+        XCTAssertEqual(relay?.allowNonOwnerSafeCategories, false)
+        let furniture = RlvaTrustPolicy.decodedPersisted(
+            "FURNITURE_SAFE|1|MOVEMENT_AND_SIT")
+        XCTAssertEqual(
+            furniture?.allowNonOwnerSafeCategories, true)
+        XCTAssertNil(RlvaTrustPolicy.decodedPersisted("  "))
+        XCTAssertEqual(
+            RlvaTrustPolicy.decodedPersisted("garbage"),
+            RlvaTrustPolicy.forPreset(.strictOwnerOnly))
+    }
+
+    func testPresetShapesAndRoundTrip() {
+        XCTAssertEqual(
+            RlvaTrustPolicy.forPreset(.furnitureSafe)
+                .allowedCategories, [.movementAndSit])
+        XCTAssertFalse(
+            RlvaTrustPolicy.forPreset(.roleplayRelay)
+                .allowedCategories.contains(.outfitAndInventory))
+        let policy = RlvaTrustPolicy.forPreset(.furnitureSafe)
+        XCTAssertEqual(policy.persistedString,
+                       "FURNITURE_SAFE|1|MOVEMENT_AND_SIT")
+        XCTAssertEqual(
+            RlvaTrustPolicy.decodedPersisted(
+                policy.persistedString), policy)
+    }
+}
