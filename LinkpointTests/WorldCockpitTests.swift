@@ -293,13 +293,13 @@ final class WorldCockpitTests: XCTestCase {
 
     func testHoverChipLabel() {
         var state = WorldBottomEndState()
-        XCTAssertEqual(state.hoverChipLabel, "Hover")
+        XCTAssertEqual(state.hoverChipLabel(locale: Locale(identifier: "en_US")), "Hover")
         state.localHoverHeight = 0.2
-        XCTAssertEqual(state.hoverChipLabel, "Hover +0.20m")
+        XCTAssertEqual(state.hoverChipLabel(locale: Locale(identifier: "en_US")), "Hover +0.20m")
         state.localHoverHeight = -0.35
-        XCTAssertEqual(state.hoverChipLabel, "Hover -0.35m")
+        XCTAssertEqual(state.hoverChipLabel(locale: Locale(identifier: "en_US")), "Hover -0.35m")
         state.localHoverHeight = 0.004
-        XCTAssertEqual(state.hoverChipLabel, "Hover")
+        XCTAssertEqual(state.hoverChipLabel(locale: Locale(identifier: "en_US")), "Hover")
     }
 
     func testHoverChipSelected() {
