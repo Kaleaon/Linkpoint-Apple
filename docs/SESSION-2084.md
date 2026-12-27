@@ -1,0 +1,3 @@
+# Session 2084
+
+ThemedInline adoption, one census site: the script-info attachments-unavailable warning in ScriptInfoView (last of its four sites, one per slice) migrates via adoptionPlan for .warning with no bottom action. Warning keeps its assertive announcement via the plan override; incumbent default font .footnote made explicit (host default is .subheadline); identifier script_info_attachments_unavailable_banner kept; no AccessibleStatusBanner remains in ScriptInfoView. Android c11bb47e..263e5da1 ahead1 file-size ratchet refactor only, no new iOS banner contract. CI 3c836ce8: failure across CI gate/lint/format/guardrails/visionOS/iphoneos/simulator/macOS/ShellCheck, Detect success x2, Appetize skipped (standing class). XCTest x1. UNVERIFIED-ON-APPLE.

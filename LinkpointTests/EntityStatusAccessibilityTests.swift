@@ -1067,3 +1067,20 @@ final class ThemedInlineScriptInfoParcelC1157Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2084: script-info attachments-unavailable
+/// adoption plan (warning, assertive override, no
+/// bottom action; identifier stays on the host).
+final class ThemedInlineScriptInfoAttachmentsS2084Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

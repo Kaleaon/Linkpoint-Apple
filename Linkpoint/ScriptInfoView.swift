@@ -178,9 +178,29 @@ struct ScriptInfoView: View {
                 budgetRows(for: attachments, prefix: "attachments")
                 objectRows(attachments.objects)
             } else {
-                AccessibleStatusBanner(
-                    L10n.Shell.ScriptDebug.attachmentResourcesUnavailable.localized(in: locale),
-                    role: .warning
+                // Session 2084: ThemedInline
+                // adoption, script-info attachments-
+                // unavailable warning (last of four
+                // ScriptInfoView sites, one per
+                // slice). Warning keeps its assertive
+                // announcement via the adoption
+                // plan override, no bottom action;
+                // incumbent default font .footnote
+                // made explicit (host default is
+                // .subheadline); identifier kept.
+                let attachmentsPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message:
+                        L10n.Shell.ScriptDebug.attachmentResourcesUnavailable.localized(in: locale),
+                    tone: attachmentsPlan.tone,
+                    announcementOverride:
+                        attachmentsPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .accessibilityIdentifier("script_info_attachments_unavailable_banner")
             }
