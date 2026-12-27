@@ -1248,3 +1248,19 @@ final class ThemedInlineDirectorDenialC1161Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2089: director recording error
+/// adoption plan (.error, no bottom action,
+/// last AccessibleStatusBanner in file).
+final class ThemedInlineDirectorRecordingErrorS2089Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

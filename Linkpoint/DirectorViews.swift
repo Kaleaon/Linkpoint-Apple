@@ -622,7 +622,28 @@ struct DirectorView: View {
                     .foregroundStyle(.secondary)
             }
             if let error = cameraDirectorStore.directorRecordingError {
-                AccessibleStatusBanner(error, role: .error, font: .caption)
+                // Session 2089: ThemedInline
+                // adoption, director recording
+                // error (last site in this
+                // file). Error role resolves
+                // via the adoption plan:
+                // error tone, assertive, no
+                // bottom action; incumbent
+                // font .caption kept, no
+                // identifier existed.
+                let recordingErrorPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: error,
+                    tone: recordingErrorPlan.tone,
+                    announcementOverride:
+                        recordingErrorPlan
+                        .announcementOverride,
+                    font: .caption
+                )
             }
             if let savedURL = cameraDirectorStore.directorLastSavedVideoURL,
                !cameraDirectorStore.directorIsRecording {
