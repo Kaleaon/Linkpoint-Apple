@@ -216,4 +216,69 @@ final class ShellChromePanelPolicyTests: XCTestCase {
         XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 14), 14)
         XCTAssertEqual(S.resolvedHeightPt(intrinsicPt: 27.5), 27.5)
     }
+
+    // Mirror cycle 1121: Groups primary nav (Android 08bbf96e).
+    func testGroupsPrimaryNavCatalog1121() {
+        typealias G = GroupsPrimaryNavigationPolicy
+        XCTAssertEqual(G.allItems.count, 13)
+        XCTAssertEqual(G.allItems[3], .groups)
+        XCTAssertEqual(PrimaryNavDestination.groups.label, "Groups")
+        XCTAssertEqual(PrimaryNavDestination.groups.testTagKey, "groups")
+        XCTAssertEqual(PrimaryNavDestination.friends.testTagKey, "people")
+        XCTAssertFalse(PrimaryNavDestination.groups.isCompactPrimary)
+        XCTAssertEqual(PrimaryNavDestination.groups.telemetryTabName, "PEOPLE")
+        XCTAssertEqual(PrimaryNavDestination.groups.compatMoreSubscreen, "GROUPS")
+        XCTAssertEqual(PrimaryNavDestination.groups.lcarsCode, "04-GRP")
+        XCTAssertEqual(PrimaryNavDestination.more.lcarsCode, "13-SYS")
+        XCTAssertEqual(Set(G.allItems.map { $0.lcarsCode }).count, 13)
+    }
+
+    func testGroupsCompactPinSwap1121() {
+        typealias G = GroupsPrimaryNavigationPolicy
+        XCTAssertEqual(G.compactItems,
+                       [.chat, .friends, .map, .world, .inventory, .more])
+        XCTAssertEqual(G.compactSwappableSlots,
+                       [.friends, .map, .inventory, .chat])
+        XCTAssertEqual(G.defaultGroupsSwapSlot, .map)
+        // Default pin swaps Map out, bar stays exactly 6.
+        XCTAssertEqual(G.resolveCompactItems(groupsReplacedSlot: .map),
+                       [.chat, .friends, .groups, .world, .inventory, .more])
+        XCTAssertEqual(G.resolveCompactItems(groupsReplacedSlot: .friends),
+                       [.chat, .groups, .map, .world, .inventory, .more])
+        // Nil / non-swappable / Groups itself fail closed.
+        for slot in [nil, .groups, .world, .more, .radar] as [PrimaryNavDestination?] {
+            XCTAssertEqual(G.resolveCompactItems(groupsReplacedSlot: slot),
+                           G.compactItems)
+        }
+        // Persisted route strings: valid pin, garbage unpinned.
+        XCTAssertEqual(G.resolveCompactItems(persistedSlotRoute: " MAP "),
+                       G.resolveCompactItems(groupsReplacedSlot: .map))
+        XCTAssertEqual(G.resolveCompactItems(persistedSlotRoute: ""),
+                       G.compactItems)
+        XCTAssertEqual(G.resolveCompactItems(persistedSlotRoute: "bogus"),
+                       G.compactItems)
+        XCTAssertEqual(G.resolveCompactItems(persistedSlotRoute: nil),
+                       G.compactItems)
+    }
+
+    func testGroupsCompactSelectionAndRoutes1121() {
+        typealias G = GroupsPrimaryNavigationPolicy
+        // Unpinned Groups and other wide-only items land on More;
+        // Radar lands on Friends while Friends is present.
+        XCTAssertEqual(PrimaryNavDestination.groups.compactSelection(), .more)
+        XCTAssertEqual(PrimaryNavDestination.radar.compactSelection(), .friends)
+        XCTAssertEqual(PrimaryNavDestination.outfits.compactSelection(), .more)
+        let pinned = G.resolveCompactItems(groupsReplacedSlot: .friends)
+        XCTAssertEqual(PrimaryNavDestination.groups.compactSelection(in: pinned),
+                       .groups)
+        // Friends swapped out: Radar must not select a missing tab.
+        XCTAssertEqual(PrimaryNavDestination.radar.compactSelection(in: pinned),
+                       .more)
+        XCTAssertEqual(G.fromRouteName(" groups "), .groups)
+        XCTAssertEqual(G.fromRouteName("PEOPLE"), .friends)
+        XCTAssertEqual(G.fromRouteName("mute_list"), .muteList)
+        XCTAssertEqual(G.fromRouteName("L$"), .transactions)
+        XCTAssertNil(G.fromRouteName(""))
+        XCTAssertNil(G.fromRouteName("nope"))
+    }
 }

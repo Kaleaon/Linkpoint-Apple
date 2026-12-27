@@ -359,3 +359,186 @@ enum StargateChevronStripHeightPolicy {
         return intrinsicPt
     }
 }
+
+/// Mirror cycle 1121 (iOS): Android 08bbf96e made Groups a
+/// first-class primary navigation destination -- the canonical
+/// model grew 12 -> 13 destinations (Groups after Radar,
+/// telemetry bucket PEOPLE, compat More subscreen GROUPS,
+/// LCARS code 04-GRP, route name GROUPS), while the compact
+/// phone bar stays 6 items: Groups is wide-only by default and
+/// reaches the compact bar only by an opt-in Settings pin that
+/// swaps out one swappable slot (Friends/Map/Inventory/Chat,
+/// default Map), never by growing the bar. iOS translation:
+/// pure value policy for the touch, single-window shell -- the
+/// host renders allItems in the regular-width rail/pivot and
+/// resolveCompactItems in the compact bottom bar inside the
+/// safe area, each item keeping its 44 pt touch target; the
+/// pin choice persists host-side (UserDefaults) and arrives
+/// here as a route string, so a stale/garbage persisted value
+/// fails closed to the default 6 instead of a 7-item bar or a
+/// duplicated Groups. UNVERIFIED-ON-APPLE.
+enum PrimaryNavDestination: String, CaseIterable {
+    case chat, friends, radar, groups, map, world, inventory
+    case outfits, objects, parcel, transactions, muteList, more
+
+    var label: String {
+        switch self {
+        case .chat: return "Chat"
+        case .friends: return "Friends"
+        case .radar: return "Radar"
+        case .groups: return "Groups"
+        case .map: return "Map"
+        case .world: return "3D World"
+        case .inventory: return "Inventory"
+        case .outfits: return "Outfits"
+        case .objects: return "Objects"
+        case .parcel: return "Parcel"
+        case .transactions: return "Transactions"
+        case .muteList: return "Mute List"
+        case .more: return "More"
+        }
+    }
+
+    /// Android testTagKey (Friends keeps the legacy "people").
+    var testTagKey: String {
+        switch self {
+        case .friends: return "people"
+        case .muteList: return "mute_list"
+        default: return rawValue
+        }
+    }
+
+    var isCompactPrimary: Bool {
+        switch self {
+        case .chat, .friends, .map, .world, .inventory, .more:
+            return true
+        case .radar, .groups, .outfits, .objects, .parcel,
+             .transactions, .muteList:
+            return false
+        }
+    }
+
+    /// Canonical 5-bucket telemetry tab name.
+    var telemetryTabName: String {
+        switch self {
+        case .chat: return "CHAT"
+        case .friends, .radar, .groups: return "PEOPLE"
+        case .map: return "MAP"
+        case .world: return "WORLD"
+        case .inventory, .outfits, .objects, .parcel,
+             .transactions, .muteList, .more:
+            return "MORE"
+        }
+    }
+
+    /// Wide-rail secondary -> More subscreen identifier.
+    var compatMoreSubscreen: String? {
+        switch self {
+        case .groups: return "GROUPS"
+        case .outfits: return "OUTFITS"
+        case .objects: return "AREA_SEARCH"
+        case .parcel: return "PARCEL"
+        case .transactions: return "TRANSACTIONS"
+        case .muteList: return "BLOCKED"
+        case .chat, .friends, .radar, .map, .world,
+             .inventory, .more:
+            return nil
+        }
+    }
+
+    /// Destination-keyed LCARS spine code, never positional.
+    var lcarsCode: String {
+        switch self {
+        case .chat: return "01-CHT"
+        case .friends: return "02-FRN"
+        case .radar: return "03-RDR"
+        case .groups: return "04-GRP"
+        case .map: return "05-MAP"
+        case .world: return "06-WRL"
+        case .inventory: return "07-INV"
+        case .outfits: return "08-OTF"
+        case .objects: return "09-OBJ"
+        case .parcel: return "10-PRC"
+        case .transactions: return "11-L$"
+        case .muteList: return "12-MUT"
+        case .more: return "13-SYS"
+        }
+    }
+
+    /// Projects a wide-only destination onto the active
+    /// compact bar (Friends for Radar only while Friends is
+    /// still present; More otherwise, incl. Groups unpinned
+    /// and Radar after Friends was swapped out for Groups).
+    func compactSelection(
+        in compactItems: [PrimaryNavDestination]
+            = GroupsPrimaryNavigationPolicy.compactItems
+    ) -> PrimaryNavDestination {
+        if compactItems.contains(self) { return self }
+        if self == .radar && compactItems.contains(.friends) {
+            return .friends
+        }
+        return .more
+    }
+}
+
+enum GroupsPrimaryNavigationPolicy {
+    /// All 13 canonical destinations, wide rail / pivot order.
+    static let allItems: [PrimaryNavDestination] =
+        PrimaryNavDestination.allCases
+
+    /// Default 6-item compact bottom-bar projection.
+    static let compactItems: [PrimaryNavDestination] =
+        allItems.filter { $0.isCompactPrimary }
+
+    /// Compact slots Groups may replace when pinned.
+    static let compactSwappableSlots: [PrimaryNavDestination] =
+        [.friends, .map, .inventory, .chat]
+
+    static let defaultGroupsSwapSlot: PrimaryNavDestination = .map
+
+    /// Opt-in pin: swap Groups into the chosen slot in place,
+    /// keeping exactly 6 items. Nil / non-swappable (incl.
+    /// Groups itself, World, More) fails closed to default.
+    static func resolveCompactItems(
+        groupsReplacedSlot: PrimaryNavDestination?
+    ) -> [PrimaryNavDestination] {
+        guard let slot = groupsReplacedSlot,
+              compactSwappableSlots.contains(slot) else {
+            return compactItems
+        }
+        return compactItems.map { $0 == slot ? .groups : $0 }
+    }
+
+    /// Host entry point from the persisted pin route string;
+    /// empty / unknown values mean unpinned (default bar).
+    static func resolveCompactItems(
+        persistedSlotRoute: String?
+    ) -> [PrimaryNavDestination] {
+        resolveCompactItems(
+            groupsReplacedSlot: persistedSlotRoute
+                .flatMap { fromRouteName($0) })
+    }
+
+    /// Canonical names plus legacy telemetry / MCP aliases.
+    static func fromRouteName(
+        _ raw: String
+    ) -> PrimaryNavDestination? {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased() {
+        case "PEOPLE", "FRIENDS": return .friends
+        case "GROUPS": return .groups
+        case "BLOCKED", "MUTED", "MUTE_LIST": return .muteList
+        case "AREA_SEARCH", "OBJECTS": return .objects
+        case "L$", "WALLET", "TRANSACTIONS": return .transactions
+        default:
+            return allItems.first {
+                $0.rawValue.uppercased()
+                    == raw.trimmingCharacters(
+                        in: .whitespacesAndNewlines).uppercased()
+                    || $0.testTagKey.uppercased()
+                    == raw.trimmingCharacters(
+                        in: .whitespacesAndNewlines).uppercased()
+            }
+        }
+    }
+}
