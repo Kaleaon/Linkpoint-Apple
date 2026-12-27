@@ -200,22 +200,32 @@ public struct GridSearchSnapshot571: Equatable {
     public var hasSearched: Bool
     public var timedOut: Bool
     public var queryID: Int
+    /// Stored (trimmed) query this snapshot describes; empty
+    /// until a search starts. Android GridSearchState.query.
+    public var query: String
 
     public init(tab: GridSearchTab571, searching: Bool = false,
                 hasSearched: Bool = false, timedOut: Bool = false,
-                queryID: Int = 0) {
+                queryID: Int = 0, query: String = "") {
         self.tab = tab
         self.searching = searching
         self.hasSearched = hasSearched
         self.timedOut = timedOut
         self.queryID = queryID
+        self.query = query
     }
 
-    /// Starting a search clears hasSearched/timedOut (origin parity).
-    public func startingSearch(queryID: Int) -> GridSearchSnapshot571 {
-        GridSearchSnapshot571(tab: tab, searching: true,
-                              hasSearched: false, timedOut: false,
-                              queryID: queryID)
+    /// Starting a search clears hasSearched/timedOut (origin
+    /// parity) and stores the trimmed query it describes.
+    public func startingSearch(
+        queryID: Int, query: String = ""
+    ) -> GridSearchSnapshot571 {
+        GridSearchSnapshot571(
+            tab: tab, searching: true,
+            hasSearched: false, timedOut: false,
+            queryID: queryID,
+            query: query.trimmingCharacters(
+                in: .whitespacesAndNewlines))
     }
 
     /// Timeout arm fires only for the still-active query (origin:
@@ -505,10 +515,42 @@ public enum ImComposeSearchAsyncPolicy {
         return state
     }
 
+    /// Android c38e4d25 resolveImComposeSearchLoadState:
+    /// only a PEOPLE search whose stored query equals the
+    /// trimmed typed query may claim loaded/empty/timed-out.
+    /// An unsearched or edited query (debounce pending, or
+    /// offline where no search fires) must not flash a false
+    /// no-results claim, and a stale timeout/rows must not
+    /// render for edited text: connected is loading while
+    /// the debounced search is pending, offline is empty
+    /// carrying the unavailable message key. Idle on the
+    /// current query resolves the same way. Timeout retry
+    /// is therefore reachable only for the timed-out query.
+    public static func resolveCurrentQuery<Item>(
+        snapshot: GridSearchSnapshot571, items: [Item],
+        query: String, isConnected: Bool,
+        unavailableMessageKey: String? = nil
+    ) -> AsyncLoadState<[Item]> {
+        let unsearched: AsyncLoadState<[Item]> = isConnected
+            ? .loading(label: nil)
+            : .empty(message: unavailableMessageKey
+                ?? disconnectedRetryMessageKey)
+        guard snapshot.tab == .people,
+              snapshot.query == trimmedQuery(query)
+        else { return unsearched }
+        let state = resolveGridSearchLoadState571(
+            snapshot: snapshot, tab: .people, items: items)
+        if case .idle = state { return unsearched }
+        return state
+    }
+
     public enum Presentation: Equatable {
         case skeleton
         case loadedList
         case emptyNoResults
+        /// Offline/unsearched: reconnecting message, never
+        /// dressed as a no-results verdict (c38e4d25).
+        case unavailable
         case timeoutRetry
         case errorRetry
     }
@@ -521,7 +563,10 @@ public enum ImComposeSearchAsyncPolicy {
         case .loaded: return .loadedList
         case .timedOut: return .timeoutRetry
         case .error: return .errorRetry
-        case .idle, .empty: return .emptyNoResults
+        case .empty(let message):
+            return message == nil
+                ? .emptyNoResults : .unavailable
+        case .idle: return .emptyNoResults
         }
     }
 

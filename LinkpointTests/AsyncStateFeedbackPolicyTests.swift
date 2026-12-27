@@ -490,3 +490,86 @@ final class ImComposeSearchGuardPolicyTests: XCTestCase {
             currentQuery: "C"), .invalidQuery)
     }
 }
+
+final class ImComposeSearchCurrentQuery2032Tests: XCTestCase {
+    private typealias P = ImComposeSearchAsyncPolicy
+
+    private func staleTimeout() -> GridSearchSnapshot571 {
+        GridSearchSnapshot571(
+            tab: .people, searching: false,
+            hasSearched: true, timedOut: true, query: "Cara")
+    }
+
+    func testEditedQueryNeverClaimsStaleTimeoutOrRows() {
+        // Android c38e4d25: connected, debounced search
+        // pending -> loading, stale row/timeout hidden.
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: staleTimeout(), items: ["Cara Stale"],
+            query: "Carla", isConnected: true).kind, .loading)
+        // Offline, no search will fire: unavailable key,
+        // never a false no-results.
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: staleTimeout(), items: ["Cara Stale"],
+            query: "Carla", isConnected: false,
+            unavailableMessageKey: "Reconnecting"),
+            .empty(message: "Reconnecting"))
+        XCTAssertEqual(P.presentation(for: P.resolveCurrentQuery(
+            snapshot: staleTimeout(), items: [String](),
+            query: "Carla", isConnected: false)),
+            .unavailable)
+    }
+
+    func testOtherTabSaysNothingAboutThisQuery() {
+        let places = GridSearchSnapshot571(
+            tab: .places, searching: false,
+            hasSearched: true, query: "Carla")
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: places, items: [String](),
+            query: "Carla", isConnected: true).kind, .loading)
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: places, items: [String](),
+            query: "Carla", isConnected: false),
+            .empty(message:
+                "shell_reconnecting_action_unavailable"))
+    }
+
+    func testMatchingQueryKeepsRealStates() {
+        // Trimmed typed query matches stored query, so the
+        // timeout (and its retry) is for this query.
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: staleTimeout(), items: [String](),
+            query: " Cara ", isConnected: true).kind,
+            .timedOut)
+        let done = GridSearchSnapshot571(
+            tab: .people, searching: false,
+            hasSearched: true, query: "Cara")
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: done, items: [String](),
+            query: "Cara", isConnected: true),
+            .empty(message: nil))
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: done, items: ["Cara Stale"],
+            query: "Cara", isConnected: true),
+            .loaded(["Cara Stale"]))
+    }
+
+    func testIdleCurrentQueryIsUnsearchedNotEmpty() {
+        let idle = GridSearchSnapshot571(
+            tab: .people, query: "Cara")
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: idle, items: [String](),
+            query: "Cara", isConnected: true).kind, .loading)
+        XCTAssertEqual(P.resolveCurrentQuery(
+            snapshot: idle, items: [String](),
+            query: "Cara", isConnected: false).kind, .empty)
+    }
+
+    func testStartingSearchStoresTrimmedQuery() {
+        let started = GridSearchSnapshot571(tab: .people)
+            .startingSearch(queryID: 7, query: " Cara ")
+        XCTAssertEqual(started.query, "Cara")
+        XCTAssertTrue(started.searching)
+        XCTAssertFalse(started.hasSearched)
+        XCTAssertFalse(started.timedOut)
+    }
+}
