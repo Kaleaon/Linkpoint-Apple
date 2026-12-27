@@ -1,0 +1,3 @@
+# Session 2088
+
+ThemedInline adoption, one census site: the director track validation-errors banner in DirectorViews (first of three sites in the file) migrates via adoptionPlan for .error with no bottom action. Error tone, assertive; incumbent font .caption kept, no identifier existed. Android fbf4c293..57fa5cd8 ahead2 test-only (stale singleton pins, deterministic reconnect deadline test), no iOS banner contract. CI 8c44dc6b: failure across CI gate/lint/format/guardrails/visionOS/iphoneos/simulator/macOS/ShellCheck, Detect success x2, Appetize skipped (standing class). Census: 80 AccessibleStatusBanner sites remain in 19 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

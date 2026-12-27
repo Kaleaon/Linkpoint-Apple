@@ -119,9 +119,29 @@ struct DirectorView: View {
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                 if !cameraDirectorStore.directorValidationErrors.isEmpty {
-                    AccessibleStatusBanner(
-                        cameraDirectorStore.directorValidationErrors.joined(separator: "\n"),
-                        role: .error,
+                    // Session 2088: ThemedInline
+                    // adoption, director track
+                    // validation errors (first
+                    // of three sites in this
+                    // file). Error role resolves
+                    // via the adoption plan:
+                    // error tone, assertive, no
+                    // bottom action; incumbent
+                    // font .caption kept, no
+                    // identifier existed.
+                    let validationPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: cameraDirectorStore
+                            .directorValidationErrors
+                            .joined(separator: "\n"),
+                        tone: validationPlan.tone,
+                        announcementOverride:
+                            validationPlan
+                            .announcementOverride,
                         font: .caption
                     )
                 }

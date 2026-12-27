@@ -1217,3 +1217,18 @@ final class ThemedInlineCalendarUndoS2087Tests:
         XCTAssertFalse(notice.hasBottomAction)
     }
 }
+
+/// Session 2088: director validation-errors
+/// adoption plan (.error, no bottom action).
+final class ThemedInlineDirectorValidationS2088Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
