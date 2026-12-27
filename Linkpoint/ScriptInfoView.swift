@@ -143,9 +143,29 @@ struct ScriptInfoView: View {
                 budgetRows(for: parcel, prefix: "parcel")
                 objectRows(parcel.objects)
             } else {
-                AccessibleStatusBanner(
-                    L10n.Shell.ScriptDebug.landResourcesUnavailable.localized(in: locale),
-                    role: .warning
+                // Mirror cycle 1157: ThemedInline
+                // adoption, script-info parcel-
+                // unavailable warning (third of four
+                // ScriptInfoView sites, one per
+                // slice). Warning keeps its assertive
+                // announcement via the adoption
+                // plan override, no bottom action;
+                // incumbent default font .footnote
+                // made explicit (host default is
+                // .subheadline); identifier kept.
+                let parcelPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message:
+                        L10n.Shell.ScriptDebug.landResourcesUnavailable.localized(in: locale),
+                    tone: parcelPlan.tone,
+                    announcementOverride:
+                        parcelPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .accessibilityIdentifier("script_info_parcel_unavailable_banner")
             }

@@ -1050,3 +1050,20 @@ final class ThemedInlineScriptInfoErrorS2083Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1157: script-info parcel-unavailable
+/// adoption plan (warning, assertive override, no
+/// bottom action; identifier stays on the host).
+final class ThemedInlineScriptInfoParcelC1157Tests:
+    XCTestCase {
+    func testWarningPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
