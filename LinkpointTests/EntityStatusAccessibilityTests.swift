@@ -1413,3 +1413,25 @@ final class ThemedInlineGesturesRlvaLockedS2094Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2095: gestures status
+/// adoption plans (status -> neutral
+/// polite, error assertive, no
+/// bottom action).
+final class ThemedInlineGesturesStatusS2095Tests:
+    XCTestCase {
+    func testStatusAndErrorPlans() {
+        let status = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(status.tone, .neutral)
+        XCTAssertEqual(status.priority, .polite)
+        XCTAssertNil(status.announcementOverride)
+        let error = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(error.tone, .error)
+        XCTAssertEqual(error.priority, .assertive)
+        XCTAssertFalse(error.hasBottomAction)
+    }
+}

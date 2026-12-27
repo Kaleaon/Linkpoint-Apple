@@ -151,7 +151,28 @@ struct GesturesView: View {
 
             if let status {
                 Section {
-                    AccessibleStatusBanner(status, role: statusIsError ? .error : .status, font: .footnote)
+                    // Session 2095: ThemedInline
+                    // adoption, gestures status.
+                    // Dynamic role: status maps
+                    // to neutral polite, error
+                    // stays assertive, no bottom
+                    // action; incumbent .footnote
+                    // kept explicit; no
+                    // identifier existed.
+                    let gesturesStatusPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: statusIsError
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: status,
+                        tone: gesturesStatusPlan.tone,
+                        announcementOverride:
+                            gesturesStatusPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
             }
             }
