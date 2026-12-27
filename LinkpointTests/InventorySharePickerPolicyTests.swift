@@ -288,4 +288,39 @@ final class InventorySharePickerPolicyTests: XCTestCase {
         XCTAssertNil(state.errorMessageKey)
         XCTAssertEqual(state.retryNonce, 1)
     }
+
+    @MainActor
+    func testAssetPickerFetchGateConsumesRetryOnce() async {
+        // Mirror cycle 1140: the asset picker fetches
+        // an unloaded folder, skips a loaded one, and
+        // a retry refetches exactly once -- the old
+        // refresh nonce stayed positive and refetched
+        // every folder after the first retry.
+        let state = InventoryPickerFetchState()
+        XCTAssertTrue(
+            InventoryPickerFetchState.shouldFetchFolder(
+                manualRefresh: state.consumeManualRefresh(),
+                alreadyLoaded: false
+            )
+        )
+        XCTAssertFalse(
+            InventoryPickerFetchState.shouldFetchFolder(
+                manualRefresh: state.consumeManualRefresh(),
+                alreadyLoaded: true
+            )
+        )
+        state.retry()
+        XCTAssertTrue(
+            InventoryPickerFetchState.shouldFetchFolder(
+                manualRefresh: state.consumeManualRefresh(),
+                alreadyLoaded: true
+            )
+        )
+        XCTAssertFalse(
+            InventoryPickerFetchState.shouldFetchFolder(
+                manualRefresh: state.consumeManualRefresh(),
+                alreadyLoaded: true
+            )
+        )
+    }
 }

@@ -298,6 +298,17 @@ final class InventoryPickerFetchState {
     private(set) var retryNonce = 0
     private var handledRetryNonce = 0
 
+    /// Whether a picker host should fetch a folder:
+    /// a consumed manual refresh always refetches,
+    /// otherwise only folders not yet loaded fetch.
+    /// Mirror cycle 1140 (asset-picker host).
+    static func shouldFetchFolder(
+        manualRefresh: Bool,
+        alreadyLoaded: Bool
+    ) -> Bool {
+        manualRefresh || !alreadyLoaded
+    }
+
     /// True when `retry()` has fired since the previous call;
     /// marks the current nonce handled. Android
     /// `consumeManualRefresh()`.

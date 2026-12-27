@@ -21,8 +21,16 @@ struct InventoryAssetPickerSheetView: View {
 
     @State private var currentFolderId: UUID?
     @State private var searchQuery = ""
-    @State private var folderLoadState: AsyncLoadState<Void> = .idle
-    @State private var refreshNonce = 0
+    // Mirror cycle 1140: s2047 fetch-state host (the
+    // share picker adopted it in c1134; this asset
+    // picker still carried a hardcoded English error
+    // and a refresh nonce that stayed positive
+    // forever, refetching every folder after the
+    // first retry). Fetches route through runFetch
+    // so failures surface as a classified, localized
+    // banner with retry; a manual refresh is
+    // consumed exactly once.
+    @State private var fetchState = InventoryPickerFetchState()
 
     /// Build Studio initializer for single-asset-type selection (Texture `0` / PBR Material `57`).
     init(
@@ -130,30 +138,43 @@ struct InventoryAssetPickerSheetView: View {
 
             Divider()
 
-            if folderLoadState.kind == .loading {
+            if fetchState.isLoading {
                 AsyncLoadStateView(
-                    state: folderLoadState,
+                    state: AsyncLoadState<Void>.loading(
+                        label: AppLocalization.string(
+                            "inventory.picker.loading_folder",
+                            locale: locale
+                        )
+                    ),
                     loadingMessage: AppLocalization.string("inventory.picker.loading_folder", locale: locale),
                     accessibilityIdentifierPrefix: "inventory_picker"
                 ) { _ in
                     EmptyView()
                 }
                 .padding(.horizontal, 4)
-            } else if folderLoadState.isRetryable {
-                AsyncLoadStateView(
-                    state: folderLoadState,
-                    accessibilityIdentifierPrefix: "inventory_picker",
-                    onRetry: {
-                        refreshNonce += 1
-                    },
-                    content: { _ in
-                        EmptyView()
-                    }
+            } else if let banner = fetchState.errorBanner() {
+                AccessibleStatusBanner(
+                    L10nKey(rawValue: banner.messageKey)
+                        .localized(in: locale),
+                    role: .error
                 )
+                .accessibilityIdentifier(
+                    "inventory_picker_fetch_error_banner"
+                )
+                if banner.showsRetry {
+                    Button(L10n.Common.retry.key) {
+                        fetchState.retry()
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .accessibilityIdentifier(
+                        "inventory_picker_fetch_retry"
+                    )
+                }
             }
 
             if visible.folders.isEmpty && visible.items.isEmpty {
-                if !folderLoadState.isRetryable && folderLoadState.kind != .loading {
+                if fetchState.errorBanner() == nil
+                    && !fetchState.isLoading {
                     emptyStateCard
                 }
                 Spacer(minLength: 0)
@@ -180,9 +201,9 @@ struct InventoryAssetPickerSheetView: View {
             }
         }
         .onChange(of: currentFolderId) { _, _ in
-            folderLoadState = .idle
+            fetchState.clearError()
         }
-        .task(id: "\(activeFolderId?.uuidString ?? "none")-\(refreshNonce)") {
+        .task(id: "\(activeFolderId?.uuidString ?? "none")-\(fetchState.retryNonce)") {
             await fetchFolderIfNeeded()
         }
     }
@@ -278,7 +299,7 @@ struct InventoryAssetPickerSheetView: View {
             .accessibilityIdentifier("inventory_picker_breadcrumbs")
 
             Button {
-                refreshNonce += 1
+                fetchState.retry()
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .frame(
@@ -470,32 +491,28 @@ struct InventoryAssetPickerSheetView: View {
 
     private func fetchFolderIfNeeded() async {
         guard let folderId = activeFolderId else {
-            folderLoadState = .idle
             return
         }
-        let shouldFetch = refreshNonce > 0 || !snapshot.loaded.contains(folderId)
-        guard shouldFetch else {
-            folderLoadState = .loaded(())
+        // A retry is consumed exactly once, so later
+        // folder navigation does not refetch folders
+        // that are already loaded.
+        let manualRefresh = fetchState.consumeManualRefresh()
+        guard InventoryPickerFetchState.shouldFetchFolder(
+            manualRefresh: manualRefresh,
+            alreadyLoaded: snapshot.loaded.contains(folderId)
+        ) else {
             return
         }
-        let previousState = folderLoadState
-        folderLoadState = .loading(
-            label: AppLocalization.string("inventory.picker.loading_folder", locale: locale)
-        )
         do {
-            try await commerceInventoryStore.fetchInventoryFolder(id: folderId)
-            if Task.isCancelled {
-                folderLoadState = previousState.kind == .loading ? .idle : previousState
-                return
+            _ = try await fetchState.runFetch {
+                try await commerceInventoryStore
+                    .fetchInventoryFolder(id: folderId)
             }
-            folderLoadState = .loaded(())
-        } catch is CancellationError {
-            folderLoadState = previousState.kind == .loading ? .idle : previousState
-            return
         } catch {
-            folderLoadState = .error(
-                message: "Could not load this inventory folder. Check your connection and try again."
-            )
+            // runFetch rethrows only cancellation (sheet
+            // or task teardown); classified failures
+            // already landed in fetchState for the
+            // banner, with no raw error text stored.
         }
     }
 }
