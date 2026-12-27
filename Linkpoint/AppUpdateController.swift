@@ -68,6 +68,21 @@ final class AppUpdateController {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var autoCheckDone = false
 
+    /// The in-flight check, retained so it can be cancelled
+    /// (session 2034, Android 8041a326: the controller retains
+    /// the download Job; iOS retains the lookup Task). Before
+    /// this the Task was discarded and a hanging check could
+    /// neither be cancelled nor dismissed -- `dismiss()` was a
+    /// no-op while `.checking`.
+    @ObservationIgnored private var checkTask: Task<Void, Never>?
+
+    /// Bumped on every check start and every cancel, so a
+    /// result that lands after cancellation (or after a newer
+    /// check started) can never resurrect or overwrite the
+    /// current state -- Android's progress/failure callbacks
+    /// guard on still-Downloading the same way.
+    @ObservationIgnored private var checkGeneration = 0
+
     init(
         checker: AppUpdateChecker = AppUpdateChecker(),
         defaults: UserDefaults = .standard
@@ -112,8 +127,17 @@ final class AppUpdateController {
         let nowMs = now.timeIntervalSince1970 * 1000
         guard nowMs - lastCheckMs >= Self.autoCheckIntervalSeconds * 1000 else { return }
         lastCheckMs = nowMs
-        Task {
+        checkGeneration += 1
+        let generation = checkGeneration
+        checkTask = Task { [weak self] in
+            guard let self else { return }
             let result = await checker.fetchLatest()
+            guard Self.shouldApplyCheckResult(
+                generation: generation,
+                currentGeneration: checkGeneration,
+                isCancelled: Task.isCancelled
+            ) else { return }
+            checkTask = nil
             guard case .release(let release) = result else { return }
             if isUpdateAvailable(
                 appStoreVersion: release.version,
@@ -132,8 +156,17 @@ final class AppUpdateController {
         guard !busy else { return }
         lastCheckMs = Date().timeIntervalSince1970 * 1000
         state = .checking
-        Task {
+        checkGeneration += 1
+        let generation = checkGeneration
+        checkTask = Task { [weak self] in
+            guard let self else { return }
             let result = await checker.fetchLatest()
+            guard Self.shouldApplyCheckResult(
+                generation: generation,
+                currentGeneration: checkGeneration,
+                isCancelled: Task.isCancelled
+            ) else { return }
+            checkTask = nil
             switch result {
             case .release(let release):
                 if isUpdateAvailable(
@@ -155,8 +188,47 @@ final class AppUpdateController {
                     message: "Couldn't check for updates — the App Store didn't answer. Check your connection and try again.",
                     release: nil
                 )
+            case .cancelled:
+                // A user cancel already returned to idle; never
+                // overwrite it with a failure notice.
+                state = .idle
             }
         }
+    }
+
+    /// Whether a finished check may still write state: only
+    /// the latest generation, and never after cancellation.
+    nonisolated static func shouldApplyCheckResult(
+        generation: Int,
+        currentGeneration: Int,
+        isCancelled: Bool
+    ) -> Bool {
+        !isCancelled && generation == currentGeneration
+    }
+
+    /// Cancel an in-flight check (Android 8041a326
+    /// `cancelDownload()` in iOS parameters): the lookup task
+    /// is cancelled and the flow returns to idle so the user
+    /// can retry or dismiss. No-op (returns false) unless a
+    /// check is actually running -- a manual check shows as
+    /// `.checking`; an automatic one runs silently from idle.
+    @discardableResult
+    func cancelCheck() -> Bool {
+        guard state == .checking || checkTask != nil else {
+            return false
+        }
+        checkGeneration += 1
+        checkTask?.cancel()
+        checkTask = nil
+        if state == .checking {
+            state = .idle
+        }
+        return true
+    }
+
+    /// Test seam (Android `setStateForTest` parity).
+    func setStateForTest(_ newState: AppUpdateState) {
+        state = newState
     }
 
     /// Ask-before-install gate (Android f64ce4e9, session
@@ -202,9 +274,13 @@ final class AppUpdateController {
         state = .idle
     }
 
-    /// "Later" / dismiss: close the popup without recording a skip.
+    /// "Later" / dismiss: close the popup without recording a
+    /// skip. While checking, dismiss cancels the check instead
+    /// of trapping the user in it (session 2034).
     func dismiss() {
-        if state != .checking {
+        if state == .checking {
+            cancelCheck()
+        } else {
             state = .idle
         }
     }

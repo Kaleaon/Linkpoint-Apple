@@ -2180,3 +2180,66 @@ final class AvatarPrefetchCapTests: XCTestCase {
         replacement.stop()
     }
 }
+
+/// Session 2034: cancellable update check (Android 8041a326
+/// cancellable self-update download, iOS parameters -- the
+/// lookup is the cancellable unit, there is no download).
+final class AppUpdateCancelCheck2034Tests: XCTestCase {
+    @MainActor
+    private func makeController() -> AppUpdateController {
+        let defaults = UserDefaults(
+            suiteName: "linkpoint-test-\(UUID().uuidString)"
+        )!
+        return AppUpdateController(defaults: defaults)
+    }
+
+    @MainActor
+    func testCancelCheckNoOpWhenNotChecking() {
+        let controller = makeController()
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertFalse(controller.cancelCheck())
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    @MainActor
+    func testCancelCheckReturnsToIdleAndSecondCancelNoOps() {
+        let controller = makeController()
+        controller.setStateForTest(.checking)
+        XCTAssertTrue(controller.cancelCheck())
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertFalse(controller.cancelCheck())
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    @MainActor
+    func testDismissWhileCheckingCancelsToIdle() {
+        let controller = makeController()
+        controller.setStateForTest(.checking)
+        controller.dismiss()
+        XCTAssertEqual(controller.state, .idle)
+    }
+
+    func testShouldApplyCheckResultGenerationGuard() {
+        XCTAssertTrue(AppUpdateController.shouldApplyCheckResult(
+            generation: 3, currentGeneration: 3, isCancelled: false))
+        XCTAssertFalse(AppUpdateController.shouldApplyCheckResult(
+            generation: 3, currentGeneration: 4, isCancelled: false))
+        XCTAssertFalse(AppUpdateController.shouldApplyCheckResult(
+            generation: 3, currentGeneration: 3, isCancelled: true))
+        XCTAssertFalse(AppUpdateController.shouldApplyCheckResult(
+            generation: 3, currentGeneration: 4, isCancelled: true))
+    }
+
+    func testCheckerCancellationIsNotInvalid() {
+        XCTAssertEqual(
+            AppUpdateChecker.result(for: CancellationError()),
+            .cancelled)
+        XCTAssertEqual(
+            AppUpdateChecker.result(for: URLError(.cancelled)),
+            .cancelled)
+        XCTAssertEqual(
+            AppUpdateChecker.result(
+                for: URLError(.notConnectedToInternet)),
+            .invalid)
+    }
+}

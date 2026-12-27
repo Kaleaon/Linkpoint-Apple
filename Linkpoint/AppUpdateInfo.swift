@@ -53,6 +53,13 @@ enum AppStoreLookupResult: Equatable {
     case notListed
     /// The payload was not JSON, or carried no usable version/URL.
     case invalid
+    /// The check was cancelled by the user (session 2034,
+    /// Android 8041a326 cancellable self-update download in
+    /// iOS parameters: there is no download to cancel, the
+    /// lookup itself is). Never produced by `parseLookupJson`
+    /// and never a failure -- a cancelled check returns
+    /// silently to idle.
+    case cancelled
 }
 
 /// Parse one iTunes Lookup API payload

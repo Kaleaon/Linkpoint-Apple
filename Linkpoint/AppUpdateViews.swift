@@ -265,6 +265,16 @@ struct UpdateSettingsView: View {
                     .accessibilityIdentifier("settings_check_updates")
                     if controller.state == .checking {
                         AccessibleLoadingRow(L10n.Shell.Updates.checkingForUpdates.localized(in: locale), font: .footnote)
+                        // Enabled Cancel while checking (Android
+                        // 8041a326 replaced the disabled
+                        // Please-wait button the same way).
+                        Button("Cancel check") {
+                            controller.cancelCheck()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.large)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("update_cancel_check_button")
                     } else if case .upToDate(let version) = controller.state {
                         AccessibleStatusBanner(
                             "You're on the latest version — \(version)",

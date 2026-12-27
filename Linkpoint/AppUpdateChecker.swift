@@ -63,9 +63,29 @@ struct AppUpdateChecker {
             else {
                 return .invalid
             }
+            if Task.isCancelled {
+                return .cancelled
+            }
             return parseLookupJson(body)
         } catch {
-            return .invalid
+            return Self.result(for: error)
         }
+    }
+
+    /// Cancellation is not a lookup failure (Android 8041a326:
+    /// the checker rethrows CancellationException instead of
+    /// swallowing it via runCatching). URLSession surfaces a
+    /// cancelled task as `URLError.cancelled`; structured
+    /// concurrency surfaces `CancellationError`. Both map to
+    /// `.cancelled`; every other error stays `.invalid`.
+    static func result(for error: Error) -> AppStoreLookupResult {
+        if error is CancellationError {
+            return .cancelled
+        }
+        if let urlError = error as? URLError,
+           urlError.code == .cancelled {
+            return .cancelled
+        }
+        return .invalid
     }
 }
