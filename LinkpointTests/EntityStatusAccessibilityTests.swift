@@ -833,3 +833,17 @@ final class ThemedInlineAppUpdateC1152Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2076: local-texture-picker error adoption
+/// plan (error, no bottom action; assertive priority).
+final class ThemedInlineLocalTextureS2076Tests:
+    XCTestCase {
+    func testErrorNoActionPlanIsAssertive() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

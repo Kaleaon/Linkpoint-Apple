@@ -57,8 +57,29 @@ struct LocalTexturePickerSheetView: View {
                     .accessibilityIdentifier("local_texture_memory_summary")
 
                 if let errorMessage {
-                    AccessibleStatusBanner(errorMessage, role: .error, font: .callout)
-                        .accessibilityIdentifier("local_texture_picker_error")
+                    // Session 2076: ThemedInline adoption,
+                    // local texture picker error (only
+                    // incumbent banner in this file).
+                    // Error stays assertive via the
+                    // adoption plan, font .callout passes
+                    // through (s2071 host font/colourblind
+                    // parity), no bottom action (import
+                    // buttons stay separate siblings
+                    // above), identifier preserved.
+                    let plan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: errorMessage,
+                        tone: plan.tone,
+                        announcementOverride:
+                            plan.announcementOverride,
+                        font: .callout
+                    )
+                    .accessibilityIdentifier(
+                        "local_texture_picker_error")
                 }
 
                 if entries.isEmpty {
