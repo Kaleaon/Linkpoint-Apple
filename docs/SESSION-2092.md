@@ -1,0 +1,3 @@
+# Session 2092 (iOS)
+
+CI 62af6a92 failure across CI gate/Swift Lint gate/iphoneos/simulator/visionOS/macOS/guardrails/SwiftFormat/ShellCheck, Detect success x2, Appetize skipped (standing class). Android 26123f14..119526e5 ahead1 test-only (MeshPriorityStreamingTest liveIoTestScope), no iOS banner contract. ThemedInline adoption, one census site: the gesture-editor save-capability warning in GestureEditorSheetView migrates via adoptionPlan for .warning with no bottom action. Warning tone with assertive override preserved; incumbent .footnote kept explicit (host default is .subheadline); no identifier existed; the read-only warning and loadError banner are kept. Census: 73 AccessibleStatusBanner sites remain in 17 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

@@ -244,9 +244,28 @@ struct GestureEditorSheetView: View {
         }
         if !commerceInventoryStore.hasUpdateGestureCapability {
             Section {
-                AccessibleStatusBanner(
-                    L10n.Shell.Gestures.saveCapabilityMissing.localized(in: locale),
-                    role: .warning,
+                // Session 2092: ThemedInline
+                // adoption, gesture-editor
+                // save-capability warning.
+                // Warning tone with assertive
+                // override preserved, no bottom
+                // action; incumbent .footnote
+                // kept explicit; no identifier
+                // existed; read-only warning
+                // and loadError kept.
+                let saveCapabilityPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.Gestures
+                        .saveCapabilityMissing
+                        .localized(in: locale),
+                    tone: saveCapabilityPlan.tone,
+                    announcementOverride:
+                        saveCapabilityPlan
+                        .announcementOverride,
                     font: .footnote
                 )
             }
