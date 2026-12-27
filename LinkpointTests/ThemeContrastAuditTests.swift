@@ -2719,3 +2719,76 @@ final class CompactHeaderFoldPolicyTests: XCTestCase {
             availableWidthPt: 480, effectiveFontScale: .nan))
     }
 }
+
+/// Session 2058: ViewerNotice banner host adoption of
+/// FeedbackCardChromePolicy (Android f369bfd3 inline
+/// banner arm). Pins the host's exact resolve inputs:
+/// non-Brutalist accent border at 0.45 alpha only when
+/// the pack carries a card border, 0.14 icon-box fill,
+/// no icon-box border, unmodified title; Brutalist
+/// opaque border + icon-box border + mono header.
+final class FeedbackCardBannerHostS2058Tests: XCTestCase {
+    private typealias P = FeedbackCardChromePolicy
+
+    private func resolve(
+        isBrutalist: Bool, cardBorderPresent: Bool
+    ) -> P.Chrome {
+        P.resolve(
+            isBrutalist: isBrutalist,
+            accent: LinkpointRGB(red: 0.8, green: 0.1, blue: 0.1),
+            isActive: true,
+            outlineVariant:
+                LinkpointRGB(red: 0.5, green: 0.5, blue: 0.5),
+            surfaceContainerLowest:
+                LinkpointRGB(red: 1, green: 1, blue: 1),
+            containerColor:
+                LinkpointRGB(red: 0.95, green: 0.85, blue: 0.85),
+            cardSurface: LinkpointRGB(red: 1, green: 1, blue: 1),
+            cardContrastSurface:
+                LinkpointRGB(red: 0.9, green: 0.9, blue: 0.9),
+            panelSurface:
+                LinkpointRGB(red: 0.92, green: 0.92, blue: 0.92),
+            controlBorderWidthPt: 1,
+            highContrast: false,
+            uppercaseLabels: true,
+            headerLetterSpacing: 1.2,
+            cardBorderPresent: cardBorderPresent,
+            nonBrutalistBorderColor:
+                LinkpointRGB(red: 0.8, green: 0.1, blue: 0.1),
+            nonBrutalistBorderAlpha: 0.45)
+    }
+
+    func testNonBrutalistBannerChrome() {
+        let chrome = resolve(
+            isBrutalist: false, cardBorderPresent: true)
+        XCTAssertEqual(chrome.border?.alpha, 0.45)
+        XCTAssertEqual(chrome.iconBoxAlpha, 0.14)
+        XCTAssertNil(chrome.iconBoxBorder)
+        XCTAssertFalse(chrome.headerUsesMono)
+        XCTAssertEqual(
+            P.formatTitle(
+                "Disconnected", chrome: chrome,
+                locale: Locale(identifier: "en_US")),
+            "Disconnected")
+    }
+
+    func testBorderlessPackDropsBannerBorder() {
+        let chrome = resolve(
+            isBrutalist: false, cardBorderPresent: false)
+        XCTAssertNil(chrome.border)
+    }
+
+    func testBrutalistBannerChrome() {
+        let chrome = resolve(
+            isBrutalist: true, cardBorderPresent: false)
+        XCTAssertEqual(chrome.border?.alpha, 1)
+        XCTAssertNotNil(chrome.iconBoxBorder)
+        XCTAssertEqual(chrome.iconBoxAlpha, 1)
+        XCTAssertTrue(chrome.headerUsesMono)
+        XCTAssertEqual(
+            P.formatTitle(
+                "Disconnected", chrome: chrome,
+                locale: Locale(identifier: "en_US")),
+            "DISCONNECTED")
+    }
+}

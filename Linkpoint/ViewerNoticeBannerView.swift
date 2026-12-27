@@ -49,27 +49,94 @@ struct ViewerNoticeBannerView: View {
         return "\(title). \(body)"
     }
 
+
+    /// Session 2058: Android f369bfd3 inline-status-banner
+    /// arm of the shared feedback-card chrome resolver
+    /// (s2050 policy, previously hostless). Accent is the
+    /// notice role's status chrome (error on disconnect,
+    /// warning otherwise, colourblind/HC aware); the
+    /// container is that role's tinted container; the
+    /// non-Brutalist border is the accent at Android's
+    /// 0.45 alpha, drawn only when the pack carries a
+    /// card border. Brutalist (canonical key; no shipped
+    /// iOS pack yet) gets the opaque calibrated border,
+    /// icon box and mono header from the policy.
+    private func feedbackChrome(
+        for notice: ViewerNoticeItem
+    ) -> FeedbackCardChromePolicy.Chrome {
+        let role: LinkpointStatusRole =
+            notice.isDisconnect ? .error : .warning
+        let tokens = theme.statusTokens(
+            for: role,
+            colourblindPreset: colourblindPreset,
+            highContrast: highContrast)
+        return FeedbackCardChromePolicy.resolve(
+            isBrutalist: SemanticLookPrimitivesPolicy
+                .resolveCanonicalKey(theme.layout.key)
+                == "brutalist",
+            accent: tokens.chrome,
+            isActive: true,
+            outlineVariant: theme.scheme.outlineVariant,
+            surfaceContainerLowest:
+                theme.scheme.surfaceContainerLowest,
+            containerColor: tokens.containerBackground,
+            cardSurface: theme.scheme.surface,
+            cardContrastSurface:
+                theme.scheme.surfaceContainerHigh,
+            panelSurface: theme.scheme.surfaceContainer,
+            controlBorderWidthPt:
+                Double(theme.controlBorderWidth),
+            highContrast: highContrast || theme.highContrast,
+            uppercaseLabels: theme.layout.uppercaseHeaders,
+            headerLetterSpacing:
+                Double(theme.layout.headerLetterSpacing),
+            cardBorderPresent: theme.layout.borderWidth > 0,
+            nonBrutalistBorderColor: tokens.chrome,
+            nonBrutalistBorderAlpha: 0.45)
+    }
+
     private func noticeRow(_ notice: ViewerNoticeItem) -> some View {
+        let chrome = feedbackChrome(for: notice)
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: notice.isDisconnect
                 ? "wifi.slash"
                 : "exclamationmark.triangle.fill")
                 .foregroundStyle(
-                    theme.statusChromeColor(
-                        notice.isDisconnect ? .error : .warning,
-                        colourblindPreset: colourblindPreset,
-                        highContrast: highContrast
-                    )
-                )
+                    chrome.iconTint.color
+                        .opacity(chrome.iconTintAlpha))
+                .frame(width: 32, height: 32)
+                .background(
+                    chrome.iconBoxContainer.color
+                        .opacity(chrome.iconBoxAlpha),
+                    in: RoundedRectangle(
+                        cornerRadius: theme.layout.cornerSmall))
+                .overlay {
+                    if let iconBoxBorder = chrome.iconBoxBorder {
+                        RoundedRectangle(
+                            cornerRadius: theme.layout.cornerSmall)
+                            .strokeBorder(
+                                iconBoxBorder.color.color
+                                    .opacity(iconBoxBorder.alpha),
+                                lineWidth:
+                                    CGFloat(iconBoxBorder.widthPt))
+                    }
+                }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(LocalizedStringKey(
-                    notice.isDisconnect
-                        ? "shell.notice.disconnected_title"
-                        : "shell.notice.banner_title"
-                ))
-                .linkpointFont(13)
+                Text(FeedbackCardChromePolicy.formatTitle(
+                    AppLocalization.string(
+                        notice.isDisconnect
+                            ? "shell.notice.disconnected_title"
+                            : "shell.notice.banner_title",
+                        locale: locale),
+                    chrome: chrome,
+                    locale: locale))
+                .linkpointFont(
+                    13,
+                    design: chrome.headerUsesMono
+                        ? .monospaced : nil)
                 .fontWeight(.semibold)
+                .tracking(CGFloat(chrome.headerLetterSpacing ?? 0))
                 Text(notice.message)
                     .linkpointFont(14)
                     .fixedSize(horizontal: false, vertical: true)
@@ -116,6 +183,16 @@ struct ViewerNoticeBannerView: View {
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
             in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
+        .overlay {
+            if let border = chrome.border {
+                RoundedRectangle(
+                    cornerRadius: theme.layout.cornerMedium)
+                    .strokeBorder(
+                        border.color.color.opacity(border.alpha),
+                        lineWidth: CGFloat(border.widthPt))
+                    .allowsHitTesting(false)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(notice.localizedPresentation?.voiceOver == .alertFocus ? .isModal : [])
         .accessibilityIdentifier("viewer_notice_banner_item")
