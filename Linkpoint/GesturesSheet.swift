@@ -24,6 +24,42 @@ private struct GestureEditorLaunch: Identifiable {
     var id: UUID { item.id }
 }
 
+/// Session 2049: locked placeholder for gesture
+/// surfaces under `@showinv=n` -- the inventory
+/// blocked notice plus emergency release controls,
+/// thumb-reachable in the single-window sheet.
+struct RlvaInventoryLockedSectionView: View {
+    let notice: String
+    let surface: RlvaGestureInventoryGatePolicy.Surface
+    let onEmergencyClear: () -> Void
+    let onDisableRlva: () -> Void
+
+    var body: some View {
+        Section {
+            AccessibleStatusBanner(notice, role: .warning)
+            Button(role: .destructive) {
+                onEmergencyClear()
+            } label: {
+                Label(
+                    L10n.Shell.Rlva.emergencyClearAll.key,
+                    systemImage: "xmark.shield.fill"
+                )
+            }
+            .frame(minHeight: 44)
+            Button(role: .destructive) {
+                onDisableRlva()
+            } label: {
+                Label(
+                    L10n.Shell.Rlva.disableAndClear.key,
+                    systemImage: "power"
+                )
+            }
+            .frame(minHeight: 44)
+        }
+        .accessibilityIdentifier(surface.accessibilityIdentifier)
+    }
+}
+
 /// The Gestures manager sheet: search, active-only filter, per-row activation
 /// toggles, trigger/shortcut badges, Play, Edit, and New Gesture creation.
 struct GesturesView: View {
@@ -45,8 +81,28 @@ struct GesturesView: View {
         GestureListFilter.filter(gestures, query: searchQuery, activeOnly: activeOnly)
     }
 
+    private var rlvaBlockedNotice: String? {
+        RlvaUiGateDecision.inventoryBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
+        )
+    }
+
     var body: some View {
         List {
+            if let rlvaBlockedNotice {
+                RlvaInventoryLockedSectionView(
+                    notice: rlvaBlockedNotice,
+                    surface: .manager,
+                    onEmergencyClear: {
+                        commerceInventoryStore
+                            .clearAllRlvaRestrictions()
+                    },
+                    onDisableRlva: {
+                        commerceInventoryStore.setRlvaEnabled(false)
+                    }
+                )
+            } else {
             noticesSection
 
             Section {
@@ -77,6 +133,7 @@ struct GesturesView: View {
                     AccessibleStatusBanner(status, role: statusIsError ? .error : .status, font: .footnote)
                 }
             }
+            }
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -84,6 +141,7 @@ struct GesturesView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button(L10n.Shell.Common.refresh.key) { reloadGestures() }
+                    .disabled(rlvaBlockedNotice != nil)
                     .accessibilityLabel(L10n.Shell.Ui.refreshGestures.key)
                     .linkpointTouchTarget()
             }
@@ -91,7 +149,7 @@ struct GesturesView: View {
                 Button(L10n.Shell.Gestures.newGesture.key) {
                     createNewGesture()
                 }
-                .disabled(isCreatingGesture || !commerceInventoryStore.hasUploadCapability)
+                .disabled(isCreatingGesture || rlvaBlockedNotice != nil || !commerceInventoryStore.hasUploadCapability)
                 .linkpointTouchTarget()
             }
         }
@@ -107,6 +165,17 @@ struct GesturesView: View {
         .onChange(of: commerceInventoryStore.activeGestureIds) { reloadGestures() }
         .onChange(of: socialChatStore.gestureTriggers) { reloadGestures() }
         .onChange(of: commerceInventoryStore.inventorySnapshot) { reloadGestures() }
+        .onChange(of: commerceInventoryStore.rlvaRestrictions) {
+            if RlvaGestureInventoryGatePolicy
+                .shouldClearPendingEditorLaunch(
+                    store: commerceInventoryStore.rlvaRestrictions
+                ) {
+                editorLaunch = nil
+                gestures = []
+            } else {
+                reloadGestures()
+            }
+        }
         .linkpointSheetChrome(title: L10n.Shell.Connected.gestures)
     }
 
@@ -233,6 +302,13 @@ struct GesturesView: View {
     // MARK: - Actions
 
     private func reloadGestures() {
+        guard !RlvaGestureInventoryGatePolicy
+            .shouldSuppressInventoryFetch(
+                store: commerceInventoryStore.rlvaRestrictions
+            ) else {
+            gestures = []
+            return
+        }
         gestures = commerceInventoryStore.gestures(triggers: socialChatStore.gestureTriggers)
     }
 
@@ -252,7 +328,7 @@ struct GesturesView: View {
     }
 
     private func createNewGesture() {
-        guard !isCreatingGesture else { return }
+        guard !isCreatingGesture, rlvaBlockedNotice == nil else { return }
         isCreatingGesture = true
         status = nil
         Task { @MainActor in
@@ -681,8 +757,28 @@ struct WorldGesturesQuickPlayView: View {
         WorldGesturesQuickPlayPolicy.activeGestures(gestures)
     }
 
+    private var rlvaBlockedNotice: String? {
+        RlvaUiGateDecision.inventoryBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
+        )
+    }
+
     var body: some View {
         List {
+            if let rlvaBlockedNotice {
+                RlvaInventoryLockedSectionView(
+                    notice: rlvaBlockedNotice,
+                    surface: .worldQuickPlay,
+                    onEmergencyClear: {
+                        commerceInventoryStore
+                            .clearAllRlvaRestrictions()
+                    },
+                    onDisableRlva: {
+                        commerceInventoryStore.setRlvaEnabled(false)
+                    }
+                )
+            } else {
             Section {
                 AccessibleSwitchRow(
                     title: labels.enabledLabel,
@@ -749,6 +845,7 @@ struct WorldGesturesQuickPlayView: View {
                     "world_gestures_open_manager"
                 )
             }
+            }
         }
         .linkpointFormSurface()
         .linkpointFont(.body)
@@ -764,6 +861,16 @@ struct WorldGesturesQuickPlayView: View {
         }
         .onChange(of: commerceInventoryStore.inventorySnapshot) {
             reloadGestures()
+        }
+        .onChange(of: commerceInventoryStore.rlvaRestrictions) {
+            if RlvaGestureInventoryGatePolicy.isLocked(
+                store: commerceInventoryStore.rlvaRestrictions
+            ) {
+                showingManager = false
+                gestures = []
+            } else {
+                reloadGestures()
+            }
         }
         .linkpointSheetChrome(
             title: L10n.Shell.Connected.gestures
@@ -834,6 +941,13 @@ struct WorldGesturesQuickPlayView: View {
     }
 
     private func reloadGestures() {
+        guard !RlvaGestureInventoryGatePolicy
+            .shouldSuppressInventoryFetch(
+                store: commerceInventoryStore.rlvaRestrictions
+            ) else {
+            gestures = []
+            return
+        }
         gestures = commerceInventoryStore.gestures(
             triggers: socialChatStore.gestureTriggers
         )

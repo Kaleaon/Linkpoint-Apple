@@ -1403,4 +1403,48 @@ final class RlvaTargetedRestriction2033Tests: XCTestCase {
         XCTAssertTrue(s.canSendIm(targetId: alice))
         XCTAssertFalse(s.hasException("sendim", option: alice.uuidString))
     }
+
+    func testGestureInventoryGateLocksAllSurfaces() {
+        // Session 2049 (Android 8c03489f): @showinv=n
+        // locks manager, quick-play and editor alike.
+        var s = RlvaRestrictionStore()
+        _ = s.handle(object: obj, behaviour: "showinv",
+                     option: "", param: "n")
+        // Disabled RLVa never locks.
+        XCTAssertFalse(RlvaGestureInventoryGatePolicy
+            .isLocked(store: s))
+        s.enabled = true
+        XCTAssertTrue(RlvaGestureInventoryGatePolicy
+            .isLocked(store: s))
+        XCTAssertTrue(RlvaGestureInventoryGatePolicy
+            .shouldSuppressInventoryFetch(store: s))
+        XCTAssertTrue(RlvaGestureInventoryGatePolicy
+            .shouldClearPendingEditorLaunch(store: s))
+        XCTAssertTrue(RlvaGestureInventoryGatePolicy
+            .emergencyControlsAvailable)
+        XCTAssertEqual(
+            RlvaGestureInventoryGatePolicy.Surface.manager
+                .accessibilityIdentifier,
+            "gestures_rlva_locked")
+        XCTAssertEqual(
+            RlvaGestureInventoryGatePolicy.Surface
+                .worldQuickPlay.accessibilityIdentifier,
+            "world_gestures_rlva_locked")
+        XCTAssertEqual(
+            RlvaGestureInventoryGatePolicy.Surface.editor
+                .accessibilityIdentifier,
+            "gesture_editor_rlva_locked")
+        // Lifting the lock unlocks every surface.
+        _ = s.handle(object: obj, behaviour: "showinv",
+                     option: "", param: "y")
+        XCTAssertFalse(RlvaGestureInventoryGatePolicy
+            .isLocked(store: s))
+        XCTAssertFalse(RlvaGestureInventoryGatePolicy
+            .shouldSuppressInventoryFetch(store: s))
+        // An unrelated lock does not gate gestures.
+        _ = s.handle(object: obj, behaviour: "showworldmap",
+                     option: "", param: "n")
+        XCTAssertFalse(RlvaGestureInventoryGatePolicy
+            .isLocked(store: s))
+    }
 }

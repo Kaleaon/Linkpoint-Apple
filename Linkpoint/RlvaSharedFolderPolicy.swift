@@ -1753,3 +1753,61 @@ struct RlvaTrustPolicy: Equatable, Sendable {
         return "\(preset.rawValue)|\(flag)|\(categories)"
     }
 }
+
+/// Session 2049 (Android 8c03489f): `@showinv=n` locks
+/// every inventory-backed gesture surface, not just the
+/// inventory workspace. The manager, the in-world
+/// quick-play sheet and the gesture editor all hide
+/// their inventory rows, suppress inventory reads and
+/// asset fetches while locked, drop any pending editor
+/// launch, and keep the emergency release controls
+/// reachable -- the same contract Android enforces in
+/// GesturesScreen / WorldGesturesSheet /
+/// GestureEditorDialog. Identifiers match the Android
+/// test tags so cross-platform UI audits line up.
+enum RlvaGestureInventoryGatePolicy {
+    enum Surface: Equatable {
+        case manager
+        case worldQuickPlay
+        case editor
+
+        var accessibilityIdentifier: String {
+            switch self {
+            case .manager:
+                return "gestures_rlva_locked"
+            case .worldQuickPlay:
+                return "world_gestures_rlva_locked"
+            case .editor:
+                return "gesture_editor_rlva_locked"
+            }
+        }
+    }
+
+    /// Locked only while RLVa is enabled and `@showinv=n`
+    /// stands; a disabled store never locks (Android
+    /// rememberRlvaInventoryLocked).
+    static func isLocked(store: RlvaRestrictionStore) -> Bool {
+        store.enabled && !store.canOpenInventory()
+    }
+
+    /// While locked no surface may read the inventory
+    /// snapshot or fetch a gesture asset.
+    static func shouldSuppressInventoryFetch(
+        store: RlvaRestrictionStore
+    ) -> Bool {
+        isLocked(store: store)
+    }
+
+    /// A lock arriving while the manager is open drops
+    /// any pending editor launch (Android clears its
+    /// creating/editing targets on lock).
+    static func shouldClearPendingEditorLaunch(
+        store: RlvaRestrictionStore
+    ) -> Bool {
+        isLocked(store: store)
+    }
+
+    /// Emergency clear / disable stay reachable from
+    /// every locked surface, locked or not.
+    static let emergencyControlsAvailable = true
+}

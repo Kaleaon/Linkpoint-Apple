@@ -106,8 +106,16 @@ struct GestureEditorSheetView: View {
         )
     }
 
+    private var rlvaBlockedNotice: String? {
+        RlvaUiGateDecision.inventoryBlockedNotice(
+            store: commerceInventoryStore.rlvaRestrictions,
+            locale: locale
+        )
+    }
+
     private var canSave: Bool {
-        !isLoading
+        rlvaBlockedNotice == nil
+            && !isLoading
             && !isSaving
             && item.canOwnerModify
             && commerceInventoryStore.hasUpdateGestureCapability
@@ -115,12 +123,26 @@ struct GestureEditorSheetView: View {
 
     var body: some View {
         List {
-            noticesSection
-            detailsSection
-            stepsSection
-            if let statusMessage {
-                Section {
-                    AccessibleStatusBanner(statusMessage, role: statusRole, font: .footnote)
+            if let rlvaBlockedNotice {
+                RlvaInventoryLockedSectionView(
+                    notice: rlvaBlockedNotice,
+                    surface: .editor,
+                    onEmergencyClear: {
+                        commerceInventoryStore
+                            .clearAllRlvaRestrictions()
+                    },
+                    onDisableRlva: {
+                        commerceInventoryStore.setRlvaEnabled(false)
+                    }
+                )
+            } else {
+                noticesSection
+                detailsSection
+                stepsSection
+                if let statusMessage {
+                    Section {
+                        AccessibleStatusBanner(statusMessage, role: statusRole, font: .footnote)
+                    }
                 }
             }
         }
@@ -131,7 +153,7 @@ struct GestureEditorSheetView: View {
                 Button(L10n.Shell.Gestures.editorPreview.key) {
                     runPreview()
                 }
-                .disabled(isLoading)
+                .disabled(isLoading || rlvaBlockedNotice != nil)
                 .linkpointTouchTarget()
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -530,6 +552,10 @@ struct GestureEditorSheetView: View {
     }
 
     private func loadExistingAssetIfNeeded() async {
+        guard !RlvaGestureInventoryGatePolicy
+            .shouldSuppressInventoryFetch(
+                store: commerceInventoryStore.rlvaRestrictions
+            ) else { return }
         guard initialDocument == nil else {
             commerceInventoryStore.cacheGestureMetadata(itemId: item.id, from: document)
             return
