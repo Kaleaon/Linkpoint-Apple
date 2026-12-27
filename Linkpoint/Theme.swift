@@ -4741,3 +4741,186 @@ enum FeedbackCardChromePolicy {
             headerUppercase: false)
     }
 }
+
+/// Brutalist radial HUD tokens (Android 34585a59):
+/// the virtual joystick and radial pie menu enforce
+/// opaque fills/strokes and the look's button shape
+/// (rectangle under Brutalist) for capture/focus rings
+/// instead of the circle + translucent defaults every
+/// other pack keeps. iOS has no NavChrome.brutalist,
+/// ChromeProfile, RadialHudStyle or hudOverlay alpha
+/// tokens in ResolvedLook yet, so hosts pass those
+/// verdicts in; this pins the shared decisions and
+/// alphas. Stroke colours themselves calibrate through
+/// HudOverlayBorderPolicy at minAlpha 1 (active base
+/// onPrimaryContainer over the active fill, inactive
+/// base outlineVariant over the inactive fill), with
+/// an extra chrome-floor recalibration when effective
+/// high contrast is on but the look itself is not.
+/// Host adoption (joystick capture ring + fills, pie
+/// slice focus/strokes) is owed. UNVERIFIED-ON-APPLE.
+enum BrutalistRadialHudPolicy {
+    static let joystickBaseFillIdleAlpha = 0.80
+    static let joystickBaseFillPressedAlpha = 0.88
+    static let joystickIdleKnobFillAlpha = 0.94
+    static let pieActiveStrokeSubtleAlpha = 0.28
+    static let pieInactiveStrokeSubtleAlpha = 0.16
+
+    /// Android `navChrome == BRUTALIST ||
+    /// chromeProfile == BRUTALIST`, either arm alone.
+    static func isBrutalist(
+        navChromeIsBrutalist: Bool,
+        chromeProfileIsBrutalist: Bool
+    ) -> Bool {
+        navChromeIsBrutalist || chromeProfileIsBrutalist
+    }
+
+    /// Joystick capture ring: button shape under
+    /// Cyberpunk octagon or Brutalist, circle else.
+    static func joystickCaptureUsesButtonShape(
+        radialHudIsCyberpunkOctagon: Bool,
+        navChromeIsBrutalist: Bool,
+        chromeProfileIsBrutalist: Bool
+    ) -> Bool {
+        radialHudIsCyberpunkOctagon || isBrutalist(
+            navChromeIsBrutalist: navChromeIsBrutalist,
+            chromeProfileIsBrutalist:
+                chromeProfileIsBrutalist)
+    }
+
+    /// Pie slice focus ring: button shape under
+    /// Pip-Boy, Cyberpunk octagon or Brutalist;
+    /// Stargate and the rest keep the circle.
+    static func pieSliceFocusUsesButtonShape(
+        navChromeIsPipBoy: Bool,
+        radialHudIsCyberpunkOctagon: Bool,
+        navChromeIsBrutalist: Bool,
+        chromeProfileIsBrutalist: Bool
+    ) -> Bool {
+        navChromeIsPipBoy
+            || joystickCaptureUsesButtonShape(
+                radialHudIsCyberpunkOctagon:
+                    radialHudIsCyberpunkOctagon,
+                navChromeIsBrutalist:
+                    navChromeIsBrutalist,
+                chromeProfileIsBrutalist:
+                    chromeProfileIsBrutalist)
+    }
+
+    /// Android `hudOverlaySurfaceAlpha >= 1f`; a
+    /// non-finite token compares false, as in Kotlin.
+    static func hasOpaqueHudSurface(
+        hudOverlaySurfaceAlpha: Double
+    ) -> Bool {
+        hudOverlaySurfaceAlpha >= 1
+    }
+
+    /// Joystick base fill alpha: opaque whenever the
+    /// caller already forces an opaque base (frosted /
+    /// Aero gloss / Aqua porcelain without glass) or
+    /// the HUD surface token is opaque; else pressed
+    /// 0.88 / idle 0.80, preserved for other packs.
+    static func joystickBaseFillAlpha(
+        opaqueBaseFill: Bool,
+        hudOverlaySurfaceAlpha: Double,
+        isPressed: Bool
+    ) -> Double {
+        if opaqueBaseFill || hasOpaqueHudSurface(
+            hudOverlaySurfaceAlpha:
+                hudOverlaySurfaceAlpha) {
+            return 1
+        }
+        return isPressed
+            ? joystickBaseFillPressedAlpha
+            : joystickBaseFillIdleAlpha
+    }
+
+    /// Idle knob fill alpha: opaque under an opaque
+    /// HUD surface or the reduced-effects Aero/Aqua
+    /// fallback, else 0.94. Run-detent and pressed
+    /// knob colours are the host's, unchanged.
+    static func joystickIdleKnobFillAlpha(
+        hudOverlaySurfaceAlpha: Double,
+        opaqueFallback: Bool = false
+    ) -> Double {
+        if hasOpaqueHudSurface(
+            hudOverlaySurfaceAlpha:
+                hudOverlaySurfaceAlpha)
+            || opaqueFallback {
+            return 1
+        }
+        return joystickIdleKnobFillAlpha
+    }
+
+    /// Pie strokes go opaque-calibrated under
+    /// Brutalist, or under any non-frosted look whose
+    /// HUD border token is already opaque.
+    static func pieUsesOpaqueHudBorders(
+        isBrutalist: Bool,
+        isFrostedSurface: Bool,
+        hudOverlayBorderAlpha: Double
+    ) -> Bool {
+        isBrutalist
+            || (!isFrostedSurface
+                && hudOverlayBorderAlpha >= 1)
+    }
+
+    enum PieStroke: Equatable {
+        /// Frosted rim calibrated against the frosted
+        /// envelope; alpha is the calibrator's.
+        case frostedCalibrated
+        /// HudOverlayBorderPolicy at minAlpha 1.
+        case opaqueCalibrated
+        /// Legacy translucent stroke, alpha pinned.
+        case subtle(alpha: Double)
+    }
+
+    static func pieActiveStroke(
+        useOpaqueHudBorders: Bool
+    ) -> PieStroke {
+        useOpaqueHudBorders
+            ? .opaqueCalibrated
+            : .subtle(alpha: pieActiveStrokeSubtleAlpha)
+    }
+
+    /// Frosted glass wins over the opaque-border arm
+    /// for the inactive stroke, exactly as Android's
+    /// when-ordering.
+    static func pieInactiveStroke(
+        useFrostedGlass: Bool,
+        useOpaqueHudBorders: Bool
+    ) -> PieStroke {
+        if useFrostedGlass { return .frostedCalibrated }
+        return useOpaqueHudBorders
+            ? .opaqueCalibrated
+            : .subtle(
+                alpha: pieInactiveStrokeSubtleAlpha)
+    }
+
+    /// Extra chrome-floor recalibration (alpha forced
+    /// back to 1 after) only when effective high
+    /// contrast exceeds the look's own.
+    static func pieStrokeNeedsHighContrastRecalibration(
+        effectiveHighContrast: Bool,
+        lookHighContrast: Bool
+    ) -> Bool {
+        effectiveHighContrast && !lookHighContrast
+    }
+
+    /// Inactive slice fill alpha: frosted without
+    /// glass forces opaque; otherwise the HUD surface
+    /// token passes through, clamped finite.
+    static func pieInactiveFillAlpha(
+        isFrostedSurface: Bool,
+        glassEnabled: Bool,
+        hudOverlaySurfaceAlpha: Double
+    ) -> Double {
+        if isFrostedSurface && !glassEnabled {
+            return 1
+        }
+        guard hudOverlaySurfaceAlpha.isFinite else {
+            return 0
+        }
+        return min(max(hudOverlaySurfaceAlpha, 0), 1)
+    }
+}

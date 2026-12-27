@@ -2287,4 +2287,139 @@ final class LiquidGlassChromeContrastPolicyTests:
             cardBorderPresent: false,
             requireCardBorder: false).border)
     }
+
+    func testBrutalistRadialHudShapes() {
+        // Session 2051 (Android 34585a59).
+        typealias P = BrutalistRadialHudPolicy
+        // Either Brutalist arm alone takes the button
+        // shape (rectangle) for both rings.
+        for (nav, profile) in [
+            (true, false), (false, true), (true, true),
+        ] {
+            XCTAssertTrue(P.joystickCaptureUsesButtonShape(
+                radialHudIsCyberpunkOctagon: false,
+                navChromeIsBrutalist: nav,
+                chromeProfileIsBrutalist: profile))
+            XCTAssertTrue(P.pieSliceFocusUsesButtonShape(
+                navChromeIsPipBoy: false,
+                radialHudIsCyberpunkOctagon: false,
+                navChromeIsBrutalist: nav,
+                chromeProfileIsBrutalist: profile))
+        }
+        // Cyberpunk octagon keeps the button shape;
+        // Pip-Boy only for pie slices, not joystick.
+        XCTAssertTrue(P.joystickCaptureUsesButtonShape(
+            radialHudIsCyberpunkOctagon: true,
+            navChromeIsBrutalist: false,
+            chromeProfileIsBrutalist: false))
+        XCTAssertFalse(P.joystickCaptureUsesButtonShape(
+            radialHudIsCyberpunkOctagon: false,
+            navChromeIsBrutalist: false,
+            chromeProfileIsBrutalist: false))
+        XCTAssertTrue(P.pieSliceFocusUsesButtonShape(
+            navChromeIsPipBoy: true,
+            radialHudIsCyberpunkOctagon: false,
+            navChromeIsBrutalist: false,
+            chromeProfileIsBrutalist: false))
+        // Stargate / polished / glass packs: circle.
+        XCTAssertFalse(P.pieSliceFocusUsesButtonShape(
+            navChromeIsPipBoy: false,
+            radialHudIsCyberpunkOctagon: false,
+            navChromeIsBrutalist: false,
+            chromeProfileIsBrutalist: false))
+    }
+
+    func testBrutalistRadialHudJoystickAlphas() {
+        typealias P = BrutalistRadialHudPolicy
+        // Opaque HUD surface: base + idle knob opaque,
+        // idle and pressed alike.
+        for pressed in [false, true] {
+            XCTAssertEqual(P.joystickBaseFillAlpha(
+                opaqueBaseFill: false,
+                hudOverlaySurfaceAlpha: 1,
+                isPressed: pressed), 1)
+        }
+        XCTAssertEqual(P.joystickIdleKnobFillAlpha(
+            hudOverlaySurfaceAlpha: 1), 1)
+        XCTAssertEqual(P.joystickIdleKnobFillAlpha(
+            hudOverlaySurfaceAlpha: 0.5,
+            opaqueFallback: true), 1)
+        // Caller-forced opaque base wins on its own.
+        XCTAssertEqual(P.joystickBaseFillAlpha(
+            opaqueBaseFill: true,
+            hudOverlaySurfaceAlpha: 0.5,
+            isPressed: false), 1)
+        // Non-Brutalist packs preserve legacy alphas.
+        XCTAssertEqual(P.joystickBaseFillAlpha(
+            opaqueBaseFill: false,
+            hudOverlaySurfaceAlpha: 0.5,
+            isPressed: false), 0.80)
+        XCTAssertEqual(P.joystickBaseFillAlpha(
+            opaqueBaseFill: false,
+            hudOverlaySurfaceAlpha: 0.5,
+            isPressed: true), 0.88)
+        XCTAssertEqual(P.joystickIdleKnobFillAlpha(
+            hudOverlaySurfaceAlpha: 0.5), 0.94)
+        // Non-finite token is not opaque (Kotlin >=).
+        XCTAssertFalse(P.hasOpaqueHudSurface(
+            hudOverlaySurfaceAlpha: .nan))
+        XCTAssertEqual(P.joystickIdleKnobFillAlpha(
+            hudOverlaySurfaceAlpha: .nan), 0.94)
+    }
+
+    func testBrutalistRadialHudPieStrokes() {
+        typealias P = BrutalistRadialHudPolicy
+        XCTAssertTrue(P.pieUsesOpaqueHudBorders(
+            isBrutalist: true, isFrostedSurface: true,
+            hudOverlayBorderAlpha: 0.2))
+        XCTAssertTrue(P.pieUsesOpaqueHudBorders(
+            isBrutalist: false, isFrostedSurface: false,
+            hudOverlayBorderAlpha: 1))
+        XCTAssertFalse(P.pieUsesOpaqueHudBorders(
+            isBrutalist: false, isFrostedSurface: true,
+            hudOverlayBorderAlpha: 1))
+        XCTAssertFalse(P.pieUsesOpaqueHudBorders(
+            isBrutalist: false, isFrostedSurface: false,
+            hudOverlayBorderAlpha: 0.5))
+        XCTAssertEqual(P.pieActiveStroke(
+            useOpaqueHudBorders: true),
+            .opaqueCalibrated)
+        XCTAssertEqual(P.pieActiveStroke(
+            useOpaqueHudBorders: false),
+            .subtle(alpha: 0.28))
+        // Frosted inactive stroke wins over opaque.
+        XCTAssertEqual(P.pieInactiveStroke(
+            useFrostedGlass: true,
+            useOpaqueHudBorders: true),
+            .frostedCalibrated)
+        XCTAssertEqual(P.pieInactiveStroke(
+            useFrostedGlass: false,
+            useOpaqueHudBorders: true),
+            .opaqueCalibrated)
+        XCTAssertEqual(P.pieInactiveStroke(
+            useFrostedGlass: false,
+            useOpaqueHudBorders: false),
+            .subtle(alpha: 0.16))
+        XCTAssertTrue(
+            P.pieStrokeNeedsHighContrastRecalibration(
+                effectiveHighContrast: true,
+                lookHighContrast: false))
+        XCTAssertFalse(
+            P.pieStrokeNeedsHighContrastRecalibration(
+                effectiveHighContrast: true,
+                lookHighContrast: true))
+        XCTAssertFalse(
+            P.pieStrokeNeedsHighContrastRecalibration(
+                effectiveHighContrast: false,
+                lookHighContrast: false))
+        XCTAssertEqual(P.pieInactiveFillAlpha(
+            isFrostedSurface: true, glassEnabled: false,
+            hudOverlaySurfaceAlpha: 0.5), 1)
+        XCTAssertEqual(P.pieInactiveFillAlpha(
+            isFrostedSurface: true, glassEnabled: true,
+            hudOverlaySurfaceAlpha: 0.5), 0.5)
+        XCTAssertEqual(P.pieInactiveFillAlpha(
+            isFrostedSurface: false, glassEnabled: true,
+            hudOverlaySurfaceAlpha: .nan), 0)
+    }
 }
