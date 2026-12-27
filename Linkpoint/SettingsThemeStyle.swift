@@ -211,3 +211,101 @@ extension View {
         }
     }
 }
+
+/// Android `CornerProfile` (LayoutPacks.kt:78-82): the corner
+/// geometry profile from linkpoint-design layout-schema.v3.
+/// iOS `LayoutPack` carries no cornerProfile field, so the
+/// canonical per-pack values (GeneratedCanonicalLayoutPacks.kt
+/// at Android d99a63bb) resolve by canonical pack key, the
+/// same pattern as DensityTokenPolicy. Unknown keys take the
+/// Android field default, ROUNDED (LayoutPacks.kt:181).
+enum CornerProfile: String, Equatable {
+    case sharp
+    case rounded
+    case pilled
+
+    static func forLayoutKey(_ key: String) -> CornerProfile {
+        let canonical =
+            SemanticLookPrimitivesPolicy.resolveCanonicalKey(key) ?? key
+        switch canonical {
+        case "lcars", "orbital":
+            return .pilled
+        case "terminal", "pipboy", "win95", "swiss", "brutalist",
+             "metro", "rule_rail", "press", "cyberpunk", "stargate",
+             "winamp":
+            return .sharp
+        default:
+            return .rounded
+        }
+    }
+}
+
+/// The Android `Shape` `LookResolver.buttonShapeFor` returns,
+/// as a pure value. Separate from `SettingsShape` because the
+/// semantic table also yields a chamfer cut corner, which the
+/// settings tables never produce. `pill` is
+/// `RoundedCornerShape(999.dp)` — a capsule.
+enum SemanticButtonShape: Equatable {
+    case rectangle
+    case rounded(CGFloat)
+    case cut(CGFloat)
+    case pill
+}
+
+/// Android `LookResolver.buttonShapeFor` (LookResolver.kt:
+/// 175-199 at d99a63bb): the semantic button shape from the
+/// pack's card style, not its nav chrome. The SOFT arm is
+/// Android 24849b84: pill only for Mac Aqua chrome or a
+/// PILLED corner profile — a large cornerSmall alone no
+/// longer pills (polished, cornerSmall 10 / ROUNDED, is a
+/// 10 pt rounded button; orbital, PILLED, stays a pill).
+/// Host adoption (replacing the navChrome table above) is
+/// queued; this policy is the migration target named in the
+/// exhaustiveness note at the top of this file.
+enum SemanticButtonShapePolicy {
+    static func buttonShape(
+        card: CardStyle,
+        navChrome: NavChrome,
+        cornerSmall: CGFloat,
+        cornerMedium: CGFloat,
+        cornerProfile: CornerProfile
+    ) -> SemanticButtonShape {
+        let small = sanitised(cornerSmall)
+        switch card {
+        case .flat:
+            return .rectangle
+        case .cap, .tonal:
+            return .pill
+        case .chamfer:
+            return .cut(max(small, 4))
+        case .box, .crt, .rule, .quiet:
+            return small == 0 ? .rectangle : .rounded(small)
+        case .bevel:
+            // isSharpBevel (LookResolver.kt:95): bevel card
+            // with a zero small or medium corner.
+            let sharpBevel = small == 0 || sanitised(cornerMedium) == 0
+            return sharpBevel ? .rectangle : .rounded(max(small, 8))
+        case .gloss:
+            return navChrome == .frutigerAero
+                ? .rounded(small) : .pill
+        case .frosted:
+            return .rounded(max(small, 10))
+        case .soft:
+            return navChrome == .macAqua || cornerProfile == .pilled
+                ? .pill : .rounded(max(small, 8))
+        }
+    }
+
+    static func buttonShape(for layout: LayoutPack) -> SemanticButtonShape {
+        buttonShape(
+            card: layout.semanticLook.card,
+            navChrome: layout.navChrome,
+            cornerSmall: layout.cornerSmall,
+            cornerMedium: layout.cornerMedium,
+            cornerProfile: CornerProfile.forLayoutKey(layout.key))
+    }
+
+    private static func sanitised(_ value: CGFloat) -> CGFloat {
+        value.isFinite ? max(value, 0) : 0
+    }
+}

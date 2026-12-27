@@ -215,4 +215,86 @@ final class SettingsThemeStyleTests: XCTestCase {
             SettingsThemeStyle.headerMark(for: LayoutPacks.lcars)
         )
     }
+
+    // MARK: - Semantic button shape (Android 24849b84)
+
+    func testSoftCardPillGateIsCornerProfileNotCornerSize() {
+        // Android 24849b84 vectors: polished (SOFT, cornerSmall
+        // 10, ROUNDED) is rounded 10, not a pill; orbital
+        // (SOFT, PILLED) and mac_aqua (SOFT, Mac Aqua chrome)
+        // stay pills; psp_xmb (SOFT, cornerSmall 8) rounded 8.
+        XCTAssertEqual(
+            SemanticButtonShapePolicy.buttonShape(for: LayoutPacks.polished),
+            .rounded(10))
+        XCTAssertEqual(
+            SemanticButtonShapePolicy.buttonShape(for: LayoutPacks.orbital),
+            .pill)
+        XCTAssertEqual(
+            SemanticButtonShapePolicy.buttonShape(for: LayoutPacks.macAqua),
+            .pill)
+        XCTAssertEqual(
+            SemanticButtonShapePolicy.buttonShape(for: LayoutPacks.pspXmb),
+            .rounded(8))
+        // A large cornerSmall alone never pills a soft card.
+        XCTAssertEqual(
+            SemanticButtonShapePolicy.buttonShape(
+                card: .soft, navChrome: .bottomDock,
+                cornerSmall: 14, cornerMedium: 20,
+                cornerProfile: .rounded),
+            .rounded(14))
+        // The 8 pt floor still applies below it.
+        XCTAssertEqual(
+            SemanticButtonShapePolicy.buttonShape(
+                card: .soft, navChrome: .bottomDock,
+                cornerSmall: 2, cornerMedium: 6,
+                cornerProfile: .rounded),
+            .rounded(8))
+    }
+
+    func testCornerProfileCanonicalTable() {
+        XCTAssertEqual(CornerProfile.forLayoutKey("orbital"), .pilled)
+        XCTAssertEqual(CornerProfile.forLayoutKey("lcars"), .pilled)
+        XCTAssertEqual(CornerProfile.forLayoutKey("polished"), .rounded)
+        XCTAssertEqual(CornerProfile.forLayoutKey("mac_aqua"), .rounded)
+        XCTAssertEqual(CornerProfile.forLayoutKey("win95"), .sharp)
+        XCTAssertEqual(CornerProfile.forLayoutKey("metro"), .sharp)
+        // Unknown keys take the Android ROUNDED default.
+        XCTAssertEqual(CornerProfile.forLayoutKey("no_such_pack"), .rounded)
+    }
+
+    func testSemanticButtonShapeOtherCardArms() {
+        func shape(
+            _ card: CardStyle, _ chrome: NavChrome = .bottomDock,
+            _ small: CGFloat, _ medium: CGFloat = 16
+        ) -> SemanticButtonShape {
+            SemanticButtonShapePolicy.buttonShape(
+                card: card, navChrome: chrome,
+                cornerSmall: small, cornerMedium: medium,
+                cornerProfile: .rounded)
+        }
+        XCTAssertEqual(shape(.flat, .topPivot, 0), .rectangle)
+        XCTAssertEqual(shape(.cap, .lcarsSplitFrame, 999), .pill)
+        XCTAssertEqual(shape(.tonal, .m3Expressive, 12), .pill)
+        XCTAssertEqual(shape(.chamfer, .stargateCommand, 4), .cut(4))
+        XCTAssertEqual(shape(.chamfer, .stargateCommand, 0), .cut(4))
+        XCTAssertEqual(shape(.box, .compactDock, 6), .rounded(6))
+        XCTAssertEqual(shape(.box, .bottomTerminal, 0), .rectangle)
+        XCTAssertEqual(shape(.crt, .pipBoy, 2), .rounded(2))
+        XCTAssertEqual(shape(.rule, .leftRail, 4), .rounded(4))
+        XCTAssertEqual(shape(.quiet, .bottomEditorial, 0), .rectangle)
+        // Sharp bevel (zero corner) is a rectangle; a rounded
+        // bevel floors at 8.
+        XCTAssertEqual(shape(.bevel, .win95Classic, 0, 0), .rectangle)
+        XCTAssertEqual(shape(.bevel, .bottomDock, 10), .rounded(10))
+        XCTAssertEqual(shape(.bevel, .bottomDock, 4), .rounded(8))
+        // Gloss pills except on Frutiger Aero chrome.
+        XCTAssertEqual(shape(.gloss, .frutigerAero, 12), .rounded(12))
+        XCTAssertEqual(shape(.gloss, .bottomDock, 12), .pill)
+        // Frosted floors at 10.
+        XCTAssertEqual(shape(.frosted, .liquidGlass, 16), .rounded(16))
+        XCTAssertEqual(shape(.frosted, .liquidGlass, 4), .rounded(10))
+        // Garbage corners sanitise to the zero arm.
+        XCTAssertEqual(shape(.box, .bottomDock, .nan), .rectangle)
+        XCTAssertEqual(shape(.soft, .bottomDock, -3), .rounded(8))
+    }
 }
