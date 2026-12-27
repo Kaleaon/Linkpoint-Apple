@@ -2976,3 +2976,57 @@ final class AsyncLoadStateBlockS2061Tests: XCTestCase {
             reduceMotion: false, sceneActive: true))
     }
 }
+
+final class TonalDirectControlBorderHostS2068Tests:
+    XCTestCase {
+    func testTonalStandardIsBorderless() {
+        let policy = TonalDirectControlBorderPolicy.self
+        let plan = policy.directControlHostPlan(
+            card: .tonal, highContrast: false,
+            standardWidthPt: 1, cornerRadiusPt: 8)
+        XCTAssertNil(plan.borderWidthPt)
+        XCTAssertFalse(plan.drawsBorder)
+        XCTAssertEqual(plan.cornerRadiusPt, 8)
+        XCTAssertFalse(plan.hitTestingEnabled)
+        XCTAssertTrue(plan.voiceOverHidden)
+    }
+
+    func testHighContrastAndSharpBevelArms() {
+        let policy = TonalDirectControlBorderPolicy.self
+        let hc = policy.directControlHostPlan(
+            card: .tonal, highContrast: true,
+            standardWidthPt: 2, cornerRadiusPt: 8)
+        XCTAssertEqual(hc.borderWidthPt, 2)
+        XCTAssertTrue(hc.drawsBorder)
+        let sharp = policy.directControlHostPlan(
+            card: .soft, highContrast: true,
+            standardWidthPt: 2, isSharpBevel: true,
+            cornerRadiusPt: .infinity)
+        XCTAssertNil(sharp.borderWidthPt)
+        XCTAssertEqual(sharp.cornerRadiusPt, 0)
+        let soft = policy.directControlHostPlan(
+            card: .soft, highContrast: false,
+            standardWidthPt: -3, cornerRadiusPt: -4)
+        XCTAssertEqual(soft.borderWidthPt, 0)
+        XCTAssertEqual(soft.cornerRadiusPt, 0)
+    }
+
+    func testInlineExplicitBorderWinsOnTonal() {
+        let policy = TonalDirectControlBorderPolicy.self
+        let explicit = policy.inlineTextFieldHostPlan(
+            card: .tonal, highContrast: false,
+            explicitWidthPt: 1.5,
+            standardWidthPt: 1, cornerRadiusPt: 6)
+        XCTAssertEqual(explicit.borderWidthPt, 1.5)
+        let gated = policy.inlineTextFieldHostPlan(
+            card: .tonal, highContrast: false,
+            explicitWidthPt: nil,
+            standardWidthPt: 1, cornerRadiusPt: 6)
+        XCTAssertNil(gated.borderWidthPt)
+        let hc = policy.inlineTextFieldHostPlan(
+            card: .tonal, highContrast: true,
+            explicitWidthPt: nil,
+            standardWidthPt: 2, cornerRadiusPt: 6)
+        XCTAssertEqual(hc.borderWidthPt, 2)
+    }
+}

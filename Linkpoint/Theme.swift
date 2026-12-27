@@ -5394,3 +5394,181 @@ enum CompactHeaderFoldPolicy {
                 >= largeFontCollapseScaleThreshold
     }
 }
+
+// Session 2068: tonal direct-control border host
+// adoption (Android 3005a24c direct-control arms via
+// the c1137 TonalDirectControlBorderPolicy). The
+// policy was hostless: no view resolved its border
+// through the borderless-tonal gate. This host
+// strokes the control outline only when the policy
+// returns a width -- tonal standard contrast (and a
+// sharp-bevel reader toggle in any contrast) renders
+// the content unchanged, so no border is doubled or
+// invented, and high contrast keeps the border the
+// old tonal-only arm dropped. The inline-text-field
+// arm keeps Android's explicit-border-wins rule.
+// iOS parameters: card style and high contrast come
+// from the live theme (layout semantic look +
+// Increase Contrast), the standard width is the
+// theme controlBorderWidth floor, and the overlay is
+// decorative -- hit testing and VoiceOver grouping
+// stay the caller's, and border removal never
+// shrinks the 44 pt touch target. Named call sites
+// (master-audio mute, dropdown, command palette,
+// parcel audio, teleport history) adopt per control;
+// bulk/proxy/quick-edit/texture-console phone sheets
+// have no iOS host view yet and are not invented
+// here. UNVERIFIED-ON-APPLE.
+extension TonalDirectControlBorderPolicy {
+    /// Host verdict for one direct control: the
+    /// border width to stroke (nil = borderless),
+    /// sanitised corner, and the decorative-overlay
+    /// pins every host inherits.
+    struct HostPlan: Equatable {
+        let borderWidthPt: Double?
+        let cornerRadiusPt: Double
+        let hitTestingEnabled: Bool
+        let voiceOverHidden: Bool
+
+        var drawsBorder: Bool { borderWidthPt != nil }
+    }
+
+    private static func hostPlan(
+        borderWidthPt: Double?,
+        cornerRadiusPt: Double
+    ) -> HostPlan {
+        HostPlan(
+            borderWidthPt: borderWidthPt,
+            cornerRadiusPt: cornerRadiusPt.isFinite
+                ? max(cornerRadiusPt, 0) : 0,
+            hitTestingEnabled: false,
+            voiceOverHidden: true)
+    }
+
+    /// Direct-control arm (mute, dropdown, command
+    /// palette, parcel audio, reader toggle,
+    /// teleport history): borderless tonal, or a
+    /// sharp bevel in any contrast, strokes nothing.
+    static func directControlHostPlan(
+        card: CardStyle,
+        highContrast: Bool,
+        standardWidthPt: Double,
+        isSharpBevel: Bool = false,
+        cornerRadiusPt: Double
+    ) -> HostPlan {
+        hostPlan(
+            borderWidthPt: directControlBorderWidthPt(
+                card: card,
+                highContrast: highContrast,
+                standardWidthPt: standardWidthPt,
+                isSharpBevel: isSharpBevel),
+            cornerRadiusPt: cornerRadiusPt)
+    }
+
+    /// Inline-text-field arm: an explicit caller
+    /// border wins even on tonal; otherwise the
+    /// direct-control gate decides.
+    static func inlineTextFieldHostPlan(
+        card: CardStyle,
+        highContrast: Bool,
+        explicitWidthPt: Double?,
+        standardWidthPt: Double,
+        cornerRadiusPt: Double
+    ) -> HostPlan {
+        hostPlan(
+            borderWidthPt: inlineTextFieldBorderWidthPt(
+                card: card,
+                highContrast: highContrast,
+                explicitWidthPt: explicitWidthPt,
+                standardWidthPt: standardWidthPt),
+            cornerRadiusPt: cornerRadiusPt)
+    }
+}
+
+private struct TonalDirectControlBorderHostModifier:
+    ViewModifier {
+    enum Kind {
+        case direct(isSharpBevel: Bool)
+        case inlineTextField(explicitWidthPt: Double?)
+    }
+
+    var kind: Kind
+    var cornerRadius: CGFloat
+
+    @Environment(\.linkpointTheme) private var theme
+
+    private var plan: TonalDirectControlBorderPolicy
+        .HostPlan {
+        let card = theme.layout.semanticLook.card
+        let standard = Double(theme.controlBorderWidth)
+        switch kind {
+        case .direct(let isSharpBevel):
+            return TonalDirectControlBorderPolicy
+                .directControlHostPlan(
+                    card: card,
+                    highContrast: theme.highContrast,
+                    standardWidthPt: standard,
+                    isSharpBevel: isSharpBevel,
+                    cornerRadiusPt: Double(cornerRadius))
+        case .inlineTextField(let explicitWidthPt):
+            return TonalDirectControlBorderPolicy
+                .inlineTextFieldHostPlan(
+                    card: card,
+                    highContrast: theme.highContrast,
+                    explicitWidthPt: explicitWidthPt,
+                    standardWidthPt: standard,
+                    cornerRadiusPt: Double(cornerRadius))
+        }
+    }
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let width = plan.borderWidthPt {
+            content.overlay {
+                RoundedRectangle(
+                    cornerRadius: CGFloat(
+                        plan.cornerRadiusPt))
+                    .stroke(
+                        theme.scheme.outline.color,
+                        lineWidth: CGFloat(width))
+                    .allowsHitTesting(
+                        plan.hitTestingEnabled)
+                    .accessibilityHidden(
+                        plan.voiceOverHidden)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Adopt the tonal direct-control border host on
+    /// one control. Borderless tonal (or sharp bevel)
+    /// leaves the control unchanged; every other pack
+    /// strokes the outline at the theme control
+    /// border width. Apply per control, never to its
+    /// hosting sheet.
+    func tonalDirectControlBorderHost(
+        cornerRadius: CGFloat,
+        isSharpBevel: Bool = false
+    ) -> some View {
+        modifier(TonalDirectControlBorderHostModifier(
+            kind: .direct(isSharpBevel: isSharpBevel),
+            cornerRadius: cornerRadius))
+    }
+
+    /// Inline-text-field arm of the tonal
+    /// direct-control border host: an explicit caller
+    /// border width wins even on tonal.
+    func tonalInlineTextFieldBorderHost(
+        cornerRadius: CGFloat,
+        explicitBorderWidthPt: CGFloat? = nil
+    ) -> some View {
+        modifier(TonalDirectControlBorderHostModifier(
+            kind: .inlineTextField(
+                explicitWidthPt: explicitBorderWidthPt
+                    .map(Double.init)),
+            cornerRadius: cornerRadius))
+    }
+}
