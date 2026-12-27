@@ -2457,11 +2457,20 @@ struct PendingOffersBannerView: View {
         ).hideNames
     }
 
+    /// c1133: banner sender through the s2045 policy --
+    /// localized anonymous-resident label under
+    /// `@shownames=n` (was hardcoded "Resident"), dash
+    /// for a blank sender (was "Unknown"); a scripted-
+    /// object (task) inventory sender keeps its name.
     private func displaySender(_ name: String, fromTask: Bool = false) -> String {
-        shownamesDisplaySender(
-            name,
-            hideResidentNames: hideResidentNames && !fromTask,
-            emptyFallback: "Unknown"
+        RlvaOfferNameRedactionPolicy.offerDisplaySender(
+            fromName: name,
+            isTaskInventoryOffer: fromTask,
+            hideNames: hideResidentNames,
+            anonymousResidentLabel: AppLocalization.string(
+                RlvaOfferNameRedactionPolicy.anonymousResidentKey,
+                locale: locale
+            )
         )
     }
 
@@ -2602,11 +2611,18 @@ private struct PendingOfferBodyView: View {
     let offer: PendingOfferRow
     var hideResidentNames: Bool = false
 
+    /// c1133: body sender through the same s2045 policy
+    /// as the banner, so banner, body, VoiceOver and the
+    /// drawer card (c1132) all show one anonymous label.
     private func displaySender(_ name: String, fromTask: Bool = false) -> String {
-        shownamesDisplaySender(
-            name,
-            hideResidentNames: hideResidentNames && !fromTask,
-            emptyFallback: "—"
+        RlvaOfferNameRedactionPolicy.offerDisplaySender(
+            fromName: name,
+            isTaskInventoryOffer: fromTask,
+            hideNames: hideResidentNames,
+            anonymousResidentLabel: AppLocalization.string(
+                RlvaOfferNameRedactionPolicy.anonymousResidentKey,
+                locale: locale
+            )
         )
     }
 

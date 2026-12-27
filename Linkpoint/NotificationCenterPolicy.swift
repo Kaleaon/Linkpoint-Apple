@@ -1233,8 +1233,9 @@ struct ScriptCautionAndGroupNoticeLabels: Equatable {
 /// with no subtype (persisted before s2045) is not
 /// redacted either, matching Android's null arm. The
 /// anonymous label is host-localized (Android
-/// system_dialog_anonymous_resident); no iOS catalog key
-/// exists yet, so the host passes the resolved string.
+/// system_dialog_anonymous_resident, added to the iOS
+/// catalog in c1132); the host passes the resolved
+/// string.
 public enum RlvaOfferNameRedactionPolicy {
     public static let anonymousResidentKey =
         "system_dialog_anonymous_resident"
