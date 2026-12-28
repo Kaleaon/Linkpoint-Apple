@@ -1507,7 +1507,29 @@ private struct ResidentProfileClassifiedDetailSheet: View {
             if isSelf {
                 Section {
                     if let deleteError {
-                        AccessibleStatusBanner(deleteError, role: .error)
+                        // c1186: ThemedInline
+                        // adoption; classified-
+                        // detail delete error
+                        // -> .error assertive,
+                        // no override, no
+                        // bottom action,
+                        // incumbent default
+                        // .footnote explicit,
+                        // no banner identifier
+                        // existed.
+                        let classifiedDeleteErrorPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: deleteError,
+                            tone: classifiedDeleteErrorPlan.tone,
+                            announcementOverride:
+                                classifiedDeleteErrorPlan
+                                .announcementOverride,
+                            font: .footnote
+                        )
                     }
 
                     Button {

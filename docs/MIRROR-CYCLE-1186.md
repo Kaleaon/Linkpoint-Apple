@@ -1,0 +1,3 @@
+# Mirror cycle 1186 (iOS)
+
+s2125 9f3f4415 verified live head; CI Detect success x2, Swift Lint/SwiftFormat/guardrails/iphoneos/simulator/macOS/visionOS/ShellCheck/CI gate failure, Appetize skipped (standing class). Android 7a75f198..6c13f191 ahead1 test-only liveIo scopes, no iOS banner contract folded. ThemedInline adoption, one census site: ResidentProfileSheet classified-detail delete-error banner migrates via adoptionPlan (.error assertive, no override, no bottom action), incumbent default .footnote explicit, no banner identifier existed; 3 sites remain in file. Census: 18 AccessibleStatusBanner sites remain in 5 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

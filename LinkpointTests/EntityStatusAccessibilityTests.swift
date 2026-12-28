@@ -2433,3 +2433,22 @@ final class ThemedInlineResidentPickDeleteS2125Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// c1186: Resident classified-
+/// detail delete-error adoption
+/// plan (.error assertive, no
+/// bottom action; incumbent
+/// default .footnote explicit,
+/// no banner identifier existed).
+final class ThemedInlineResidentClassifiedDeleteC1186Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
