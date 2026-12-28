@@ -920,6 +920,9 @@ struct LinkpointApp: App {
                 return AutomationStepExecutionResult(isError: false, message: "Stopped avatar movement")
 
             case AutomationStepKind.hudTap.toolName:
+                #if canImport(AppIntents)
+                    _ = TriggerHudMacroIntent.self
+                #endif
                 let macroId = step.stringArg("macroId")
                 let macroLabel = step.stringArg("macroLabel")
                 let result = HudTapMacroRuntimeRegistry.shared.trigger(
