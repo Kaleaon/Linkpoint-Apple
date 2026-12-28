@@ -616,7 +616,32 @@ struct VoiceMixerView: View {
         // Embedded moderation status line (D-VMM-7)
         if let moderationStatus = voiceStore.voiceModerationStatus {
             Section(AppLocalization.string(.voiceSectionModeration, locale: locale)) {
-                AccessibleStatusBanner(moderationStatus, role: .status, font: .callout)
+                // c1192: ThemedInline
+                // adoption; voice-mixer
+                // embedded moderation
+                // status -> .status
+                // neutral polite, no
+                // override, no bottom
+                // action, incumbent
+                // .callout explicit,
+                // moderationStatus
+                // binding kept; no
+                // banner identifier
+                // existed. Last census
+                // site in file.
+                let voiceMixerModerationStatusPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: moderationStatus,
+                    tone: voiceMixerModerationStatusPlan.tone,
+                    announcementOverride:
+                        voiceMixerModerationStatusPlan
+                        .announcementOverride,
+                    font: .callout
+                )
             }
         }
     }

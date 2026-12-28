@@ -2742,3 +2742,26 @@ final class ThemedInlineVoiceMixerLiveCaptionsCopiedS2134Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// c1192: Voice-mixer
+/// embedded moderation
+/// status adoption plan
+/// (.status neutral polite,
+/// no override, no bottom
+/// action; incumbent
+/// .callout explicit,
+/// moderationStatus
+/// binding kept).
+final class ThemedInlineVoiceMixerModerationStatusC1192Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
