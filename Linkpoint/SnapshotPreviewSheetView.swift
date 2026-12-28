@@ -1736,7 +1736,28 @@ enum SnapshotTemporaryFileIO {
                 AccessibleLoadingRow(savingStatusLabel, font: .callout)
                     .accessibilityIdentifier("snapshot_saving_indicator")
             case .saved(let message):
-                AccessibleStatusBanner(message, role: .status, font: .callout)
+                // c1189: ThemedInline
+                // adoption; snapshot
+                // save-success banner
+                // -> .status neutral
+                // polite, no override,
+                // no bottom action,
+                // incumbent .callout
+                // explicit, identifier
+                // kept.
+                let snapshotSaveSuccessPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: message,
+                    tone: snapshotSaveSuccessPlan.tone,
+                    announcementOverride:
+                        snapshotSaveSuccessPlan
+                        .announcementOverride,
+                    font: .callout
+                )
                     .accessibilityIdentifier("snapshot_save_success_banner")
             case .failed(let message):
                 ActionErrorBanner(
