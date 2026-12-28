@@ -543,6 +543,8 @@
 		A1B2C3D4E5F6E900 /* ParcelAudioPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E901 /* ParcelAudioPolicy.swift */; };
 		C757A10000000001 /* ParcelAudioStreamReopenPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C757A10000000002 /* ParcelAudioStreamReopenPolicy.swift */; };
 		B7C8D9E0F1A20001 /* ParcelAudioHudControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7C8D9E0F1A20002 /* ParcelAudioHudControl.swift */; };
+		D4E5F6A7B8C90003 /* ViewportParcelStatusPill.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A7B8C90004 /* ViewportParcelStatusPill.swift */; };
+		D4E5F6A7B8C90001 /* ParcelStatusBarPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A7B8C90002 /* ParcelStatusBarPolicy.swift */; };
 		A1B2C3D4E5F6E902 /* ParcelAudioPlayerController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E903 /* ParcelAudioPlayerController.swift */; };
 		C524524524524460 /* ThemedTextFieldErrorPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C524524524524461 /* ThemedTextFieldErrorPolicy.swift */; };
 		C525525525525460 /* TextureUploadBudgetPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C525525525525461 /* TextureUploadBudgetPolicy.swift */; };
@@ -676,6 +678,7 @@
 		C543543543543462 /* LocalSimulatorAutoStartPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */; };
 		C543900100000462 /* CustomGridAndLocalLoginPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543900100000463 /* CustomGridAndLocalLoginPolicyTests.swift */; };
 		C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */; };
+		D4E5F6A7B8C90005 /* ParcelStatusBarPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5F6A7B8C90006 /* ParcelStatusBarPolicyTests.swift */; };
 		C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */; };
 		C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546463 /* IceRestartReconnectPolicyTests.swift */; };
 		C59100015910000159100462 /* VoiceParityWiringTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C59100015910000159100463 /* VoiceParityWiringTests.swift */; };
@@ -1699,6 +1702,8 @@
 		A1B2C3D4E5F6E901 /* ParcelAudioPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioPolicy.swift; sourceTree = "<group>"; };
 		C757A10000000002 /* ParcelAudioStreamReopenPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioStreamReopenPolicy.swift; sourceTree = "<group>"; };
 		B7C8D9E0F1A20002 /* ParcelAudioHudControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioHudControl.swift; sourceTree = "<group>"; };
+		D4E5F6A7B8C90004 /* ViewportParcelStatusPill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewportParcelStatusPill.swift; sourceTree = "<group>"; };
+		D4E5F6A7B8C90002 /* ParcelStatusBarPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelStatusBarPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6E903 /* ParcelAudioPlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelAudioPlayerController.swift; sourceTree = "<group>"; };
 		C524524524524461 /* ThemedTextFieldErrorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedTextFieldErrorPolicy.swift; sourceTree = "<group>"; };
 		C525525525525461 /* TextureUploadBudgetPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextureUploadBudgetPolicy.swift; sourceTree = "<group>"; };
@@ -1832,6 +1837,7 @@
 		C543543543543463 /* LocalSimulatorAutoStartPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicyTests.swift; sourceTree = "<group>"; };
 		C543900100000463 /* CustomGridAndLocalLoginPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomGridAndLocalLoginPolicyTests.swift; sourceTree = "<group>"; };
 		C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicyTests.swift; sourceTree = "<group>"; };
+		D4E5F6A7B8C90006 /* ParcelStatusBarPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelStatusBarPolicyTests.swift; sourceTree = "<group>"; };
 		C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicyTests.swift; sourceTree = "<group>"; };
 		C546546546546463 /* IceRestartReconnectPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicyTests.swift; sourceTree = "<group>"; };
 		C59100015910000159100463 /* VoiceParityWiringTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceParityWiringTests.swift; sourceTree = "<group>"; };
@@ -2561,6 +2567,8 @@
 				A1B2C3D4E5F6E901 /* ParcelAudioPolicy.swift */,
 				C757A10000000002 /* ParcelAudioStreamReopenPolicy.swift */,
 				B7C8D9E0F1A20002 /* ParcelAudioHudControl.swift */,
+				D4E5F6A7B8C90004 /* ViewportParcelStatusPill.swift */,
+				D4E5F6A7B8C90002 /* ParcelStatusBarPolicy.swift */,
 				A1B2C3D4E5F6E903 /* ParcelAudioPlayerController.swift */,
 				C524524524524461 /* ThemedTextFieldErrorPolicy.swift */,
 				C525525525525461 /* TextureUploadBudgetPolicy.swift */,
@@ -3239,6 +3247,7 @@
 				D122122122122463 /* WaveStoreWiringTests.swift */,
 				B9C4E6C410DF4DB100000002 /* InventoryVerbsWiringTests.swift */,
 				C544544544544463 /* SemanticLookPrimitivesPolicyTests.swift */,
+				D4E5F6A7B8C90006 /* ParcelStatusBarPolicyTests.swift */,
 				C545545545545463 /* NotificationsConnectionSettingsPolicyTests.swift */,
 				C546546546546463 /* IceRestartReconnectPolicyTests.swift */,
 				C59100015910000159100463 /* VoiceParityWiringTests.swift */,
@@ -3817,6 +3826,8 @@
 				A1B2C3D4E5F6E900 /* ParcelAudioPolicy.swift in Sources */,
 				C757A10000000001 /* ParcelAudioStreamReopenPolicy.swift in Sources */,
 				B7C8D9E0F1A20001 /* ParcelAudioHudControl.swift in Sources */,
+				D4E5F6A7B8C90003 /* ViewportParcelStatusPill.swift in Sources */,
+				D4E5F6A7B8C90001 /* ParcelStatusBarPolicy.swift in Sources */,
 				A1B2C3D4E5F6E902 /* ParcelAudioPlayerController.swift in Sources */,
 				C524524524524460 /* ThemedTextFieldErrorPolicy.swift in Sources */,
 				C525525525525460 /* TextureUploadBudgetPolicy.swift in Sources */,
@@ -4469,6 +4480,7 @@
 				D122122122122462 /* WaveStoreWiringTests.swift in Sources */,
 				B9C4E6C410DF4DB100000001 /* InventoryVerbsWiringTests.swift in Sources */,
 				C544544544544462 /* SemanticLookPrimitivesPolicyTests.swift in Sources */,
+				D4E5F6A7B8C90005 /* ParcelStatusBarPolicyTests.swift in Sources */,
 				C545545545545462 /* NotificationsConnectionSettingsPolicyTests.swift in Sources */,
 				C546546546546462 /* IceRestartReconnectPolicyTests.swift in Sources */,
 				C59100015910000159100462 /* VoiceParityWiringTests.swift in Sources */,

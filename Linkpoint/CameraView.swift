@@ -491,9 +491,31 @@ struct CameraView: View {
 
     private var saveSection: some View {
         Section {
+            // Bevel per-field adoption
+            // (c1212): the camera preset
+            // name well takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded -- this
+            // field is never disabled),
+            // host on the field control
+            // inside the min-height frame,
+            // caption label outside the
+            // overlay, per field not to
+            // the form. The s2063 gate
+            // keeps non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // steppers and save/delete
+            // actions below untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Camera.presetName.key,
-                text: $newPresetName
+                text: $newPresetName,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             Stepper(L10n.Shell.Ui.cameraX.formatted(in: locale, ["v1": String(format: "%.2f", newCameraX)]), value: $newCameraX, in: -10 ... 10, step: 0.1)
             Stepper(L10n.Shell.Ui.cameraY.formatted(in: locale, ["v1": String(format: "%.2f", newCameraY)]), value: $newCameraY, in: -10 ... 10, step: 0.1)
