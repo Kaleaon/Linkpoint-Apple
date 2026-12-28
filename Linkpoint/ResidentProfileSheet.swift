@@ -1750,12 +1750,35 @@ private struct ResidentProfileEditorSheet: View {
             }
 
             Section(L10n.Shell.Ui.firstLifeNotes.key) {
+                // Bevel per-field adoption
+                // (s2163): the profile editor
+                // first-life well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // line limit, web URL field
+                // and save action untouched.
                 AccessibleLabeledTextField(
                     "First Life Notes",
                     text: $firstLifeAbout,
                     prompt: "Optional first-life notes",
                     axis: .vertical,
-                    accessibilityIdentifier: "profile_editor_first_life_field"
+                    accessibilityIdentifier: "profile_editor_first_life_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 8)
             }
