@@ -2725,10 +2725,14 @@ final class CommerceInventoryStore {
     func cacheGestureMetadata(itemId: UUID, from asset: GestureAsset) {
         let trimmedTrigger = asset.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedReplace = asset.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedKey = max(asset.key, 0)
+        let normalizedMask = normalizedKey == 0 ? 0 : max(asset.mask, 0)
         gestureMetadataByItemId[itemId] = GestureListMetadata(
             trigger: trimmedTrigger.isEmpty ? nil : trimmedTrigger,
             replaceWith: trimmedReplace.isEmpty ? nil : trimmedReplace,
-            shortcutLabel: asset.shortcutDisplayLabel
+            shortcutLabel: asset.shortcutDisplayLabel,
+            key: normalizedKey,
+            mask: normalizedMask
         )
     }
 

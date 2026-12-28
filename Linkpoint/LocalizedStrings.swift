@@ -2555,7 +2555,13 @@ extension LocalizedStrings.Shell {
         public static let editorReadOnlyNotice = L10nKey(rawValue: "shell.gestures.editor_read_only_notice")
         public static let editorReplaceWithLabel = L10nKey(rawValue: "shell.gestures.editor_replace_with_label")
         public static let editorSave = L10nKey(rawValue: "shell.gestures.editor_save")
+        public static let editorShortcutClear = L10nKey(rawValue: "shell.gestures.editor_shortcut_clear")
+        public static let editorShortcutConflictWarning = L10nKey(rawValue: "shell.gestures.editor_shortcut_conflict_warning")
+        public static let editorShortcutKeyLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_key_label")
         public static let editorShortcutLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_label")
+        public static let editorShortcutModifierLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_modifier_label")
+        public static let editorShortcutNone = L10nKey(rawValue: "shell.gestures.editor_shortcut_none")
+        public static let editorShortcutReservedWarning = L10nKey(rawValue: "shell.gestures.editor_shortcut_reserved_warning")
         public static let editorStepAnimation = L10nKey(rawValue: "shell.gestures.editor_step_animation")
         public static let editorStepChat = L10nKey(rawValue: "shell.gestures.editor_step_chat")
         public static let editorStepSound = L10nKey(rawValue: "shell.gestures.editor_step_sound")
@@ -2579,7 +2585,10 @@ extension LocalizedStrings.Shell {
             editorDescriptionLabel, editorDetailsSection, editorLoadingAsset,
             editorMoveDown, editorMoveUp, editorNoSteps, editorPreview,
             editorReadOnlyNotice, editorReplaceWithLabel, editorSave,
-            editorShortcutLabel, editorStepAnimation, editorStepChat,
+            editorShortcutClear, editorShortcutConflictWarning,
+            editorShortcutKeyLabel, editorShortcutLabel,
+            editorShortcutModifierLabel, editorShortcutNone,
+            editorShortcutReservedWarning, editorStepAnimation, editorStepChat,
             editorStepSound, editorStepWait, editorStepsSection,
             editorTriggerLabel, editorWaitForAnimations, editorWaitForTime,
             editorWaitSecondsLabel, gesturePlayNeedsTheAsset, newGesture,
