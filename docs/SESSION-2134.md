@@ -1,0 +1,3 @@
+# Session 2134 (iOS)
+
+s2133 1405234a verified live head; CI 1405234a Detect success x2, Appetize skipped, rest failure (standing class). Android 9a46d5f4..7665c0a2 ahead1 CrowdThresholdEditor extract, no new iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live 5/2. ThemedInline adoption, one census site: VoiceMixerView live-captions copied migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent .footnote explicit, no banner identifier existed; 1 site remains in file. Census: 4 AccessibleStatusBanner sites remain in 2 Linkpoint files (VoiceMixer 1, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.

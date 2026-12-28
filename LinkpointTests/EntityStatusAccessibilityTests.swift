@@ -2722,3 +2722,23 @@ final class ThemedInlineVoiceMixerLiveCaptionsErrorS2133Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2134: Voice-mixer
+/// live-captions copied
+/// adoption plan (.status
+/// neutral polite, no
+/// override, no bottom
+/// action; incumbent
+/// .footnote explicit).
+final class ThemedInlineVoiceMixerLiveCaptionsCopiedS2134Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .status)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

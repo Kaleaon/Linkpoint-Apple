@@ -467,9 +467,28 @@ struct VoiceMixerView: View {
                 .accessibilityIdentifier("voice_mixer_live_captions_clear_button")
 
                 if captionTranscriptCopied {
-                    AccessibleStatusBanner(
-                        L10n.Shell.Voice.liveCaptionsCopied.localized(in: locale),
-                        role: .status,
+                    // s2134: ThemedInline
+                    // adoption; voice-mixer
+                    // live-captions copied
+                    // -> .status neutral
+                    // polite, no override,
+                    // no bottom action,
+                    // incumbent .footnote
+                    // explicit, no banner
+                    // identifier existed.
+                    let voiceMixerLiveCaptionsCopiedPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: L10n.Shell.Voice
+                            .liveCaptionsCopied
+                            .localized(in: locale),
+                        tone: voiceMixerLiveCaptionsCopiedPlan.tone,
+                        announcementOverride:
+                            voiceMixerLiveCaptionsCopiedPlan
+                            .announcementOverride,
                         font: .footnote
                     )
                 }
