@@ -1,0 +1,3 @@
+# Mirror cycle 1187 (iOS)
+
+s2127 72d5669a verified live head; CI Detect success x2, guardrails/ShellCheck failure, native/simulator/macOS/visionOS/SwiftFormat in progress (standing class). Android 4c561b7b..1aad124c ahead1 Mirror c1187 pick-detail load-error ThemedInline, no new iOS banner contract folded. Briefed pick-editor site already landed s2127, not duplicated. ThemedInline adoption, one census site: ResidentProfileSheet classified-editor error banner (last site in file) migrates via adoptionPlan (.error assertive, no override, no bottom action), incumbent default .footnote explicit, no banner identifier existed. Census: 15 AccessibleStatusBanner sites remain in 4 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

@@ -2098,7 +2098,29 @@ private struct ResidentProfileClassifiedEditorSheet: View {
         Form {
             if let errorMessage {
                 Section {
-                    AccessibleStatusBanner(errorMessage, role: .error)
+                    // c1187: ThemedInline
+                    // adoption; classified-
+                    // editor error
+                    // -> .error assertive,
+                    // no override, no
+                    // bottom action,
+                    // incumbent default
+                    // .footnote explicit,
+                    // no banner identifier
+                    // existed.
+                    let classifiedEditorErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: errorMessage,
+                        tone: classifiedEditorErrorPlan.tone,
+                        announcementOverride:
+                            classifiedEditorErrorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
             }
 
