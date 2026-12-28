@@ -25,6 +25,7 @@ struct MuteAndBlacklistView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var selectedTab: MuteAndBlacklistTab = .muted
     @State private var searchQuery = ""
@@ -71,6 +72,36 @@ struct MuteAndBlacklistView: View {
                     prompt: selectedTab == .muted ? "Search muted residents or objects" : "Search derendered assets",
                     accessibilityIdentifier: "mute_blacklist_search_field"
                 )
+                // Bevel per-field adoption
+                // (c1206): the mute/blacklist
+                // search well takes the s2066
+                // text-field bevel host
+                // (sunken, rimless, enabled
+                // forwarded -- this field is
+                // never disabled), following
+                // s2138-s2148, c1201-c1205.
+                // Applied on the field itself
+                // so the overlay matches the
+                // well across both tabs. The
+                // view gains the
+                // linkpointTheme environment
+                // value the host parameters
+                // read. The s2063 gate keeps
+                // every non-skeuomorph pack
+                // on the existing well
+                // unchanged; the overlay is
+                // decorative and
+                // hit-test-transparent, so
+                // entry, filtering, and the
+                // touch target are
+                // untouched. Corner is the
+                // pack cornerSmall floored
+                // at 8 pt, 0 when the pack
+                // geometry is rectangular.
+                .textFieldWellBevelHost(
+                    enabled: true,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             }
