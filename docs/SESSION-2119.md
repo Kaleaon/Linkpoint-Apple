@@ -1,0 +1,3 @@
+# Session 2119 (iOS)
+
+c1181 0894dd93 verified live head; CI Detect success, SwiftFormat/ShellCheck/guardrails failure, native builds queued/in progress (standing class). Android 0409462f..4976a89e ahead1 Mirror c1181 LindenPaymentModal ThemedInline parity, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: LindenSpendGateCoordinator biometric-required notice migrates via adoptionPlan (.warning assertive, override kept, no bottom action), incumbent default .footnote explicit, biometric_required_notice identifier kept; no AccessibleStatusBanner remains in LindenSpendGateCoordinator. Census: 29 AccessibleStatusBanner sites remain in 8 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

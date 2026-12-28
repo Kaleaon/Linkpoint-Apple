@@ -354,8 +354,29 @@ struct SpendGuardrailSectionView: View {
             }
         }
         if let biometricNoticeMessage, !biometricNoticeMessage.isEmpty {
-            AccessibleStatusBanner(biometricNoticeMessage, role: .warning)
-                .accessibilityIdentifier("\(accessibilityPrefix)_biometric_required_notice")
+            // ThemedInline adoption
+            // (s2119): biometric-required
+            // notice via adoptionPlan
+            // (.warning assertive,
+            // override kept), no bottom
+            // action; incumbent default
+            // .footnote explicit (host
+            // default .subheadline);
+            // banner identifier kept.
+            let biometricNoticePlan =
+                ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: .warning,
+                    hasBottomAction: false)
+            ThemedInlineStatusBanner(
+                message: biometricNoticeMessage,
+                tone: biometricNoticePlan.tone,
+                announcementOverride:
+                    biometricNoticePlan
+                    .announcementOverride,
+                font: .footnote
+            )
+            .accessibilityIdentifier("\(accessibilityPrefix)_biometric_required_notice")
         }
     }
 }

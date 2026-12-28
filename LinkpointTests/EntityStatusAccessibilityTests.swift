@@ -2205,3 +2205,22 @@ final class ThemedInlineSpendGuardrailBlockedC1181Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2119: LindenSpendGate
+/// biometric-required notice
+/// adoption plan (warning, no
+/// bottom action; incumbent
+/// .footnote explicit).
+final class ThemedInlineBiometricNoticeS2119Tests:
+    XCTestCase {
+    func testBiometricWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
