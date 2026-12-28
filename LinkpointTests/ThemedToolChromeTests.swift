@@ -1389,3 +1389,53 @@ final class SkeuomorphBevelThemedSurfaceS2067Tests:
             isLight: true, cornerRadiusPt: 12))
     }
 }
+
+/// Session 2138: bevel per-field adoption at the
+/// language-picker search well. The s2063 gate is
+/// key-keyed to the skeuomorph pack, which is not in
+/// LayoutPacks.all yet (catch-up G-544-1), so every
+/// shipped pack resolves a nil host plan and keeps
+/// its existing well chrome; the skeuomorph key
+/// resolves the sunken rimless plan at the floored
+/// corner. Pins that reality so the adoption cannot
+/// silently bevel another pack.
+final class SkeuomorphBevelLanguagePickerS2138Tests:
+    XCTestCase {
+    func testGateNilForShippedPacks() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        for pack in LayoutPacks.all {
+            XCTAssertNil(
+                SkeuomorphBevelEnabledPolicy.hostPlan(
+                    layoutKey: pack.key, state: state,
+                    isLight: true,
+                    cornerRadiusPt:
+                        SkeuomorphBevelEnabledPolicy
+                        .textFieldWellCornerRadiusPt(
+                            isRectangular:
+                                pack.cornerSmall == 0,
+                            cornerSmallPt:
+                                Double(pack.cornerSmall))),
+                pack.key)
+        }
+    }
+
+    func testSkeuomorphKeyResolvesWellPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true,
+                cornerRadiusPt:
+                    SkeuomorphBevelEnabledPolicy
+                    .textFieldWellCornerRadiusPt(
+                        isRectangular: false,
+                        cornerSmallPt: 4))
+        XCTAssertEqual(plan?.surface, .textFieldWell)
+        XCTAssertEqual(plan?.drawsRim, false)
+        XCTAssertEqual(plan?.cornerRadiusPt, 8)
+        XCTAssertEqual(plan?.hitTestingEnabled, false)
+        XCTAssertEqual(plan?.voiceOverHidden, true)
+    }
+}

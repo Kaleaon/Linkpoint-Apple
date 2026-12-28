@@ -105,6 +105,21 @@ struct LanguagePickerSheet: View {
             theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
+        // Bevel per-field adoption (s2138): the search
+        // field's well takes the s2066 text-field bevel
+        // host (sunken, rimless, enabled forwarded --
+        // this field is never disabled). The s2063 gate
+        // keeps every non-skeuomorph pack on the
+        // translucent well above unchanged; the overlay
+        // is decorative and hit-test-transparent, so
+        // entry, clear button, focus, VoiceOver and the
+        // 44 pt well height are untouched. Corner is
+        // the pack cornerSmall floored at 8 pt, 0 when
+        // the pack geometry is rectangular.
+        .textFieldWellBevelHost(
+            enabled: true,
+            isRectangular: theme.layout.cornerSmall == 0,
+            cornerSmallPt: theme.layout.cornerSmall)
     }
 
     private var emptyStateView: some View {
