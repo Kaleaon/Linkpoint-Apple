@@ -404,7 +404,7 @@ final class InventoryLinkManagerTests: XCTestCase {
         let physics = makeLink(
             id: UUID(), parentId: outfitSummerId,
             targetId: sourceBody.id, name: sourceBody.name,
-            description: "@4600")
+            description: "@1500")
         XCTAssertEqual(
             InventoryLinkScanner.resolveReplacementDescription(
                 existingLink: physics,
