@@ -224,9 +224,30 @@ struct GroupInfoHubSheet: View {
             }
 
             if let banner = statusBanner {
-                AccessibleStatusBanner(
-                    banner.message,
-                    role: banner.isError ? .error : .status
+                // ThemedInline adoption
+                // (s2104): dynamic
+                // error/status -> error
+                // assertive / neutral
+                // polite, no override,
+                // no bottom action;
+                // incumbent default
+                // .footnote kept explicit
+                // (host default is
+                // .subheadline);
+                // identifier kept.
+                let statusPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: banner.isError
+                            ? .error : .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: banner.message,
+                    tone: statusPlan.tone,
+                    announcementOverride:
+                        statusPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal, 12)
                 .padding(.bottom, 6)

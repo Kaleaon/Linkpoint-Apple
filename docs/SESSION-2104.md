@@ -1,0 +1,3 @@
+# Session 2104
+
+CI 9611c027 ShellCheck/Detect queued (standing class). Android f27754ce..1c78e967 ahead3 (wear feedback locals + merge, mirror c1171 gesture banner), no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: GroupInfoHubView status banner migrates via adoptionPlan (dynamic error assertive / status neutral polite, no override, no bottom action); incumbent default .footnote kept explicit, identifier group_info_status_banner kept (8 sites remain in file). Census: 54 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x2. UNVERIFIED-ON-APPLE.

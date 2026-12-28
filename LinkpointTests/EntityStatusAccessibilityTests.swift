@@ -1733,3 +1733,29 @@ final class ThemedInlineGroupInfoOfflineC1171Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2104: GroupInfoHubView
+/// status banner dynamic
+/// error/status adoption plans
+/// (no bottom action).
+final class ThemedInlineGroupInfoStatusS2104Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
