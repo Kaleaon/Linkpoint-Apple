@@ -81,15 +81,22 @@ import SwiftUI
 
 // MARK: - §0. Tabs
 
-/// The six root tabs — Android `Tab` (Root.kt:62). Labels verbatim;
-/// Material icons translated to SF Symbols (R4 mapping precedent:
-/// Radar → antenna.radiowaves.left.and.right, ViewInAr → cube.fill).
+/// The twelve canonical root destinations — matching
+/// `navigation-taxonomy.v1.json` (`wideRailIds`) for wide rails,
+/// with `compactTabs` projecting the six compact-dock primaries
+/// (`chat`, `people`, `radar`, `map`, `world`, `more`).
 enum DesignPackTab: String, CaseIterable {
     case chat
     case people
     case radar
     case map
     case world
+    case inventory
+    case outfits
+    case objects
+    case parcel
+    case transactions
+    case muteList
     case more
 
     var label: String {
@@ -99,6 +106,12 @@ enum DesignPackTab: String, CaseIterable {
         case .radar: return "Radar"
         case .map: return "Map"
         case .world: return "World"
+        case .inventory: return "Inventory"
+        case .outfits: return "Outfits"
+        case .objects: return "Objects"
+        case .parcel: return "Parcel"
+        case .transactions: return "Transactions"
+        case .muteList: return "Mute List"
         case .more: return "More"
         }
     }
@@ -110,6 +123,12 @@ enum DesignPackTab: String, CaseIterable {
         case .radar: return "tab_radar"
         case .map: return "tab_map"
         case .world: return "tab_world"
+        case .inventory: return "tab_inventory"
+        case .outfits: return "tab_outfits"
+        case .objects: return "tab_objects"
+        case .parcel: return "tab_parcel"
+        case .transactions: return "tab_transactions"
+        case .muteList: return "tab_mute_list"
         case .more: return "tab_more"
         }
     }
@@ -127,8 +146,34 @@ enum DesignPackTab: String, CaseIterable {
         case .radar: return "antenna.radiowaves.left.and.right"
         case .map: return "map.fill"
         case .world: return "cube.fill"
+        case .inventory: return "archivebox.fill"
+        case .outfits: return "tshirt.fill"
+        case .objects: return "cube.transparent.fill"
+        case .parcel: return "mappin.and.ellipse"
+        case .transactions: return "dollarsign.circle.fill"
+        case .muteList: return "speaker.slash.fill"
         case .more: return "ellipsis"
         }
+    }
+
+    /// Whether this destination appears in the 6-item compact bottom dock.
+    var isCompactPrimary: Bool {
+        switch self {
+        case .chat, .people, .radar, .map, .world, .more:
+            return true
+        case .inventory, .outfits, .objects, .parcel, .transactions, .muteList:
+            return false
+        }
+    }
+
+    /// The six canonical compact-dock destinations (`navigation-taxonomy.v1.json` `compactTabIds`).
+    static var compactTabs: [DesignPackTab] {
+        allCases.filter(\.isCompactPrimary)
+    }
+
+    /// Projects wide-rail-only destinations to `.more` when rendered in a compact dock.
+    var compactSelection: DesignPackTab {
+        isCompactPrimary ? self : .more
     }
 
     /// Accessibility identifier for one tab button — Android
@@ -1561,8 +1606,8 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 if !context.isWide {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .bottom, spacing: 2) {
-                            ForEach(DesignPackTab.allCases, id: \.self) { tab in
-                                let active = context.selectedTab == tab
+                            ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
+                                let active = context.selectedTab.compactSelection == tab
                                 Button {
                                     context.onSelectTab(tab)
                                 } label: {
@@ -1873,8 +1918,8 @@ struct StargateCommandShellView<Content: View>: View {
                             .background(scheme.primary.color.opacity(StargateShellStyle.dockDividerAlpha))
                             .frame(height: StargateShellStyle.dockDividerThickness)
                         HStack(spacing: StargateShellStyle.dockTabSpacing) {
-                            ForEach(DesignPackTab.allCases, id: \.self) { tab in
-                                let active = context.selectedTab == tab
+                            ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
+                                let active = context.selectedTab.compactSelection == tab
                                 Button {
                                     context.onSelectTab(tab)
                                 } label: {
@@ -1972,16 +2017,9 @@ private struct StargateChevronStripView: View {
 }
 
 extension DesignPackTab {
-    /// Tab ordinal — Android `Tab.ordinal` (Root.kt:62 enum order).
+    /// Tab ordinal in canonical wide-rail order.
     var ordinal: Int {
-        switch self {
-        case .chat: return 0
-        case .people: return 1
-        case .radar: return 2
-        case .map: return 3
-        case .world: return 4
-        case .more: return 5
-        }
+        Self.allCases.firstIndex(of: self) ?? 0
     }
 }
 
@@ -2147,8 +2185,8 @@ struct LiquidGlassShellView<Content: View>: View {
                 // Bottom navigation island (narrow, keyboard hidden).
                 if !context.isWide && !context.isKeyboardVisible {
                     HStack(spacing: LiquidGlassShellStyle.dockTabSpacing) {
-                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
-                            let active = context.selectedTab == tab
+                        ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
+                            let active = context.selectedTab.compactSelection == tab
                             Button {
                                 context.onSelectTab(tab)
                             } label: {
@@ -2326,7 +2364,7 @@ struct M3ExpressiveShellView<Content: View>: View {
     private func dockItem(_ tab: DesignPackTab) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        let active = context.selectedTab == tab
+        let active = context.selectedTab.compactSelection == tab
         return Button {
             context.onSelectTab(tab)
         } label: {
@@ -2426,7 +2464,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                 // Bottom navigation bar (narrow, keyboard hidden).
                 if !context.isWide && !context.isKeyboardVisible {
                     HStack(spacing: 0) {
-                        ForEach(DesignPackTab.allCases, id: \.self) { dockItem($0) }
+                        ForEach(DesignPackTab.compactTabs, id: \.self) { dockItem($0) }
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
@@ -2529,7 +2567,7 @@ struct DefaultTabShellView<Content: View>: View {
     private func dockItem(_ tab: DesignPackTab) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        let active = context.selectedTab == tab
+        let active = context.selectedTab.compactSelection == tab
         return Button {
             context.onSelectTab(tab)
         } label: {
@@ -2651,7 +2689,7 @@ struct DefaultTabShellView<Content: View>: View {
 
                 if !context.isWide && !context.isKeyboardVisible {
                     HStack(spacing: 0) {
-                        ForEach(DesignPackTab.allCases, id: \.self) { dockItem($0) }
+                        ForEach(DesignPackTab.compactTabs, id: \.self) { dockItem($0) }
                     }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 4)
@@ -2724,7 +2762,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
     private func tabButton(_ tab: DesignPackTab, isRail: Bool) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        let active = context.selectedTab == tab
+        let active = isRail ? (context.selectedTab == tab) : (context.selectedTab.compactSelection == tab)
         let cornerRadius = max(layout.cornerSmall, 6)
         return Button {
             context.onSelectTab(tab)
@@ -2861,7 +2899,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                     isKeyboardVisible: context.isKeyboardVisible
                 ) {
                     HStack(spacing: 4) {
-                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                        ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
                             tabButton(tab, isRail: false)
                         }
                     }

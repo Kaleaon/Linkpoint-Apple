@@ -20,10 +20,17 @@ import XCTest
 final class DesignPackShellsTests: XCTestCase {
     // MARK: - §0. Tabs
 
-    func testTabsAreSixInTrunkOrder() {
-        XCTAssertEqual(DesignPackTab.allCases.count, 6)
+    func testTabsAreTwelveWideAndSixCompactInCanonicalOrder() {
+        XCTAssertEqual(DesignPackTab.allCases.count, 12)
         XCTAssertEqual(
             DesignPackTab.allCases.map(\.rawValue),
+            ["chat", "people", "radar", "map", "world",
+             "inventory", "outfits", "objects", "parcel",
+             "transactions", "muteList", "more"]
+        )
+        XCTAssertEqual(DesignPackTab.compactTabs.count, 6)
+        XCTAssertEqual(
+            DesignPackTab.compactTabs.map(\.rawValue),
             ["chat", "people", "radar", "map", "world", "more"]
         )
     }
@@ -31,7 +38,9 @@ final class DesignPackShellsTests: XCTestCase {
     func testTabLabelsAreVerbatim() {
         XCTAssertEqual(
             DesignPackTab.allCases.map(\.label),
-            ["Chat", "People", "Radar", "Map", "World", "More"]
+            ["Chat", "People", "Radar", "Map", "World",
+             "Inventory", "Outfits", "Objects", "Parcel",
+             "Transactions", "Mute List", "More"]
         )
     }
 
@@ -40,22 +49,32 @@ final class DesignPackShellsTests: XCTestCase {
             DesignPackTab.allCases.map(\.systemImage),
             ["message.fill", "person.2.fill",
              "antenna.radiowaves.left.and.right", "map.fill",
-             "cube.fill", "ellipsis"]
+             "cube.fill", "archivebox.fill", "tshirt.fill",
+             "cube.transparent.fill", "mappin.and.ellipse",
+             "dollarsign.circle.fill", "speaker.slash.fill",
+             "ellipsis"]
         )
     }
 
     func testTabIdentifiersMirrorAndroidTestTags() {
         XCTAssertEqual(DesignPackTab.chat.identifier, "nav_tab_chat")
+        XCTAssertEqual(DesignPackTab.inventory.identifier, "nav_tab_inventory")
         XCTAssertEqual(DesignPackTab.more.identifier, "nav_tab_more")
     }
 
-    func testTabOrdinalsMatchAndroidEnumOrder() {
+    func testTabOrdinalsMatchCanonicalWideRailOrder() {
         XCTAssertEqual(DesignPackTab.chat.ordinal, 0)
         XCTAssertEqual(DesignPackTab.people.ordinal, 1)
         XCTAssertEqual(DesignPackTab.radar.ordinal, 2)
         XCTAssertEqual(DesignPackTab.map.ordinal, 3)
         XCTAssertEqual(DesignPackTab.world.ordinal, 4)
-        XCTAssertEqual(DesignPackTab.more.ordinal, 5)
+        XCTAssertEqual(DesignPackTab.inventory.ordinal, 5)
+        XCTAssertEqual(DesignPackTab.outfits.ordinal, 6)
+        XCTAssertEqual(DesignPackTab.objects.ordinal, 7)
+        XCTAssertEqual(DesignPackTab.parcel.ordinal, 8)
+        XCTAssertEqual(DesignPackTab.transactions.ordinal, 9)
+        XCTAssertEqual(DesignPackTab.muteList.ordinal, 10)
+        XCTAssertEqual(DesignPackTab.more.ordinal, 11)
     }
 
     // MARK: - §1. CRT overlay

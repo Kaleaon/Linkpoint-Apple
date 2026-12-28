@@ -19,8 +19,9 @@ import XCTest
 final class AppContentDispatcherTests: XCTestCase {
     // MARK: - Tab inventory (staged-353 DesignPackTab)
 
-    func testTabCountIsSix() {
-        XCTAssertEqual(DesignPackTab.allCases.count, 6)
+    func testTabCountIsTwelveWideAndSixCompact() {
+        XCTAssertEqual(DesignPackTab.allCases.count, 12)
+        XCTAssertEqual(DesignPackTab.compactTabs.count, 6)
     }
 
     func testTabLabels() {
@@ -29,6 +30,12 @@ final class AppContentDispatcherTests: XCTestCase {
         XCTAssertEqual(DesignPackTab.radar.label, "Radar")
         XCTAssertEqual(DesignPackTab.map.label, "Map")
         XCTAssertEqual(DesignPackTab.world.label, "World")
+        XCTAssertEqual(DesignPackTab.inventory.label, "Inventory")
+        XCTAssertEqual(DesignPackTab.outfits.label, "Outfits")
+        XCTAssertEqual(DesignPackTab.objects.label, "Objects")
+        XCTAssertEqual(DesignPackTab.parcel.label, "Parcel")
+        XCTAssertEqual(DesignPackTab.transactions.label, "Transactions")
+        XCTAssertEqual(DesignPackTab.muteList.label, "Mute List")
         XCTAssertEqual(DesignPackTab.more.label, "More")
     }
 
@@ -62,6 +69,15 @@ final class AppContentDispatcherTests: XCTestCase {
         XCTAssertEqual(AppContentDispatcher.screenKind(for: .world), .world)
     }
 
+    func testScreenKindWideRailDestinations() {
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .inventory), .inventory)
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .outfits), .outfits)
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .objects), .objects)
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .parcel), .parcel)
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .transactions), .transactions)
+        XCTAssertEqual(AppContentDispatcher.screenKind(for: .muteList), .muteList)
+    }
+
     func testScreenKindMore() {
         XCTAssertEqual(AppContentDispatcher.screenKind(for: .more), .more)
     }
@@ -70,8 +86,8 @@ final class AppContentDispatcherTests: XCTestCase {
         // Every tab maps to exactly one arm — no tab falls
         // through, no arm is unreachable.
         let kinds = DesignPackTab.allCases.map { AppContentDispatcher.screenKind(for: $0) }
-        XCTAssertEqual(kinds.count, 6)
-        XCTAssertEqual(Set(kinds).count, 6)
+        XCTAssertEqual(kinds.count, 12)
+        XCTAssertEqual(Set(kinds).count, 12)
     }
 
     // MARK: - Wide rule (Android Root.kt:302, maxWidth >= 680.dp)

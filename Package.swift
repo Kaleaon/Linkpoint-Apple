@@ -252,7 +252,8 @@ let package = Package(
         .testTarget(
             name: "LinkpointTests",
             dependencies: ["LinkpointCore", "LinkpointTestContracts"],
-            path: "LinkpointTests"
+            path: "LinkpointTests",
+            resources: [.copy("Resources/navigation-taxonomy.v1.json")]
         ),
     ]
 )

@@ -123,28 +123,29 @@ import SwiftUI
 
 // MARK: - Inventory
 
-/// The three More-hub sections — Android `MoreSection`
-/// (`MoreScreens.kt`, R4 hunk 3): AVATAR_CREATION
-/// "Avatar & Creation", WORLD_SOCIAL "World & Social",
-/// VIEWER_SYSTEM "Viewer & System".
+/// The three canonical More-hub sections matching
+/// `navigation-taxonomy.v1.json` (`moreCategories`):
+/// `worldAndAssets` ("World and Assets"),
+/// `socialAndGrid` ("Social and Grid"),
+/// `systemAndAccount` ("System and Account").
 enum MoreSection: String, CaseIterable {
-    case avatarCreation
-    case worldSocial
-    case viewerSystem
+    case worldAndAssets
+    case socialAndGrid
+    case systemAndAccount
 
     var title: String {
         switch self {
-        case .avatarCreation: return "Avatar & Creation"
-        case .worldSocial: return "World & Social"
-        case .viewerSystem: return "Viewer & System"
+        case .worldAndAssets: return "World and Assets"
+        case .socialAndGrid: return "Social and Grid"
+        case .systemAndAccount: return "System and Account"
         }
     }
 
     var titleKey: String {
         switch self {
-        case .avatarCreation: return "more_section_avatar_creation"
-        case .worldSocial: return "more_section_world_social"
-        case .viewerSystem: return "more_section_viewer_system"
+        case .worldAndAssets: return "more_section_world_and_assets"
+        case .socialAndGrid: return "more_section_social_and_grid"
+        case .systemAndAccount: return "more_section_system_and_account"
         }
     }
 
@@ -380,20 +381,29 @@ enum MoreScreen: String, CaseIterable {
         }
     }
 
-    /// Android `section` — nil only for `developerSettings`
-    /// (hidden from the hub).
+    /// Canonical `MoreSection` for every Apple `MoreScreen`, matching
+    /// `navigation-taxonomy.v1.json` (including quick tiles and developer settings).
+    var canonicalSection: MoreSection {
+        switch self {
+        case .inventory, .outfits, .gestures, .assetUpload,
+             .areaSearch, .objects, .parcel, .experiences, .regionEstate:
+            return .worldAndAssets
+        case .groups, .gridSearch, .contacts, .blocked, .calendar, .marketplace:
+            return .socialAndGrid
+        case .controls, .sound, .settings, .diagnostics, .developerSettings:
+            return .systemAndAccount
+        }
+    }
+
+    /// Hub-list `section` — nil for the four quick tiles (rendered in the
+    /// top quick-tile grid) and `developerSettings` (hidden from the hub).
     var section: MoreSection? {
         switch self {
-        case .gestures, .assetUpload, .controls:
-            return .avatarCreation
-        case .areaSearch, .objects, .parcel, .experiences, .regionEstate, .sound,
-             .contacts, .blocked, .calendar, .marketplace:
-            return .worldSocial
-        case .settings, .diagnostics:
-            return .viewerSystem
         case .inventory, .outfits, .groups, .gridSearch,
              .developerSettings:
             return nil
+        default:
+            return canonicalSection
         }
     }
 
@@ -2095,7 +2105,7 @@ private struct AnyShape: Shape {
 /// Android's always-visible pending-outbox row.
 enum MoreHubSectionCollapsePolicy {
     static let defaultCollapsedSections: Set<MoreSection> = [
-        .viewerSystem,
+        .systemAndAccount,
     ]
 
     static func isExpanded(
