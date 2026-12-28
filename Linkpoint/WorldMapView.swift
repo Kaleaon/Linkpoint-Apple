@@ -901,6 +901,28 @@ struct WorldMapView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 8))
+                    // Bevel per-field adoption (c1199):
+                    // the World Map quick-SLurl well
+                    // takes the s2066 text-field bevel
+                    // host (sunken, rimless, enabled
+                    // forwarded -- this field is
+                    // never disabled; only the Go
+                    // button gates on a parsed SLurl),
+                    // following s2138-s2141. The s2063
+                    // gate keeps every non-skeuomorph
+                    // pack on the surfaceContainer
+                    // well above unchanged; the
+                    // overlay is decorative and
+                    // hit-test-transparent, so entry,
+                    // the Go sibling, and the 44 pt
+                    // minimum height are untouched.
+                    // Corner is the pack cornerSmall
+                    // floored at 8 pt, 0 when the
+                    // pack geometry is rectangular.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
             }
             Button(L10n.Shell.WorldMap.go.key) {
                 if let dest = parsedSlurl {

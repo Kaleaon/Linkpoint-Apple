@@ -1634,3 +1634,47 @@ final class SkeuomorphBevelSlurlDestinationS2141Tests:
         XCTAssertEqual(state.drawRim, false)
     }
 }
+
+/// Mirror cycle 1199: bevel per-field adoption at
+/// the World Map quick-SLurl well, sixth field
+/// after s2138-s2141. Pins the corner arms those
+/// tests did not: a fractional cornerSmall just
+/// below the floor resolves to 8 pt, a fractional
+/// cornerSmall just above the floor passes through
+/// unchanged, and an empty layout key resolves a
+/// nil host plan like every non-skeuomorph key.
+final class SkeuomorphBevelWorldMapSlurlC1199Tests:
+    XCTestCase {
+    func testFractionalCornerAroundFloor() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.999),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 8.5),
+            8.5)
+    }
+
+    func testEmptyLayoutKeyResolvesNilPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        XCTAssertNil(
+            SkeuomorphBevelEnabledPolicy.hostPlan(
+                layoutKey: "", state: state,
+                isLight: false, cornerRadiusPt: 8.5))
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 8.5)
+        XCTAssertEqual(plan?.cornerRadiusPt, 8.5)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
