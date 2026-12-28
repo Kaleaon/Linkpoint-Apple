@@ -1855,3 +1855,19 @@ final class ThemedInlineGroupBatchInviteC1174Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2108: GroupInfoHubView
+/// role-editor validation adoption
+/// plan (no bottom action).
+final class ThemedInlineGroupRoleEditorS2108Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

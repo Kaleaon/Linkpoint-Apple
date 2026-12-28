@@ -2164,7 +2164,29 @@ private struct GroupRoleEditorSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let validationMessage {
-                    AccessibleStatusBanner(validationMessage, role: .error)
+                    // ThemedInline adoption
+                    // (s2108): role-editor
+                    // validation .error
+                    // assertive, no override,
+                    // no bottom action;
+                    // incumbent default
+                    // .footnote kept explicit
+                    // (host default
+                    // .subheadline); no banner
+                    // identifier existed.
+                    let roleEditorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: validationMessage,
+                        tone: roleEditorPlan.tone,
+                        announcementOverride:
+                            roleEditorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
 
                 AccessibleLabeledTextField(L10n.Shell.Groups.roleNamePlaceholder.key, text: $draft.name)

@@ -1,0 +1,3 @@
+# Session 2108
+
+CI 55b7b944 ShellCheck queued (standing class). Android c2238d85..676f85e0 ahead19 (themed controls/dialog/HUD chrome, BuildStudio/TextureConsole, strings, tests, ObjectDecoder), no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: GroupInfoHubView role-editor validation migrates via adoptionPlan (.error assertive, no override, no bottom action); incumbent default .footnote kept explicit, no banner identifier existed (1 site remains in file). Census: 47 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
