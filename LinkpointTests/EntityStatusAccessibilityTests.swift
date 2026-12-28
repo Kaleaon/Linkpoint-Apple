@@ -1688,3 +1688,32 @@ final class ThemedInlineGroupNoticeS2102Tests:
         XCTAssertFalse(statusPlan.hasBottomAction)
     }
 }
+
+/// Session 2103 (iOS): GroupChatView
+/// group notice detail status
+/// feedback dynamic bannerRole
+/// adoption plans (no bottom action).
+final class ThemedInlineGroupNoticeDetailS2103Tests:
+    XCTestCase {
+    func testAllRolePlans() {
+        let statusPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(statusPlan.tone, .neutral)
+        XCTAssertEqual(statusPlan.priority, .polite)
+        XCTAssertNil(statusPlan.announcementOverride)
+        let warningPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(warningPlan.tone, .warning)
+        XCTAssertEqual(warningPlan.priority, .assertive)
+        XCTAssertNotNil(warningPlan.announcementOverride)
+        let errorPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(errorPlan.tone, .error)
+        XCTAssertEqual(errorPlan.priority, .assertive)
+        XCTAssertNil(errorPlan.announcementOverride)
+        XCTAssertFalse(errorPlan.hasBottomAction)
+    }
+}

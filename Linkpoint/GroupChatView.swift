@@ -2399,9 +2399,35 @@ struct GroupNoticeCardView: View {
                 }
 
                 if let statusFeedback {
-                    AccessibleStatusBanner(
-                        statusFeedback.message,
-                        role: statusFeedback.tone.bannerRole,
+                    // Session 2103 (iOS):
+                    // ThemedInline adoption,
+                    // group notice detail status
+                    // feedback (last GroupChatView
+                    // census site) via
+                    // adoptionPlan (dynamic
+                    // bannerRole: status neutral
+                    // polite, warning assertive
+                    // override, error assertive,
+                    // no bottom action;
+                    // incumbent .footnote kept
+                    // explicit, host default is
+                    // .subheadline); no
+                    // identifier existed, none
+                    // invented; remind-me and
+                    // notifications-denied
+                    // siblings untouched.
+                    let noticeDetailPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: statusFeedback.tone
+                                .bannerRole,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: statusFeedback.message,
+                        tone: noticeDetailPlan.tone,
+                        announcementOverride:
+                            noticeDetailPlan
+                            .announcementOverride,
                         font: .footnote
                     )
                 }
