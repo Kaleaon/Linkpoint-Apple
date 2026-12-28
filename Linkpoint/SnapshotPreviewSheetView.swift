@@ -1678,7 +1678,29 @@ enum SnapshotTemporaryFileIO {
 
                 if let notice = state.inlineNotice {
                     VStack(alignment: .leading, spacing: 8) {
-                        AccessibleStatusBanner(notice, role: .warning, font: .callout)
+                        // s2129: ThemedInline
+                        // adoption; snapshot
+                        // unavailable notice
+                        // -> .warning assertive,
+                        // override kept, no
+                        // bottom action,
+                        // incumbent .callout
+                        // explicit, identifier
+                        // and fallback buttons
+                        // kept.
+                        let snapshotUnavailablePlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .warning,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: notice,
+                            tone: snapshotUnavailablePlan.tone,
+                            announcementOverride:
+                                snapshotUnavailablePlan
+                                .announcementOverride,
+                            font: .callout
+                        )
                             .accessibilityIdentifier("snapshot_unavailable_notice")
 
                         if state.destination == .profileFeed || state.destination == .postcardEmail {

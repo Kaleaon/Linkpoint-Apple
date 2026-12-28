@@ -2551,3 +2551,25 @@ final class ThemedInlineScriptDebugCopiedS2128Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2129: Snapshot
+/// unavailable notice
+/// adoption plan (.warning
+/// assertive, override kept,
+/// no bottom action;
+/// incumbent .callout
+/// explicit, identifier and
+/// fallback buttons kept).
+final class ThemedInlineSnapshotUnavailableS2129Tests:
+    XCTestCase {
+    func testWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

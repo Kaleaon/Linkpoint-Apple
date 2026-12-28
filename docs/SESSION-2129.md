@@ -1,0 +1,3 @@
+# Session 2129 (iOS)
+
+s2128 42a8f407 verified live head; CI 42a8f407 Detect success x2, Appetize skipped, rest failure (standing class). Android 9d29925d..d726974a ahead9 refactor splits 72-79 + GroupRosterPanel icon fix, no iOS banner contract folded. ThemedInline adoption, one census site: SnapshotPreviewSheetView inline unavailable notice migrates via adoptionPlan (.warning assertive, override kept, no bottom action), incumbent .callout explicit, snapshot_unavailable_notice identifier and fallback local/share buttons kept; 3 sites remain in file. Census: 12 AccessibleStatusBanner sites remain in 3 Linkpoint files (Snapshot 3, VoiceMixer 6, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.
