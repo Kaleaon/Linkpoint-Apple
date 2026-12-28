@@ -1975,3 +1975,21 @@ final class ThemedInlineInventoryRlvaBlockedS2111Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2112: InventoryView
+/// staged-body RLVa-blocked twin
+/// adoption plan (warning, no
+/// bottom action).
+final class ThemedInlineInventoryRlvaStagedS2112Tests:
+    XCTestCase {
+    func testRlvaStagedPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

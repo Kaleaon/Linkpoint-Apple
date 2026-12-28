@@ -1,0 +1,3 @@
+# Session 2112 (iOS)
+
+CI 582e7ada Detect queued (standing class); Android 5351db9e..bd8f0449 ahead1 test-only liveIoTestScope, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: InventoryView staged-body RLVa-blocked twin migrates via adoptionPlan (.warning assertive via explicit override, no bottom action); incumbent default .footnote kept explicit, horizontal padding and rlva_inventory_blocked container identifier kept; 3 notecard sites remain in file. Census: 41 AccessibleStatusBanner sites remain in 11 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

@@ -469,9 +469,30 @@ private struct InventoryPaneView: View {
         Group {
             if let rlvaBlockedNotice {
                 VStack(spacing: 12) {
-                    AccessibleStatusBanner(
-                        rlvaBlockedNotice,
-                        role: .warning
+                    // ThemedInline adoption
+                    // (s2112): staged-body
+                    // RLVa-blocked twin,
+                    // .warning assertive via
+                    // explicit override, no
+                    // bottom action;
+                    // incumbent default
+                    // .footnote kept explicit
+                    // (host default
+                    // .subheadline); padding
+                    // + container identifier
+                    // kept.
+                    let rlvaBlockedStagedPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: rlvaBlockedNotice,
+                        tone: rlvaBlockedStagedPlan.tone,
+                        announcementOverride:
+                            rlvaBlockedStagedPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .padding(.horizontal)
                     Spacer()
