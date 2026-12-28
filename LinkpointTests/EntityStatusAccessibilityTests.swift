@@ -2806,3 +2806,23 @@ final class ThemedInlineVoiceModerationFailureS2136Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// c1193: Voice-moderation
+/// status adoption plan
+/// (.status neutral polite,
+/// no override, no bottom
+/// action; incumbent .callout
+/// explicit, status Section
+/// kept).
+final class ThemedInlineVoiceModerationStatusC1193Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .status)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

@@ -1,0 +1,3 @@
+# Mirror cycle 1193 (iOS)
+
+s2136 2fbaf64b verified live head (waited out its lock; briefed Apple e7454445..53e70d06 superseded); CI 2fbaf64b Detect success x2, Appetize skipped, rest failure (standing class). Android cbd8b31b..50a2ca31 ahead3 (CI KDoc/ktfmt + voice-moderation self-mute ThemedInline parity), no new iOS banner contract folded. Census re-verified live 1/1. ThemedInline adoption, one census site: VoiceModerationView moderation status migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent .callout explicit, status Section kept, no banner identifier existed; last site in file. Census: 0 AccessibleStatusBanner sites remain in Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

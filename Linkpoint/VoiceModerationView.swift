@@ -242,7 +242,30 @@ struct VoiceModerationView: View {
             // action's report — success or failure reason.
             if let status = voiceStore.voiceModerationStatus {
                 Section {
-                    AccessibleStatusBanner(status, role: .status, font: .callout)
+                    // c1193: ThemedInline
+                    // adoption; moderation
+                    // status -> .status
+                    // neutral polite, no
+                    // override, no bottom
+                    // action, incumbent
+                    // .callout explicit,
+                    // status Section kept;
+                    // no banner identifier
+                    // existed. Last census
+                    // site in file.
+                    let voiceModerationStatusPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: status,
+                        tone: voiceModerationStatusPlan.tone,
+                        announcementOverride:
+                            voiceModerationStatusPlan
+                            .announcementOverride,
+                        font: .callout
+                    )
                 }
             }
         }
