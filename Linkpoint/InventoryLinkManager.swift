@@ -493,16 +493,25 @@ enum InventoryLinkScanner {
 
     /// Resolve the description to store on the replacement link: preserves a valid stackable
     /// `@<type_code><layer_index>` ordering token from `existingLink`, otherwise falls back to
-    /// `replacementTarget`'s description.
+    /// `replacementTarget`'s description. Routed through
+    /// `WearableLayerOrderPlanner.resolveLinkDescription` (mirror
+    /// cycle 1195) so replacement links share the planner's
+    /// stackable-slot / valid-token / fallback contract with
+    /// outfit saves: the parsed slot gates stackability, the
+    /// trimmed existing token is the COF description, and no
+    /// desired plan overrides it.
     static func resolveReplacementDescription(
         existingLink: InventoryItemInfo,
         replacementTarget: InventoryItemInfo
     ) -> String {
-        if let parsed = WearableLayerOrderCodec.parse(existingLink.description),
-           parsed.wearableType.allowsMultipleLayers {
-            return existingLink.description.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return replacementTarget.description
+        WearableLayerOrderPlanner.resolveLinkDescription(
+            slot: WearableLayerOrderCodec
+                .parse(existingLink.description)?.wearableType,
+            targetId: replacementTarget.id,
+            desiredDescriptions: [:],
+            cofLinkDescription: existingLink.description
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            fallbackDescription: replacementTarget.description)
     }
 
     /// Build a human-readable breadcrumb path (`Folder / Subfolder`) for `folderId`, omitting the

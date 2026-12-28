@@ -374,6 +374,44 @@ final class InventoryLinkManagerTests: XCTestCase {
         XCTAssertEqual(req2.description, replacementBody.description)
     }
 
+    func testResolveReplacementDescriptionViaPlanner() {
+        // Valid stackable token (whitespace-padded) is preserved
+        // trimmed, exactly as before the planner routing.
+        let padded = makeLink(
+            id: UUID(), parentId: outfitSummerId,
+            targetId: sourceBody.id, name: sourceBody.name,
+            description: "  @1401\n")
+        XCTAssertEqual(
+            InventoryLinkScanner.resolveReplacementDescription(
+                existingLink: padded,
+                replacementTarget: replacementBody),
+            "@1401")
+        // Invalid / non-token descriptions fall back to the
+        // replacement target's own description.
+        for bad in ["", "plain text", "@40", "@99900", "@402x"] {
+            let link = makeLink(
+                id: UUID(), parentId: outfitSummerId,
+                targetId: sourceBody.id, name: sourceBody.name,
+                description: bad)
+            XCTAssertEqual(
+                InventoryLinkScanner
+                    .resolveReplacementDescription(
+                        existingLink: link,
+                        replacementTarget: replacementBody),
+                replacementBody.description, bad)
+        }
+        // Non-stackable slot token never carries over.
+        let physics = makeLink(
+            id: UUID(), parentId: outfitSummerId,
+            targetId: sourceBody.id, name: sourceBody.name,
+            description: "@4600")
+        XCTAssertEqual(
+            InventoryLinkScanner.resolveReplacementDescription(
+                existingLink: physics,
+                replacementTarget: replacementBody),
+            replacementBody.description)
+    }
+
     // MARK: - InventoryLinkManagerCoordinator.replaceLinks
 
     func testReplaceLinksCreatesBeforeDeletingSkipsCofAndLibraryAndPreservesLayerOrder() async {
