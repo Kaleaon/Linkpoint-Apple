@@ -207,6 +207,167 @@ final class InventoryTabsSharingPolicyTests: XCTestCase {
         XCTAssertNil(InventoryPropertiesPolicy.sanitized(
             item: target, update: InventoryItemPropertiesUpdate(salePrice: -1)
         ))
+        XCTAssertNil(InventoryPropertiesPolicy.sanitized(
+            item: target, update: InventoryItemPropertiesUpdate(name: "   ")
+        ))
+        let trimmed = InventoryPropertiesPolicy.sanitized(
+            item: target, update: InventoryItemPropertiesUpdate(name: "  Renamed  ")
+        )
+        XCTAssertEqual(trimmed?.name, "Renamed")
+    }
+
+    func testPropertiesObjectSlamPermFlagsAndEditabilityGuards() {
+        var objectItem = item("Chair", assetType: InventoryActionLogic.assetObject, parent: userFolder,
+                              owner: InventoryPermissions.permAll, base: InventoryPermissions.permAll)
+        objectItem.flags = 0x0000_0001
+        objectItem.nextOwnerMask = InventoryPermissions.permAll
+
+        let permEdit = InventoryItemPropertiesUpdate(
+            nextOwnerMask: InventoryPermissions.permCopy | InventoryPermissions.permTransfer
+        )
+        XCTAssertEqual(
+            InventoryPropertiesPolicy.effectiveFlags(for: objectItem, update: permEdit),
+            0x0000_0001 | InventoryPropertiesPolicy.objectSlamPermFlag
+        )
+
+        let nameOnlyEdit = InventoryItemPropertiesUpdate(name: "New Chair", description: "Wood")
+        XCTAssertNil(InventoryPropertiesPolicy.effectiveFlags(for: objectItem, update: nameOnlyEdit))
+
+        let textureItem = item("Wood", assetType: 0, parent: userFolder,
+                               owner: InventoryPermissions.permAll, base: InventoryPermissions.permAll)
+        XCTAssertNil(InventoryPropertiesPolicy.effectiveFlags(for: textureItem, update: permEdit))
+
+        XCTAssertTrue(InventoryPropertiesPolicy.isEditable(hasActiveSession: true, item: objectItem))
+        XCTAssertFalse(InventoryPropertiesPolicy.isEditable(hasActiveSession: false, item: objectItem))
+
+        let noModItem = item("Locked", assetType: 6, parent: userFolder,
+                             owner: InventoryPermissions.permCopy, base: InventoryPermissions.permAll)
+        XCTAssertFalse(InventoryPropertiesPolicy.isEditable(hasActiveSession: true, item: noModItem))
+
+        let linkItem = item("Link", assetType: 24, parent: userFolder,
+                            owner: InventoryPermissions.permAll, base: InventoryPermissions.permAll)
+        XCTAssertFalse(InventoryPropertiesPolicy.isEditable(hasActiveSession: true, item: linkItem))
+
+        XCTAssertTrue(InventoryPropertiesPolicy.canEditPermissionsAndSale(
+            hasActiveSession: true, hasAisV3: true, item: objectItem
+        ))
+        XCTAssertFalse(InventoryPropertiesPolicy.canEditPermissionsAndSale(
+            hasActiveSession: true, hasAisV3: false, item: objectItem
+        ))
+        XCTAssertTrue(InventoryPropertiesPolicy.canEditNameAndDescription(
+            hasActiveSession: true, hasAisV3: false, hasBaseUpdateFallback: true, item: objectItem
+        ))
+        XCTAssertFalse(InventoryPropertiesPolicy.canEditNameAndDescription(
+            hasActiveSession: true, hasAisV3: false, hasBaseUpdateFallback: false, item: objectItem
+        ))
+    }
+
+    func testLlsdXmlCodecEncodesInventoryItemPropertiesPatch() {
+        var objectItem = item("Lamp & Shade", assetType: InventoryActionLogic.assetObject, parent: userFolder,
+                              owner: InventoryPermissions.permAll, base: InventoryPermissions.permAll)
+        objectItem.nextOwnerMask = InventoryPermissions.permAll
+        objectItem.groupMask = 0
+        objectItem.everyoneMask = 0
+
+        let emptyPatch = LlsdXmlCodec.encodeInventoryItemPropertiesPatch(
+            item: objectItem,
+            update: InventoryItemPropertiesUpdate()
+        )
+        XCTAssertNil(emptyPatch)
+
+        let groupUuid = UUID()
+        let update = InventoryItemPropertiesUpdate(
+            name: "Desk <Lamp> & Shade",
+            description: "Warm \"LED\" light",
+            nextOwnerMask: InventoryPermissions.permCopy,
+            groupMask: InventoryPermissions.permCopy,
+            everyoneMask: 0,
+            saleType: 2,
+            salePrice: 150,
+            groupId: groupUuid,
+            groupOwned: false
+        )
+        let data = LlsdXmlCodec.encodeInventoryItemPropertiesPatch(
+            item: objectItem,
+            update: update
+        )
+        XCTAssertNotNil(data)
+        let xml = String(decoding: data ?? Data(), as: UTF8.self)
+        XCTAssertTrue(xml.contains("<key>name</key><string>Desk &lt;Lamp&gt; &amp; Shade</string>"))
+        XCTAssertTrue(xml.contains("<key>desc</key><string>Warm &quot;LED&quot; light</string>"))
+        XCTAssertTrue(xml.contains("<key>flags</key><integer>\(InventoryPropertiesPolicy.objectSlamPermFlag)</integer>"))
+        XCTAssertTrue(xml.contains("<key>permissions</key><map>"))
+        XCTAssertTrue(xml.contains("<key>next_owner_mask</key><integer>\(Int32(bitPattern: InventoryPermissions.permCopy))</integer>"))
+        XCTAssertTrue(xml.contains("<key>group_mask</key><integer>\(Int32(bitPattern: InventoryPermissions.permCopy))</integer>"))
+        XCTAssertTrue(xml.contains("<key>everyone_mask</key><integer>0</integer>"))
+        XCTAssertTrue(xml.contains("<key>group_id</key><uuid>\(groupUuid.uuidString.lowercased())</uuid>"))
+        XCTAssertTrue(xml.contains("<key>is_owner_group</key><boolean>false</boolean>"))
+        XCTAssertTrue(xml.contains("<key>sale_info</key><map>"))
+        XCTAssertTrue(xml.contains("<key>sale_type</key><integer>2</integer>"))
+        XCTAssertTrue(xml.contains("<key>sale_price</key><integer>150</integer>"))
+    }
+
+    func testActionSheetVisibilityPropertiesRowGatingAndSnapshotUpdate() {
+        let obj = item("Box", assetType: InventoryActionLogic.assetObject, parent: userFolder,
+                       owner: InventoryPermissions.permAll, base: InventoryPermissions.permAll)
+        let link = item("Box Link", assetType: 24, parent: userFolder,
+                        owner: InventoryPermissions.permCopy, base: InventoryPermissions.permAll)
+        let snap = snapshot(items: [userFolder: [obj, link]])
+        let folder = snap.folders[userFolder]!
+
+        let folderCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .folder(folder))
+        let folderVis = InventoryActionSheetVisibility.evaluate(
+            target: .folder(folder),
+            capabilities: folderCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: false,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false,
+            state: snap
+        )
+        XCTAssertFalse(folderVis.showsProperties)
+
+        let itemCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .item(obj))
+        let itemVis = InventoryActionSheetVisibility.evaluate(
+            target: .item(obj),
+            capabilities: itemCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: false,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false,
+            state: snap
+        )
+        XCTAssertTrue(itemVis.showsProperties)
+
+        let linkCaps = InventoryActionLogic.capabilitiesFor(state: snap, target: .item(link))
+        let linkVis = InventoryActionSheetVisibility.evaluate(
+            target: .item(link),
+            capabilities: linkCaps,
+            showsWearableAttachRow: false,
+            supportsPurgeInventoryFolder: false,
+            supportsNotecardEditing: false,
+            supportsBoxUnpacking: false,
+            state: snap
+        )
+        XCTAssertTrue(linkVis.showsProperties)
+
+        let update = InventoryItemPropertiesUpdate(
+            name: "Renamed Box",
+            description: "Updated desc",
+            nextOwnerMask: InventoryPermissions.permCopy,
+            saleType: 2,
+            salePrice: 50
+        )
+        let flags = InventoryPropertiesPolicy.effectiveFlags(for: obj, update: update)
+        let result = snap.applyingItemPropertiesUpdate(itemId: obj.id, update: update, flags: flags)
+        XCTAssertTrue(result.changed)
+        let updated = result.snapshot.findItem(id: obj.id)
+        XCTAssertEqual(updated?.name, "Renamed Box")
+        XCTAssertEqual(updated?.description, "Updated desc")
+        XCTAssertEqual(updated?.nextOwnerMask, InventoryPermissions.permCopy)
+        XCTAssertEqual(updated?.saleType, 2)
+        XCTAssertEqual(updated?.salePrice, 50)
+        XCTAssertEqual(updated?.flags, InventoryPropertiesPolicy.objectSlamPermFlag)
     }
 
     func testCrawlerBoundsAndLifecycle() {

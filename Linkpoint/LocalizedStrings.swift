@@ -272,6 +272,76 @@ public enum LocalizedStrings {
         public static let allKeys: [L10nKey] = [byAssetType, clearSearch, filterPlaceholder, landmarksUnknown, offerReceived, retryFetch, skeletonRebuild, toggleSelection, undoApplied, redoApplied, undoTargetMissing, redoTargetMissing, undoActionRename, undoActionMove, undoActionTrash]
     }
 
+    public enum InventoryProperties {
+        public static let action = L10nKey(rawValue: "inventory.properties.action")
+        public static let actionA11y = L10nKey(rawValue: "inventory.properties.action_a11y")
+        public static let title = L10nKey(rawValue: "inventory.properties.title")
+        public static let copiedUuid = L10nKey(rawValue: "inventory.properties.copied_uuid")
+        public static let sectionDetails = L10nKey(rawValue: "inventory.properties.section_details")
+        public static let sectionPeople = L10nKey(rawValue: "inventory.properties.section_people")
+        public static let sectionPermissions = L10nKey(rawValue: "inventory.properties.section_permissions")
+        public static let sectionSale = L10nKey(rawValue: "inventory.properties.section_sale")
+        public static let sectionIdentifiers = L10nKey(rawValue: "inventory.properties.section_identifiers")
+        public static let name = L10nKey(rawValue: "inventory.properties.name")
+        public static let description = L10nKey(rawValue: "inventory.properties.description")
+        public static let descriptionPlaceholder = L10nKey(rawValue: "inventory.properties.description_placeholder")
+        public static let assetType = L10nKey(rawValue: "inventory.properties.asset_type")
+        public static let location = L10nKey(rawValue: "inventory.properties.location")
+        public static let acquired = L10nKey(rawValue: "inventory.properties.acquired")
+        public static let linkBadge = L10nKey(rawValue: "inventory.properties.link_badge")
+        public static let creator = L10nKey(rawValue: "inventory.properties.creator")
+        public static let owner = L10nKey(rawValue: "inventory.properties.owner")
+        public static let group = L10nKey(rawValue: "inventory.properties.group")
+        public static let groupNone = L10nKey(rawValue: "inventory.properties.group_none")
+        public static let groupOwned = L10nKey(rawValue: "inventory.properties.group_owned")
+        public static let redactedName = L10nKey(rawValue: "inventory.properties.redacted_name")
+        public static let unknownValue = L10nKey(rawValue: "inventory.properties.unknown_value")
+        public static let openProfileA11y = L10nKey(rawValue: "inventory.properties.open_profile_a11y")
+        public static let ownerPermissions = L10nKey(rawValue: "inventory.properties.owner_permissions")
+        public static let basePermissions = L10nKey(rawValue: "inventory.properties.base_permissions")
+        public static let permModify = L10nKey(rawValue: "inventory.properties.perm_modify")
+        public static let permCopy = L10nKey(rawValue: "inventory.properties.perm_copy")
+        public static let permTransfer = L10nKey(rawValue: "inventory.properties.perm_transfer")
+        public static let permNone = L10nKey(rawValue: "inventory.properties.perm_none")
+        public static let shareWithGroup = L10nKey(rawValue: "inventory.properties.share_with_group")
+        public static let allowEveryoneCopy = L10nKey(rawValue: "inventory.properties.allow_everyone_copy")
+        public static let nextOwnerHeading = L10nKey(rawValue: "inventory.properties.next_owner_heading")
+        public static let saleType = L10nKey(rawValue: "inventory.properties.sale_type")
+        public static let saleNotForSale = L10nKey(rawValue: "inventory.properties.sale_not_for_sale")
+        public static let saleOriginal = L10nKey(rawValue: "inventory.properties.sale_original")
+        public static let saleCopy = L10nKey(rawValue: "inventory.properties.sale_copy")
+        public static let saleContents = L10nKey(rawValue: "inventory.properties.sale_contents")
+        public static let salePrice = L10nKey(rawValue: "inventory.properties.sale_price")
+        public static let itemUuid = L10nKey(rawValue: "inventory.properties.item_uuid")
+        public static let assetUuid = L10nKey(rawValue: "inventory.properties.asset_uuid")
+        public static let copyItemUuid = L10nKey(rawValue: "inventory.properties.copy_item_uuid")
+        public static let copyAssetUuid = L10nKey(rawValue: "inventory.properties.copy_asset_uuid")
+        public static let readonlyOffline = L10nKey(rawValue: "inventory.properties.readonly_offline")
+        public static let readonlyLink = L10nKey(rawValue: "inventory.properties.readonly_link")
+        public static let readonlyNoModify = L10nKey(rawValue: "inventory.properties.readonly_no_modify")
+        public static let readonlyNoAis = L10nKey(rawValue: "inventory.properties.readonly_no_ais")
+        public static let readonlyUnsupported = L10nKey(rawValue: "inventory.properties.readonly_unsupported")
+        public static let saveChanges = L10nKey(rawValue: "inventory.properties.save_changes")
+        public static let saving = L10nKey(rawValue: "inventory.properties.saving")
+        public static let savedNotice = L10nKey(rawValue: "inventory.properties.saved_notice")
+        public static let errorInvalid = L10nKey(rawValue: "inventory.properties.error_invalid")
+        public static let errorSaveFailed = L10nKey(rawValue: "inventory.properties.error_save_failed")
+        public static let errorUnsupportedPerms = L10nKey(rawValue: "inventory.properties.error_unsupported_perms")
+        public static let allKeys: [L10nKey] = [
+            action, actionA11y, title, copiedUuid, sectionDetails, sectionPeople,
+            sectionPermissions, sectionSale, sectionIdentifiers, name, description,
+            descriptionPlaceholder, assetType, location, acquired, linkBadge, creator,
+            owner, group, groupNone, groupOwned, redactedName, unknownValue,
+            openProfileA11y, ownerPermissions, basePermissions, permModify, permCopy,
+            permTransfer, permNone, shareWithGroup, allowEveryoneCopy, nextOwnerHeading,
+            saleType, saleNotForSale, saleOriginal, saleCopy, saleContents, salePrice,
+            itemUuid, assetUuid, copyItemUuid, copyAssetUuid, readonlyOffline,
+            readonlyLink, readonlyNoModify, readonlyNoAis, readonlyUnsupported,
+            saveChanges, saving, savedNotice, errorInvalid, errorSaveFailed,
+            errorUnsupportedPerms,
+        ]
+    }
+
     public enum HopItinerary {
         public static let hudCompleted = L10nKey(rawValue: "hop_itinerary.hud_completed")
         public static let hudEmpty = L10nKey(rawValue: "hop_itinerary.hud_empty")
