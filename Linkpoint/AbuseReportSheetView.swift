@@ -262,7 +262,32 @@ struct AbuseReportSheetView: View {
                 bevelCornerSmallPt: theme.layout.cornerSmall
             )
                 .accessibilityIdentifier("abuse_report_object_name_field")
-            AccessibleLabeledTextField(L10n.Shell.AbuseReport.objectUuidOptional.key, text: $draft.objectIdText)
+            // Bevel per-field adoption
+            // (s2160): the abuse report
+            // object UUID well takes the
+            // s2157 AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded -- this
+            // field is never disabled),
+            // host on the field control
+            // inside the min-height frame,
+            // caption label outside the
+            // overlay, per field not to
+            // the form. The s2063 gate
+            // keeps non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // UUID entry modifiers below
+            // untouched.
+            AccessibleLabeledTextField(
+                L10n.Shell.AbuseReport.objectUuidOptional.key,
+                text: $draft.objectIdText,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
+            )
             #if os(iOS)
                 .textInputAutocapitalization(.never)
             #endif
