@@ -563,3 +563,132 @@ final class InventoryLinkManagerTests: XCTestCase {
         XCTAssertEqual(result.errors.map(\.kind), [.partialDelete])
     }
 }
+
+/// c1194: WearableLayerOrderPlanner (appearance layer-order
+/// audit; Android WearableLayerOrderPlanner parity).
+final class WearableLayerOrderPlannerC1194Tests:
+    XCTestCase {
+    private func uuid(_ suffix: String) -> UUID {
+        UUID(
+            uuidString:
+                "40000000-0000-4000-8000-0000000000\(suffix)")!
+    }
+
+    func testPlanFiltersAndOrders() {
+        let plan = WearableLayerOrderPlanner.plan(
+            targetIdsBySlot: [
+                (slot: .shape, targetIds: [uuid("01")]),
+                (slot: .shirt, targetIds: [
+                    WearableLayerOrderPlanner.nullUuid,
+                    uuid("02"), uuid("03"),
+                ]),
+                (slot: .tattoo, targetIds: []),
+                (slot: .physics, targetIds: [uuid("04")]),
+            ])
+        XCTAssertEqual(
+            plan.orderedTargetIdsBySlot.map(\.slot), [.shirt])
+        XCTAssertEqual(
+            plan.orderedTargetIdsBySlot.first?.targetIds,
+            [uuid("02"), uuid("03")])
+        XCTAssertEqual(
+            plan.descriptionsByTargetId[uuid("02")], "@400")
+        XCTAssertEqual(
+            plan.descriptionsByTargetId[uuid("03")], "@401")
+        XCTAssertNil(plan.descriptionsByTargetId[uuid("01")])
+    }
+
+    func testResolveLinkDescriptionPrecedence() {
+        let target = uuid("05")
+        XCTAssertEqual(
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot: .shirt, targetId: target,
+                desiredDescriptions: [target: "@401"],
+                cofLinkDescription: "@400",
+                fallbackDescription: "fallback"),
+            "@401")
+        XCTAssertEqual(
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot: .shirt, targetId: target,
+                desiredDescriptions: [:],
+                cofLinkDescription: "@400",
+                fallbackDescription: "fallback"),
+            "@400")
+        XCTAssertEqual(
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot: .shirt, targetId: target,
+                desiredDescriptions: [:],
+                cofLinkDescription: "@1400",
+                fallbackDescription: "fallback"),
+            "fallback")
+        XCTAssertEqual(
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot: .shape, targetId: target,
+                desiredDescriptions: [target: "@000"],
+                cofLinkDescription: "@000",
+                fallbackDescription: "fallback"),
+            "fallback")
+        XCTAssertEqual(
+            WearableLayerOrderPlanner.resolveLinkDescription(
+                slot: nil, targetId: target,
+                desiredDescriptions: [target: "@400"],
+                fallbackDescription: "fallback"),
+            "fallback")
+    }
+
+    func testPlanReplacementPreservesIndexAndAppends() {
+        let current = [
+            WearableSlotLayers(
+                slot: .shirt,
+                layers: [uuid("06"), uuid("07")]),
+        ]
+        let replaced = WearableLayerOrderPlanner
+            .planReplacement(
+                currentWearables: current, slot: .shirt,
+                newWorn: uuid("08"),
+                replacedItemId: uuid("06"),
+                itemIdOf: { $0 })
+        XCTAssertEqual(
+            replaced.first?.layers, [uuid("08"), uuid("07")])
+        let appended = WearableLayerOrderPlanner
+            .planReplacement(
+                currentWearables: current, slot: .tattoo,
+                newWorn: uuid("09"), replacedItemId: nil,
+                itemIdOf: { $0 })
+        XCTAssertEqual(
+            appended.map(\.slot), [.shirt, .tattoo])
+        XCTAssertEqual(appended.last?.layers, [uuid("09")])
+        let deduped = WearableLayerOrderPlanner
+            .planReplacement(
+                currentWearables: current, slot: .shirt,
+                newWorn: uuid("06"), replacedItemId: nil,
+                itemIdOf: { $0 })
+        XCTAssertEqual(
+            deduped.first?.layers, [uuid("07"), uuid("06")])
+    }
+
+    func testReconcileWithCofSortsStackableOnly() {
+        let worn = [
+            WearableSlotLayers(
+                slot: .tattoo,
+                layers: [uuid("0A"), uuid("0B")]),
+            WearableSlotLayers(
+                slot: .shape, layers: [uuid("0C")]),
+        ]
+        let cof: [(Int, String, UUID)] = [
+            (24, "@1401", uuid("0A")),
+            (24, "@1400", uuid("0B")),
+            (24, "custom", uuid("0B")),
+            (25, "@1400", uuid("0A")),
+        ]
+        let reconciled = WearableLayerOrderPlanner
+            .reconcileWithCof(
+                wornWearables: worn, cofItems: cof,
+                assetTypeOf: { $0.0 },
+                descriptionOf: { $0.1 },
+                resolveTargetId: { $0.2 },
+                itemIdOf: { $0 })
+        XCTAssertEqual(
+            reconciled.first?.layers, [uuid("0B"), uuid("0A")])
+        XCTAssertEqual(reconciled.last?.layers, [uuid("0C")])
+    }
+}

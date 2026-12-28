@@ -1,0 +1,3 @@
+# Mirror cycle 1194 (iOS)
+
+Android 50a2ca31..5df2844a ahead2 (verbatim ScheduleWindowEditor extract + spotless format), no iOS surface. Appearance layer-order audit: iOS had WearableLayerOrderCodec but no planner; added Linkpoint/WearableLayerOrderPlanner.swift translating Android WearableLayerOrderPlanner (plan / resolveLinkDescription / planReplacement / reconcileWithCof) to iOS parameters — ordered slot arrays instead of LinkedHashMap, generic worn/COF entries, null-UUID and link-folder (25) skips, valid-token overwrite rule, stack-index-preserving replacement. XCTest x4 in InventoryLinkManagerTests. Census: 0 AccessibleStatusBanner sites remain. UNVERIFIED-ON-APPLE.
