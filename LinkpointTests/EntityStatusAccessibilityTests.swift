@@ -1823,3 +1823,19 @@ final class ThemedInlineGroupInfoAccountingC1173Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2107: GroupInfoHubView
+/// accounting error adoption plan
+/// (no bottom action, Retry sibling).
+final class ThemedInlineGroupInfoAccountingErrorS2107Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

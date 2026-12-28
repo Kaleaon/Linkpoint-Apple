@@ -1,0 +1,3 @@
+# Session 2107
+
+CI 0c2fabed no check-runs yet; c1173 iOS 561dffaf Detect/ShellCheck queued (standing class). Android 05336ea7..54b783b2 ahead2 (test-scope + Mirror c1173 group contribution error ThemedInline), no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: GroupInfoHubView accounting error migrates via adoptionPlan (.error assertive, no override, no bottom action, Retry sibling + group_info_accounting_retry_button kept); incumbent default .footnote kept explicit, no banner identifier existed (3 sites remain in file). Census: 49 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

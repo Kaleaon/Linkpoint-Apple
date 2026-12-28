@@ -1595,7 +1595,29 @@ struct GroupInfoHubSheet: View {
 
     private func accountingErrorRetryBlock(message: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            AccessibleStatusBanner(message, role: .error)
+            // ThemedInline adoption
+            // (s2107): accounting
+            // error .error assertive,
+            // no override, no bottom
+            // action (Retry stays a
+            // sibling); incumbent
+            // default .footnote kept
+            // explicit (host default
+            // .subheadline); no banner
+            // identifier existed.
+            let accountingErrorPlan =
+                ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: .error,
+                    hasBottomAction: false)
+            ThemedInlineStatusBanner(
+                message: message,
+                tone: accountingErrorPlan.tone,
+                announcementOverride:
+                    accountingErrorPlan
+                    .announcementOverride,
+                font: .footnote
+            )
             Button(L10n.Common.retry.key) {
                 refreshSelectedAccountingSubTab(force: true)
             }
