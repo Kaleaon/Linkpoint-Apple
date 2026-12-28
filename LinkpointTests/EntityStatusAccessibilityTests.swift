@@ -2471,3 +2471,22 @@ final class ThemedInlineResidentProfileEditorS2126Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2127: Resident pick-
+/// editor error adoption
+/// plan (.error assertive, no
+/// bottom action; incumbent
+/// default .footnote explicit,
+/// no banner identifier existed).
+final class ThemedInlineResidentPickEditorS2127Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

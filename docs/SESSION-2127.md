@@ -1,0 +1,3 @@
+# Session 2127 (iOS)
+
+s2126 1e3343d9 verified live head; CI Detect success x2, Swift Lint/SwiftFormat/guardrails/iphoneos/simulator/macOS/visionOS/ShellCheck/CI gate failure, Appetize skipped (standing class). Android 909ffa88..4c561b7b ahead1 test-only liveIo scopes, no new iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: ResidentProfileSheet pick-editor error banner migrates via adoptionPlan (.error assertive, no override, no bottom action), incumbent default .footnote explicit, no banner identifier existed; 1 site remains in file. Census: 16 AccessibleStatusBanner sites remain in 5 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

@@ -1880,7 +1880,29 @@ private struct ResidentProfilePickEditorSheet: View {
         Form {
             if let errorMessage {
                 Section {
-                    AccessibleStatusBanner(errorMessage, role: .error)
+                    // s2127: ThemedInline
+                    // adoption; pick-
+                    // editor error
+                    // -> .error assertive,
+                    // no override, no
+                    // bottom action,
+                    // incumbent default
+                    // .footnote explicit,
+                    // no banner identifier
+                    // existed.
+                    let pickEditorErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: errorMessage,
+                        tone: pickEditorErrorPlan.tone,
+                        announcementOverride:
+                            pickEditorErrorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
             }
 
