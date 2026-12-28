@@ -1,0 +1,3 @@
+# Session 2130 (iOS)
+
+c1189 04633f0b verified live head; CI 04633f0b Detect success x2, Appetize skipped, rest failure (standing class). Android 24cc629e..4556bf96 ahead2 refactor split 83 + MeshUpload CI file-size fix, no iOS banner contract folded. ThemedInline adoption, one census site: SnapshotPreviewSheetView upload-success banner migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent .callout explicit, message and snapshot_upload_success_banner identifier kept; 1 site remains in file. Census: 10 AccessibleStatusBanner sites remain in 3 Linkpoint files (Snapshot 1, VoiceMixer 6, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.

@@ -1769,9 +1769,27 @@ enum SnapshotTemporaryFileIO {
 
             switch state.uploadGate.state {
             case .uploaded(let assetID, let feePaid):
-                AccessibleStatusBanner(
-                    "Uploaded to Photo Album (L$\(feePaid)). Asset: \(assetID)",
-                    role: .status,
+                // s2130: ThemedInline
+                // adoption; snapshot
+                // upload-success banner
+                // -> .status neutral
+                // polite, no override,
+                // no bottom action,
+                // incumbent .callout
+                // explicit, message and
+                // identifier kept.
+                let snapshotUploadSuccessPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message:
+                        "Uploaded to Photo Album (L$\(feePaid)). Asset: \(assetID)",
+                    tone: snapshotUploadSuccessPlan.tone,
+                    announcementOverride:
+                        snapshotUploadSuccessPlan
+                        .announcementOverride,
                     font: .callout
                 )
                 .accessibilityIdentifier("snapshot_upload_success_banner")

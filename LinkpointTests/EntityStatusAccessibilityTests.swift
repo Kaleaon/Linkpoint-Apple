@@ -2594,3 +2594,24 @@ final class ThemedInlineSnapshotSaveSuccessC1189Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2130: Snapshot
+/// upload-success adoption
+/// plan (.status neutral
+/// polite, no override, no
+/// bottom action; incumbent
+/// .callout explicit,
+/// identifier kept).
+final class ThemedInlineSnapshotUploadSuccessS2130Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
