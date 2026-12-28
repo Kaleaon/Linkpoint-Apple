@@ -1752,3 +1752,41 @@ final class SkeuomorphBevelLandmarkSearchC1200Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2143: bevel per-field adoption at
+/// the Places directory search well, ninth
+/// field after s2138-c1200. Pins the
+/// above-floor and non-finite corner arms,
+/// plus the enabled state resolving a
+/// rimless sunken dark plan.
+final class SkeuomorphBevelDirectorySearchS2143Tests:
+    XCTestCase {
+    func testAboveFloorAndNonFiniteCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 16),
+            16)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: .nan),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 16)
+        XCTAssertEqual(plan?.cornerRadiusPt, 16)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
