@@ -369,7 +369,33 @@ struct AbuseReportSheetView: View {
     private var detailsSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                AccessibleLabeledTextField(L10n.Shell.AbuseReport.briefSummaryRequired.key, text: $draft.summary)
+                // Bevel per-field adoption
+                // (s2161): the abuse report
+                // summary well takes the
+                // s2157 AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // clamp onChange, counter
+                // and details editor below
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.AbuseReport.briefSummaryRequired.key,
+                    text: $draft.summary,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .onChange(of: draft.summary) { _, newValue in
                         if newValue.count > AbuseReportValidator.maxSummaryLength {
                             draft.summary = AbuseReportValidator.clamp(
