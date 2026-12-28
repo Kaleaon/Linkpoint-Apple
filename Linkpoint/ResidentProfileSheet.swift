@@ -1317,7 +1317,28 @@ private struct ResidentProfilePickDetailSheet: View {
             if isSelf {
                 Section {
                     if let deleteError {
-                        AccessibleStatusBanner(deleteError, role: .error)
+                        // s2125: ThemedInline
+                        // adoption; pick-detail
+                        // delete error -> .error
+                        // assertive, no override,
+                        // no bottom action,
+                        // incumbent default
+                        // .footnote explicit, no
+                        // banner identifier
+                        // existed.
+                        let pickDeleteErrorPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: deleteError,
+                            tone: pickDeleteErrorPlan.tone,
+                            announcementOverride:
+                                pickDeleteErrorPlan
+                                .announcementOverride,
+                            font: .footnote
+                        )
                     }
 
                     Button {
