@@ -1715,3 +1715,40 @@ final class SkeuomorphBevelPlacesSlurlS2142Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1200: bevel per-field adoption
+/// at the Places landmark search well, eighth
+/// field after s2138-s2142. Pins the below-floor
+/// and rectangular corner arms, plus the enabled
+/// state resolving a rimless sunken light plan.
+final class SkeuomorphBevelLandmarkSearchC1200Tests:
+    XCTestCase {
+    func testBelowFloorAndRectangularCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 4),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: 12),
+            0)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 8)
+        XCTAssertEqual(plan?.cornerRadiusPt, 8)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
