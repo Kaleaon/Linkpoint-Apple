@@ -1540,3 +1540,51 @@ final class SkeuomorphBevelWaypointXS2140Tests:
                 isLight: true, cornerRadiusPt: 8))
     }
 }
+
+/// Mirror cycle 1198: bevel per-field adoption at
+/// the minimap waypoint Y well, fourth field after
+/// s2138-s2140, completing the coordinate pair.
+/// Pins the corner arms those tests did not: a
+/// rectangular pack resolves to 0 pt even with a
+/// large cornerSmall, an above-floor cornerSmall
+/// passes through unchanged, and a light
+/// skeuomorph plan is non-nil rimless.
+final class SkeuomorphBevelWaypointYC1198Tests:
+    XCTestCase {
+    func testRectangularCornerResolvesToZero() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: 16),
+            0)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: 0),
+            0)
+    }
+
+    func testAboveFloorCornerPassesThrough() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 16),
+            16)
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true,
+                cornerRadiusPt:
+                    SkeuomorphBevelEnabledPolicy
+                    .textFieldWellCornerRadiusPt(
+                        isRectangular: false,
+                        cornerSmallPt: 16))
+        XCTAssertEqual(plan?.cornerRadiusPt, 16)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

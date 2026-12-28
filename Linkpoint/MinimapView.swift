@@ -1256,6 +1256,30 @@ struct MinimapView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        // Bevel per-field adoption (c1198):
+                        // the waypoint Y well takes the
+                        // s2066 text-field bevel host
+                        // (sunken, rimless, enabled
+                        // forwarded -- this field is
+                        // never disabled), following
+                        // s2138-s2140 and completing the
+                        // waypoint coordinate pair. The
+                        // s2063 gate keeps every
+                        // non-skeuomorph pack on the
+                        // quaternary well above
+                        // unchanged; the overlay is
+                        // decorative and
+                        // hit-test-transparent, so entry,
+                        // the X sibling, VoiceOver label
+                        // and identifier, and the minimum
+                        // row height are untouched.
+                        // Corner is the pack cornerSmall
+                        // floored at 8 pt, 0 when the
+                        // pack geometry is rectangular.
+                        .textFieldWellBevelHost(
+                            enabled: true,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                         .accessibilityLabel(AppLocalization.string(.mapWaypointCoordYA11y, locale: locale))
                         .accessibilityIdentifier("minimap_waypoint_y_input")
                 }
