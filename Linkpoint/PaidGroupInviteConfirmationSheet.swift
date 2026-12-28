@@ -192,9 +192,27 @@ struct PaidGroupInviteConfirmationSheet: View {
                     .disabled(isBusy)
                     .accessibilityIdentifier("paid_group_invite_refresh_balance")
                 } else if let shortfallAmount {
-                    AccessibleStatusBanner(
-                        "Insufficient balance: you need L$ \(ObjectBuySheetLogic.formatLinden(shortfallAmount)) more to join this group.",
-                        role: .error
+                    // Mirror cycle 1184:
+                    // ThemedInline adoption,
+                    // insufficient-balance site;
+                    // error tone announces
+                    // assertively, no override,
+                    // BuyLinden sibling kept,
+                    // incumbent default
+                    // .footnote explicit,
+                    // identifier kept.
+                    let shortfallPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: "Insufficient balance: you need L$ \(ObjectBuySheetLogic.formatLinden(shortfallAmount)) more to join this group.",
+                        tone: shortfallPlan.tone,
+                        announcementOverride:
+                            shortfallPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("paid_group_invite_insufficient_balance")
                     if let offer = buyLindenOffer {

@@ -2321,3 +2321,22 @@ final class ThemedInlinePaidInviteBalanceS2122Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1184: Paid group
+/// invite insufficient-balance
+/// adoption plan (error, no
+/// bottom action; incumbent
+/// default .footnote explicit,
+/// BuyLinden sibling kept).
+final class ThemedInlinePaidInviteShortfallC1184Tests:
+    XCTestCase {
+    func testPaidInviteShortfallPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
