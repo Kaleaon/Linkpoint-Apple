@@ -4798,8 +4798,30 @@ private struct InventoryNotecardReaderView: View {
                 .accessibilityIdentifier("notecard_reader_copy_status_banner")
             }
             if let copyErrorMessage {
-                AccessibleStatusBanner(copyErrorMessage, role: .error, font: .footnote)
-                    .accessibilityIdentifier("notecard_reader_copy_error_banner")
+                // ThemedInline adoption
+                // (s2113): notecard
+                // copy-error, .error
+                // assertive via
+                // adoptionPlan, no bottom
+                // action; incumbent
+                // .footnote explicit
+                // (host default
+                // .subheadline);
+                // identifier kept.
+                let notecardCopyErrorPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: copyErrorMessage,
+                    tone: notecardCopyErrorPlan.tone,
+                    announcementOverride:
+                        notecardCopyErrorPlan
+                        .announcementOverride,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("notecard_reader_copy_error_banner")
             }
 
             if embeddedItems.isEmpty,

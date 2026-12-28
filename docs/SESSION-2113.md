@@ -1,0 +1,3 @@
+# Session 2113 (iOS)
+
+Apple 91a5d3ef (c1177 notecard copy-status) CI Detect/ShellCheck queued (standing class); Android bd8f0449..b7e2a597 ahead2 (test-only liveIoTestScope + Mirror c1177 Android role-editor ThemedInline), no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: InventoryView notecard copy-error migrates via adoptionPlan (.error assertive, no override, no bottom action); incumbent .footnote explicit, notecard_reader_copy_error_banner kept; load-error site remains in file. Census: 39 AccessibleStatusBanner sites remain in 11 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
