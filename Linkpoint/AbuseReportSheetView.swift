@@ -301,7 +301,32 @@ struct AbuseReportSheetView: View {
 
     private var locationSection: some View {
         Section {
-            AccessibleLabeledTextField(L10n.Shell.AbuseReport.regionName.key, text: $draft.regionName)
+            // Bevel per-field adoption
+            // (c1211): the abuse report
+            // region well takes the
+            // s2157 AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded -- this
+            // field is never disabled),
+            // host on the field control
+            // inside the min-height frame,
+            // caption label outside the
+            // overlay, per field not to
+            // the form. The s2063 gate
+            // keeps non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // coordinate siblings below
+            // untouched.
+            AccessibleLabeledTextField(
+                L10n.Shell.AbuseReport.regionName.key,
+                text: $draft.regionName,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
+            )
                 .accessibilityIdentifier("abuse_report_region_field")
             HStack(spacing: 12) {
                 coordinateField(label: "X", text: $xText, id: "abuse_report_coord_x")
