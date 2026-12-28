@@ -1208,9 +1208,27 @@ struct GroupInfoHubSheet: View {
                 .linkpointHeading(.h2)
 
             if landQuota.isOverLimit {
-                AccessibleStatusBanner(
-                    "\(L10n.Shell.Groups.overLimitWarning.localized(in: locale)) (-\(landQuota.overLimitDeficit) m²)",
-                    role: .error
+                // ThemedInline adoption
+                // (s2105): land over-limit
+                // .error assertive, no
+                // override, no bottom
+                // action; incumbent
+                // default .footnote
+                // kept explicit (host
+                // default .subheadline);
+                // identifier kept.
+                let overLimitPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: "\(L10n.Shell.Groups.overLimitWarning.localized(in: locale)) (-\(landQuota.overLimitDeficit) m²)",
+                    tone: overLimitPlan.tone,
+                    announcementOverride:
+                        overLimitPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .accessibilityIdentifier("group_info_land_over_limit_banner")
             }

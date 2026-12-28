@@ -1775,3 +1775,19 @@ final class ThemedInlineGroupInfoLandErrorC1172Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2105: GroupInfoHubView
+/// land over-limit adoption plan
+/// (no bottom action).
+final class ThemedInlineGroupInfoLandOverLimitS2105Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
