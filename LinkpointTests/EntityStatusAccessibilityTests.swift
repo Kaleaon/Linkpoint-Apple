@@ -2544,7 +2544,8 @@ final class ThemedInlineScriptDebugCopiedS2128Tests:
         let plan = ThemedInlineStatusBannerPolicy
             .adoptionPlan(
                 for: .status, hasBottomAction: false)
-        XCTAssertEqual(plan.tone, .status)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
         XCTAssertEqual(plan.priority, .polite)
         XCTAssertNil(plan.announcementOverride)
         XCTAssertFalse(plan.hasBottomAction)
