@@ -1625,6 +1625,41 @@ struct MoreHubView: View {
                 .foregroundStyle(theme.scheme.onSurface.color)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("more_hub_search_field")
+                // Bevel per-field adoption
+                // (s2152): the More hub
+                // search well in
+                // MoreHubView
+                // (more_hub_search_field)
+                // takes the s2066
+                // text-field bevel host
+                // (sunken, rimless,
+                // enabled forwarded --
+                // this field is never
+                // disabled), following
+                // s2138-s2151 and
+                // c1201-c1207. Applied on
+                // the field itself so the
+                // overlay matches the
+                // well, with the
+                // magnifier and clear
+                // siblings outside it.
+                // The s2063 gate keeps
+                // every non-skeuomorph
+                // pack on the existing
+                // well unchanged; the
+                // overlay is decorative
+                // and hit-test-transparent,
+                // so entry, filtering,
+                // and the 44 pt touch
+                // target are untouched.
+                // Corner is the pack
+                // cornerSmall floored at
+                // 8 pt, 0 when the pack
+                // geometry is rectangular.
+                .textFieldWellBevelHost(
+                    enabled: true,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
             if !searchQuery.isEmpty {
                 Button {
                     searchQuery = ""
