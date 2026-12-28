@@ -2358,3 +2358,31 @@ final class ThemedInlinePaidInviteSubmissionS2123Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2124: Resident profile
+/// action-feedback dynamic
+/// error/status adoption plans
+/// (no bottom action; incumbent
+/// default .footnote explicit,
+/// touch-target frame kept).
+final class ThemedInlineResidentFeedbackS2124Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

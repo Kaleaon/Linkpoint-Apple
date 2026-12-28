@@ -169,9 +169,31 @@ struct ResidentProfileSheet: View {
                     reduceMotion: reduceMotion
                 )
                 Section {
-                    AccessibleStatusBanner(
-                        resolvedBanner,
-                        role: plan.kind == .error ? .error : .status
+                    // Session 2124: ThemedInline
+                    // adoption, first census
+                    // site in file; dynamic
+                    // error/status -> error
+                    // assertive / neutral
+                    // polite, no override, no
+                    // bottom action, touch
+                    // target frame kept,
+                    // incumbent default
+                    // .footnote explicit, no
+                    // banner identifier
+                    // existed.
+                    let feedbackBannerPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: plan.kind == .error
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: resolvedBanner,
+                        tone: feedbackBannerPlan.tone,
+                        announcementOverride:
+                            feedbackBannerPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .frame(minHeight: plan.minimumTouchTargetPoints)
                 }
