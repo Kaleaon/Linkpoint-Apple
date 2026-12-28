@@ -2340,3 +2340,21 @@ final class ThemedInlinePaidInviteShortfallC1184Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2123: Paid group invite
+/// submission-error adoption plan
+/// (error, no bottom action;
+/// incumbent default .footnote
+/// explicit, action row kept).
+final class ThemedInlinePaidInviteSubmissionS2123Tests:
+    XCTestCase {
+    func testPaidInviteSubmissionPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

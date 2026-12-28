@@ -247,8 +247,28 @@ struct PaidGroupInviteConfirmationSheet: View {
                 )
 
                 if let submissionError {
-                    AccessibleStatusBanner(submissionError, role: .error)
-                        .accessibilityIdentifier("paid_group_invite_error")
+                    // Session 2123: ThemedInline
+                    // adoption, last census site
+                    // in file; error tone
+                    // announces assertively, no
+                    // override, action row
+                    // sibling kept, incumbent
+                    // default .footnote explicit,
+                    // identifier kept.
+                    let submissionPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: submissionError,
+                        tone: submissionPlan.tone,
+                        announcementOverride:
+                            submissionPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("paid_group_invite_error")
                 }
 
                 HStack(spacing: 12) {
