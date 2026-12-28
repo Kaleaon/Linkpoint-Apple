@@ -973,12 +973,36 @@ struct ResidentProfileSheet: View {
                     .accessibilityIdentifier("resident_profile_notes_status_banner")
                 }
 
+                // Bevel per-field adoption
+                // (s2162): the resident
+                // profile notes well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // line limit, save action
+                // and status banner above
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Profile.notes.localized(in: locale),
                     text: $notesDraft,
                     prompt: "Add private reminders about this resident",
                     axis: .vertical,
-                    accessibilityIdentifier: "resident_profile_notes_field"
+                    accessibilityIdentifier: "resident_profile_notes_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 8)
 
