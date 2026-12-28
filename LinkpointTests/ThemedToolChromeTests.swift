@@ -2212,3 +2212,41 @@ final class SkeuomorphBevelMuteBlacklistSearchC1206Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2149: bevel per-field adoption at
+/// the experiences search well, twenty-first
+/// field after s2138-s2148 and c1201-c1206.
+/// Pins the fractional above-floor and
+/// below-floor corner arms, plus the enabled
+/// state resolving a rimless sunken dark plan.
+final class SkeuomorphBevelExperiencesSearchS2149Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 19.5),
+            19.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 4.5),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 18)
+        XCTAssertEqual(plan?.cornerRadiusPt, 18)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

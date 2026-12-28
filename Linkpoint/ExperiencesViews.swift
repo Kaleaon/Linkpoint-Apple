@@ -133,6 +133,41 @@ struct ExperiencesHubView: View {
                             text: $searchQuery,
                             accessibilityIdentifier: "experiences_search_field"
                         )
+                        // Bevel per-field adoption
+                        // (s2149): the experiences
+                        // search well takes the
+                        // s2066 text-field bevel
+                        // host (sunken, rimless,
+                        // enabled forwarded --
+                        // this field is never
+                        // disabled; only the
+                        // Search button gates on
+                        // capability and a
+                        // non-empty query),
+                        // following s2138-s2148
+                        // and c1201-c1206.
+                        // Applied on the field
+                        // itself so the overlay
+                        // matches the well, with
+                        // the Search button
+                        // outside it. The s2063
+                        // gate keeps every
+                        // non-skeuomorph pack on
+                        // the existing well
+                        // unchanged; the overlay
+                        // is decorative and
+                        // hit-test-transparent, so
+                        // entry, search, and the
+                        // touch target are
+                        // untouched. Corner is
+                        // the pack cornerSmall
+                        // floored at 8 pt, 0 when
+                        // the pack geometry is
+                        // rectangular.
+                        .textFieldWellBevelHost(
+                            enabled: true,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                         Button {
                             Task { await experienceStore.search(query: searchQuery) }
                         } label: {
