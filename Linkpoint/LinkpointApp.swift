@@ -290,6 +290,10 @@ struct LinkpointApp: App {
                     }(),
                     regionName: bridge.teleportStore
                         .minimapSnapshot?.regionName,
+                    currentParcel: bridge.teleportStore
+                        .currentParcel,
+                    selfPosition: bridge.teleportStore
+                        .minimapSnapshot?.selfPosition,
                     balanceLinden: bridge
                         .commerceInventoryStore
                         .lindenBalance,

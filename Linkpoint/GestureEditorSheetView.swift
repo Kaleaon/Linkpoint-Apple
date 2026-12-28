@@ -121,6 +121,80 @@ struct GestureEditorSheetView: View {
             && commerceInventoryStore.hasUpdateGestureCapability
     }
 
+    private var shortcutModifierBinding: Binding<Int> {
+        Binding(
+            get: { document.mask },
+            set: { newValue in
+                guard newValue != document.mask else { return }
+                document.mask = newValue
+                hasUnsavedChanges = true
+            }
+        )
+    }
+
+    private var shortcutKeyBinding: Binding<Int> {
+        Binding(
+            get: { document.key },
+            set: { newValue in
+                guard newValue != document.key else { return }
+                document.key = newValue
+                if newValue == GestureShortcutKey.none.rawValue {
+                    document.mask = GestureShortcutModifier.none.rawValue
+                }
+                hasUnsavedChanges = true
+            }
+        )
+    }
+
+    private var legacyModifierLabel: String? {
+        guard GestureShortcutModifier(rawValue: document.mask) == nil else {
+            return nil
+        }
+        return GestureShortcutFormatter.modifierDisplayLabel(mask: document.mask)
+            ?? String(document.mask)
+    }
+
+    private var legacyKeyLabel: String? {
+        guard GestureShortcutKey(rawValue: document.key) == nil else {
+            return nil
+        }
+        return GestureShortcutFormatter.keyDisplayLabel(key: document.key)
+            ?? String(document.key)
+    }
+
+    private var isReservedShortcutSelected: Bool {
+        GestureShortcutConflictDetector.isReservedShortcut(
+            key: document.key,
+            mask: document.mask
+        )
+    }
+
+    private var shortcutConflictWarningMessage: String? {
+        guard let shortcutLabel = document.shortcutDisplayLabel else {
+            return nil
+        }
+        let conflictingIds = GestureShortcutConflictDetector.conflictingActiveGestureIds(
+            key: document.key,
+            mask: document.mask,
+            excludingItemId: item.id,
+            activeGestureIds: commerceInventoryStore.activeGestureIds,
+            metadataByItemId: commerceInventoryStore.gestureMetadataByItemId
+        )
+        guard !conflictingIds.isEmpty else {
+            return nil
+        }
+        let names = conflictingIds
+            .compactMap { commerceInventoryStore.inventoryItemForGesture(id: $0)?.name }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let conflictList = names.isEmpty
+            ? String(conflictingIds.count)
+            : names.joined(separator: ", ")
+        return L10n.Shell.Gestures.editorShortcutConflictWarning.formatted(
+            in: locale,
+            ["v1": shortcutLabel, "v2": conflictList]
+        )
+    }
+
     var body: some View {
         List {
             if let rlvaBlockedNotice {
@@ -351,13 +425,74 @@ struct GestureEditorSheetView: View {
                 isOn: isActiveBinding
             )
 
-            if let shortcut = document.shortcutDisplayLabel {
-                HStack {
-                    Text(L10n.Shell.Gestures.editorShortcutLabel.key)
-                        .linkpointFont(.body)
-                    Spacer()
+            HStack {
+                Text(L10n.Shell.Gestures.editorShortcutLabel.key)
+                    .linkpointFont(.body)
+                Spacer()
+                if let shortcut = document.shortcutDisplayLabel {
                     AccessibleStatusBadge(label: shortcut, tone: .neutral, showsIcon: false)
                 }
+                Button(L10n.Shell.Gestures.editorShortcutClear.key) {
+                    clearShortcut()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!item.canOwnerModify || (document.key == 0 && document.mask == 0))
+                .linkpointTouchTarget()
+            }
+
+            Picker(
+                L10n.Shell.Gestures.editorShortcutModifierLabel.key,
+                selection: shortcutModifierBinding
+            ) {
+                ForEach(GestureShortcutModifier.allCases) { modifier in
+                    if let label = modifier.displayName {
+                        Text(label)
+                            .tag(modifier.rawValue)
+                    } else {
+                        Text(L10n.Shell.Gestures.editorShortcutNone.key)
+                            .tag(modifier.rawValue)
+                    }
+                }
+                if let legacyModifierLabel {
+                    Text(legacyModifierLabel)
+                        .tag(document.mask)
+                }
+            }
+            .disabled(!item.canOwnerModify)
+
+            Picker(
+                L10n.Shell.Gestures.editorShortcutKeyLabel.key,
+                selection: shortcutKeyBinding
+            ) {
+                ForEach(GestureShortcutKey.allCases) { key in
+                    if let label = key.displayName {
+                        Text(label)
+                            .tag(key.rawValue)
+                    } else {
+                        Text(L10n.Shell.Gestures.editorShortcutNone.key)
+                            .tag(key.rawValue)
+                    }
+                }
+                if let legacyKeyLabel {
+                    Text(legacyKeyLabel)
+                        .tag(document.key)
+                }
+            }
+            .disabled(!item.canOwnerModify)
+
+            if isReservedShortcutSelected {
+                AccessibleStatusBanner(
+                    L10n.Shell.Gestures.editorShortcutReservedWarning.localized(in: locale),
+                    role: .warning
+                )
+            }
+
+            if let shortcutConflictWarningMessage {
+                AccessibleStatusBanner(
+                    shortcutConflictWarningMessage,
+                    role: .warning
+                )
             }
         } header: {
             Text(L10n.Shell.Gestures.editorDetailsSection.key)
@@ -619,6 +754,14 @@ struct GestureEditorSheetView: View {
         case .chat: return .neutral
         case .wait: return .warning
         }
+    }
+
+    private func clearShortcut() {
+        guard item.canOwnerModify else { return }
+        guard document.key != 0 || document.mask != 0 else { return }
+        document.key = GestureShortcutKey.none.rawValue
+        document.mask = GestureShortcutModifier.none.rawValue
+        hasUnsavedChanges = true
     }
 
     private func appendStep(_ kind: GestureStepKind) {
