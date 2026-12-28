@@ -1033,6 +1033,9 @@
 		E7E1B2C300001001 /* RegionEstatePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300001002 /* RegionEstatePolicy.swift */; };
 		E7E1B2C300001003 /* RegionEstateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300001004 /* RegionEstateView.swift */; };
 		E7E1B2C300001005 /* RegionEstateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7E1B2C300001006 /* RegionEstateTests.swift */; };
+		F7A1B2C300001001 /* PathfindingCapabilityGateway.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C300001002 /* PathfindingCapabilityGateway.swift */; };
+		F7A1B2C300001003 /* PathfindingHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C300001004 /* PathfindingHubView.swift */; };
+		F7A1B2C300001005 /* PathfindingCapabilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C300001006 /* PathfindingCapabilityTests.swift */; };
 		A1B2C3D4E5F6FA10 /* ParcelVideoPlayerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA11 /* ParcelVideoPlayerSheetView.swift */; };
 		A1B2C3D4E5F6FA12 /* ParcelVideoPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6FA13 /* ParcelVideoPolicy.swift */; };
 		A1B2C3D4E5F6F400 /* WorldToolsBridgeModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */; };
@@ -2188,6 +2191,9 @@
 		E7E1B2C300001002 /* RegionEstatePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionEstatePolicy.swift; sourceTree = "<group>"; };
 		E7E1B2C300001004 /* RegionEstateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionEstateView.swift; sourceTree = "<group>"; };
 		E7E1B2C300001006 /* RegionEstateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionEstateTests.swift; sourceTree = "<group>"; };
+		F7A1B2C300001002 /* PathfindingCapabilityGateway.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathfindingCapabilityGateway.swift; sourceTree = "<group>"; };
+		F7A1B2C300001004 /* PathfindingHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathfindingHubView.swift; sourceTree = "<group>"; };
+		F7A1B2C300001006 /* PathfindingCapabilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathfindingCapabilityTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA11 /* ParcelVideoPlayerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelVideoPlayerSheetView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6FA13 /* ParcelVideoPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParcelVideoPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorldToolsBridgeModels.swift; sourceTree = "<group>"; };
@@ -2947,6 +2953,8 @@
 				A1B2C3D4E5F6F21D /* ParcelInfoView.swift */,
 				E7E1B2C300001002 /* RegionEstatePolicy.swift */,
 				E7E1B2C300001004 /* RegionEstateView.swift */,
+				F7A1B2C300001002 /* PathfindingCapabilityGateway.swift */,
+				F7A1B2C300001004 /* PathfindingHubView.swift */,
 				A1B2C3D4E5F6FA11 /* ParcelVideoPlayerSheetView.swift */,
 				A1B2C3D4E5F6FA13 /* ParcelVideoPolicy.swift */,
 				A1B2C3D4E5F6F401 /* WorldToolsBridgeModels.swift */,
@@ -3437,6 +3445,7 @@
 				C7A1B20000000008 /* ParcelAudioAndLiveGatewaysTests.swift */,
 				E7E1B2C300000004 /* ExtEnvironmentAndParcelAdminTests.swift */,
 				E7E1B2C300001006 /* RegionEstateTests.swift */,
+				F7A1B2C300001006 /* PathfindingCapabilityTests.swift */,
 				A1B2C3D4E5F60546 /* FilamentMetalHostIntegrationTests.swift */,
 				F1810000000000000000000B /* FilamentBridgeAndPipelineTests.swift */,
 				C0D1A6000000000000000001 /* CountBasedDiagnosticsAndFrameBufferTests.swift */,
@@ -4190,6 +4199,8 @@
 				A1B2C3D4E5F6F21C /* ParcelInfoView.swift in Sources */,
 				E7E1B2C300001001 /* RegionEstatePolicy.swift in Sources */,
 				E7E1B2C300001003 /* RegionEstateView.swift in Sources */,
+				F7A1B2C300001001 /* PathfindingCapabilityGateway.swift in Sources */,
+				F7A1B2C300001003 /* PathfindingHubView.swift in Sources */,
 				A1B2C3D4E5F6FA10 /* ParcelVideoPlayerSheetView.swift in Sources */,
 				A1B2C3D4E5F6FA12 /* ParcelVideoPolicy.swift in Sources */,
 				A1B2C3D4E5F6F400 /* WorldToolsBridgeModels.swift in Sources */,
@@ -4665,6 +4676,7 @@
 				C7A1B20000000007 /* ParcelAudioAndLiveGatewaysTests.swift in Sources */,
 				E7E1B2C300000003 /* ExtEnvironmentAndParcelAdminTests.swift in Sources */,
 				E7E1B2C300001005 /* RegionEstateTests.swift in Sources */,
+				F7A1B2C300001005 /* PathfindingCapabilityTests.swift in Sources */,
 				A1B2C3D4E5F60547 /* FilamentMetalHostIntegrationTests.swift in Sources */,
 				F1810000000000000000000C /* FilamentBridgeAndPipelineTests.swift in Sources */,
 				C0D1A6000000000000000002 /* CountBasedDiagnosticsAndFrameBufferTests.swift in Sources */,

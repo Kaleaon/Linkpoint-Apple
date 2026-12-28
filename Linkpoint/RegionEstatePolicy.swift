@@ -41,6 +41,7 @@ public enum RegionEstateAction: String, CaseIterable, Equatable, Sendable {
     case returnTopObject
     case returnTopObjectsByOwner
     case refreshCovenant
+    case rebakeNavMesh
 }
 
 /// Authority inputs sourced directly from `TeleportStore`'s existing region
@@ -104,7 +105,8 @@ public struct RegionEstateAuthorityContext: Equatable, Sendable {
              .manageBannedResidents,
              .queryTopObjects,
              .returnTopObject,
-             .returnTopObjectsByOwner:
+             .returnTopObjectsByOwner,
+             .rebakeNavMesh:
             return canAdministerRegion
         }
     }
@@ -351,6 +353,7 @@ public enum RegionEstateDestructiveAction: Equatable, Identifiable, Sendable {
     case kickAllResidents
     case returnSelectedObject(entry: TopObjectEntry)
     case returnAllByOwner(ownerName: String, ownerId: UUID?, taskIds: [UUID])
+    case rebakeNavMesh
 
     public var id: String {
         switch self {
@@ -368,6 +371,8 @@ public enum RegionEstateDestructiveAction: Equatable, Identifiable, Sendable {
             return "return_object_\(entry.taskId.uuidString)"
         case .returnAllByOwner(let ownerName, _, _):
             return "return_owner_\(ownerName)"
+        case .rebakeNavMesh:
+            return "rebake_navmesh"
         }
     }
 }
@@ -411,7 +416,8 @@ public enum RegionEstatePolicy {
              .kickResident,
              .kickAllResidents,
              .returnTopObject,
-             .returnTopObjectsByOwner:
+             .returnTopObjectsByOwner,
+             .rebakeNavMesh:
             return true
         case .toggleDisableCollisions,
              .cancelRestart,

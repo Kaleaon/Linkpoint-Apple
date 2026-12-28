@@ -60,6 +60,7 @@ enum SessionToolSheet: String, Identifiable, Equatable, Hashable {
     case parcelInfo
     case experiences
     case regionEstate
+    case pathfinding
     case objects
     case areaSearch
     case blocked

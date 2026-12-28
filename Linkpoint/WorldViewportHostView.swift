@@ -588,6 +588,7 @@ final class WorldViewportHostController {
         cockpit.scriptDebugAvailable = true
         cockpit.visualLensAvailable = true
         cockpit.soundExplorerAvailable = true
+        cockpit.pathfindingAvailable = true
         cockpit.mcpAgentAvailable = true
         cockpit.rlvaEnabled = commerceStore.rlvaRestrictions.enabled
         cockpit.rlvaRestrictionCount = WorldViewportActionCoordinator
@@ -1301,6 +1302,7 @@ struct WorldViewportHostView: View {
     @State private var showingOutfitLookbookSheet = false
     @State private var showingAvatarHealthSheet = false
     @State private var showingSoundExplorerSheet = false
+    @State private var showingPathfindingSheet = false
     @State private var showingMcpControlCenterSheet = false
     @State private var buildStudioTarget: BuildStudioTarget?
     /// s1825: wizard closures cached per sheet
@@ -2245,6 +2247,10 @@ struct WorldViewportHostView: View {
             }
             .sheet(isPresented: $showingSoundExplorerSheet) {
                 SoundExplorerView()
+                    .linkpointScreenSurface()
+            }
+            .sheet(isPresented: $showingPathfindingSheet) {
+                PathfindingHubView()
                     .linkpointScreenSurface()
             }
             .sheet(isPresented: $showingPoseStandSheet) {
@@ -4456,6 +4462,8 @@ struct WorldViewportHostView: View {
             controller.cockpit.activeTool = .scriptDebug
         case .presentSoundExplorerSheet:
             showingSoundExplorerSheet = true
+        case .presentPathfindingSheet:
+            showingPathfindingSheet = true
         case .presentMcpControlCenter:
             showingMcpControlCenterSheet = true
         case .triggerMcpKillSwitch:

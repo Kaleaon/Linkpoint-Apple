@@ -47,6 +47,7 @@ final class SessionBridge {
     let commerceInventoryStore: CommerceInventoryStore
     let renderingSettingsStore: RenderingSettingsStore
     let experienceStore = ExperienceCacheStore()
+    let pathfindingStore = PathfindingStore()
     let eventReminderStore = EventReminderStore()
     let eventReminderNotificationCoordinator = EventReminderNotificationCoordinator()
     let mcpBridgeCoordinator = McpBridgeCoordinator()
@@ -1363,6 +1364,24 @@ final class SessionBridge {
                 )
             )
             self.experienceStore.applyCapabilities(
+                caps,
+                policy: policy,
+                hasSession: self.lifecycleStore.activeShellSession != nil || self.session != nil
+            )
+            self.pathfindingStore.configureGateway(
+                LivePathfindingCapabilityGateway(
+                    capabilitiesProvider: { [weak self] in
+                        self?.lifecycleStore.sessionCapabilities ?? [:]
+                    },
+                    endpointPolicyProvider: { [weak self] in
+                        self?.lifecycleStore.endpointSecurityPolicy ?? .publicOnly
+                    },
+                    onCapabilityGone: { [weak self] key, goneUrl in
+                        self?.lifecycleStore.forgetGoneCapability(key, matching: goneUrl)
+                    }
+                )
+            )
+            self.pathfindingStore.applyCapabilities(
                 caps,
                 policy: policy,
                 hasSession: self.lifecycleStore.activeShellSession != nil || self.session != nil
@@ -6188,6 +6207,7 @@ final class SessionBridge {
         commerceInventoryStore.resetForLogout()
         renderingSettingsStore.resetForLogout()
         experienceStore.resetForSessionChange()
+        pathfindingStore.resetForSessionChange()
         lifecycleStore.resetForLogout()
         scriptDebugStore.resetForDisconnect()
         chatIntelligenceController.resetSessionState()

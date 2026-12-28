@@ -1008,6 +1008,30 @@ final class SessionLifecycleStore {
         return experienceCapabilities[key] != nil ? .available : .unavailable
     }
 
+    /// Registered Second Life Pathfinding capability names validated through
+    /// `EndpointSecurityPolicy.filterCapabilityUrls`.
+    static let pathfindingCapabilityKeys: [String] = PathfindingCapabilityKey.allKeys
+
+    /// Validated Pathfinding capability URLs currently advertised by the region.
+    var pathfindingCapabilities: [String: String] {
+        PathfindingLlsdCodec.filteredPathfindingCapabilities(
+            from: sessionCapabilities,
+            policy: endpointSecurityPolicy
+        )
+    }
+
+    /// Honest availability state for Pathfinding capabilities on the current session.
+    var pathfindingCapabilityAvailability: CapabilityAvailability {
+        guard activeShellSession != nil else { return .unavailable }
+        return pathfindingCapabilities.isEmpty ? .unavailable : .available
+    }
+
+    /// Honest availability state for a specific Pathfinding capability key.
+    func pathfindingCapabilityAvailability(for key: String) -> CapabilityAvailability {
+        guard activeShellSession != nil else { return .unavailable }
+        return pathfindingCapabilities[key] != nil ? .available : .unavailable
+    }
+
     /// s1758/c913: live GridCapabilityProfile (s1753)
     /// derived from state this store holds -- grid key,
     /// custom login URL, endpoint-filtered session

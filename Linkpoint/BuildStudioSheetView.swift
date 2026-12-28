@@ -356,6 +356,8 @@ struct BuildStudioSheetView: View {
     @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(PathfindingStore.self) private var pathfindingStore
+    @State private var selectedPathfindingUseType: PathfindingLinksetUseType = .walkable
 
     let target: BuildStudioTarget
     var onApplyLegacyTexture: ((_ localId: Int64, _ faceIndex: Int, _ textureEntry: TextureEntry) -> Bool)?
@@ -3115,6 +3117,69 @@ struct BuildStudioSheetView: View {
                 .frame(minHeight: minTouchTarget)
                 .disabled(!canEdit)
                 .accessibilityIdentifier("build_features_physical_material")
+
+                Divider()
+
+                // Pathfinding Attribute
+                Text(L10n.Shell.Pathfinding.buildStudioTitle.key)
+                    .linkpointFont(.headline)
+                    .linkpointHeading(.h2)
+
+                if pathfindingStore.hasObjectPropertiesCapability, let objectId = target.objectId {
+                    Picker(L10n.Shell.Pathfinding.useTypeLabel.key, selection: $selectedPathfindingUseType) {
+                        ForEach(PathfindingLinksetUseType.allCases) { useType in
+                            Text(useType.displayLabel).tag(useType)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(minHeight: minTouchTarget)
+                    .disabled(!canEdit || pathfindingStore.isUpdating)
+                    .accessibilityIdentifier("build_features_pathfinding_use_type")
+
+                    Button {
+                        Task {
+                            let ok = await pathfindingStore.updateSingleLinkset(
+                                objectId: objectId,
+                                useType: selectedPathfindingUseType
+                            )
+                            if ok {
+                                status = BuildStudioStatus(
+                                    message: L10n.Shell.Pathfinding.buildStudioUpdated.localized(in: locale),
+                                    isError: false
+                                )
+                            } else {
+                                let resolution = PathfindingErrorKind.buildStudioResolution(
+                                    message: "",
+                                    lastError: pathfindingStore.lastError
+                                )
+                                let msg: String
+                                switch resolution {
+                                case .literal(let literal):
+                                    msg = literal
+                                case .catalogKey(let key):
+                                    msg = AppLocalization.string(key, locale: locale)
+                                }
+                                status = BuildStudioStatus(message: msg, isError: true)
+                            }
+                        }
+                    } label: {
+                        Text(L10n.Shell.Pathfinding.buildStudioApply.key)
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canEdit || pathfindingStore.isUpdating)
+                    .accessibilityIdentifier("build_features_pathfinding_apply")
+                    .task(id: objectId) {
+                        if let record = pathfindingStore.linkset(for: objectId) {
+                            selectedPathfindingUseType = record.useType
+                        }
+                    }
+                } else {
+                    Text(L10n.Shell.Pathfinding.buildStudioUnavailable.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("build_features_pathfinding_unavailable")
+                }
 
                 Button {
                     applyFeatures()

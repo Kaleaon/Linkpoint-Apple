@@ -8,9 +8,11 @@ import SwiftUI
 
 struct RegionEstateView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
+    @Environment(PathfindingStore.self) private var pathfindingStore
 
     @State private var selectedTab: RegionEstateTab = .regionDebug
     @State private var selectedRestartDelay: Int = RegionEstatePolicy.restartDelayPresetsSeconds[0]
@@ -111,6 +113,9 @@ struct RegionEstateView: View {
         .task {
             if teleportStore.regionEstateInfo == nil, capabilities.requestRegionInfo {
                 _ = await teleportStore.refreshRegionEstateInfo()
+            }
+            if pathfindingStore.hasNavMeshStatusCapability {
+                await pathfindingStore.refreshNavMeshStatus()
             }
         }
     }
@@ -237,6 +242,8 @@ struct RegionEstateView: View {
             Text(L10n.Shell.RegionEstate.sectionDebugFlags.key)
                 .accessibilityAddTraits(.isHeader)
         }
+
+        navMeshSection
 
         Section {
             Picker(L10n.Shell.RegionEstate.restartDelayLabel.key, selection: $selectedRestartDelay) {
@@ -656,6 +663,10 @@ struct RegionEstateView: View {
                 taskIds: taskIds,
                 authority: authority
             )
+        case .rebakeNavMesh:
+            Task {
+                _ = await pathfindingStore.rebakeNavMesh(authority: authority)
+            }
         }
     }
 
@@ -742,6 +753,81 @@ struct RegionEstateView: View {
         case .kickAllResidents: return L10n.Shell.RegionEstate.confirmKickAll
         case .returnSelectedObject: return L10n.Shell.RegionEstate.confirmReturnSelected
         case .returnAllByOwner: return L10n.Shell.RegionEstate.confirmReturnOwner
+        case .rebakeNavMesh: return L10n.Shell.RegionEstate.confirmRebakeNavMesh
+        }
+    }
+
+    @ViewBuilder
+    private var navMeshSection: some View {
+        Section {
+            if pathfindingStore.capabilityAvailability != .available
+                || !pathfindingStore.hasNavMeshStatusCapability {
+                Text(L10n.Shell.RegionEstate.navMeshUnavailable.key)
+                    .linkpointFont(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("region_estate_navmesh_unavailable")
+            } else {
+                let status = pathfindingStore.navMeshSnapshot?.status ?? .unknown
+                HStack(spacing: 8) {
+                    Text(L10n.Shell.RegionEstate.navMeshStatusLabel.key)
+                        .linkpointFont(.body)
+                    Spacer()
+                    Text(navMeshStatusKey(for: status).key)
+                        .linkpointFont(.caption, weight: .semibold)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(navMeshStatusColor(for: status).opacity(0.18), in: Capsule())
+                        .foregroundStyle(navMeshStatusColor(for: status))
+                        .accessibilityIdentifier("region_estate_navmesh_status_badge")
+                }
+
+                Button {
+                    Task {
+                        await pathfindingStore.refreshNavMeshStatus()
+                    }
+                } label: {
+                    Label(L10n.Shell.RegionEstate.navMeshRefresh.key, systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(pathfindingStore.isRebaking)
+                .accessibilityIdentifier("region_estate_navmesh_refresh_button")
+
+                Button(role: .destructive) {
+                    if RegionEstatePolicy.requiresConfirmation(for: .rebakeNavMesh) {
+                        pendingDestructiveAction = .rebakeNavMesh
+                    }
+                } label: {
+                    Label(L10n.Shell.RegionEstate.rebakeRegion.key, systemImage: "map.fill")
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .disabled(
+                    !authority.canPerform(.rebakeNavMesh)
+                        || !pathfindingStore.hasNavMeshStatusCapability
+                        || pathfindingStore.isRebaking
+                )
+                .accessibilityIdentifier("region_estate_navmesh_rebake_button")
+            }
+        } header: {
+            Text(L10n.Shell.RegionEstate.sectionNavMesh.key)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func navMeshStatusKey(for status: PathfindingNavMeshStatus) -> L10nKey {
+        switch status {
+        case .ok: return L10n.Shell.RegionEstate.navMeshStatusOk
+        case .dirty: return L10n.Shell.RegionEstate.navMeshStatusDirty
+        case .rebuilding: return L10n.Shell.RegionEstate.navMeshStatusRebuilding
+        case .unknown: return L10n.Shell.RegionEstate.navMeshStatusUnknown
+        }
+    }
+
+    private func navMeshStatusColor(for status: PathfindingNavMeshStatus) -> Color {
+        switch status {
+        case .ok: return theme.statusColor(.positive)
+        case .dirty: return theme.statusColor(.warning)
+        case .rebuilding: return theme.scheme.primary
+        case .unknown: return theme.scheme.onSurfaceVariant
         }
     }
 }

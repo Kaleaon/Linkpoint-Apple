@@ -75,6 +75,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case animationExplorer
     case scriptDebug
     case soundExplorer
+    case pathfinding
     case mcpAgent
     case mcpKillSwitch
 
@@ -110,6 +111,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .animationExplorer: return "world_animation_explorer_chip"
         case .scriptDebug: return "world_script_debug_chip"
         case .soundExplorer: return "world_sound_explorer_chip"
+        case .pathfinding: return "world_pathfinding_chip"
         case .mcpAgent: return "world_mcp_agent_chip"
         case .mcpKillSwitch: return "world_mcp_kill_switch_chip"
         }
@@ -139,6 +141,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .animationExplorer: return "Animation Explorer"
         case .scriptDebug: return "Script Debug"
         case .soundExplorer: return "Sound Explorer"
+        case .pathfinding: return "Pathfinding"
         case .mcpAgent: return "MCP Agent"
         case .mcpKillSwitch: return "Kill Switch"
         }
@@ -174,6 +177,7 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         case .animationExplorer: return "figure.walk.motion"
         case .scriptDebug: return "terminal.fill"
         case .soundExplorer: return "speaker.wave.3.fill"
+        case .pathfinding: return "point.topleft.down.curvedto.point.bottomright.up"
         case .mcpAgent: return "cpu"
         case .mcpKillSwitch: return "hand.raised.fill"
         }
@@ -212,6 +216,7 @@ struct WorldToolsMenu: View {
         .animationExplorer,
         .scriptDebug,
         .soundExplorer,
+        .pathfinding,
         .mcpAgent,
         .mcpKillSwitch,
     ]
@@ -269,6 +274,7 @@ struct WorldToolsMenu: View {
         if cockpit.animationExplorerAvailable { items.append(.animationExplorer) }
         if cockpit.scriptDebugAvailable { items.append(.scriptDebug) }
         if cockpit.soundExplorerAvailable { items.append(.soundExplorer) }
+        if cockpit.pathfindingAvailable { items.append(.pathfinding) }
         if cockpit.rlvaEnabled { items.append(.rlva) }
         if cockpit.developerMode && !cockpit.diagnosticPickMode { items.append(.inspect3D) }
         let policyItems = WorldToolsSheetModel.visibleItems(cockpit.worldToolsVisibility)

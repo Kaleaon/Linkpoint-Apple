@@ -23,8 +23,8 @@ final class MoreHubStyleTests: XCTestCase {
 
     // MARK: Inventory
 
-    func testEnumHasTwentyEntriesInTrunkOrder() {
-        XCTAssertEqual(MoreScreen.allCases.count, 20)
+    func testEnumHasTwentyOneEntriesInTrunkOrder() {
+        XCTAssertEqual(MoreScreen.allCases.count, 21)
         XCTAssertEqual(MoreScreen.allCases.prefix(4).map { $0.rawValue },
                        ["inventory", "outfits", "groups", "gridSearch"])
         XCTAssertEqual(MoreScreen.allCases.last, .developerSettings)
@@ -36,7 +36,7 @@ final class MoreHubStyleTests: XCTestCase {
     }
 
     func testSectionCountsMatchCanonicalTaxonomy() {
-        XCTAssertEqual(MoreSection.worldAndAssets.items.count, 7)
+        XCTAssertEqual(MoreSection.worldAndAssets.items.count, 8)
         XCTAssertEqual(MoreSection.socialAndGrid.items.count, 4)
         XCTAssertEqual(MoreSection.systemAndAccount.items.count, 4)
     }
@@ -44,7 +44,7 @@ final class MoreHubStyleTests: XCTestCase {
     func testSectionMembershipMatchesCanonicalTaxonomy() {
         XCTAssertEqual(MoreSection.worldAndAssets.items,
                        [.gestures, .assetUpload, .areaSearch, .objects, .parcel,
-                        .experiences, .regionEstate])
+                        .experiences, .regionEstate, .pathfinding])
         XCTAssertEqual(MoreSection.socialAndGrid.items,
                        [.contacts, .blocked, .calendar, .marketplace])
         XCTAssertEqual(MoreSection.systemAndAccount.items,
@@ -56,7 +56,7 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertEqual(MoreScreen.developerSettings.canonicalSection, .systemAndAccount)
         XCTAssertFalse(MoreScreen.developerSettings.isQuickTile)
         XCTAssertFalse(MoreScreen.listedScreens.contains(.developerSettings))
-        XCTAssertEqual(MoreScreen.listedScreens.count, 19)
+        XCTAssertEqual(MoreScreen.listedScreens.count, 20)
     }
 
     func testMarketplaceHiddenWhenGridHasNoMarketplaceURL() {
@@ -110,7 +110,7 @@ final class MoreHubStyleTests: XCTestCase {
     func testSfSymbolsAreNonEmptyAndDistinct() {
         let symbols = MoreScreen.allCases.map { $0.sfSymbol }
         XCTAssertTrue(symbols.allSatisfy { !$0.isEmpty })
-        XCTAssertEqual(Set(symbols).count, 19)
+        XCTAssertEqual(Set(symbols).count, 20)
     }
 
     func testSfSymbolSpotValues() {

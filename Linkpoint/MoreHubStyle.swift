@@ -179,6 +179,7 @@ enum MoreScreen: String, CaseIterable {
     case parcel
     case experiences
     case regionEstate
+    case pathfinding
     case sound
     case contacts
     case blocked
@@ -203,6 +204,7 @@ enum MoreScreen: String, CaseIterable {
         case .parcel: return "Land & parcel admin"
         case .experiences: return "Experiences"
         case .regionEstate: return "Region & estate"
+        case .pathfinding: return "Pathfinding"
         case .sound: return "Sound, voice & media"
         case .contacts: return "Contacts"
         case .blocked: return "Blocked & muted"
@@ -241,6 +243,7 @@ enum MoreScreen: String, CaseIterable {
         case .parcel: return "Parcel info, media & access tools"
         case .experiences: return "Allowed, blocked & owned Experiences"
         case .regionEstate: return "Debug flags, access lists & top objects"
+        case .pathfinding: return "Linksets, AI characters & navmesh status"
         case .sound: return "Audio mix, parcel stream & WebRTC"
         case .contacts: return "Saved resident notes & links"
         case .blocked: return "Manage muted residents & objects"
@@ -266,6 +269,7 @@ enum MoreScreen: String, CaseIterable {
         case .parcel: return "more_parcel_label"
         case .experiences: return "more_experiences_label"
         case .regionEstate: return "more_region_estate_label"
+        case .pathfinding: return "more_pathfinding_label"
         case .sound: return "more_sound_label"
         case .contacts: return "more_contacts_label"
         case .blocked: return "more_blocked_label"
@@ -301,6 +305,7 @@ enum MoreScreen: String, CaseIterable {
         case .parcel: return "more_parcel_subtitle"
         case .experiences: return "more_experiences_subtitle"
         case .regionEstate: return "more_region_estate_subtitle"
+        case .pathfinding: return "more_pathfinding_subtitle"
         case .sound: return "more_sound_subtitle"
         case .contacts: return "more_contacts_subtitle"
         case .blocked: return "more_blocked_subtitle"
@@ -370,6 +375,7 @@ enum MoreScreen: String, CaseIterable {
         case .parcel: return "mountain.2.fill" // Landscape
         case .experiences: return "sparkles" // Experiences
         case .regionEstate: return "building.columns.fill" // Region & Estate
+        case .pathfinding: return "point.topleft.down.curvedto.point.bottomright.up" // Pathfinding
         case .sound: return "speaker.wave.2.fill" // VolumeUp
         case .contacts: return "person.text.rectangle" // Contacts
         case .blocked: return "nosign" // Block
@@ -386,7 +392,7 @@ enum MoreScreen: String, CaseIterable {
     var canonicalSection: MoreSection {
         switch self {
         case .inventory, .outfits, .gestures, .assetUpload,
-             .areaSearch, .objects, .parcel, .experiences, .regionEstate:
+             .areaSearch, .objects, .parcel, .experiences, .regionEstate, .pathfinding:
             return .worldAndAssets
         case .groups, .gridSearch, .contacts, .blocked, .calendar, .marketplace:
             return .socialAndGrid
@@ -454,6 +460,7 @@ enum MoreScreen: String, CaseIterable {
         case .parcel: return .parcel
         case .experiences: return .experiences
         case .regionEstate: return .regionEstate
+        case .pathfinding: return .pathfinding
         case .sound: return .sound
         case .contacts: return .contacts
         case .blocked: return .blocked
@@ -480,6 +487,7 @@ enum MoreScreenRoute: Equatable {
     case parcel
     case experiences
     case regionEstate
+    case pathfinding
     case sound
     case contacts
     case blocked

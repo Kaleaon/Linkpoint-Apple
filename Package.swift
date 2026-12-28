@@ -190,6 +190,7 @@ let package = Package(
                 "ParcelInfoView.swift",
                 "ParcelMediaFilterViews.swift",
                 "ParcelVideoPlayerSheetView.swift",
+                "PathfindingHubView.swift",
                 "PhotoToolsLookControlsView.swift",
                 "PlacesDrawerView.swift",
                 "RecentPeopleView.swift",

@@ -196,6 +196,7 @@ struct LinkpointApp: App {
                 .environment(bridge.commerceInventoryStore)
                 .environment(bridge.renderingSettingsStore)
                 .environment(bridge.experienceStore)
+                .environment(bridge.pathfindingStore)
                 .environment(bridge.eventReminderStore)
                 .environment(bridge.scriptDebugStore)
                 .environment(bridge.eventReminderNotificationCoordinator)
@@ -2712,6 +2713,7 @@ struct SessionShellContainer<Content: View>: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(ExperienceCacheStore.self) private var experienceStore
+    @Environment(PathfindingStore.self) private var pathfindingStore
     @Environment(ScriptDebugStore.self) private var scriptDebugStore
     @Environment(NavigationCoordinator.self) private var navigationCoordinator
     @Environment(ClientAoStore.self) private var clientAoStore
@@ -3008,6 +3010,7 @@ struct SessionShellContainer<Content: View>: View {
                     .environment(commerceInventoryStore)
                     .environment(renderingSettingsStore)
                     .environment(experienceStore)
+                    .environment(pathfindingStore)
                     .environment(scriptDebugStore)
                     .environment(modalCoordinator)
                     .environment(navigationCoordinator)
@@ -4441,6 +4444,8 @@ private struct SessionToolSheetDestinationView: View {
             ExperiencesHubView()
         case .regionEstate:
             RegionEstateView()
+        case .pathfinding:
+            PathfindingHubView()
         case .areaSearch:
             DockedAreaSearchPanelHost(showCloseButton: true)
         case .objects:
@@ -4771,6 +4776,8 @@ struct SessionShellHost: View {
             modalCoordinator.present(.tool(.experiences))
         case .regionEstate:
             modalCoordinator.present(.tool(.regionEstate))
+        case .pathfinding:
+            modalCoordinator.present(.tool(.pathfinding))
         case .sound:
             modalCoordinator.present(.tool(.soundSettings))
         case .contacts:

@@ -5603,7 +5603,49 @@ extension LocalizedStrings.Shell {
         public static let confirmKickAll = L10nKey(rawValue: "region_estate.confirm.kick_all")
         public static let confirmReturnSelected = L10nKey(rawValue: "region_estate.confirm.return_selected")
         public static let confirmReturnOwner = L10nKey(rawValue: "region_estate.confirm.return_owner")
-        public static let allKeys: [L10nKey] = [tabRegionDebug, tabAccess, tabTopObjects, tabEstateCovenant, roleGodlike, roleOwner, roleManager, roleResident, readOnlyNotice, capabilityUnavailable, sectionRegionSummary, sectionDebugFlags, sectionRestart, sectionEstateMessage, sectionModeration, disableScripts, disableCollisions, disablePhysics, restartDelayLabel, scheduleRestart, cancelRestart, estateMessagePlaceholder, sendEstateMessage, kickResidentPlaceholder, kickResidentAction, kickAllAction, accessManagers, accessAllowedResidents, accessAllowedGroups, accessBannedResidents, accessEmpty, accessAddPlaceholder, accessAddButton, accessRemoveA11y, accessManagersOwnerOnly, topScripts, topColliders, topFilterPlaceholder, topSortScore, topSortName, topSortOwner, topEmpty, topBeacon, topTeleport, topReturnSelected, topReturnOwner, covenantTitle, covenantRefresh, covenantEmpty, refreshRegionInfo, loadingLabel, confirmTitle, confirmProceed, confirmDisableScripts, confirmDisablePhysics, confirmRestart, confirmKickResident, confirmKickAll, confirmReturnSelected, confirmReturnOwner]
+        public static let sectionNavMesh = L10nKey(rawValue: "region_estate.section.navmesh")
+        public static let navMeshStatusLabel = L10nKey(rawValue: "region_estate.navmesh.status_label")
+        public static let navMeshStatusOk = L10nKey(rawValue: "region_estate.navmesh.status_ok")
+        public static let navMeshStatusDirty = L10nKey(rawValue: "region_estate.navmesh.status_dirty")
+        public static let navMeshStatusRebuilding = L10nKey(rawValue: "region_estate.navmesh.status_rebuilding")
+        public static let navMeshStatusUnknown = L10nKey(rawValue: "region_estate.navmesh.status_unknown")
+        public static let navMeshUnavailable = L10nKey(rawValue: "region_estate.navmesh.unavailable")
+        public static let navMeshRefresh = L10nKey(rawValue: "region_estate.navmesh.refresh")
+        public static let rebakeRegion = L10nKey(rawValue: "region_estate.navmesh.rebake_region")
+        public static let confirmRebakeNavMesh = L10nKey(rawValue: "region_estate.confirm.rebake_navmesh")
+        public static let allKeys: [L10nKey] = [tabRegionDebug, tabAccess, tabTopObjects, tabEstateCovenant, roleGodlike, roleOwner, roleManager, roleResident, readOnlyNotice, capabilityUnavailable, sectionRegionSummary, sectionDebugFlags, sectionRestart, sectionEstateMessage, sectionModeration, disableScripts, disableCollisions, disablePhysics, restartDelayLabel, scheduleRestart, cancelRestart, estateMessagePlaceholder, sendEstateMessage, kickResidentPlaceholder, kickResidentAction, kickAllAction, accessManagers, accessAllowedResidents, accessAllowedGroups, accessBannedResidents, accessEmpty, accessAddPlaceholder, accessAddButton, accessRemoveA11y, accessManagersOwnerOnly, topScripts, topColliders, topFilterPlaceholder, topSortScore, topSortName, topSortOwner, topEmpty, topBeacon, topTeleport, topReturnSelected, topReturnOwner, covenantTitle, covenantRefresh, covenantEmpty, refreshRegionInfo, loadingLabel, confirmTitle, confirmProceed, confirmDisableScripts, confirmDisablePhysics, confirmRestart, confirmKickResident, confirmKickAll, confirmReturnSelected, confirmReturnOwner, sectionNavMesh, navMeshStatusLabel, navMeshStatusOk, navMeshStatusDirty, navMeshStatusRebuilding, navMeshStatusUnknown, navMeshUnavailable, navMeshRefresh, rebakeRegion, confirmRebakeNavMesh]
+    }
+
+    public enum Pathfinding {
+        public static let tabLinksets = L10nKey(rawValue: "shell.pathfinding.tab_linksets")
+        public static let tabCharacters = L10nKey(rawValue: "shell.pathfinding.tab_characters")
+        public static let unavailableTitle = L10nKey(rawValue: "shell.pathfinding.unavailable_title")
+        public static let unavailableBody = L10nKey(rawValue: "shell.pathfinding.unavailable_body")
+        public static let filterPlaceholder = L10nKey(rawValue: "shell.pathfinding.filter_placeholder")
+        public static let filterAllTypes = L10nKey(rawValue: "shell.pathfinding.filter_all_types")
+        public static let useTypeLabel = L10nKey(rawValue: "shell.pathfinding.use_type_label")
+        public static let coefficientsTitle = L10nKey(rawValue: "shell.pathfinding.coefficients_title")
+        public static let terrainTitle = L10nKey(rawValue: "shell.pathfinding.terrain_title")
+        public static let applyChanges = L10nKey(rawValue: "shell.pathfinding.apply_changes")
+        public static let applyTerrain = L10nKey(rawValue: "shell.pathfinding.apply_terrain")
+        public static let refreshAction = L10nKey(rawValue: "shell.pathfinding.refresh_action")
+        public static let linksetsEmpty = L10nKey(rawValue: "shell.pathfinding.linksets_empty")
+        public static let charactersEmpty = L10nKey(rawValue: "shell.pathfinding.characters_empty")
+        public static let sortCpu = L10nKey(rawValue: "shell.pathfinding.sort_cpu")
+        public static let sortName = L10nKey(rawValue: "shell.pathfinding.sort_name")
+        public static let sortOwner = L10nKey(rawValue: "shell.pathfinding.sort_owner")
+        public static let actionTeleport = L10nKey(rawValue: "shell.pathfinding.action_teleport")
+        public static let actionTake = L10nKey(rawValue: "shell.pathfinding.action_take")
+        public static let actionTakeCopy = L10nKey(rawValue: "shell.pathfinding.action_take_copy")
+        public static let actionReturn = L10nKey(rawValue: "shell.pathfinding.action_return")
+        public static let actionDelete = L10nKey(rawValue: "shell.pathfinding.action_delete")
+        public static let confirmReturnMessage = L10nKey(rawValue: "shell.pathfinding.confirm_return_message")
+        public static let confirmDeleteMessage = L10nKey(rawValue: "shell.pathfinding.confirm_delete_message")
+        public static let buildStudioTitle = L10nKey(rawValue: "shell.pathfinding.build_studio_title")
+        public static let buildStudioApply = L10nKey(rawValue: "shell.pathfinding.build_studio_apply")
+        public static let buildStudioUnavailable = L10nKey(rawValue: "shell.pathfinding.build_studio_unavailable")
+        public static let buildStudioUpdated = L10nKey(rawValue: "shell.pathfinding.build_studio_updated")
+        public static let allKeys: [L10nKey] = [tabLinksets, tabCharacters, unavailableTitle, unavailableBody, filterPlaceholder, filterAllTypes, useTypeLabel, coefficientsTitle, terrainTitle, applyChanges, applyTerrain, refreshAction, linksetsEmpty, charactersEmpty, sortCpu, sortName, sortOwner, actionTeleport, actionTake, actionTakeCopy, actionReturn, actionDelete, confirmReturnMessage, confirmDeleteMessage, buildStudioTitle, buildStudioApply, buildStudioUnavailable, buildStudioUpdated]
     }
 
     public enum Thumbnail {
@@ -6134,7 +6176,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Pathfinding.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {

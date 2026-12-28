@@ -91,6 +91,15 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var estateOwnerMessage: Bool
     public var landStatTopObjects: Bool
 
+    // Pathfinding Capabilities (fail-closed; enabled only when advertised & validated)
+    public var retrieveNavMeshSrc: Bool
+    public var navMeshGenerationStatus: Bool
+    public var regionObjects: Bool
+    public var objectNavMeshProperties: Bool
+    public var terrainNavMeshProperties: Bool
+    public var characterProperties: Bool
+    public var agentState: Bool
+
     public init(
         objectProperties: Bool = false,
         taskInventory: Bool = false,
@@ -157,7 +166,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupAccounting: Bool = false,
         requestRegionInfo: Bool = false,
         estateOwnerMessage: Bool = false,
-        landStatTopObjects: Bool = false
+        landStatTopObjects: Bool = false,
+        retrieveNavMeshSrc: Bool = false,
+        navMeshGenerationStatus: Bool = false,
+        regionObjects: Bool = false,
+        objectNavMeshProperties: Bool = false,
+        terrainNavMeshProperties: Bool = false,
+        characterProperties: Bool = false,
+        agentState: Bool = false
     ) {
         self.objectProperties = objectProperties
         self.taskInventory = taskInventory
@@ -222,6 +238,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.requestRegionInfo = requestRegionInfo
         self.estateOwnerMessage = estateOwnerMessage
         self.landStatTopObjects = landStatTopObjects
+        self.retrieveNavMeshSrc = retrieveNavMeshSrc
+        self.navMeshGenerationStatus = navMeshGenerationStatus
+        self.regionObjects = regionObjects
+        self.objectNavMeshProperties = objectNavMeshProperties
+        self.terrainNavMeshProperties = terrainNavMeshProperties
+        self.characterProperties = characterProperties
+        self.agentState = agentState
     }
 
     public static let none = LinkpointBaseCapabilities()
@@ -289,7 +312,14 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         groupAccounting: true,
         requestRegionInfo: true,
         estateOwnerMessage: true,
-        landStatTopObjects: true
+        landStatTopObjects: true,
+        retrieveNavMeshSrc: true,
+        navMeshGenerationStatus: true,
+        regionObjects: true,
+        objectNavMeshProperties: true,
+        terrainNavMeshProperties: true,
+        characterProperties: true,
+        agentState: true
     )
 
     public static let loadUrlEventSelectors: [String] = [
@@ -364,6 +394,41 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
 
     public var supportsRegionEstateAny: Bool {
         requestRegionInfo || estateOwnerMessage || landStatTopObjects || fetchEstateCovenant
+    }
+
+    public var supportsPathfindingAny: Bool {
+        retrieveNavMeshSrc
+            || navMeshGenerationStatus
+            || regionObjects
+            || objectNavMeshProperties
+            || terrainNavMeshProperties
+            || characterProperties
+            || agentState
+    }
+
+    public var supportsPathfindingRebake: Bool {
+        navMeshGenerationStatus
+    }
+
+    /// Returns a copy of these capabilities with pathfinding capability flags
+    /// derived fail-closed from validated session capability URLs.
+    public func withPathfindingCapabilities(
+        _ capabilities: [String: String],
+        policy: EndpointSecurityPolicy
+    ) -> LinkpointBaseCapabilities {
+        let filtered = PathfindingLlsdCodec.filteredPathfindingCapabilities(
+            from: capabilities,
+            policy: policy
+        )
+        var copy = self
+        copy.retrieveNavMeshSrc = filtered[PathfindingCapabilityKey.retrieveNavMeshSrc] != nil
+        copy.navMeshGenerationStatus = filtered[PathfindingCapabilityKey.navMeshGenerationStatus] != nil
+        copy.regionObjects = filtered[PathfindingCapabilityKey.regionObjects] != nil
+        copy.objectNavMeshProperties = filtered[PathfindingCapabilityKey.objectNavMeshProperties] != nil
+        copy.terrainNavMeshProperties = filtered[PathfindingCapabilityKey.terrainNavMeshProperties] != nil
+        copy.characterProperties = filtered[PathfindingCapabilityKey.characterProperties] != nil
+        copy.agentState = filtered[PathfindingCapabilityKey.agentState] != nil
+        return copy
     }
 
     public static let parcelObjectOwnersTimeoutSelectors: [String] = [
