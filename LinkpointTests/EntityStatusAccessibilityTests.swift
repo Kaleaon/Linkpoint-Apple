@@ -1791,3 +1791,19 @@ final class ThemedInlineGroupInfoLandOverLimitS2105Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2106: GroupInfoHubView
+/// contribution validation adoption
+/// plan (no bottom action).
+final class ThemedInlineGroupInfoContributionS2106Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

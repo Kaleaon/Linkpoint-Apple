@@ -1278,8 +1278,31 @@ struct GroupInfoHubSheet: View {
                 )
 
                 if let contributionValidationError {
-                    AccessibleStatusBanner(contributionValidationError, role: .error)
-                        .accessibilityIdentifier("group_info_contribution_validation_error")
+                    // ThemedInline adoption
+                    // (s2106): contribution
+                    // validation .error
+                    // assertive, no override,
+                    // no bottom action;
+                    // incumbent default
+                    // .footnote kept explicit
+                    // (host default
+                    // .subheadline);
+                    // identifier kept.
+                    let contributionPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message:
+                            contributionValidationError,
+                        tone: contributionPlan.tone,
+                        announcementOverride:
+                            contributionPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("group_info_contribution_validation_error")
                 }
 
                 Button {
