@@ -2321,6 +2321,7 @@ struct DesktopTelemetryPresentation: Equatable {
     var fpsText: String
     var clockText: String
     var themeStudioLabel: String
+    var parcelStatus: ParcelStatusBarPresentation?
 
     init(
         balance: String,
@@ -2329,7 +2330,8 @@ struct DesktopTelemetryPresentation: Equatable {
         regionMaturity: String?,
         fps: Int?,
         clockText: String,
-        labels: DesktopChromeLabels
+        labels: DesktopChromeLabels,
+        parcelStatus: ParcelStatusBarPresentation? = nil
     ) {
         func trimmedNonEmpty(
             _ value: String?
@@ -2362,6 +2364,7 @@ struct DesktopTelemetryPresentation: Equatable {
         ).isEmpty
             ? "\u{2014}" : clockText
         themeStudioLabel = labels.themeStudio
+        self.parcelStatus = isConnected ? parcelStatus : nil
     }
 }
 

@@ -369,6 +369,7 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     private var inFlightDecodes: [DecodeKey: InFlightDecode] = [:]
     private var nextTaskToken: UInt64 = 1
     private var cacheEpoch: UInt64 = 0
+    private var idGenerations: [UUID: UInt64] = [:]
 
     /// Exposes cache entry/byte counts for unit tests and benchmarks.
     var cachedFullCount: Int {
@@ -526,6 +527,43 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         resetCachesAndInFlightTasks()
     }
 
+    /// Evicts only the specified non-local texture UUIDs from all in-memory caches,
+    /// cancels matching in-flight raw fetches and decodes, and bumps per-UUID
+    /// generation counters so stale completions cannot repopulate the cache.
+    func invalidate(ids: Set<UUID>) {
+        let targetIds = Set(ids.filter { !LocalTextureRegistry.isLocalTextureId($0) })
+        guard !targetIds.isEmpty else { return }
+
+        var rawTasks: [Task<Result<Data, ViewerAssetTextureError>, Never>] = []
+        var decodeTasks: [Task<Result<DecodedTextureImage, ViewerAssetTextureError>, Never>] = []
+
+        lock.lock()
+        for id in targetIds {
+            idGenerations[id, default: 0] &+= 1
+            fullCache.removeValue(forKey: id)
+            mipCache.removeValue(forKey: id)
+            decodedImageCache.removeValue(forKey: id)
+            rawByteCache.removeValue(forKey: id)
+            if let inFlightRaw = inFlightRawFetches.removeValue(forKey: id) {
+                rawTasks.append(inFlightRaw.task)
+            }
+        }
+        let matchingDecodeKeys = inFlightDecodes.keys.filter { targetIds.contains($0.id) }
+        for key in matchingDecodeKeys {
+            if let inFlightDecode = inFlightDecodes.removeValue(forKey: key) {
+                decodeTasks.append(inFlightDecode.task)
+            }
+        }
+        lock.unlock()
+
+        for task in rawTasks {
+            task.cancel()
+        }
+        for task in decodeTasks {
+            task.cancel()
+        }
+    }
+
     @discardableResult
     func observeFullAsync(
         id: UUID,
@@ -599,8 +637,8 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         let currentMax = maxDimension
         let effectiveMax = min(max(requestedMax ?? currentMax, 32), currentMax)
 
-        let (startEpoch, cachedDecoded): (UInt64, CachedDecodedImage?) = lock.withLock {
-            (cacheEpoch, decodedImageCache.get(id))
+        let (startEpoch, startGeneration, cachedDecoded): (UInt64, UInt64, CachedDecodedImage?) = lock.withLock {
+            (cacheEpoch, idGenerations[id, default: 0], decodedImageCache.get(id))
         }
         if let cachedDecoded, cachedDecoded.satisfies(effectiveMax: effectiveMax) {
             return .success(cachedDecoded.image)
@@ -631,7 +669,12 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
             let token = nextTaskToken
             nextTaskToken &+= 1
             let task = Task<Result<DecodedTextureImage, ViewerAssetTextureError>, Never> {
-                let rawResult = await self.fetchRawBytes(id: id, url: url, startEpoch: startEpoch)
+                let rawResult = await self.fetchRawBytes(
+                    id: id,
+                    url: url,
+                    startEpoch: startEpoch,
+                    startGeneration: startGeneration
+                )
                 let decodeResult: Result<DecodedTextureImage, ViewerAssetTextureError>
                 switch rawResult {
                 case .failure(let error):
@@ -668,7 +711,9 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
         if case .success(let decoded) = result {
             let pooled = decoded.toPooledTextureData(isPreviewMip: isPreviewMip, targetMaxDimension: effectiveMax)
             lock.withLock {
-                if cacheEpoch == startEpoch {
+                if cacheEpoch == startEpoch,
+                   idGenerations[id, default: 0] == startGeneration,
+                   !Task.isCancelled {
                     if isPreviewMip {
                         mipCache.set(pooled, forKey: id)
                     } else {
@@ -693,10 +738,13 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     private func fetchRawBytes(
         id: UUID,
         url: URL,
-        startEpoch: UInt64
+        startEpoch: UInt64,
+        startGeneration: UInt64
     ) async -> Result<Data, ViewerAssetTextureError> {
         let rawLookup: (cached: Data?, task: Task<Result<Data, ViewerAssetTextureError>, Never>?) = lock.withLock {
-            if cacheEpoch == startEpoch, let cachedRaw = rawByteCache.get(id) {
+            if cacheEpoch == startEpoch,
+               idGenerations[id, default: 0] == startGeneration,
+               let cachedRaw = rawByteCache.get(id) {
                 return (cachedRaw, nil)
             }
             if let existing = inFlightRawFetches[id] {
@@ -726,7 +774,10 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
                     if self.inFlightRawFetches[id]?.token == token {
                         self.inFlightRawFetches.removeValue(forKey: id)
                     }
-                    if case .success(let data) = result, self.cacheEpoch == startEpoch, !Task.isCancelled {
+                    if case .success(let data) = result,
+                       self.cacheEpoch == startEpoch,
+                       self.idGenerations[id, default: 0] == startGeneration,
+                       !Task.isCancelled {
                         self.rawByteCache.set(data, forKey: id, cost: data.count)
                     }
                 }
@@ -749,6 +800,7 @@ final class ViewerAssetTextureFetchSource: TextureFetchSource {
     private func resetCachesAndInFlightTasks() {
         lock.lock()
         cacheEpoch &+= 1
+        idGenerations.removeAll()
         fullCache.removeAll()
         mipCache.removeAll()
         decodedImageCache.removeAll()

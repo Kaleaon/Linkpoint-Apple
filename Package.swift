@@ -220,6 +220,7 @@ let package = Package(
                 "UiInteractionCuePlayer.swift",
                 "ViewerNoticeBannerView.swift",
                 "ViewerUriSheets.swift",
+                "ViewportParcelStatusPill.swift",
                 "ViewportVideoRecorder.swift",
                 "VisualLensCropOverlayView.swift",
                 "VisualLensSheetView.swift",

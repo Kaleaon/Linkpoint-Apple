@@ -998,6 +998,16 @@ struct BuildStudioSheetView: View {
             }
 
             Button {
+                refreshLegacyTexture()
+            } label: {
+                Label(L10n.World.actionTextureRefresh.key, systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel(L10n.World.actionTextureRefresh.key)
+            .accessibilityIdentifier("build_legacy_refresh_texture")
+
+            Button {
                 applyLegacyTexture()
             } label: {
                 Text(LocalizedStringKey("world_build_studio_apply_texture_color"))
@@ -1292,6 +1302,55 @@ struct BuildStudioSheetView: View {
                 )
             }
         )
+    }
+
+    private func refreshLegacyTexture() {
+        var candidateIds = Set<UUID>()
+        if selectedFaceIndex >= 0 {
+            let trimmed = legacyTextureUuidText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let parsed = UUID(uuidString: trimmed) {
+                candidateIds.insert(parsed)
+            }
+            if let engineIds = commerceInventoryStore.onCollectPrimTextureIds?(target.localId, selectedFaceIndex) {
+                candidateIds.formUnion(engineIds)
+            }
+            candidateIds.formUnion(
+                WorldTextureRefreshCollector.collectTextureEntryIds(
+                    workingState.textureEntry,
+                    faceIndex: selectedFaceIndex
+                )
+            )
+        } else {
+            if let engineIds = commerceInventoryStore.onCollectPrimTextureIds?(target.localId, nil) {
+                candidateIds.formUnion(engineIds)
+            }
+            candidateIds.formUnion(
+                WorldTextureRefreshCollector.collectTextureEntryIds(
+                    workingState.textureEntry,
+                    faceIndex: -1
+                )
+            )
+        }
+
+        let labels = TextureRefreshLabels.localized(in: locale)
+        switch commerceInventoryStore.refreshTextures(candidateIds) {
+        case .refreshed(let count):
+            status = BuildStudioStatus(
+                message: labels.status(count: count, locale: locale),
+                isError: false
+            )
+        case .noTextures:
+            status = BuildStudioStatus(
+                message: labels.noTextures,
+                isError: false
+            )
+        case .assetFetchDisabled:
+            status = BuildStudioStatus(
+                message: ViewerAssetTextureError.assetFetchDisabled.errorDescription
+                    ?? labels.noTextures,
+                isError: true
+            )
+        }
     }
 
     @discardableResult
