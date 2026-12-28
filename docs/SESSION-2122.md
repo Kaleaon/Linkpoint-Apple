@@ -1,0 +1,3 @@
+# Session 2122 (iOS)
+
+CI 7e9fd40f/fa3af0c4 Detect success x2, Swift Lint/SwiftFormat/guardrails/iphoneos/simulator/macOS/visionOS/ShellCheck/CI gate failure, Appetize skipped (standing class). Android unchanged at 1ee6b8c7, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: PaidGroupInviteConfirmationSheet first site, balance-unavailable banner migrates via adoptionPlan (.warning assertive via override, no bottom action), Refresh sibling kept, incumbent default .footnote explicit, paid_group_invite_balance_unavailable identifier kept. Census: 24 AccessibleStatusBanner sites remain in 6 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

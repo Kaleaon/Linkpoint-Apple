@@ -162,9 +162,26 @@ struct PaidGroupInviteConfirmationSheet: View {
                 .accessibilityIdentifier("paid_group_invite_confirmation_summary")
 
                 if spendGateEvaluation.balanceStatus == .unknownBalance {
-                    AccessibleStatusBanner(
-                        "Your L$ balance is currently unavailable. Refresh your balance before continuing.",
-                        role: .warning
+                    // Session 2122: ThemedInline
+                    // adoption, first census site
+                    // in file; warning tone
+                    // announces assertively via
+                    // override, Refresh sibling
+                    // kept, incumbent default
+                    // .footnote explicit,
+                    // identifier kept.
+                    let balancePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: "Your L$ balance is currently unavailable. Refresh your balance before continuing.",
+                        tone: balancePlan.tone,
+                        announcementOverride:
+                            balancePlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("paid_group_invite_balance_unavailable")
                     Button(L10n.Shell.Common.refresh.key) {

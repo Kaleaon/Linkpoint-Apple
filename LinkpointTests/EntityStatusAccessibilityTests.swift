@@ -2301,3 +2301,23 @@ final class ThemedInlineMicErrorC1183Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2122: Paid group
+/// invite balance-unavailable
+/// adoption plan (warning, no
+/// bottom action; incumbent
+/// default .footnote explicit,
+/// Refresh sibling kept).
+final class ThemedInlinePaidInviteBalanceS2122Tests:
+    XCTestCase {
+    func testPaidInviteBalancePlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
