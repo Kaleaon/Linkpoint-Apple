@@ -129,7 +129,30 @@ struct VoiceModerationView: View {
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                 if let failure = voiceStore.voiceFailureMessage, !failure.isEmpty {
-                    AccessibleStatusBanner(failure, role: .error, font: .footnote)
+                    // s2136: ThemedInline
+                    // adoption; voice
+                    // failure message ->
+                    // .error assertive, no
+                    // override, no bottom
+                    // action, incumbent
+                    // .footnote explicit,
+                    // failure guard kept;
+                    // no banner identifier
+                    // existed. 1 site
+                    // remains in file.
+                    let voiceModerationFailurePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: failure,
+                        tone: voiceModerationFailurePlan.tone,
+                        announcementOverride:
+                            voiceModerationFailurePlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
                 HStack(spacing: 12) {
                     if voiceStore.voiceSessionState.isActive {

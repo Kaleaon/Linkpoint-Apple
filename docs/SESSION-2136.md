@@ -1,0 +1,3 @@
+# Session 2136 (iOS)
+
+s2135 53e70d06 verified live head; CI 53e70d06 Detect success x2, Appetize skipped, rest failure (standing class). Android cbd8b31b..ef9641f7 ahead1 CI KDoc condense, no new iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live 2/1. ThemedInline adoption, one census site: VoiceModerationView voice failure message migrates via adoptionPlan (.error assertive, no override, no bottom action), incumbent .footnote explicit, failure guard kept, no banner identifier existed; 1 site remains in file. Census: 1 AccessibleStatusBanner site remains in 1 Linkpoint file (VoiceModeration 1). XCTest x1. UNVERIFIED-ON-APPLE.

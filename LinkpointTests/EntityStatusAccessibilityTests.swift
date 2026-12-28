@@ -2786,3 +2786,23 @@ final class ThemedInlineVoiceModerationSelfMuteS2135Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2136: Voice-moderation
+/// failure message adoption
+/// plan (.error assertive, no
+/// override, no bottom action;
+/// incumbent .footnote
+/// explicit, failure guard
+/// kept).
+final class ThemedInlineVoiceModerationFailureS2136Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
