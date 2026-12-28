@@ -374,125 +374,104 @@ private struct RegionRestartCountdownBannerView: View {
 
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.linkpointReduceTransparency) private var reduceTransparency
-    @Environment(\.locale) private var locale
 
     private var minTouchTarget: CGFloat {
         CGFloat(RegionRestartCountdownPolicy.minTouchTargetPt)
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: RegionRestartCountdownPolicy.tickIntervalSeconds)) { context in
-            let nowMs = Int64(context.date.timeIntervalSince1970 * 1_000)
-            let remaining = RegionRestartCountdownPolicy.remainingSeconds(
-                restartAtMs: state.restartAtMs,
-                nowMs: nowMs
-            )
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .linkpointFont(18, weight: .semibold)
+                    .foregroundStyle(theme.scheme.error.color)
+                    .padding(.top, 2)
+                    .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .linkpointFont(18, weight: .semibold)
-                        .foregroundStyle(theme.scheme.error.color)
-                        .padding(.top, 2)
-                        .accessibilityHidden(true)
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 8) {
-                            Text(verbatim: state.regionName ?? "Region Restart")
-                                .linkpointFont(.subheadline)
-                                .fontWeight(.semibold)
-                                .foregroundStyle(theme.scheme.onSurface.color)
-                                .lineLimit(1)
-
-                            if let remaining {
-                                Text(verbatim: RegionRestartCountdownPolicy.countdownText(remainingSeconds: remaining))
-                                    .linkpointFont(.subheadline)
-                                    .fontWeight(.bold)
-                                    .monospacedDigit()
-                                    .foregroundStyle(theme.scheme.onErrorContainer.color)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        theme.scheme.errorContainer.color,
-                                        in: Capsule()
-                                    )
-                                    .accessibilityIdentifier("region_restart_countdown_badge")
-                            }
-                        }
-
-                        if !state.rawMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Text(verbatim: state.rawMessage)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                                .lineLimit(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Button(action: onDismiss) {
-                        Image(systemName: "xmark")
-                            .linkpointFont(14, weight: .semibold)
-                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                            .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(L10n.Common.dismiss.key)
-                    .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartDismissId)
-                }
-
-                HStack(spacing: 8) {
-                    Button(action: onTeleportHome) {
-                        Label {
-                            Text(L10n.Shell.Docked.teleportHomeA11y.key)
-                        } icon: {
-                            Image(systemName: "house.fill")
-                        }
-                        .linkpointFont(.subheadline)
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartTeleportHomeId)
-
-                    Button(action: onStay) {
-                        Text(L10n.Shell.Common.notNow.key)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(verbatim: state.regionName ?? "Region Restart")
                             .linkpointFont(.subheadline)
-                            .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
-                            .padding(.horizontal, 8)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.scheme.onSurface.color)
+                            .lineLimit(1)
+
+                        RegionRestartCountdownBadgeView(restartAtMs: state.restartAtMs)
+                            .layoutPriority(1)
                     }
-                    .buttonStyle(.bordered)
-                    .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartStayId)
+
+                    if !state.rawMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(verbatim: state.rawMessage)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                            .lineLimit(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button(action: onDismiss) {
+                    Image(systemName: "xmark")
+                        .linkpointFont(14, weight: .semibold)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.Common.dismiss.key)
+                .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartDismissId)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 8)
-            .padding(.vertical, 10)
-            .background(
-                theme.scrimSurfaceColor(
-                    theme.scheme.surfaceContainerHigh,
-                    opacity: 0.98,
-                    reduceTransparency: reduceTransparency
-                ),
-                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
-                    .stroke(theme.scheme.error.color.opacity(0.65), lineWidth: 1.5)
+
+            HStack(spacing: 8) {
+                Button(action: onTeleportHome) {
+                    Label {
+                        Text(L10n.Shell.Docked.teleportHomeA11y.key)
+                    } icon: {
+                        Image(systemName: "house.fill")
+                    }
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartTeleportHomeId)
+
+                Button(action: onStay) {
+                    Text(L10n.Shell.Common.notNow.key)
+                        .linkpointFont(.subheadline)
+                        .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
+                        .padding(.horizontal, 8)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier(SystemDialogSheetPolicy.regionRestartStayId)
             }
-            .shadow(color: .black.opacity(0.26), radius: 12, x: 0, y: 4)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("region_restart_countdown_banner")
         }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .padding(.vertical, 10)
+        .background(
+            theme.scrimSurfaceColor(
+                theme.scheme.surfaceContainerHigh,
+                opacity: 0.98,
+                reduceTransparency: reduceTransparency
+            ),
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
+                .stroke(theme.scheme.error.color.opacity(0.65), lineWidth: 1.5)
+        }
+        .shadow(color: .black.opacity(0.26), radius: 12, x: 0, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("region_restart_countdown_banner")
     }
 }
 
 // MARK: - Region-Restart Live Countdown & Evacuation Controls
 
-/// Live 1-second tabular-numeral countdown badge shared by `SimulatorAlertModalView`
-/// and `NotificationCenterViews`. Never invents a countdown when `restartAtMs` is `nil`
-/// and never posts per-tick assertive VoiceOver announcements.
+/// Live 1-second tabular-numeral countdown badge shared by `RegionRestartCountdownBannerView`,
+/// `SimulatorAlertModalView`, and `NotificationCenterViews`. Never invents a countdown when
+/// `restartAtMs` is `nil` and never posts per-tick assertive VoiceOver announcements.
 struct RegionRestartCountdownBadgeView: View {
     @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
