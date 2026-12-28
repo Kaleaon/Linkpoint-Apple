@@ -4588,6 +4588,7 @@ private struct InventoryMovePickerView: View {
     let onPick: (InventoryFolderInfo) -> Void
     let onCancel: () -> Void
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(\.linkpointTheme) private var theme
 
     private var currentParentId: UUID? {
         switch request {
@@ -4655,6 +4656,39 @@ private struct InventoryMovePickerView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            // Bevel per-field adoption
+            // (c1203): the inventory
+            // destination filter well
+            // takes the s2066
+            // text-field bevel host
+            // (sunken, rimless,
+            // enabled forwarded --
+            // this field is never
+            // disabled), following
+            // s2138-s2147, c1201 and
+            // c1202. Applied before
+            // the outer padding so
+            // the overlay matches
+            // the well. The s2063
+            // gate keeps every
+            // non-skeuomorph pack on
+            // the secondary-opacity
+            // well above unchanged;
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // so entry, the
+            // destination list, and
+            // the touch target are
+            // untouched. Corner is
+            // the pack cornerSmall
+            // floored at 8 pt, 0
+            // when the pack geometry
+            // is rectangular.
+            .textFieldWellBevelHost(
+                enabled: true,
+                isRectangular: theme.layout.cornerSmall == 0,
+                cornerSmallPt: theme.layout.cornerSmall)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             if destinations.isEmpty {
