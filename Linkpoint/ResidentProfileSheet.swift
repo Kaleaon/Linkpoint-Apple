@@ -1784,11 +1784,36 @@ private struct ResidentProfileEditorSheet: View {
             }
 
             Section(L10n.Profile.webProfile.key) {
+                // Bevel per-field adoption
+                // (s2164): the profile editor
+                // web URL well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // URL keyboard, autocap,
+                // autocorrection, visibility
+                // toggle and save action
+                // untouched.
                 AccessibleLabeledTextField(
                     "Profile Web URL",
                     text: $profileUrl,
                     prompt: "https://example.com",
-                    accessibilityIdentifier: "profile_editor_web_url_field"
+                    accessibilityIdentifier: "profile_editor_web_url_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 #if canImport(UIKit)
                 .keyboardType(.URL)
