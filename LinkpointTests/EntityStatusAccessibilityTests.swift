@@ -2104,3 +2104,20 @@ final class ThemedInlinePaymentNotPayableS2115Tests:
             "custom")
     }
 }
+
+/// Session 2116: LindenPaymentModal
+/// validation-error adoption plan
+/// (error, no bottom action;
+/// incumbent .footnote explicit).
+final class ThemedInlinePaymentValidationErrorS2116Tests:
+    XCTestCase {
+    func testValidationErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

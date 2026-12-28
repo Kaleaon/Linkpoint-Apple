@@ -1315,8 +1315,30 @@ private extension Array {
                     }
                 }
                 if let issue = submitError ?? validationText {
-                    AccessibleStatusBanner(issue, role: .error)
-                        .accessibilityIdentifier("payment_validation_error")
+                    // ThemedInline adoption
+                    // (s2116): payment
+                    // validation error,
+                    // .error assertive via
+                    // adoptionPlan, no bottom
+                    // action; incumbent
+                    // default .footnote
+                    // explicit (host default
+                    // .subheadline); banner
+                    // identifier kept.
+                    let paymentValidationErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: issue,
+                        tone: paymentValidationErrorPlan.tone,
+                        announcementOverride:
+                            paymentValidationErrorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("payment_validation_error")
                 }
                 spendGuardrailBanners
                 if let offer = buyLindenOffer, offer.placement == .paymentEntry {
