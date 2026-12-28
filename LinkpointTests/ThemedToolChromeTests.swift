@@ -1867,3 +1867,41 @@ final class SkeuomorphBevelCreateLandmarkNameC1201Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2145: bevel per-field adoption at
+/// the Places create-landmark description
+/// well, twelfth field after s2138-s2144 and
+/// c1201. Pins the NaN and below-floor corner
+/// arms, plus the enabled state resolving a
+/// rimless sunken light plan.
+final class SkeuomorphBevelLandmarkDescS2145Tests:
+    XCTestCase {
+    func testNaNAndBelowFloorCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: .nan),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 2),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 16)
+        XCTAssertEqual(plan?.cornerRadiusPt, 16)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
