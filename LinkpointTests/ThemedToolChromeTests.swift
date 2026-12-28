@@ -1489,3 +1489,54 @@ final class SkeuomorphBevelGridSearchS2139Tests:
                 isLight: true, cornerRadiusPt: 16))
     }
 }
+
+/// Session 2140: bevel per-field adoption at the
+/// minimap waypoint X well, third field after
+/// s2138/s2139. Pins the corner arms those tests
+/// did not: a cornerSmall below the floor resolves
+/// to 8 pt, a non-finite cornerSmall resolves to
+/// the same floor, and the well state stays sunken
+/// rimless with enabled forwarded.
+final class SkeuomorphBevelWaypointXS2140Tests:
+    XCTestCase {
+    func testCornerBelowFloorResolvesToFloor() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        XCTAssertEqual(state.enabled, true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false,
+                cornerRadiusPt:
+                    SkeuomorphBevelEnabledPolicy
+                    .textFieldWellCornerRadiusPt(
+                        isRectangular: false,
+                        cornerSmallPt: 4))
+        XCTAssertEqual(plan?.cornerRadiusPt, 8)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+
+    func testNonFiniteCornerResolvesToFloor() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: .infinity),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: .nan),
+            8)
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertNil(
+            SkeuomorphBevelEnabledPolicy.hostPlan(
+                layoutKey: "polished", state: state,
+                isLight: true, cornerRadiusPt: 8))
+    }
+}
