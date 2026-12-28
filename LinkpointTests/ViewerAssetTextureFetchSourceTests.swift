@@ -701,6 +701,156 @@ final class ViewerAssetTextureFetchSourceTests: XCTestCase {
             "Coalesced median (\(coalescedMedian) ns) should be faster than uncoalesced baseline (\(baselineMedian) ns)"
         )
     }
+
+    func testInvalidateIdsEvictsTargetCachesAndPreservesUnrelatedTextures() async {
+        let pngData = makeTestImageData(width: 8, height: 8)
+        let loaderCalls = LockedCounter()
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                loaderCalls.increment()
+                return (pngData, 200)
+            }
+        )
+
+        let targetId = UUID()
+        let unrelatedId = UUID()
+
+        _ = await source.fetchDecodedImage(id: targetId, maxDimension: 256, isPreviewMip: false)
+        _ = await source.fetchDecodedImage(id: targetId, maxDimension: 64, isPreviewMip: true)
+        _ = await source.fetchDecodedImage(id: unrelatedId, maxDimension: 256, isPreviewMip: false)
+        _ = await source.fetchDecodedImage(id: unrelatedId, maxDimension: 64, isPreviewMip: true)
+
+        XCTAssertNotNil(source.peek(id: targetId))
+        XCTAssertNotNil(source.peek(id: unrelatedId))
+        XCTAssertEqual(loaderCalls.value, 2)
+
+        source.invalidate(ids: [targetId])
+
+        XCTAssertNil(source.peek(id: targetId))
+        XCTAssertNil(source.peekMip(id: targetId))
+        XCTAssertFalse(source.hasAny(id: targetId))
+
+        XCTAssertNotNil(source.peek(id: unrelatedId))
+        XCTAssertTrue(source.hasAny(id: unrelatedId))
+        XCTAssertEqual(source.cachedFullCount, 1)
+        XCTAssertEqual(source.cachedDecodedImageCount, 1)
+        XCTAssertEqual(source.cachedRawByteCount, pngData.count)
+
+        // Re-fetching targetId must hit the network again; unrelatedId stays cached.
+        _ = await source.fetchDecodedImage(id: unrelatedId, maxDimension: 256, isPreviewMip: false)
+        XCTAssertEqual(loaderCalls.value, 2)
+
+        _ = await source.fetchDecodedImage(id: targetId, maxDimension: 256, isPreviewMip: false)
+        XCTAssertEqual(loaderCalls.value, 3)
+        XCTAssertNotNil(source.peek(id: targetId))
+    }
+
+    func testInvalidateIdsCancelsInFlightFetchAndBlocksStaleCacheRepopulation() async {
+        let stalePng = makeTestImageData(width: 8, height: 8)
+        let freshPng = makeTestImageData(width: 16, height: 16)
+        let loaderCalls = LockedCounter()
+        let firstFetchStarted = expectation(description: "first fetch started")
+        let allowFirstFinish = LockedValue(false)
+
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in
+                let call = loaderCalls.incrementAndGet()
+                if call == 1 {
+                    firstFetchStarted.fulfill()
+                    while !allowFirstFinish.value {
+                        try? await Task.sleep(nanoseconds: 5_000_000)
+                    }
+                    return (stalePng, 200)
+                }
+                return (freshPng, 200)
+            }
+        )
+
+        let id = UUID()
+        let inFlightTask = Task {
+            await source.fetchDecodedImage(id: id, maxDimension: 256, isPreviewMip: false)
+        }
+
+        await fulfillment(of: [firstFetchStarted], timeout: 2.0)
+
+        // Invalidate while the first fetch is still in flight.
+        source.invalidate(ids: [id])
+        allowFirstFinish.value = true
+        _ = await inFlightTask.value
+
+        // Stale completion must NOT repopulate any cache.
+        XCTAssertNil(source.peek(id: id))
+        XCTAssertEqual(source.cachedFullCount, 0)
+        XCTAssertEqual(source.cachedDecodedImageCount, 0)
+        XCTAssertEqual(source.cachedRawByteCount, 0)
+
+        // Subsequent fetch starts fresh and caches the new 16x16 texture.
+        let freshResult = await source.fetchDecodedImage(id: id, maxDimension: 256, isPreviewMip: false)
+        if case .success(let decoded) = freshResult {
+            XCTAssertEqual(decoded.width, 16)
+            XCTAssertEqual(decoded.height, 16)
+        } else {
+            XCTFail("Expected fresh fetch to succeed after invalidation")
+        }
+        XCTAssertEqual(loaderCalls.value, 2)
+        XCTAssertEqual(source.peek(id: id)?.width, 16)
+    }
+
+    func testInvalidateIdsPreservesSyntheticLocalTextureIds() async {
+        let pngData = makeTestImageData(width: 8, height: 8)
+        let source = ViewerAssetTextureFetchSource(
+            maxDimension: 512,
+            capabilityUrlProvider: { "https://sim.example.com/cap/viewer-asset" },
+            isAssetFetchAllowed: { true },
+            dataLoader: { _ in (pngData, 200) }
+        )
+
+        let localId = UUID(uuidString: "4c504c54-4c54-4001-8000-000000000001")!
+        XCTAssertTrue(LocalTextureRegistry.isLocalTextureId(localId))
+
+        _ = await source.fetchDecodedImage(id: localId, maxDimension: 128, isPreviewMip: false)
+        XCTAssertNotNil(source.peek(id: localId))
+
+        source.invalidate(ids: [localId])
+        XCTAssertNotNil(source.peek(id: localId))
+    }
+
+    func testSharedTextureStreamerEvictTracksSubtractsReadyForGpuBytes() {
+        let pool = SharedRenderResourcePool()
+        let streamer = SharedTextureStreamer(pool: pool)
+        let idA = UUID()
+        let idB = UUID()
+
+        streamer.enqueueReadyForGpuBounded(
+            id: idA,
+            priorityTier: TexturePriorityTier.hero,
+            distanceSq: 4,
+            targetMaxDimension: 256,
+            highPriority: true,
+            entryBytes: 4096
+        )
+        streamer.enqueueReadyForGpuBounded(
+            id: idB,
+            priorityTier: TexturePriorityTier.hero,
+            distanceSq: 9,
+            targetMaxDimension: 256,
+            highPriority: false,
+            entryBytes: 2048
+        )
+        XCTAssertEqual(streamer.readyForGpuBytes, 6144)
+
+        streamer.evictTracks([idA])
+        XCTAssertEqual(streamer.readyForGpuBytes, 2048)
+
+        streamer.evictTracks([idB])
+        XCTAssertEqual(streamer.readyForGpuBytes, 0)
+    }
 }
 
 private final class LockedCounter: @unchecked Sendable {

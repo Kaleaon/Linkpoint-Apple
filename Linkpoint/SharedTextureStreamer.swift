@@ -737,6 +737,11 @@ final class SharedTextureStreamer {
         for id in ids {
             tracks.removeValue(forKey: id)
             activeIds.remove(id)
+            if let tracked = readyForGpuEntryBytes.removeValue(forKey: id) {
+                _readyForGpuBytes = UploadedCpuEvictionPolicy.clampedSubtract(
+                    _readyForGpuBytes, tracked
+                )
+            }
         }
         stateLock.unlock()
     }

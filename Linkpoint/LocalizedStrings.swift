@@ -486,7 +486,31 @@ public enum LocalizedStrings {
         public static let adminBanRequested = L10nKey(rawValue: "settings_parcel_admin_ban_requested")
         public static let adminBanRequestedNamed = L10nKey(rawValue: "settings_parcel_admin_ban_requested_named")
         public static let adminAllowedRequestedNamed = L10nKey(rawValue: "settings_parcel_admin_allowed_requested_named")
-        public static let allKeys: [L10nKey] = [accessGatesDenyAgeSummary, accessGatesDenyAgeTitle, accessGatesDenyAnonymousSummary, accessGatesDenyAnonymousTitle, accessGatesSectionTitle, addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, privacyObscureCapUnsupported, privacyObscureMediaSummary, privacyObscureMediaTitle, privacyObscureMusicSummary, privacyObscureMusicTitle, privacySectionTitle, privacySoundLocalSummary, privacySoundLocalTitle, privacyVoiceRequiresAllow, privacyVoiceRestrictSummary, privacyVoiceRestrictTitle, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle, adminBanRequested, adminBanRequestedNamed, adminAllowedRequestedNamed, parcelFallback, parcelFallbackWithId]
+        public static let statusBarLocationHidden = L10nKey(rawValue: "parcel.status_bar.location_hidden")
+        public static let statusBarOpenInfoHint = L10nKey(rawValue: "parcel.status_bar.open_info_hint")
+        public static let statusBarLocationHiddenHint = L10nKey(rawValue: "parcel.status_bar.location_hidden_hint")
+        public static let statusBarRestrictionsTitle = L10nKey(rawValue: "parcel.status_bar.restrictions_title")
+        public static let statusBarCopySlurl = L10nKey(rawValue: "parcel.status_bar.copy_slurl")
+        public static let statusBarCopyWebSlurl = L10nKey(rawValue: "parcel.status_bar.copy_web_slurl")
+        public static let statusBarSlurlCopied = L10nKey(rawValue: "parcel.status_bar.slurl_copied")
+        public static let statusBarSlurlCopiedAnnouncement = L10nKey(rawValue: "parcel.status_bar.slurl_copied_announcement")
+        public static let statusBarCopySlurlA11y = L10nKey(rawValue: "parcel.status_bar.copy_slurl_a11y")
+        public static let statusBarOpenInfoA11y = L10nKey(rawValue: "parcel.status_bar.open_info_a11y")
+        public static let statusBarRestrictionNoFly = L10nKey(rawValue: "parcel.status_bar.restriction.no_fly")
+        public static let statusBarRestrictionNoFlyDesc = L10nKey(rawValue: "parcel.status_bar.restriction.no_fly_desc")
+        public static let statusBarRestrictionNoBuild = L10nKey(rawValue: "parcel.status_bar.restriction.no_build")
+        public static let statusBarRestrictionNoBuildDesc = L10nKey(rawValue: "parcel.status_bar.restriction.no_build_desc")
+        public static let statusBarRestrictionNoScripts = L10nKey(rawValue: "parcel.status_bar.restriction.no_scripts")
+        public static let statusBarRestrictionNoScriptsDesc = L10nKey(rawValue: "parcel.status_bar.restriction.no_scripts_desc")
+        public static let statusBarRestrictionNoPush = L10nKey(rawValue: "parcel.status_bar.restriction.no_push")
+        public static let statusBarRestrictionNoPushDesc = L10nKey(rawValue: "parcel.status_bar.restriction.no_push_desc")
+        public static let statusBarRestrictionDamage = L10nKey(rawValue: "parcel.status_bar.restriction.damage")
+        public static let statusBarRestrictionDamageDesc = L10nKey(rawValue: "parcel.status_bar.restriction.damage_desc")
+        public static let statusBarRestrictionNoVoice = L10nKey(rawValue: "parcel.status_bar.restriction.no_voice")
+        public static let statusBarRestrictionNoVoiceDesc = L10nKey(rawValue: "parcel.status_bar.restriction.no_voice_desc")
+        public static let statusBarRestrictionHiddenAvatars = L10nKey(rawValue: "parcel.status_bar.restriction.hidden_avatars")
+        public static let statusBarRestrictionHiddenAvatarsDesc = L10nKey(rawValue: "parcel.status_bar.restriction.hidden_avatars_desc")
+        public static let allKeys: [L10nKey] = [accessGatesDenyAgeSummary, accessGatesDenyAgeTitle, accessGatesDenyAnonymousSummary, accessGatesDenyAnonymousTitle, accessGatesSectionTitle, addEntry, cancelSale, cancelSaleUnavailable, createLandmark, description, editDiscardAndLoadNewParcel, editKeepEditing, editKeepMyEdits, editLandSale, editReloadServerValues, editServerChanged, editUnsavedEdits, parcelCapacity, parcelFlags, parcelOwner, permissions, primCapacity, privacyObscureCapUnsupported, privacyObscureMediaSummary, privacyObscureMediaTitle, privacyObscureMusicSummary, privacyObscureMusicTitle, privacySectionTitle, privacySoundLocalSummary, privacySoundLocalTitle, privacyVoiceRequiresAllow, privacyVoiceRestrictSummary, privacyVoiceRestrictTitle, regionInfo, reloadMedia, returnPrims, sectionFlags, sellLand, sellLandBackToEdit, sellLandBuyerAnyone, sellLandBuyerLabel, sellLandBuyerPlaceholder, sellLandCancelConfirmed, sellLandCancelTitle, sellLandCancelWarning, sellLandConfirmButton, sellLandConfirmCancelButton, sellLandConfirmWarning, sellLandConfirmed, sellLandDismissBlocked, sellLandIncludeObjects, sellLandInvalidBuyer, sellLandInvalidPrice, sellLandObjectsNo, sellLandObjectsYes, sellLandPriceLabel, sellLandReviewButton, sellLandSubmitting, sellLandTitle, sellLandUnavailable, teleportHere, experiencesAlreadyInList, experiencesChipAllowed, experiencesChipBlocked, experiencesChipKey, experiencesEmptyAllowed, experiencesEmptyBlocked, experiencesEmptyKey, experiencesEstateHelperAllowed, experiencesEstateHelperBlocked, experiencesEstateHelperKey, experiencesInvalidUuid, experiencesLoading, experiencesParcelHelperAllowed, experiencesParcelHelperBlocked, experiencesReadOnlyNotice, experiencesTab, experiencesUnsupportedBody, experiencesUnsupportedTitle, adminBanRequested, adminBanRequestedNamed, adminAllowedRequestedNamed, parcelFallback, parcelFallbackWithId, statusBarLocationHidden, statusBarOpenInfoHint, statusBarLocationHiddenHint, statusBarRestrictionsTitle, statusBarCopySlurl, statusBarCopyWebSlurl, statusBarSlurlCopied, statusBarSlurlCopiedAnnouncement, statusBarCopySlurlA11y, statusBarOpenInfoA11y, statusBarRestrictionNoFly, statusBarRestrictionNoFlyDesc, statusBarRestrictionNoBuild, statusBarRestrictionNoBuildDesc, statusBarRestrictionNoScripts, statusBarRestrictionNoScriptsDesc, statusBarRestrictionNoPush, statusBarRestrictionNoPushDesc, statusBarRestrictionDamage, statusBarRestrictionDamageDesc, statusBarRestrictionNoVoice, statusBarRestrictionNoVoiceDesc, statusBarRestrictionHiddenAvatars, statusBarRestrictionHiddenAvatarsDesc]
     }
 
     public enum Profile {
@@ -2586,7 +2610,13 @@ extension LocalizedStrings.Shell {
         public static let editorReadOnlyNotice = L10nKey(rawValue: "shell.gestures.editor_read_only_notice")
         public static let editorReplaceWithLabel = L10nKey(rawValue: "shell.gestures.editor_replace_with_label")
         public static let editorSave = L10nKey(rawValue: "shell.gestures.editor_save")
+        public static let editorShortcutClear = L10nKey(rawValue: "shell.gestures.editor_shortcut_clear")
+        public static let editorShortcutConflictWarning = L10nKey(rawValue: "shell.gestures.editor_shortcut_conflict_warning")
+        public static let editorShortcutKeyLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_key_label")
         public static let editorShortcutLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_label")
+        public static let editorShortcutModifierLabel = L10nKey(rawValue: "shell.gestures.editor_shortcut_modifier_label")
+        public static let editorShortcutNone = L10nKey(rawValue: "shell.gestures.editor_shortcut_none")
+        public static let editorShortcutReservedWarning = L10nKey(rawValue: "shell.gestures.editor_shortcut_reserved_warning")
         public static let editorStepAnimation = L10nKey(rawValue: "shell.gestures.editor_step_animation")
         public static let editorStepChat = L10nKey(rawValue: "shell.gestures.editor_step_chat")
         public static let editorStepSound = L10nKey(rawValue: "shell.gestures.editor_step_sound")
@@ -2610,7 +2640,10 @@ extension LocalizedStrings.Shell {
             editorDescriptionLabel, editorDetailsSection, editorLoadingAsset,
             editorMoveDown, editorMoveUp, editorNoSteps, editorPreview,
             editorReadOnlyNotice, editorReplaceWithLabel, editorSave,
-            editorShortcutLabel, editorStepAnimation, editorStepChat,
+            editorShortcutClear, editorShortcutConflictWarning,
+            editorShortcutKeyLabel, editorShortcutLabel,
+            editorShortcutModifierLabel, editorShortcutNone,
+            editorShortcutReservedWarning, editorStepAnimation, editorStepChat,
             editorStepSound, editorStepWait, editorStepsSection,
             editorTriggerLabel, editorWaitForAnimations, editorWaitForTime,
             editorWaitSecondsLabel, gesturePlayNeedsTheAsset, newGesture,
