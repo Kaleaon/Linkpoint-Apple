@@ -69,9 +69,27 @@ struct ScriptDebugConsoleView: View {
     private var consoleBody: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !scriptDebugStore.capabilities.scriptDebugStream {
-                AccessibleStatusBanner(
-                    L10n.Shell.ScriptDebug.unavailableBanner.localized(in: locale),
-                    role: .warning
+                // c1188: ThemedInline
+                // adoption; script-debug
+                // unavailable banner
+                // -> .warning assertive,
+                // override kept, no
+                // bottom action,
+                // incumbent default
+                // .footnote explicit,
+                // identifier kept.
+                let scriptDebugUnavailablePlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.ScriptDebug.unavailableBanner.localized(in: locale),
+                    tone: scriptDebugUnavailablePlan.tone,
+                    announcementOverride:
+                        scriptDebugUnavailablePlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal)
                 .accessibilityIdentifier("script_debug_unavailable_banner")

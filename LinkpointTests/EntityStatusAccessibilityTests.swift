@@ -2509,3 +2509,24 @@ final class ThemedInlineResidentClassifiedEditorC1187Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// c1188: Script-debug
+/// unavailable banner adoption
+/// plan (.warning assertive,
+/// override kept, no bottom
+/// action; incumbent default
+/// .footnote explicit,
+/// identifier kept).
+final class ThemedInlineScriptDebugUnavailableC1188Tests:
+    XCTestCase {
+    func testWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
