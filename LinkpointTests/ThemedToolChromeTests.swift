@@ -1588,3 +1588,49 @@ final class SkeuomorphBevelWaypointYC1198Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2141: bevel per-field adoption at the
+/// minimap SLurl destination well, fifth field
+/// after s2138-c1198. Pins the corner arms those
+/// tests did not: an exact-floor cornerSmall
+/// stays at 8 pt, a negative cornerSmall resolves
+/// to the floor, and a rectangular pack resolves
+/// to 0 pt even with a non-finite cornerSmall
+/// (rectangular is checked first).
+final class SkeuomorphBevelSlurlDestinationS2141Tests:
+    XCTestCase {
+    func testExactFloorAndNegativeResolveToFloor() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 8),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: -4),
+            8)
+    }
+
+    func testRectangularNonFiniteResolvesToZero() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: .nan),
+            0)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: .infinity),
+            0)
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+    }
+}

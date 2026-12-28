@@ -1323,6 +1323,30 @@ struct MinimapView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
                     .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    // Bevel per-field adoption (s2141):
+                    // the SLurl destination well takes
+                    // the s2066 text-field bevel host
+                    // (sunken, rimless, enabled
+                    // forwarded -- this field is
+                    // never disabled; only the Go
+                    // button gates on connection and
+                    // a parsed destination), following
+                    // s2138-c1198. The s2063 gate keeps
+                    // every non-skeuomorph pack on the
+                    // quaternary well above unchanged;
+                    // the overlay is decorative and
+                    // hit-test-transparent, so entry,
+                    // submit, the Go sibling, the
+                    // destination identifier, and the
+                    // 44 pt minimum height are
+                    // untouched. Corner is the pack
+                    // cornerSmall floored at 8 pt, 0
+                    // when the pack geometry is
+                    // rectangular.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                     .accessibilityIdentifier("map_destination_input")
                 Button(L10n.Shell.Common.go.key) {
                     if let dest = parsedSlurlDestination {
