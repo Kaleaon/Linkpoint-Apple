@@ -1829,3 +1829,41 @@ final class SkeuomorphBevelHistorySearchS2144Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1201: bevel per-field adoption
+/// at the Places create-landmark name well,
+/// eleventh field after s2138-s2144. Pins the
+/// non-finite and rectangular corner arms, plus
+/// the enabled state resolving a rimless sunken
+/// dark plan at an above-floor corner.
+final class SkeuomorphBevelCreateLandmarkNameC1201Tests:
+    XCTestCase {
+    func testNonFiniteAndRectangularCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: .infinity),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: 20),
+            0)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 20)
+        XCTAssertEqual(plan?.cornerRadiusPt, 20)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
