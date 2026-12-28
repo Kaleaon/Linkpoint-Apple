@@ -2404,3 +2404,42 @@ final class SkeuomorphBevelMoreHubSearchS2152Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2157: bevel per-field adoption
+/// at the avatar render exceptions search
+/// well (avatar_render_exceptions_search_field)
+/// via the AccessibleLabeledTextField
+/// opt-in -- fractional corner arms, plus
+/// the enabled state resolving a rimless
+/// sunken light plan.
+final class SkeuomorphBevelAvatarRenderExceptionsSearchS2157Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 29.5),
+            29.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 0.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 28)
+        XCTAssertEqual(plan?.cornerRadiusPt, 28)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

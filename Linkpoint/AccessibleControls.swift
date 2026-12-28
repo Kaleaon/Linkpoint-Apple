@@ -3224,6 +3224,9 @@ struct AccessibleHoldOrToggleAction: Equatable {
         private let accessibilityHintText: String?
         private let accessibilityIdentifierText: String?
         private let minHeight: CGFloat
+        private let bevelEnabled: Bool
+        private let bevelIsRectangular: Bool
+        private let bevelCornerSmallPt: CGFloat?
 
         init(
             _ label: String,
@@ -3233,7 +3236,10 @@ struct AccessibleHoldOrToggleAction: Equatable {
             accessibilityLabel: String? = nil,
             accessibilityHint: String? = nil,
             accessibilityIdentifier: String? = nil,
-            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            bevelEnabled: Bool = false,
+            bevelIsRectangular: Bool = false,
+            bevelCornerSmallPt: CGFloat? = nil
         ) {
             self.label = .string(label)
             self.prompt = .string(prompt ?? label)
@@ -3247,6 +3253,9 @@ struct AccessibleHoldOrToggleAction: Equatable {
             self.accessibilityHintText = accessibilityHint
             self.accessibilityIdentifierText = accessibilityIdentifier
             self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.bevelEnabled = bevelEnabled
+            self.bevelIsRectangular = bevelIsRectangular
+            self.bevelCornerSmallPt = bevelCornerSmallPt
         }
 
         init(
@@ -3257,7 +3266,10 @@ struct AccessibleHoldOrToggleAction: Equatable {
             accessibilityLabel: LocalizedStringKey? = nil,
             accessibilityHint: String? = nil,
             accessibilityIdentifier: String? = nil,
-            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight
+            minHeight: CGFloat = AccessibleControlsDefaults.minControlRowHeight,
+            bevelEnabled: Bool = false,
+            bevelIsRectangular: Bool = false,
+            bevelCornerSmallPt: CGFloat? = nil
         ) {
             self.label = .localized(label)
             self.prompt = .localized(prompt ?? label)
@@ -3267,6 +3279,9 @@ struct AccessibleHoldOrToggleAction: Equatable {
             self.accessibilityHintText = accessibilityHint
             self.accessibilityIdentifierText = accessibilityIdentifier
             self.minHeight = max(minHeight, AccessibleControlsDefaults.minControlRowHeight)
+            self.bevelEnabled = bevelEnabled
+            self.bevelIsRectangular = bevelIsRectangular
+            self.bevelCornerSmallPt = bevelCornerSmallPt
         }
 
         @ViewBuilder
@@ -3279,14 +3294,44 @@ struct AccessibleHoldOrToggleAction: Equatable {
             }
         }
 
+        // Bevel per-field adoption (s2157):
+        // opt-in only. A nil corner keeps
+        // every existing call site on the
+        // plain well; a call site that
+        // forwards its pack geometry gets
+        // the s2066 text-field bevel host
+        // (sunken, rimless) on the field
+        // control itself, inside the
+        // min-height frame so the overlay
+        // matches the well, with the
+        // visible label outside it -- per
+        // field, not to the form. The
+        // s2063 gate keeps non-skeuomorph
+        // packs unchanged; the overlay is
+        // decorative and
+        // hit-test-transparent.
+        @ViewBuilder
+        private var textFieldWell: some View {
+            if let bevelCornerSmallPt {
+                textFieldControl
+                    .frame(minHeight: minHeight)
+                    .textFieldWellBevelHost(
+                        enabled: bevelEnabled,
+                        isRectangular: bevelIsRectangular,
+                        cornerSmallPt: bevelCornerSmallPt)
+            } else {
+                textFieldControl
+                    .frame(minHeight: minHeight)
+            }
+        }
+
         var body: some View {
             VStack(alignment: .leading, spacing: 4) {
                 label.textView
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                textFieldControl
-                    .frame(minHeight: minHeight)
+                textFieldWell
                     .accessibleFieldLabel(accessibilityLabelText)
                     .optionalAccessibilityHint(accessibilityHintText)
                     .optionalAccessibilityIdentifier(accessibilityIdentifierText)

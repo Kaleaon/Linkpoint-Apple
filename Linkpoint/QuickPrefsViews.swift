@@ -1477,7 +1477,10 @@ enum QuickPrefsMath {
                         "Search",
                         text: $searchQuery,
                         prompt: "Search saved avatars or UUIDs",
-                        accessibilityIdentifier: "avatar_render_exceptions_search_field"
+                        accessibilityIdentifier: "avatar_render_exceptions_search_field",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .autocorrectionDisabled()
                     #if canImport(UIKit)
