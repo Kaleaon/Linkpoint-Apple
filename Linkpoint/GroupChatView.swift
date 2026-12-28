@@ -1362,9 +1362,31 @@ private struct GroupSessionParticipantListView: View {
             }
 
             if let ejectStatus {
-                AccessibleStatusBanner(
-                    ejectStatus.message,
-                    role: ejectStatus.isError ? .error : .status
+                // Session 2101: ThemedInline
+                // adoption, group roster eject
+                // status (next GroupChatView
+                // census site) via adoptionPlan
+                // (dynamic error assertive /
+                // status neutral polite, no
+                // bottom action; incumbent
+                // default .footnote kept
+                // explicit, host default is
+                // .subheadline); padding and
+                // identifier kept; other 3
+                // sites untouched.
+                let ejectPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: ejectStatus.isError
+                            ? .error : .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: ejectStatus.message,
+                    tone: ejectPlan.tone,
+                    announcementOverride:
+                        ejectPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal, 10)
                 .accessibilityIdentifier("group_roster_eject_status_banner")
