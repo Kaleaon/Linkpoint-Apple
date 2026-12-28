@@ -207,7 +207,30 @@ struct VoiceMixerView: View {
                     .foregroundStyle(.secondary)
 
                 if let status = voiceStore.voiceStatusMessage {
-                    AccessibleStatusBanner(status, role: .status, font: .footnote)
+                    // s2132: ThemedInline
+                    // adoption; voice-mixer
+                    // voice status message
+                    // -> .status neutral
+                    // polite, no override,
+                    // no bottom action,
+                    // incumbent .footnote
+                    // explicit, status
+                    // binding kept; no
+                    // banner identifier
+                    // existed.
+                    let voiceMixerVoiceStatusPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: status,
+                        tone: voiceMixerVoiceStatusPlan.tone,
+                        announcementOverride:
+                            voiceMixerVoiceStatusPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
             }
 

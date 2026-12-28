@@ -1,0 +1,3 @@
+# Session 2132 (iOS)
+
+s2131 28fcc85b verified live head; CI 28fcc85b Detect success x2, Appetize skipped, rest failure (standing class). Android 9024fe1f..9d4e164b ahead1 CI unused-import fix in SnapshotPreviewSheet, no iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live 8/2. ThemedInline adoption, one census site: VoiceMixerView voice status message migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent .footnote explicit, status binding kept, no banner identifier existed; 4 sites remain in file. Census: 7 AccessibleStatusBanner sites remain in 2 Linkpoint files (VoiceMixer 4, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.

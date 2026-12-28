@@ -2658,3 +2658,23 @@ final class ThemedInlineVoiceMixerSelfModeratorMuteS2131Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2132: Voice-mixer voice
+/// status message adoption
+/// plan (.status neutral
+/// polite, no override, no
+/// bottom action; incumbent
+/// .footnote explicit).
+final class ThemedInlineVoiceMixerVoiceStatusS2132Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
