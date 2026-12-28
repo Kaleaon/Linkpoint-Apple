@@ -1,0 +1,3 @@
+# Mirror cycle 1180 (iOS)
+
+Apple 7dcb6922..1aef5d7e = s2115 payment not-payable + s2116 validation error (queued sites already landed, not duplicated; census 34/10), CI 1aef5d7e ShellCheck queued. Android e460adf3 at probe (uninspected, no contract folded). ThemedInline adoption, one census site: LindenPaymentModal payment confirm error migrates via adoptionPlan (.error assertive, no override, no bottom action), incumbent default .footnote explicit, payment_confirm_error kept; 1 site remains in file (balance-dialog transfer-disabled .status). Census: 33 AccessibleStatusBanner sites remain in 10 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

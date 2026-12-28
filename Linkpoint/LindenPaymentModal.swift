@@ -1465,8 +1465,30 @@ private extension Array {
                     acknowledgeDisabled: spendGate.isAuthorizing
                 )
                 if let issue = submitError ?? validationText {
-                    AccessibleStatusBanner(issue, role: .error)
-                        .accessibilityIdentifier("payment_confirm_error")
+                    // ThemedInline adoption
+                    // (c1180): payment
+                    // confirm error,
+                    // .error assertive via
+                    // adoptionPlan, no bottom
+                    // action; incumbent
+                    // default .footnote
+                    // explicit (host default
+                    // .subheadline); banner
+                    // identifier kept.
+                    let paymentConfirmErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: issue,
+                        tone: paymentConfirmErrorPlan.tone,
+                        announcementOverride:
+                            paymentConfirmErrorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
+                    .accessibilityIdentifier("payment_confirm_error")
                 }
                 if let offer = buyLindenOffer, offer.placement == .paymentConfirm {
                     LindeXQuoteInlineView(

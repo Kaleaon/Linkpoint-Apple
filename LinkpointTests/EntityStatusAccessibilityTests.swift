@@ -2121,3 +2121,20 @@ final class ThemedInlinePaymentValidationErrorS2116Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1180: LindenPaymentModal
+/// confirm-error adoption plan
+/// (error, no bottom action;
+/// incumbent .footnote explicit).
+final class ThemedInlinePaymentConfirmErrorC1180Tests:
+    XCTestCase {
+    func testConfirmErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
