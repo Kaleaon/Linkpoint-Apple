@@ -2082,9 +2082,33 @@ struct GroupNoticeComposerSheetView: View {
                 attachmentSection
 
                 if let statusMessage {
-                    AccessibleStatusBanner(
-                        statusMessage,
-                        role: statusIsError ? .error : .status
+                    // Session 2102 (iOS):
+                    // ThemedInline adoption, group
+                    // notice composer status
+                    // (next GroupChatView census
+                    // site) via adoptionPlan
+                    // (dynamic error assertive /
+                    // status neutral polite, no
+                    // bottom action; incumbent
+                    // default .footnote kept
+                    // explicit, host default is
+                    // .subheadline); conditional
+                    // identifier kept; send
+                    // button sibling and other
+                    // site untouched.
+                    let noticePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: statusIsError
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: statusMessage,
+                        tone: noticePlan.tone,
+                        announcementOverride:
+                            noticePlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier(statusIsError ? "group_notice_error_banner" : "group_notice_status_banner")
                 }
