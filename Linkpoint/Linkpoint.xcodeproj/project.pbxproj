@@ -1131,6 +1131,12 @@
 		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
 		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
 		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
+		D7A4E910B2C3456700000001 /* HudLoupeGeometryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */; };
+		D7A4E910B2C3456700000003 /* HudTapMacroPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */; };
+		D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */; };
+		D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */; };
+		D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */; };
+		D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2289,6 +2295,12 @@
 		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeGeometryPolicy.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudTapMacroPolicy.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroAppIntent.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudPrecisionLoupeOverlayView.swift; sourceTree = "<group>"; };
+		D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroStripOverlayView.swift; sourceTree = "<group>"; };
+		D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeAndMacroPolicyTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3017,6 +3029,11 @@
 				5E5510990000000000000006 /* VisualLensScanner.swift */,
 				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
 				5E551099000000000000000A /* VisualLensSheetView.swift */,
+				D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */,
+				D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */,
+				D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */,
+				D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */,
+				D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3463,6 +3480,7 @@
 				9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */,
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
 				5E551099000000000000000C /* VisualLensTests.swift */,
+				D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -4254,6 +4272,11 @@
 				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
 				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
 				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
+				D7A4E910B2C3456700000001 /* HudLoupeGeometryPolicy.swift in Sources */,
+				D7A4E910B2C3456700000003 /* HudTapMacroPolicy.swift in Sources */,
+				D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */,
+				D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */,
+				D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4691,6 +4714,7 @@
 				FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */,
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
 				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
+				D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

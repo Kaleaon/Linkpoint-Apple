@@ -52,6 +52,7 @@ struct McpHostSnapshot: Equatable {
     var rlvaCanTeleportLocation: Bool = true
     var rlvaCanTeleportLandmark: Bool = true
     var rlvaCanSendIm: Bool = true
+    var rlvaCanShowHud: Bool = true
     var hasActiveRecoveryError: Bool = false
     var activeRecoveryErrorCode: String?
     var activeRecoveryErrorMessage: String?
@@ -66,6 +67,7 @@ struct McpHostActions {
     var onNavigate: (McpSessionBridgePolicy.NavigateDecision) -> Void = { _ in }
     var onTeleportHome: () -> Bool = { false }
     var onLogout: () -> Void = {}
+    var onTriggerHudMacro: ((_ macroId: String?, _ macroLabel: String?) -> HudTapMacroTriggerResult)?
 }
 
 /// Recorded MCP audit log entry (credentials/tokens are always redacted).
@@ -321,6 +323,12 @@ final class McpBridgeCoordinator {
 
     private static let builtInTools: [McpToolDescriptor] = McpCatalogDelta.newTools + [
         McpToolDescriptor("stop_movement", .navigation, .allow),
+        McpToolDescriptor(
+            "trigger_hud_macro",
+            .navigation,
+            .allow,
+            schema: .objectSchema([("macroId", "string"), ("macroLabel", "string")])
+        ),
         McpToolDescriptor(
             "rez_prim",
             .worldBuild,
@@ -1098,6 +1106,52 @@ final class McpBridgeCoordinator {
         case "stop_movement":
             hostActions.onStopMovement()
             result = McpExecutionResult(text: McpSessionBridgePolicy.stopMovementText)
+
+        case "trigger_hud_macro":
+            guard snapshot.isConnected else {
+                result = McpExecutionResult(
+                    text: "Must be connected to a region to trigger a HUD tap macro.",
+                    isError: true
+                )
+                break
+            }
+            guard snapshot.rlvaCanShowHud else {
+                result = McpExecutionResult(
+                    text: "HUD tap macro blocked by RLVa (@showhud=n).",
+                    isError: true
+                )
+                break
+            }
+            let macroId = arguments["macroId"] as? String
+            let macroLabel = (arguments["macroLabel"] as? String) ?? (arguments["label"] as? String)
+            let triggerResult: HudTapMacroTriggerResult
+            if let handler = hostActions.onTriggerHudMacro {
+                triggerResult = handler(macroId, macroLabel)
+            } else {
+                triggerResult = HudTapMacroRuntimeRegistry.shared.trigger(
+                    macroId: macroId,
+                    macroLabel: macroLabel
+                )
+            }
+            var payload: [String: Any] = [
+                "triggered": triggerResult.succeeded,
+                "blockedByRlva": triggerResult.blockedByRlva,
+                "hudHiddenByRlva": triggerResult.hudHiddenByRlva,
+                "message": triggerResult.message,
+            ]
+            if let resolvedId = triggerResult.macroId {
+                payload["macroId"] = resolvedId
+            }
+            if let resolvedLabel = triggerResult.macroLabel {
+                payload["macroLabel"] = resolvedLabel
+            }
+            if let strategy = triggerResult.matchStrategy {
+                payload["matchStrategy"] = strategy.rawValue
+            }
+            result = McpExecutionResult(
+                text: Self.encodeJson(payload),
+                isError: !triggerResult.succeeded
+            )
 
         case "control_movement":
             guard snapshot.isConnected else {

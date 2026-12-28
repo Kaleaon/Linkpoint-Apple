@@ -1351,6 +1351,16 @@ struct WorldViewportHostView: View {
     @AppStorage(HudClusterVisibilityPolicy.lagMeterKey)
     private var hudShowLagMeter: Bool = false
     @State private var statsHudExpanded = false
+    @State private var hudLoupeActive = false
+    @State private var hudLoupeReticlePoint: CGPoint = .zero
+    @State private var hudLoupeSnapshot: HudLoupeSnapshotImage?
+    @State private var hudLoupePinOnRelease = false
+    @State private var hudLoupeModeEnabled = false
+    @State private var hudRecordMacroModeEnabled = false
+    @State private var hudMacroStripExpanded = false
+    @State private var savedHudMacros: [HudTapMacro] = []
+    @State private var pendingMacroCapture: (capture: HudTapMacroCaptureInput, hudLabel: String, suggestedLabel: String)?
+    @State private var hudLoupeCaptureTask: Task<Void, Never>?
     #if canImport(UIKit)
         @State private var showingSnapshotPreviewSheet = false
         @State private var capturedSnapshotImage: UIImage?
@@ -1600,6 +1610,11 @@ struct WorldViewportHostView: View {
                 aoStore: clientAoStore,
                 aoAdapter: clientAoAdapter
             )
+            savedHudMacros = HudTapMacroStore.load()
+            controller.bottomEnd.hudMacroCount = savedHudMacros.count
+            HudTapMacroRuntimeRegistry.shared.triggerHandler = { macroId, macroLabel in
+                triggerHudMacro(id: macroId, label: macroLabel)
+            }
             // Mirror cycle 939: bubble host feed. The
             // store emits each new live local-chat row
             // once (mute-filtered, watermarked); map it
@@ -1723,6 +1738,9 @@ struct WorldViewportHostView: View {
             renderingSettingsStore.worldInputController.onAction = nil
             onZenModeChanged?(false)
             onWorldZenModeChanged?(false)
+            hudLoupeCaptureTask?.cancel()
+            hudLoupeCaptureTask = nil
+            HudTapMacroRuntimeRegistry.shared.triggerHandler = nil
             controller.detach()
         }
     }
@@ -2251,6 +2269,43 @@ struct WorldViewportHostView: View {
                 PoseStandSheetView()
                     .presentationDetents([.medium, .large])
             }
+            .overlay {
+                if hudLoupeActive && HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput) {
+                    HudPrecisionLoupeOverlayView(
+                        snapshot: hudLoupeSnapshot,
+                        reticlePoint: hudLoupeReticlePoint,
+                        pinOnRelease: hudLoupePinOnRelease,
+                        onTogglePinOnRelease: {
+                            hudLoupePinOnRelease.toggle()
+                        },
+                        onCancel: {
+                            cancelHudLoupeSession()
+                        }
+                    )
+                    .transition(.opacity)
+                }
+            }
+            .sheet(
+                isPresented: Binding(
+                    get: { pendingMacroCapture != nil },
+                    set: { if !$0 { pendingMacroCapture = nil } }
+                )
+            ) {
+                if let pending = pendingMacroCapture {
+                    HudMacroNamePromptSheet(
+                        hudLabel: pending.hudLabel,
+                        suggestedLabel: pending.suggestedLabel,
+                        onSave: { finalLabel in
+                            savePendingHudMacro(capture: pending.capture, label: finalLabel)
+                            pendingMacroCapture = nil
+                        },
+                        onCancel: {
+                            pendingMacroCapture = nil
+                        }
+                    )
+                    .presentationDetents([.medium])
+                }
+            }
         #if canImport(UIKit)
             .overlay {
                 if visualLensCropVisible, let frozenFrame = visualLensFrozenFrame {
@@ -2716,6 +2771,15 @@ struct WorldViewportHostView: View {
                     .background {
                         snapshotCaptureBackground
                     }
+                    .simultaneousGesture(hudLoupeLongPressGesture)
+                    .overlay {
+                        if (hudLoupeModeEnabled || hudRecordMacroModeEnabled)
+                            && HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput) {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .gesture(hudLoupeDirectDragGesture)
+                        }
+                    }
                 #else
                     MetalWorldViewportRepresentable(
                         engine: engine,
@@ -2751,6 +2815,15 @@ struct WorldViewportHostView: View {
                     .ignoresSafeArea()
                     .background {
                         snapshotCaptureBackground
+                    }
+                    .simultaneousGesture(hudLoupeLongPressGesture)
+                    .overlay {
+                        if (hudLoupeModeEnabled || hudRecordMacroModeEnabled)
+                            && HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput) {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .gesture(hudLoupeDirectDragGesture)
+                        }
                     }
                 #endif
             } else {
@@ -3373,6 +3446,47 @@ struct WorldViewportHostView: View {
                 }
             }
 
+            if HudLoupeGeometryPolicy.shouldShowMacroStrip(
+                hudLoupeVisibilityInput,
+                stripExpanded: hudMacroStripExpanded
+            ) {
+                GeometryReader { proxy in
+                    let isCompact = proxy.size.width < 600
+                    let stripBottom = WorldHudSlotLayout.macroStripBottomPadding(
+                        chatBarClearance: Double(effectiveBottomClearance),
+                        isSeated: controller.cockpit.isSeated,
+                        isCompactWidth: isCompact
+                    )
+                    let stripMaxWidth = WorldHudSlotLayout.macroStripMaxWidth(
+                        viewportWidth: Double(proxy.size.width)
+                    )
+                    VStack {
+                        Spacer(minLength: 0)
+                        HudMacroStripOverlayView(
+                            macros: savedHudMacros.filter(\.pinned),
+                            canShowHuds: !controller.bottomEnd.rlvaHudHidden && !hideWornHudsLive,
+                            recordModeEnabled: hudRecordMacroModeEnabled,
+                            onTriggerMacro: { macro in
+                                _ = triggerHudMacro(macro)
+                            },
+                            onDeleteMacro: { macro in
+                                savedHudMacros = HudTapMacroStore.remove(id: macro.id)
+                                controller.bottomEnd.hudMacroCount = savedHudMacros.count
+                            },
+                            onToggleRecordMode: {
+                                toggleHudRecordMacroMode()
+                            },
+                            onCollapse: {
+                                setHudMacroStripVisible(false)
+                            }
+                        )
+                        .frame(maxWidth: CGFloat(stripMaxWidth))
+                        .padding(.bottom, CGFloat(stripBottom))
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+
             // Bottom-center local chat bar (hidden in Zen or snapshot capture).
             // G-528-1 (mirror cycle 662): width caps at the solved
             // bottom-slot chatBarBounds (680 pt cap, safe-area
@@ -3883,6 +3997,15 @@ struct WorldViewportHostView: View {
             onSetUserHudHidden: { hidden in
                 setUserWornHudsHidden(hidden)
             },
+            onToggleHudLoupeMode: {
+                toggleHudLoupeMode()
+            },
+            onToggleHudRecordMacroMode: {
+                toggleHudRecordMacroMode()
+            },
+            onToggleHudMacroStrip: {
+                setHudMacroStripVisible(!hudMacroStripExpanded)
+            },
             onSitOnGround: { sitOnGround() },
             onStandUp: { standUp() }
         )
@@ -3948,6 +4071,306 @@ struct WorldViewportHostView: View {
             st: (pick.st.x, pick.st.y),
             position: touchPosition
         )
+    }
+
+    // MARK: - 4x HUD Precision Loupe & Tap Macros
+
+    private var hudLoupeVisibilityInput: HudLoupeVisibilityInput {
+        HudLoupeVisibilityInput(
+            zenMode: controller.cockpit.zenMode,
+            suppressedForSnapshot: suppressWornHudsForSnapshot || suppressInterfaceUIForSnapshot,
+            suppressedByMouselook: controller.bottomEnd.mouselookHudHidden,
+            suppressedByRlva: controller.bottomEnd.rlvaHudHidden
+                || RlvaUiGateDecision.decide(store: commerceInventoryStore.rlvaRestrictions).hudHidden,
+            suppressedByUser: hideWornHudsLive,
+            stereoPreviewEnabled: controller.engine?.stereoPreviewEnabled ?? false,
+            visibleHudCount: controller.bottomEnd.visibleHudIds.count,
+            wornHudCount: controller.bottomEnd.wornHuds.count
+        )
+    }
+
+    private var hudLoupeLongPressGesture: some Gesture {
+        LongPressGesture(minimumDuration: 0.35)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .local))
+            .onChanged { value in
+                switch value {
+                case .first(true):
+                    break
+                case .second(true, let drag):
+                    guard let location = drag?.location else { return }
+                    if !hudLoupeActive {
+                        beginHudLoupeSession(at: location)
+                    } else {
+                        hudLoupeReticlePoint = location
+                    }
+                default:
+                    break
+                }
+            }
+            .onEnded { value in
+                if case .second(true, let drag) = value, hudLoupeActive {
+                    let finalPoint = drag?.location ?? hudLoupeReticlePoint
+                    commitHudLoupeSession(at: finalPoint)
+                } else if hudLoupeActive {
+                    cancelHudLoupeSession()
+                }
+            }
+    }
+
+    private var hudLoupeDirectDragGesture: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { value in
+                if !hudLoupeActive {
+                    beginHudLoupeSession(at: value.location)
+                } else {
+                    hudLoupeReticlePoint = value.location
+                }
+            }
+            .onEnded { value in
+                if hudLoupeActive {
+                    commitHudLoupeSession(at: value.location)
+                }
+            }
+    }
+
+    private func toggleHudLoupeMode() {
+        let next = !hudLoupeModeEnabled
+        hudLoupeModeEnabled = next
+        controller.bottomEnd.hudLoupeModeEnabled = next
+        if !next {
+            cancelHudLoupeSession()
+        } else {
+            LinkpointAccessibilityAnnouncer.announcePolite(
+                L10n.World.hudLoupeActivatedNotice.localized(in: locale)
+            )
+        }
+    }
+
+    private func toggleHudRecordMacroMode() {
+        let next = !hudRecordMacroModeEnabled
+        hudRecordMacroModeEnabled = next
+        hudLoupePinOnRelease = next
+        controller.bottomEnd.hudRecordMacroModeEnabled = next
+        if next {
+            setHudMacroStripVisible(true)
+        }
+    }
+
+    private func setHudMacroStripVisible(_ visible: Bool) {
+        hudMacroStripExpanded = visible
+        controller.bottomEnd.hudMacroStripVisible = visible
+    }
+
+    private func beginHudLoupeSession(at point: CGPoint) {
+        guard HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput),
+              let engine = controller.engine else {
+            return
+        }
+        let vp = SIMD2<Float>(
+            Float(max(controller.viewportSize.width, 1)),
+            Float(max(controller.viewportSize.height, 1))
+        )
+        let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+        guard hudLoupeModeEnabled || hudRecordMacroModeEnabled
+            || (engine.pickObject(at: pt, viewportSize: vp)?.isHudPrim == true) else {
+            return
+        }
+        hudLoupeReticlePoint = point
+        hudLoupePinOnRelease = hudRecordMacroModeEnabled
+        hudLoupeActive = true
+        LinkpointAccessibilityAnnouncer.announcePolite(
+            L10n.World.hudLoupeActivatedNotice.localized(in: locale)
+        )
+        hudLoupeCaptureTask?.cancel()
+        hudLoupeCaptureTask = Task { @MainActor in
+            #if canImport(UIKit)
+                if let image = await captureFrozenViewportFrame(hideHud: false) {
+                    hudLoupeSnapshot = HudLoupeSnapshotImage(uiImage: image)
+                }
+            #elseif canImport(AppKit)
+                if let image = await captureFrozenViewportFrame(hideHud: false) {
+                    hudLoupeSnapshot = HudLoupeSnapshotImage(nsImage: image)
+                }
+            #endif
+        }
+    }
+
+    private func cancelHudLoupeSession() {
+        hudLoupeCaptureTask?.cancel()
+        hudLoupeCaptureTask = nil
+        hudLoupeActive = false
+        hudLoupeSnapshot = nil
+    }
+
+    private func commitHudLoupeSession(at point: CGPoint) {
+        let shouldPin = hudLoupePinOnRelease || hudRecordMacroModeEnabled
+        cancelHudLoupeSession()
+        guard HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput),
+              let engine = controller.engine else {
+            return
+        }
+        let vp = SIMD2<Float>(
+            Float(max(controller.viewportSize.width, 1)),
+            Float(max(controller.viewportSize.height, 1))
+        )
+        let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+        guard let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim else {
+            return
+        }
+        if shouldPin {
+            if let notice = touchBlockedNotice(for: hit) {
+                controller.buildStatusIsError = true
+                controller.buildStatusMessage = notice
+                LinkpointAccessibilityAnnouncer.announcePolite(notice)
+                return
+            }
+            let rootId = hit.hudRootLocalId ?? hit.localId
+            let rootPrim = engine.hudPrims.first { $0.localId == rootId }
+            let hudLabel = rootPrim?.name.isEmpty == false ? (rootPrim?.name ?? hit.label) : hit.label
+            let touchPos = hit.hudTouchPosition ?? hit.worldPosition
+            let capture = HudTapMacroCaptureInput(
+                hudRootLocalId: rootId,
+                targetLocalId: hit.localId,
+                faceIndex: hit.face,
+                hitPosition: HudTapMacroVec3(touchPos),
+                uv: HudTapMacroVec3(x: hit.uv.x, y: hit.uv.y, z: 0),
+                st: HudTapMacroVec3(x: hit.st.x, y: hit.st.y, z: 0),
+                normal: .zero,
+                binormal: .zero,
+                fallbackHudLabel: hudLabel,
+                fallbackAttachItemId: rootPrim?.attachItemId,
+                fallbackRootFullId: rootPrim?.fullId
+            )
+            pendingMacroCapture = (
+                capture: capture,
+                hudLabel: hudLabel,
+                suggestedLabel: hit.label.isEmpty ? hudLabel : hit.label
+            )
+            hudRecordMacroModeEnabled = false
+            controller.bottomEnd.hudRecordMacroModeEnabled = false
+            return
+        }
+        activateHudPrim(hit)
+    }
+
+    private func savePendingHudMacro(capture: HudTapMacroCaptureInput, label: String) {
+        let candidates = currentHudMacroCandidates()
+        let rlvaStore = commerceInventoryStore.rlvaRestrictions
+        let macro = HudTapMacroResolver.captureFromHit(
+            capture,
+            wornPrims: candidates,
+            label: label,
+            canShowHud: { !RlvaUiGateDecision.decide(store: rlvaStore).hudHidden },
+            canTouchHud: { rootId in
+                RlvaUiGateDecision.hudTouchBlockedNotice(
+                    store: rlvaStore,
+                    hudObjectId: rootId,
+                    locale: locale
+                ) == nil
+            }
+        )
+        guard let macro else {
+            let notice = L10n.World.hudMacroSaveFailedNotice.localized(in: locale)
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = notice
+            LinkpointAccessibilityAnnouncer.announcePolite(notice)
+            return
+        }
+        savedHudMacros = HudTapMacroStore.upsert(macro)
+        controller.bottomEnd.hudMacroCount = savedHudMacros.count
+        setHudMacroStripVisible(true)
+        let savedNotice = L10n.World.hudMacroSavedNotice.formatted(in: locale, ["name": macro.label])
+        controller.buildStatusIsError = false
+        controller.buildStatusMessage = savedNotice
+        LinkpointAccessibilityAnnouncer.announcePolite(savedNotice)
+    }
+
+    private func currentHudMacroCandidates() -> [HudTapMacroPrimCandidate] {
+        guard let engine = controller.engine else { return [] }
+        let rootIds = Set(controller.bottomEnd.wornHuds.map(\.localId))
+        return engine.hudPrims.map { prim in
+            HudTapMacroPrimCandidate(
+                prim: prim,
+                isHudRoot: rootIds.contains(prim.localId) || prim.parentId == 0
+            )
+        }
+    }
+
+    private func triggerHudMacro(id: String?, label: String?) -> HudTapMacroTriggerResult {
+        guard let macro = HudTapMacroStore.find(id: id, label: label) else {
+            let notice = L10n.World.hudMacroNotFoundNotice.localized(in: locale)
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = notice
+            LinkpointAccessibilityAnnouncer.announcePolite(notice)
+            return .failure(macroId: id, macroLabel: label, message: notice)
+        }
+        return triggerHudMacro(macro)
+    }
+
+    private func triggerHudMacro(_ macro: HudTapMacro) -> HudTapMacroTriggerResult {
+        let rlvaStore = commerceInventoryStore.rlvaRestrictions
+        let resolution = HudTapMacroResolver.resolve(
+            macro: macro,
+            wornPrims: currentHudMacroCandidates(),
+            canShowHud: { !RlvaUiGateDecision.decide(store: rlvaStore).hudHidden },
+            canTouchHud: { rootId in
+                RlvaUiGateDecision.hudTouchBlockedNotice(
+                    store: rlvaStore,
+                    hudObjectId: rootId,
+                    locale: locale
+                ) == nil
+            }
+        )
+        switch resolution {
+        case .resolved(let payload):
+            controller.engine?.bringHudToFront(localId: payload.rootLocalId)
+            controller.syncBottomEndHudState()
+            commerceInventoryStore.touchObject(
+                localId: payload.targetLocalId,
+                face: payload.faceIndex,
+                uv: (payload.uv.x, payload.uv.y),
+                st: (payload.st.x, payload.st.y),
+                position: (payload.hitPosition.x, payload.hitPosition.y, payload.hitPosition.z)
+            )
+            let message = L10n.World.hudMacroTriggeredNotice.formatted(in: locale, ["name": macro.label])
+            controller.buildStatusIsError = false
+            controller.buildStatusMessage = message
+            LinkpointAccessibilityAnnouncer.announcePolite(message)
+            return .success(macro: macro, strategy: payload.matchStrategy, message: message)
+
+        case .blockedByRlva(let hudHidden):
+            let notice = hudHidden
+                ? L10n.Shell.Rlva.hudHiddenNotice.localized(in: locale)
+                : (RlvaUiGateDecision.hudTouchBlockedNotice(
+                    store: rlvaStore,
+                    hudObjectId: nil,
+                    locale: locale
+                ) ?? L10n.World.hudMacroRlvaBlockedNotice.localized(in: locale))
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = notice
+            LinkpointAccessibilityAnnouncer.announcePolite(notice)
+            return .failure(
+                macroId: macro.id,
+                macroLabel: macro.label,
+                blockedByRlva: true,
+                hudHiddenByRlva: hudHidden,
+                message: notice
+            )
+
+        case .hudNotWorn(let hudLabel):
+            let notice = L10n.World.hudMacroNotWornNotice.formatted(in: locale, ["hud": hudLabel])
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = notice
+            LinkpointAccessibilityAnnouncer.announcePolite(notice)
+            return .failure(macroId: macro.id, macroLabel: macro.label, message: notice)
+
+        case .childPrimNotFound(let macroLabel):
+            let notice = L10n.World.hudMacroPrimNotFoundNotice.formatted(in: locale, ["name": macroLabel])
+            controller.buildStatusIsError = true
+            controller.buildStatusMessage = notice
+            LinkpointAccessibilityAnnouncer.announcePolite(notice)
+            return .failure(macroId: macro.id, macroLabel: macro.label, message: notice)
+        }
     }
 
     private func resolvedPickActions(for pick: WorldPickResult) -> WorldPickResolvedActions {

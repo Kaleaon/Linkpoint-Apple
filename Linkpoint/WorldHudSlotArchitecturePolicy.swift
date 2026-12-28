@@ -96,24 +96,60 @@ struct WorldHudBottomSlots: Equatable {
     var movementPadCorner: HudBottomCorner
     var camFlyCorner: HudBottomCorner
     var autoHideWhenIdle: Bool
+    var macroStripSlot: HudMacroStripSlot = .bottomCenterAboveChatBar
+}
+
+/// Slot registration for the collapsible pinned HUD tap macro strip so it
+/// clears `WorldChatBar`, `WorldMovementPad`, and the seated `Stand` button.
+enum HudMacroStripSlot: Equatable, Sendable {
+    case bottomCenterAboveChatBar
+    case hidden
 }
 
 enum WorldHudSlotLayout {
+    private static let macroStripMaxWidthPt: Double = 380
+    private static let macroStripSpacingAboveChatBarPt: Double = 8
+    private static let seatedStandClearancePt: Double = 56
+
     static func resolve(_ placement: ThumbstickPlacement) -> WorldHudBottomSlots {
         switch placement {
         case .left:
             return WorldHudBottomSlots(movementPadCorner: .bottomLeading,
                                        camFlyCorner: .bottomTrailing,
-                                       autoHideWhenIdle: false)
+                                       autoHideWhenIdle: false,
+                                       macroStripSlot: .bottomCenterAboveChatBar)
         case .right:
             return WorldHudBottomSlots(movementPadCorner: .bottomTrailing,
                                        camFlyCorner: .bottomLeading,
-                                       autoHideWhenIdle: false)
+                                       autoHideWhenIdle: false,
+                                       macroStripSlot: .bottomCenterAboveChatBar)
         case .autoHide:
             return WorldHudBottomSlots(movementPadCorner: .bottomLeading,
                                        camFlyCorner: .bottomTrailing,
-                                       autoHideWhenIdle: true)
+                                       autoHideWhenIdle: true,
+                                       macroStripSlot: .bottomCenterAboveChatBar)
         }
+    }
+
+    /// Computes bottom padding for the collapsible HUD macro strip so it clears
+    /// `WorldChatBar` and the seated `Stand` button without overlapping bottom chrome.
+    static func macroStripBottomPadding(
+        chatBarClearance: Double,
+        isSeated: Bool,
+        isCompactWidth: Bool
+    ) -> Double {
+        let base = max(chatBarClearance, 0) + macroStripSpacingAboveChatBarPt
+        if isSeated && isCompactWidth {
+            return base + seatedStandClearancePt
+        }
+        return base
+    }
+
+    /// Computes the horizontal width cap for the collapsible HUD macro strip
+    /// inside the viewport so it never collides with leading/trailing clusters.
+    static func macroStripMaxWidth(viewportWidth: Double, horizontalInset: Double = 16) -> Double {
+        let available = max(viewportWidth - horizontalInset * 2, 160)
+        return min(available, macroStripMaxWidthPt)
     }
 
     /// Joystick diameter: 112 pt compact phone (<600 pt wide),

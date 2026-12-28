@@ -332,6 +332,7 @@ enum AutomationToolPolicy {
         "stop_movement",
         "apply_avatar_pose",
         "set_cinematic_look",
+        "trigger_hud_macro",
     ]
 
     /// Explicitly blocked destructive, financial, and world-build tools
@@ -380,6 +381,7 @@ enum AutomationStepKind: String, CaseIterable, Codable, Equatable, Hashable, Sen
     case stopMovement = "stop_movement"
     case avatarPose = "apply_avatar_pose"
     case cinematicLook = "set_cinematic_look"
+    case hudTap = "trigger_hud_macro"
 
     var toolName: String { rawValue }
 
@@ -396,6 +398,7 @@ enum AutomationStepKind: String, CaseIterable, Codable, Equatable, Hashable, Sen
         case .stopMovement: return "Stop Movement"
         case .avatarPose: return "Avatar Pose"
         case .cinematicLook: return "Cinematic Look"
+        case .hudTap: return "Tap HUD Macro"
         }
     }
 
@@ -412,6 +415,7 @@ enum AutomationStepKind: String, CaseIterable, Codable, Equatable, Hashable, Sen
         case .stopMovement: return "hand.raised.fill"
         case .avatarPose: return "figure.stand"
         case .cinematicLook: return "wand.and.stars"
+        case .hudTap: return "hand.tap.fill"
         }
     }
 
@@ -584,6 +588,28 @@ enum AutomationStepBuilders {
         QuickRoutineStep(
             label: "Stop Movement",
             toolName: AutomationStepKind.stopMovement.toolName
+        )
+    }
+
+    static func hudTapStep(
+        macroId: String? = nil,
+        macroLabel: String
+    ) -> QuickRoutineStep {
+        let cleanLabel = String(macroLabel.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64))
+        var args: [String: AutomationStepValue] = [:]
+        if let macroId {
+            let cleanId = macroId.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanId.isEmpty {
+                args["macroId"] = .string(cleanId)
+            }
+        }
+        if !cleanLabel.isEmpty {
+            args["macroLabel"] = .string(cleanLabel)
+        }
+        return QuickRoutineStep(
+            label: cleanLabel.isEmpty ? "Tap HUD Macro" : "HUD: \(cleanLabel)",
+            toolName: AutomationStepKind.hudTap.toolName,
+            arguments: args
         )
     }
 
