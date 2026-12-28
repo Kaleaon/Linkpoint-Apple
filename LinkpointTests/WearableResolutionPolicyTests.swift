@@ -289,4 +289,47 @@ final class WearableResolutionPolicyTests: XCTestCase {
         XCTAssertEqual(
             links.map(\.description), ["@1400", "shape desc"])
     }
+
+    func testReconciledWornSortsStackableByCofToken() {
+        let shirt1 = UUID(), shirt2 = UUID(), tattoo = UUID()
+        let link1 = UUID(), link2 = UUID(), folder = UUID()
+        let inv = P.Inventory(items: [
+            P.Item(id: shirt1, name: "Shirt A", assetType: 5,
+                   invType: 18, flags: 4),
+            P.Item(id: shirt2, name: "Shirt B", assetType: 5,
+                   invType: 18, flags: 4),
+            P.Item(id: tattoo, name: "Tat", assetType: 5,
+                   invType: 18, flags: 14),
+        ])
+        // Link-folder entry skipped; later invalid
+        // description does not overwrite the valid token.
+        let cof = [
+            P.Item(id: folder, assetType: 25, invType: 18,
+                   description: "@400", assetId: shirt1,
+                   flags: 4),
+            P.Item(id: link1, assetType: 24, invType: 18,
+                   description: "@401", assetId: shirt1,
+                   flags: 4),
+            P.Item(id: link2, assetType: 24, invType: 18,
+                   description: "@400", assetId: shirt2,
+                   flags: 4),
+            P.Item(id: UUID(), assetType: 24, invType: 18,
+                   description: "junk", assetId: shirt1,
+                   flags: 4),
+        ]
+        let worn = [
+            P.Worn(slot: .shirt, itemId: shirt1),
+            P.Worn(slot: .tattoo, itemId: tattoo),
+            P.Worn(slot: .shirt, itemId: shirt2),
+        ]
+        let result = P.reconciledWorn(
+            worn: worn, cofItems: cof, inventory: inv)
+        XCTAssertEqual(
+            result.map(\.itemId), [shirt2, shirt1, tattoo])
+        // No COF tokens: slot-grouped order preserved.
+        let untouched = P.reconciledWorn(
+            worn: worn, cofItems: [], inventory: inv)
+        XCTAssertEqual(
+            untouched.map(\.itemId), [shirt1, shirt2, tattoo])
+    }
 }

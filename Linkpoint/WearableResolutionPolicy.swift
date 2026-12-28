@@ -539,4 +539,43 @@ public enum WearableResolutionPolicy {
         }
         return links
     }
+
+    // Worn-order reconciliation against COF layer tokens
+    // via WearableLayerOrderPlanner.reconcileWithCof
+    // (Android reconcileWithCof, mirror cycle 1196): worn
+    // entries group by slot in first-appearance order,
+    // stackable slots stably sort by their COF
+    // `@<type><layer>` token (missing token last, relative
+    // order kept), non-stackable slots untouched, then
+    // flatten in slot order. Link-folder COF entries and
+    // null targets are skipped by the planner; a later
+    // valid token overwrites an earlier one, a later
+    // invalid description does not.
+    static func reconciledWorn(
+        worn: [Worn], cofItems: [Item],
+        inventory: Inventory
+    ) -> [Worn] {
+        var grouped: [WearableSlotLayers<Worn>] = []
+        for entry in worn {
+            if let index = grouped.firstIndex(
+                where: { $0.slot == entry.slot }
+            ) {
+                grouped[index].layers.append(entry)
+            } else {
+                grouped.append(WearableSlotLayers(
+                    slot: entry.slot, layers: [entry]))
+            }
+        }
+        let reconciled = WearableLayerOrderPlanner
+            .reconcileWithCof(
+                wornWearables: grouped,
+                cofItems: cofItems,
+                assetTypeOf: { $0.assetType },
+                descriptionOf: { $0.description },
+                resolveTargetId: {
+                    inventory.linkTargetId($0)
+                },
+                itemIdOf: { $0.itemId })
+        return reconciled.flatMap(\.layers)
+    }
 }
