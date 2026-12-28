@@ -2006,8 +2006,31 @@ private struct GroupBatchInviteSheet: View {
     var body: some View {
         VStack(spacing: 10) {
             if let validationMessage {
-                AccessibleStatusBanner(validationMessage, role: .error)
-                    .padding(.horizontal, 12)
+                // ThemedInline adoption
+                // (c1174): batch-invite
+                // validation .error
+                // assertive, no override,
+                // no bottom action;
+                // incumbent default
+                // .footnote kept explicit
+                // (host default
+                // .subheadline); no banner
+                // identifier existed;
+                // horizontal padding kept.
+                let batchInvitePlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: validationMessage,
+                    tone: batchInvitePlan.tone,
+                    announcementOverride:
+                        batchInvitePlan
+                        .announcementOverride,
+                    font: .footnote
+                )
+                .padding(.horizontal, 12)
             }
 
             Text(L10n.Shell.Groups.batchInviteHint.key)

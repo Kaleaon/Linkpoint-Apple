@@ -1,0 +1,3 @@
+# Mirror cycle 1174 (iOS leg)
+
+Apple 561dffaf..377b9cfa = s2107 accounting-error ThemedInline (origin, not duplicated); CI 377b9cfa SwiftFormat/SwiftLint in_progress, ShellCheck queued, Detect success (standing class). Android 54b783b2..6faa618b ahead1 test-only (liveIoTestScope in three C3 test files + baseline), no iOS banner contract; Android moved to 1c1cce89 during leg, not folded. ThemedInline adoption, one census site: GroupInfoHubView batch-invite validation migrates via adoptionPlan (.error assertive, no override, no bottom action); incumbent default .footnote kept explicit, horizontal padding kept, no banner identifier existed (2 sites remain in file). Census: 48 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
