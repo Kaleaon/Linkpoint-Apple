@@ -1,0 +1,3 @@
+# Session 2111 (iOS)
+
+CI e2dbd1bd no check-runs yet; Android ce8d838b..5351db9e ahead1 Mirror c1176 share-feedback ThemedInline, no new iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site (first in file): InventoryView RLVa-blocked banner migrates via adoptionPlan (.warning assertive via explicit override, no bottom action); incumbent default .footnote kept explicit, horizontal padding and rlva_inventory_blocked container identifier kept; twin staged-body site remains. Census: 42 AccessibleStatusBanner sites remain in 11 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

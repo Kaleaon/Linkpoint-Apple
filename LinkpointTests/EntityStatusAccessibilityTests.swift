@@ -1958,3 +1958,20 @@ final class ThemedInlineShareFetchErrorC1176Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2111: InventoryView
+/// RLVa-blocked adoption plan
+/// (warning, no bottom action).
+final class ThemedInlineInventoryRlvaBlockedS2111Tests:
+    XCTestCase {
+    func testRlvaBlockedPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
