@@ -281,8 +281,31 @@ struct LindenSpendGuardrailsSettingsView: View {
     private var actionsSection: some View {
         Section {
             if let savedBannerMessage {
-                AccessibleStatusBanner(savedBannerMessage, role: .status)
-                    .accessibilityIdentifier("spend_guardrails_saved_banner")
+                // ThemedInline adoption
+                // (s2120): saved banner,
+                // .status neutral polite
+                // via adoptionPlan, no
+                // bottom action;
+                // incumbent default
+                // .footnote explicit
+                // (host default
+                // .subheadline); banner
+                // identifier kept. Last
+                // census site in file.
+                let savedBannerPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: savedBannerMessage,
+                    tone: savedBannerPlan.tone,
+                    announcementOverride:
+                        savedBannerPlan
+                        .announcementOverride,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("spend_guardrails_saved_banner")
             }
 
             Button {

@@ -2243,3 +2243,23 @@ final class ThemedInlineSignedOutNoticeC1182Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2120: LindenSpend
+/// Guardrails saved banner
+/// adoption plan (status, no
+/// bottom action; incumbent
+/// .footnote explicit). Last
+/// census site in the file.
+final class ThemedInlineSavedBannerS2120Tests:
+    XCTestCase {
+    func testSavedBannerStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
