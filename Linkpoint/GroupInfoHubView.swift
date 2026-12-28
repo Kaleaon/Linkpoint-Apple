@@ -2394,9 +2394,30 @@ struct ResidentGroupInvitePickerSheet: View {
                     .linkpointHeading(.h1)
 
                 if let statusFeedback {
-                    AccessibleStatusBanner(
-                        statusFeedback.message,
-                        role: statusFeedback.isError ? .error : .status
+                    // ThemedInline adoption
+                    // (s2109): invite dynamic
+                    // error/status -> error
+                    // assertive / neutral
+                    // polite, no override,
+                    // no bottom action;
+                    // incumbent default
+                    // .footnote kept explicit
+                    // (host default
+                    // .subheadline); no banner
+                    // identifier existed.
+                    let invitePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: statusFeedback.isError
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: statusFeedback.message,
+                        tone: invitePlan.tone,
+                        announcementOverride:
+                            invitePlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                 }
 
