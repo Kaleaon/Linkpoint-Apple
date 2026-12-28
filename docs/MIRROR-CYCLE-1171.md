@@ -1,0 +1,3 @@
+# Mirror cycle 1171 (iOS)
+
+Apple 8d3338b0..aeb7424b audited: session 2102 group notice composer + session 2103 group notice detail (last GroupChatView site), not duplicated. Android 017ae920..f27754ce ahead1, no iOS banner contract folded. ThemedInline adoption, one census site: GroupInfoHubView offline admin notice migrates via adoptionPlan (.status -> neutral, polite, no override, no bottom action); incumbent default .footnote kept explicit, identifier group_info_offline_banner kept, status-banner sibling untouched (9 sites remain in file). Census: 55 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

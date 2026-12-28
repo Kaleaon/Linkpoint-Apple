@@ -1717,3 +1717,19 @@ final class ThemedInlineGroupNoticeDetailS2103Tests:
         XCTAssertFalse(errorPlan.hasBottomAction)
     }
 }
+
+/// Mirror c1171 (iOS): GroupInfoHubView
+/// offline admin notice .status
+/// adoption plan (no bottom action).
+final class ThemedInlineGroupInfoOfflineC1171Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

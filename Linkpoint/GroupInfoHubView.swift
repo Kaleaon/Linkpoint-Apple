@@ -194,9 +194,29 @@ struct GroupInfoHubSheet: View {
             }
 
             if !isConnected {
-                AccessibleStatusBanner(
-                    L10n.Shell.Groups.offlineAdminNotice.localized(in: locale),
-                    role: .status
+                // ThemedInline adoption
+                // (mirror c1171): .status
+                // -> neutral tone, polite,
+                // no override, no bottom
+                // action; incumbent
+                // default .footnote kept
+                // explicit (host default
+                // is .subheadline);
+                // identifier kept.
+                let offlinePlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.Groups
+                        .offlineAdminNotice
+                        .localized(in: locale),
+                    tone: offlinePlan.tone,
+                    announcementOverride:
+                        offlinePlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal, 12)
                 .padding(.bottom, 6)
