@@ -2224,3 +2224,22 @@ final class ThemedInlineBiometricNoticeS2119Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1182: LindenSpend
+/// Guardrails signed-out notice
+/// adoption plan (warning, no
+/// bottom action; incumbent
+/// .footnote explicit).
+final class ThemedInlineSignedOutNoticeC1182Tests:
+    XCTestCase {
+    func testSignedOutWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

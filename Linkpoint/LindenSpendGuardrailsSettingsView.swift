@@ -162,9 +162,27 @@ struct LindenSpendGuardrailsSettingsView: View {
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
             } else {
-                AccessibleStatusBanner(
-                    "Sign in to an account to configure and save L$ spend guardrails.",
-                    role: .warning
+                // ThemedInline adoption
+                // (c1182): signed-out notice
+                // via adoptionPlan
+                // (.warning assertive,
+                // override kept), no bottom
+                // action; incumbent default
+                // .footnote explicit (host
+                // default .subheadline);
+                // banner identifier kept.
+                let signedOutNoticePlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .warning,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: "Sign in to an account to configure and save L$ spend guardrails.",
+                    tone: signedOutNoticePlan.tone,
+                    announcementOverride:
+                        signedOutNoticePlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .accessibilityIdentifier("spend_guardrails_signed_out_notice")
             }
