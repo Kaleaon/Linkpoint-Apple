@@ -1439,3 +1439,53 @@ final class SkeuomorphBevelLanguagePickerS2138Tests:
         XCTAssertEqual(plan?.voiceOverHidden, true)
     }
 }
+
+/// Session 2139: bevel per-field adoption at the
+/// grid-search well, second field after s2138's
+/// language picker. Pins the two corner arms the
+/// s2138 tests did not: a rectangular pack geometry
+/// resolves a 0 pt corner even with a nonzero
+/// cornerSmall, and a cornerSmall above the floor
+/// passes through unchanged; the plan stays sunken
+/// rimless (rim width 0) and decorative.
+final class SkeuomorphBevelGridSearchS2139Tests:
+    XCTestCase {
+    func testRectangularGeometryZeroCorner() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false,
+                cornerRadiusPt:
+                    SkeuomorphBevelEnabledPolicy
+                    .textFieldWellCornerRadiusPt(
+                        isRectangular: true,
+                        cornerSmallPt: 12))
+        XCTAssertEqual(plan?.surface, .textFieldWell)
+        XCTAssertEqual(plan?.cornerRadiusPt, 0)
+        XCTAssertEqual(plan?.drawsRim, false)
+        XCTAssertEqual(plan?.rimWidthPt, 0)
+    }
+
+    func testCornerAboveFloorPassesThrough() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true,
+                cornerRadiusPt:
+                    SkeuomorphBevelEnabledPolicy
+                    .textFieldWellCornerRadiusPt(
+                        isRectangular: false,
+                        cornerSmallPt: 16))
+        XCTAssertEqual(plan?.cornerRadiusPt, 16)
+        XCTAssertEqual(plan?.hitTestingEnabled, false)
+        XCTAssertEqual(plan?.voiceOverHidden, true)
+        XCTAssertNil(
+            SkeuomorphBevelEnabledPolicy.hostPlan(
+                layoutKey: nil, state: state,
+                isLight: true, cornerRadiusPt: 16))
+    }
+}

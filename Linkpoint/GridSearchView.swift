@@ -158,6 +158,25 @@ struct GridSearchView: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                // Bevel per-field adoption (s2139): the
+                // grid-search well takes the s2066
+                // text-field bevel host (sunken, rimless,
+                // enabled forwarded -- this field is
+                // never disabled), following s2138's
+                // language-picker field. The s2063 gate
+                // keeps every non-skeuomorph pack on the
+                // quaternary well above unchanged; the
+                // overlay is decorative and
+                // hit-test-transparent, so entry, submit,
+                // clear/search siblings, VoiceOver label
+                // and the minimum touch-target height
+                // are untouched. Corner is the pack
+                // cornerSmall floored at 8 pt, 0 when
+                // the pack geometry is rectangular.
+                .textFieldWellBevelHost(
+                    enabled: true,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
                 .accessibilityLabel(selectedTab.placeholder)
 
             if !queryText.isEmpty {
