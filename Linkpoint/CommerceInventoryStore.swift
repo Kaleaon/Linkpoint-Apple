@@ -442,6 +442,9 @@ final class CommerceInventoryStore {
     /// Callback invoked on `@MainActor` when a prim face's displayed texture UUID changes locally.
     @ObservationIgnored var onApplyLocalFaceTexture: ((Int64, Int, UUID) -> Void)?
 
+    /// Callback invoked on `@MainActor` when client-only self-avatar BoM overrides change or hot-reload.
+    @ObservationIgnored var onLocalBomAppearanceChanged: (() -> Void)?
+
     /// `TextureFetchSource` decorator wrapping `textureFetchSource` with `localTextureRegistry`
     /// so Filament, Metal, and RealityKit resolve local textures automatically without network I/O.
     @ObservationIgnored lazy var effectiveTextureFetchSource: LocalOverrideTextureFetchSource =
@@ -477,7 +480,81 @@ final class CommerceInventoryStore {
         for restore in result.faceRestores {
             onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
         }
+        if !result.clearedBomSlots.isEmpty {
+            onLocalBomAppearanceChanged?()
+        }
         return result
+    }
+
+    /// Replace an existing synthetic local texture's RGBA8/PNG bytes in place without minting a new
+    /// synthetic UUID, evict only the updated synthetic UUID (plus any budget-evicted entries) across
+    /// active render backends, and trigger a self-avatar appearance refresh when bound to BoM channels.
+    @discardableResult
+    func hotReloadLocalTexture(
+        localTextureId: UUID,
+        width: Int,
+        height: Int,
+        rgbaBytes: Data,
+        hasAlpha: Bool,
+        pngBytes: Data = Data()
+    ) -> LocalTextureEntry? {
+        guard let result = localTextureRegistry.updatePixels(
+            localTextureId: localTextureId,
+            width: width,
+            height: height,
+            rgbaBytes: rgbaBytes,
+            hasAlpha: hasAlpha,
+            pngBytes: pngBytes
+        ) else {
+            return nil
+        }
+        localTextureRevision &+= 1
+        var evicted = Set(result.evictedTextureIds)
+        evicted.insert(result.entry.id)
+        onLocalTexturesEvicted?(evicted)
+        for restore in result.faceRestores {
+            onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
+        }
+        if !localTextureRegistry.bomBindingsForTexture(result.entry.id).isEmpty
+            || !result.clearedBomSlots.isEmpty {
+            onLocalBomAppearanceChanged?()
+        }
+        return result.entry
+    }
+
+    /// Bind a client-only local texture preview to one of the self avatar's 11 Bakes on Mesh
+    /// channels without mutating server-baked UUIDs or sending simulator packets.
+    @discardableResult
+    func applyLocalBomOverride(
+        bakedSlot: Int,
+        localTextureId: UUID
+    ) -> Bool {
+        guard localTextureRegistry.bindBomChannel(
+            bakedSlot: bakedSlot,
+            localTextureId: localTextureId
+        ) else {
+            return false
+        }
+        localTextureRevision &+= 1
+        onLocalBomAppearanceChanged?()
+        return true
+    }
+
+    /// Clear a client-only Bakes on Mesh preview override on `bakedSlot` and refresh self-avatar appearance.
+    @discardableResult
+    func clearLocalBomOverride(bakedSlot: Int) -> Bool {
+        let previousLocalId = localTextureRegistry.bomBindingForSlot(bakedSlot)?.localTextureId
+        guard localTextureRegistry.unbindBomChannel(bakedSlot: bakedSlot) else {
+            return false
+        }
+        localTextureRevision &+= 1
+        onLocalBomAppearanceChanged?()
+        if let previousLocalId,
+           localTextureRegistry.bindingsForTexture(previousLocalId).isEmpty,
+           localTextureRegistry.bomBindingsForTexture(previousLocalId).isEmpty {
+            onLocalTexturesEvicted?([previousLocalId])
+        }
+        return true
     }
 
     /// Bind a registered local texture onto `(localId, faceIndex)` locally without sending `ObjectImage`.
@@ -509,20 +586,26 @@ final class CommerceInventoryStore {
         }
         localTextureRevision &+= 1
         onApplyLocalFaceTexture?(localId, faceIndex, originalServerId)
-        if let previousLocalId, localTextureRegistry.bindingsForTexture(previousLocalId).isEmpty {
+        if let previousLocalId,
+           localTextureRegistry.bindingsForTexture(previousLocalId).isEmpty,
+           localTextureRegistry.bomBindingsForTexture(previousLocalId).isEmpty {
             onLocalTexturesEvicted?([previousLocalId])
         }
         return originalServerId
     }
 
-    /// Remove a local texture from the session registry, restoring any bound faces and evicting its GPU texture.
+    /// Remove a local texture from the session registry, restoring any bound faces/BoM slots and evicting its GPU texture.
     func removeLocalTexture(_ localTextureId: UUID) {
+        let hadBomBindings = !localTextureRegistry.bomBindingsForTexture(localTextureId).isEmpty
         let restores = localTextureRegistry.removeTexture(localTextureId)
         localTextureRevision &+= 1
         for restore in restores {
             onApplyLocalFaceTexture?(restore.localId, restore.faceIndex, restore.originalServerTextureId)
         }
         onLocalTexturesEvicted?([localTextureId])
+        if hadBomBindings {
+            onLocalBomAppearanceChanged?()
+        }
     }
 
     /// Promote a local texture to a confirmed server asset UUID after Upload Studio succeeds.
@@ -538,9 +621,11 @@ final class CommerceInventoryStore {
         // so evicting the GPU texture here would break a
         // still-live preview, and the revision bump would
         // claim a change that never happened.
+        let hadBomBindings = !localTextureRegistry.bomBindingsForTexture(localTextureId).isEmpty
         guard !LocalTextureRegistry.isLocalTextureId(serverAssetId),
               localTextureRegistry.entry(for: localTextureId) != nil
                 || !localTextureRegistry.bindingsForTexture(localTextureId).isEmpty
+                || hadBomBindings
         else { return [] }
         let promotions = localTextureRegistry.promoteTexture(localTextureId, toServerAssetId: serverAssetId)
         localTextureRevision &+= 1
@@ -548,15 +633,24 @@ final class CommerceInventoryStore {
             onApplyLocalFaceTexture?(promotion.localId, promotion.faceIndex, promotion.serverAssetId)
         }
         onLocalTexturesEvicted?([localTextureId])
+        if hadBomBindings {
+            onLocalBomAppearanceChanged?()
+        }
         return promotions
     }
 
-    /// Clear all session-scoped local textures and evict them from active renderers (region change / logout / disconnect).
+    /// Clear all session-scoped local textures and BoM overrides and evict them from active renderers (region change / logout / disconnect).
     func clearLocalTexturesForSessionReset() {
+        let hadBomBindings = !localTextureRegistry.activeBomBindings.isEmpty
         let clearedIds = localTextureRegistry.clear()
-        if !clearedIds.isEmpty {
+        if !clearedIds.isEmpty || hadBomBindings {
             localTextureRevision &+= 1
-            onLocalTexturesEvicted?(clearedIds)
+            if !clearedIds.isEmpty {
+                onLocalTexturesEvicted?(clearedIds)
+            }
+            if hadBomBindings {
+                onLocalBomAppearanceChanged?()
+            }
         }
     }
 

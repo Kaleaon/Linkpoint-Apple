@@ -13208,7 +13208,8 @@ final class SessionBridge {
             waterFogSettings: waterSettings,
             waterPrimDrawCount: renderingSettingsStore.waterPrimDrawCount,
             terrainHeights: terrainHeights,
-            lifecycleState: lifecycleStore.state
+            lifecycleState: lifecycleStore.state,
+            localTextureRevision: commerceInventoryStore.localTextureRevision
         )
         if !forceRefresh && syncToken == lastLiveSceneSyncToken {
             return .unchanged
@@ -13369,8 +13370,12 @@ final class SessionBridge {
                 ))
             }
 
-            // Resolve default & explicit face texture UUIDs (including BoM baked texture lookup).
-            let (defaultTextureId, faceAppearances) = resolveFaceAppearances(for: obj, session: session)
+            // Resolve default & explicit face texture UUIDs (including self-avatar client-only BoM overrides and server baked texture lookup).
+            let (defaultTextureId, faceAppearances) = resolveFaceAppearances(
+                for: obj,
+                session: session,
+                selfAgentUuid: selfAgentUuid
+            )
 
             // Collect self-worn HUD root refs into `wornHuds` + `hudTextureIds` while falling
             // through to emit full `WorldRenderPrim` records for both root and child prims so
@@ -14160,23 +14165,43 @@ final class SessionBridge {
 
     private func resolveFaceAppearances(
         for obj: linkpoint_base.SimObject,
-        session: ViewerSession
+        session: ViewerSession,
+        selfAgentUuid: UUID? = nil
     ) -> (defaultTextureId: UUID?, faces: [Int: WorldPrimFaceAppearance]) {
         guard let textures = obj.textures else {
             return (nil, [:])
         }
 
         var resolver: linkpoint_base.AppearanceTextures?
+        var ownerAgentUuid: UUID?
         if obj.isAvatar, let fullId = obj.fullId {
             resolver = session.appearances.appearance(agentId: fullId)?.textures
+            ownerAgentUuid = UUID(uuidString: "\(fullId)")
         } else if obj.parentId != 0,
                   let parent = session.scene.get(localId: obj.parentId),
                   parent.isAvatar,
                   let parentId = parent.fullId {
             resolver = session.appearances.appearance(agentId: parentId)?.textures
+            ownerAgentUuid = UUID(uuidString: "\(parentId)")
         }
 
-        func validTextureUuid(_ raw: linkpoint_base.Uuid) -> UUID? {
+        let effectiveSelfUuid = selfAgentUuid ?? commerceInventoryStore.selfId
+        let isSelfOwned = effectiveSelfUuid != nil && ownerAgentUuid == effectiveSelfUuid
+        let localRegistry = commerceInventoryStore.localTextureRegistry
+
+        func validTextureUuid(_ raw: linkpoint_base.Uuid, faceIndex: Int? = nil) -> UUID? {
+            if isSelfOwned {
+                if let rawUuid = UUID(uuidString: "\(raw)"),
+                   let bomSlot = AvatarTextureSlots.bomUUIDToSlot[rawUuid],
+                   let localOverride = localRegistry.resolveBomOverride(bakedSlot: bomSlot) {
+                    return localOverride
+                }
+                if obj.isAvatar,
+                   let faceIndex,
+                   let localOverride = localRegistry.resolveBomOverride(bakedSlot: faceIndex) {
+                    return localOverride
+                }
+            }
             let resolved = resolver?.resolveBakedTextureId(id: raw) ?? raw
             guard let uuid = UUID(uuidString: "\(resolved)"),
                   !AvatarTextureSlots.isUnsetTexture(uuid),
@@ -14190,11 +14215,16 @@ final class SessionBridge {
         let objectMaterialIds = extractMaterialIds(from: obj)
         var faces: [Int: WorldPrimFaceAppearance] = [:]
         let explicitIndices = Set(textures.explicitFaces.map { Int(truncating: $0) })
-        let allFaceIndices = explicitIndices.union(Set(objectMaterialIds.keys))
+        var allFaceIndices = explicitIndices.union(Set(objectMaterialIds.keys))
+        if obj.isAvatar && isSelfOwned {
+            for binding in localRegistry.activeBomBindings {
+                allFaceIndices.insert(binding.bakedSlot)
+            }
+        }
 
         for idx in allFaceIndices {
             let rawFace = textures.face(i: Int32(idx))
-            let texId = validTextureUuid(rawFace.textureId) ?? defaultTex
+            let texId = validTextureUuid(rawFace.textureId, faceIndex: idx) ?? defaultTex
             var faceColor = SIMD4<Float>(1, 1, 1, 1)
             var repU: Float = 1
             var repV: Float = 1

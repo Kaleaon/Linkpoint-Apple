@@ -718,9 +718,15 @@ struct BuildStudioSheetView: View {
             .environment(commerceInventoryStore)
         }
         .sheet(isPresented: $showLocalTexturePicker) {
-            LocalTexturePickerSheetView { entry in
-                applyLocalTexturePreview(entry)
-            }
+            LocalTexturePickerSheetView(
+                onSelectTexture: { entry in
+                    applyLocalTexturePreview(entry)
+                },
+                onPromoteToUpload: { entry in
+                    showLocalTexturePicker = false
+                    promotedLocalTexture = entry
+                }
+            )
             .environment(commerceInventoryStore)
         }
         .sheet(item: $promotedLocalTexture) { localEntry in

@@ -2339,10 +2339,18 @@ struct WorldViewportHostView: View {
                     textureId: textureId
                 )
             }
+            commerceInventoryStore.onLocalBomAppearanceChanged = {
+                controller.syncLiveScene(
+                    renderingStore: renderingSettingsStore,
+                    teleportStore: teleportStore,
+                    lifecycleStore: lifecycleStore
+                )
+            }
         }
         .onDisappear {
             commerceInventoryStore.onLocalTexturesEvicted = nil
             commerceInventoryStore.onApplyLocalFaceTexture = nil
+            commerceInventoryStore.onLocalBomAppearanceChanged = nil
         }
         .sheet(item: $buildStudioTarget) { target in
             BuildStudioSheetView(
