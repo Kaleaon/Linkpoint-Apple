@@ -1790,3 +1790,42 @@ final class SkeuomorphBevelDirectorySearchS2143Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2144: bevel per-field adoption at
+/// the Places history search well, tenth
+/// field after s2138-s2143. Pins the
+/// fractional below-floor and negative-
+/// infinity corner arms, plus the enabled
+/// state resolving a rimless sunken light
+/// plan.
+final class SkeuomorphBevelHistorySearchS2144Tests:
+    XCTestCase {
+    func testFractionalAndNegativeInfinityCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.5),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: -.infinity),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 12)
+        XCTAssertEqual(plan?.cornerRadiusPt, 12)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

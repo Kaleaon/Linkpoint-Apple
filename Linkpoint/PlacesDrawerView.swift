@@ -1156,6 +1156,31 @@ struct PlacesDrawerView: View {
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
                     .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    // Bevel per-field adoption
+                    // (s2144): the Places history
+                    // search well takes the s2066
+                    // text-field bevel host
+                    // (sunken, rimless, enabled
+                    // forwarded -- this field is
+                    // never disabled), following
+                    // s2138-s2143. The s2063 gate
+                    // keeps every non-skeuomorph
+                    // pack on the surfaceVariant
+                    // well above unchanged; the
+                    // overlay is decorative and
+                    // hit-test-transparent, so
+                    // entry, the clear sibling,
+                    // a11y label and identifier,
+                    // and the 44 pt minimum
+                    // height are untouched.
+                    // Corner is the pack
+                    // cornerSmall floored at 8 pt,
+                    // 0 when the pack geometry is
+                    // rectangular.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                     .accessibilityLabel(TeleportHistoryDropdownPolicy.searchPlaceholder)
                     .accessibilityIdentifier(TeleportHistoryDropdownPolicy.defaultSearchTag)
 
