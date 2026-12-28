@@ -3000,6 +3000,44 @@ struct WorldViewportHostView: View {
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
 
+                let isSessionConnected: Bool = {
+                    if case .connected = lifecycleStore.state {
+                        return true
+                    }
+                    return false
+                }()
+                if ParcelStatusBarPolicy.shouldShowViewportPill(
+                    isConnected: isSessionConnected,
+                    zenMode: controller.cockpit.zenMode,
+                    showTopEssentialsBar: hudGatePlan.showTopEssentialsBar,
+                    suppressForSnapshot: suppressInterfaceUIForSnapshot
+                ) {
+                    let hideLocation = RlvaUiGateDecision
+                        .decide(store: commerceInventoryStore.rlvaRestrictions)
+                        .applyingPrivacyShield(active: privacyShieldActive)
+                        .hideLocation
+                    let parcelPresentation = ParcelStatusBarPolicy.presentation(
+                        parcel: teleportStore.currentParcel,
+                        regionName: teleportStore.minimapSnapshot?.regionName,
+                        regionMaturity: nil,
+                        selfPosition: teleportStore.minimapSnapshot?.selfPosition,
+                        hideLocation: hideLocation,
+                        locale: locale
+                    )
+                    ViewportParcelStatusPill(
+                        presentation: parcelPresentation,
+                        onOpenParcelInfo: {
+                            guard !hideLocation else { return }
+                            shellCommandRouter.send(.openParcelInfo)
+                        },
+                        onCopySlurl: { slurl in
+                            guard !hideLocation else { return }
+                            PlatformBridge.copyToClipboard(slurl)
+                        }
+                    )
+                    .padding(.horizontal, 8)
+                }
+
                 let miniMapMount =
                     HudMiniMapMountPolicy.plan(
                         gateShowMiniMap: hudGatePlan.showMiniMap,

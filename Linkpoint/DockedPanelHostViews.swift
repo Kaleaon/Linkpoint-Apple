@@ -4633,6 +4633,16 @@ struct DesktopMenuBarView: View {
     var onToggleFloater: (String) -> Void = { _ in }
     var onOpenBalance: () -> Void = {}
     var onOpenAppearance: () -> Void = {}
+    var onOpenParcelInfo: () -> Void = {}
+    var onCopySlurl: (String) -> Void = { _ in }
+
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor)
+    private var differentiateWithoutColor
+    @State private var selectedRestriction: ParcelRestrictionBadge?
+    @State private var copiedConfirmationActive = false
+    @State private var copiedResetTask: Task<Void, Never>?
 
     /// Android dispatchAction (:163-168):
     /// ToggleFloater routes to the floater toggle,
@@ -4810,20 +4820,24 @@ struct DesktopMenuBarView: View {
             .accessibilityIdentifier(
                 DesktopChromePresentation.balanceIdentifier
             )
-            Text(telemetry.regionText)
-                .linkpointFont(.caption2)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(
-                    maxWidth: CGFloat(
-                        DesktopChromePresentation
-                            .regionMaxWidthPt
-                    ),
-                    alignment: .leading
-                )
-                .accessibilityIdentifier(
-                    DesktopChromePresentation.regionIdentifier
-                )
+            if let parcelStatus = telemetry.parcelStatus {
+                desktopParcelStrip(parcelStatus)
+            } else {
+                Text(telemetry.regionText)
+                    .linkpointFont(.caption2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(
+                        maxWidth: CGFloat(
+                            DesktopChromePresentation
+                                .regionMaxWidthPt
+                        ),
+                        alignment: .leading
+                    )
+                    .accessibilityIdentifier(
+                        DesktopChromePresentation.regionIdentifier
+                    )
+            }
             Text(telemetry.fpsText)
                 .font(
                     .system(
@@ -4860,6 +4874,198 @@ struct DesktopMenuBarView: View {
         .accessibilityIdentifier(
             DesktopChromePresentation.statusStripIdentifier
         )
+        .onDisappear {
+            copiedResetTask?.cancel()
+            copiedResetTask = nil
+        }
+    }
+
+    @ViewBuilder
+    private func desktopParcelStrip(
+        _ parcelStatus: ParcelStatusBarPresentation
+    ) -> some View {
+        HStack(spacing: 4) {
+            Button {
+                guard parcelStatus.canOpenParcelInfo,
+                      !parcelStatus.isLocationHidden else { return }
+                onOpenParcelInfo()
+            } label: {
+                HStack(spacing: 4) {
+                    if parcelStatus.isLocationHidden {
+                        Image(systemName: "lock.shield")
+                            .linkpointFont(.caption2, weight: .semibold)
+                            .foregroundStyle(theme.statusColor(.warning))
+                            .accessibilityHidden(true)
+                    }
+                    Text(parcelStatus.desktopLocationText)
+                        .linkpointFont(.caption2, weight: .medium)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(
+                            maxWidth: CGFloat(
+                                DesktopChromePresentation.regionMaxWidthPt
+                            ),
+                            alignment: .leading
+                        )
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+            }
+            .buttonStyle(.linkpointFocusable)
+            .disabled(
+                !parcelStatus.canOpenParcelInfo
+                    || parcelStatus.isLocationHidden
+            )
+            .accessibilityLabel(parcelStatus.accessibilitySummary)
+            .accessibilityHint(
+                parcelStatus.isLocationHidden
+                    ? L10n.Parcel.statusBarLocationHiddenHint
+                        .localized(in: locale)
+                    : L10n.Parcel.statusBarOpenInfoHint
+                        .localized(in: locale)
+            )
+            .accessibilityIdentifier(
+                DesktopChromePresentation.regionIdentifier
+            )
+
+            if !parcelStatus.restrictions.isEmpty {
+                HStack(spacing: 2) {
+                    ForEach(parcelStatus.restrictions) { badge in
+                        Button {
+                            selectedRestriction = badge
+                        } label: {
+                            HStack(spacing: 2) {
+                                Image(systemName: badge.systemImage)
+                                    .linkpointFont(
+                                        .caption2, weight: .semibold
+                                    )
+                                    .foregroundStyle(
+                                        theme.statusColor(badge.statusRole)
+                                    )
+                                if differentiateWithoutColor {
+                                    Text(badge.shortLabel)
+                                        .linkpointFont(.caption2)
+                                        .lineLimit(1)
+                                }
+                            }
+                            .padding(.horizontal, 3)
+                            .padding(.vertical, 2)
+                        }
+                        .buttonStyle(.linkpointFocusable)
+                        .accessibilityLabel(badge.accessibilityLabel)
+                        .accessibilityIdentifier(
+                            ParcelStatusBarPolicy
+                                .desktopRestrictionBadgeIdentifier(badge.kind)
+                        )
+                        .popover(
+                            isPresented: Binding(
+                                get: { selectedRestriction?.id == badge.id },
+                                set: { isPresented in
+                                    if !isPresented,
+                                       selectedRestriction?.id == badge.id {
+                                        selectedRestriction = nil
+                                    }
+                                }
+                            )
+                        ) {
+                            ParcelRestrictionPopoverContent(
+                                focusedBadge: badge,
+                                allBadges: parcelStatus.restrictions
+                            )
+                        }
+                    }
+                }
+            }
+
+            if parcelStatus.canCopySlurl, !parcelStatus.isLocationHidden {
+                Menu {
+                    if let schemeSlurl = parcelStatus.schemeSlurl {
+                        Button {
+                            triggerDesktopCopy(
+                                schemeSlurl,
+                                isLocationHidden: parcelStatus.isLocationHidden
+                            )
+                        } label: {
+                            Label(
+                                L10n.Parcel.statusBarCopySlurl.key,
+                                systemImage: "doc.on.doc"
+                            )
+                        }
+                    }
+                    if let httpsMapSlurl = parcelStatus.httpsMapSlurl {
+                        Button {
+                            triggerDesktopCopy(
+                                httpsMapSlurl,
+                                isLocationHidden: parcelStatus.isLocationHidden
+                            )
+                        } label: {
+                            Label(
+                                L10n.Parcel.statusBarCopyWebSlurl.key,
+                                systemImage: "safari"
+                            )
+                        }
+                    }
+                } label: {
+                    Image(
+                        systemName: copiedConfirmationActive
+                            ? "checkmark" : "link"
+                    )
+                    .linkpointFont(.caption2, weight: .semibold)
+                    .foregroundStyle(
+                        copiedConfirmationActive
+                            ? theme.statusColor(.positive)
+                            : theme.scheme.primary.color
+                    )
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                } primaryAction: {
+                    if let primary = parcelStatus.primaryCopySlurl {
+                        triggerDesktopCopy(
+                            primary,
+                            isLocationHidden: parcelStatus.isLocationHidden
+                        )
+                    }
+                }
+                .accessibilityLabel(
+                    copiedConfirmationActive
+                        ? L10n.Parcel.statusBarSlurlCopied
+                            .localized(in: locale)
+                        : L10n.Parcel.statusBarCopySlurlA11y
+                            .localized(in: locale)
+                )
+                .accessibilityIdentifier(
+                    ParcelStatusBarPolicy.desktopCopySlurlIdentifier
+                )
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(
+            ParcelStatusBarPolicy.desktopParcelButtonIdentifier
+        )
+    }
+
+    private func triggerDesktopCopy(
+        _ slurl: String,
+        isLocationHidden: Bool
+    ) {
+        guard !isLocationHidden else { return }
+        onCopySlurl(slurl)
+        copiedConfirmationActive = true
+        #if canImport(UIKit)
+            let announcement = L10n.Parcel.statusBarSlurlCopiedAnnouncement
+                .localized(in: locale)
+            UIAccessibility.post(
+                notification: .announcement,
+                argument: announcement
+            )
+        #endif
+        copiedResetTask?.cancel()
+        copiedResetTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled {
+                copiedConfirmationActive = false
+            }
+        }
     }
 }
 
@@ -5267,6 +5473,8 @@ struct DesktopChromeHostView<
     var onToggleFloater: (String) -> Void = { _ in }
     var onOpenBalance: () -> Void = {}
     var onOpenAppearance: () -> Void = {}
+    var onOpenParcelInfo: () -> Void = {}
+    var onCopySlurl: (String) -> Void = { _ in }
     var onSendNearbyChat: (String) -> Void = { _ in }
     var onFloaterPillClick: (String) -> Void = { _ in }
     var onToggleCamHud: () -> Void = {}
@@ -5346,7 +5554,9 @@ struct DesktopChromeHostView<
                         onMenuAction: onMenuAction,
                         onToggleFloater: onToggleFloater,
                         onOpenBalance: onOpenBalance,
-                        onOpenAppearance: onOpenAppearance
+                        onOpenAppearance: onOpenAppearance,
+                        onOpenParcelInfo: onOpenParcelInfo,
+                        onCopySlurl: onCopySlurl
                     )
                 }
             }
@@ -5391,6 +5601,8 @@ extension DesktopChromeHostView
         onToggleFloater: @escaping (String) -> Void = { _ in },
         onOpenBalance: @escaping () -> Void = {},
         onOpenAppearance: @escaping () -> Void = {},
+        onOpenParcelInfo: @escaping () -> Void = {},
+        onCopySlurl: @escaping (String) -> Void = { _ in },
         onSendNearbyChat: @escaping (String) -> Void = { _ in },
         onFloaterPillClick: @escaping (String) -> Void = { _ in },
         onToggleCamHud: @escaping () -> Void = {},
@@ -5405,6 +5617,8 @@ extension DesktopChromeHostView
             onToggleFloater: onToggleFloater,
             onOpenBalance: onOpenBalance,
             onOpenAppearance: onOpenAppearance,
+            onOpenParcelInfo: onOpenParcelInfo,
+            onCopySlurl: onCopySlurl,
             onSendNearbyChat: onSendNearbyChat,
             onFloaterPillClick: onFloaterPillClick,
             onToggleCamHud: onToggleCamHud,
@@ -5999,6 +6213,12 @@ private struct DesktopChromeWidthPreferenceKey:
 struct DesktopChromeRootView<Content: View>: View {
     var isConnected: Bool = false
     var regionName: String?
+    /// Live parcel snapshot (`TeleportStore.currentParcel`); nil while
+    /// disconnected or before first parcel update.
+    var currentParcel: ParcelSnapshot?
+    /// Live self coordinates (`TeleportStore.minimapSnapshot?.selfPosition`)
+    /// for Copy SLURL actions; nil when unavailable.
+    var selfPosition: (x: Double, y: Double, z: Double)?
     /// Live L$ balance (CommerceInventoryStore.
     /// lindenBalance); nil until first fetch.
     var balanceLinden: Int?
@@ -6034,6 +6254,7 @@ struct DesktopChromeRootView<Content: View>: View {
 
     @Environment(ShellCommandRouter.self)
     private var shellCommandRouter
+    @Environment(\.locale) private var locale
     @AppStorage("desktop_floaters_enabled")
     private var desktopFloatersEnabled = false
     @State private var widthPt: Double = 0
@@ -6160,7 +6381,17 @@ struct DesktopChromeRootView<Content: View>: View {
                 ).maturity,
                 fps: fps,
                 clockText: clockText,
-                labels: .english
+                labels: .english,
+                parcelStatus: isConnected
+                    ? ParcelStatusBarPolicy.presentation(
+                        parcel: currentParcel,
+                        regionName: regionName,
+                        regionMaturity: regionMaturity,
+                        selfPosition: selfPosition,
+                        hideLocation: hideLocation,
+                        locale: locale
+                    )
+                    : nil
             ),
             onMenuAction: route,
             onToggleFloater: { id in
@@ -6172,6 +6403,14 @@ struct DesktopChromeRootView<Content: View>: View {
             },
             onOpenAppearance: {
                 shellCommandRouter.send(.openAppearance)
+            },
+            onOpenParcelInfo: {
+                guard !hideLocation else { return }
+                shellCommandRouter.send(.openParcelInfo)
+            },
+            onCopySlurl: { slurl in
+                guard !hideLocation else { return }
+                PlatformBridge.copyToClipboard(slurl)
             },
             onSendNearbyChat: { line in
                 if Self.shouldForwardNearbyChat(
