@@ -1007,9 +1007,31 @@ private extension Array {
                     .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
                     if !commerceInventoryStore.canSendLiveLindenTransfer {
-                        AccessibleStatusBanner(
-                            L10n.Shell.Payment.transferDisabled.localized(in: locale),
-                            role: .status,
+                        // ThemedInline adoption
+                        // (s2114): payment
+                        // transfer-disabled,
+                        // .status neutral polite
+                        // via adoptionPlan, no
+                        // bottom action (Close
+                        // stays a sibling below);
+                        // incumbent .body explicit
+                        // (host default
+                        // .subheadline);
+                        // payment_transfer_disabled_banner
+                        // kept.
+                        let paymentTransferDisabledPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: L10n.Shell.Payment
+                                .transferDisabled
+                                .localized(in: locale),
+                            tone: paymentTransferDisabledPlan.tone,
+                            announcementOverride:
+                                paymentTransferDisabledPlan
+                                .announcementOverride,
                             font: .body
                         )
                         .accessibilityIdentifier("payment_transfer_disabled_banner")

@@ -1,0 +1,3 @@
+# Session 2114 (iOS)
+
+CI 267ba49f ShellCheck queued (standing class). Android 1d371311..18ff63ab ahead68 merge-storm/test delta, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: LindenPaymentModal first site, payment transfer-disabled migrates via adoptionPlan (.status neutral polite, no override, no bottom action; Close stays sibling), incumbent .body explicit, payment_transfer_disabled_banner kept; 5 sites remain in file. Census: 37 AccessibleStatusBanner sites remain in 10 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

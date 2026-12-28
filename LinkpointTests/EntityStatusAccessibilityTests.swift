@@ -2044,3 +2044,21 @@ final class ThemedInlineNotecardLoadErrorC1178Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2114: LindenPaymentModal
+/// transfer-disabled adoption
+/// plan (status, no bottom
+/// action; Close sibling).
+final class ThemedInlinePaymentTransferDisabledS2114Tests:
+    XCTestCase {
+    func testTransferDisabledPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
