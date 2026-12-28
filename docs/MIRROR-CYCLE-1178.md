@@ -1,0 +1,3 @@
+# Mirror cycle 1178 (iOS)
+
+Apple 91a5d3ef..40f09687 = s2113 notecard copy-error ThemedInline (queued copy-error site already landed there, not duplicated; census 39/11), CI Detect success, SwiftFormat/ShellCheck queued. Android b7e2a597..1d371311 ahead42 merge train (bevel/a11y/session merges), no iOS banner contract folded. ThemedInline adoption, one census site: InventoryView notecard load-error migrates via adoptionPlan (.error assertive, no override, no bottom action; Retry stays sibling), incumbent .body explicit, no banner identifier existed; InventoryView now 0 Accessible / 5 Themed. Census: 38 AccessibleStatusBanner sites remain in 10 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

@@ -4912,7 +4912,30 @@ private struct InventoryNotecardReaderView: View {
                     AccessibleLoadingRow("Loading notecard…")
                         .padding(.vertical, 24)
                 } else if let error {
-                    AccessibleStatusBanner(error, role: .error, font: .body)
+                    // ThemedInline adoption
+                    // (c1178): notecard
+                    // load-error, .error
+                    // assertive via
+                    // adoptionPlan, no bottom
+                    // action (Retry stays a
+                    // sibling below);
+                    // incumbent .body explicit
+                    // (host default
+                    // .subheadline); no banner
+                    // identifier existed.
+                    let notecardLoadErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: error,
+                        tone: notecardLoadErrorPlan.tone,
+                        announcementOverride:
+                            notecardLoadErrorPlan
+                            .announcementOverride,
+                        font: .body
+                    )
                     Button(L10n.Common.retry.key) { onRetry() }
                         .buttonStyle(.bordered)
                         .controlSize(.large)

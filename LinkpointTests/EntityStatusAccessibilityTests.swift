@@ -2027,3 +2027,20 @@ final class ThemedInlineNotecardCopyErrorS2113Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1178: InventoryView
+/// notecard load-error adoption
+/// plan (error, no bottom
+/// action; Retry sibling).
+final class ThemedInlineNotecardLoadErrorC1178Tests:
+    XCTestCase {
+    func testLoadErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
