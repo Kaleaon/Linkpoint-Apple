@@ -578,4 +578,44 @@ public enum WearableResolutionPolicy {
                 itemIdOf: { $0.itemId })
         return reconciled.flatMap(\.layers)
     }
+
+    // Post-replacement worn order via
+    // WearableLayerOrderPlanner.planReplacement (Android
+    // planReplacement call sites: wearable copy save and
+    // try-on remediation, mirror cycle 1197): worn entries
+    // group by slot in first-appearance order, the planner
+    // swaps `newWorn` into the replaced layer's exact stack
+    // index (stackable slot), collapses a non-stackable or
+    // empty slot to the single new entry, or appends after
+    // dropping any existing entry with the new item id when
+    // the replaced id is absent/nil; a slot not yet present
+    // is appended last. Flattened in slot order, matching
+    // reconciledWorn. The live wornBySlot map is
+    // single-entry per slot, so this is the policy seam
+    // stacked worn lists replace through; no live state
+    // shape was invented.
+    static func replacementWorn(
+        worn: [Worn], newWorn: Worn,
+        replacedItemId: UUID?
+    ) -> [Worn] {
+        var grouped: [WearableSlotLayers<Worn>] = []
+        for entry in worn {
+            if let index = grouped.firstIndex(
+                where: { $0.slot == entry.slot }
+            ) {
+                grouped[index].layers.append(entry)
+            } else {
+                grouped.append(WearableSlotLayers(
+                    slot: entry.slot, layers: [entry]))
+            }
+        }
+        let planned = WearableLayerOrderPlanner
+            .planReplacement(
+                currentWearables: grouped,
+                slot: newWorn.slot,
+                newWorn: newWorn,
+                replacedItemId: replacedItemId,
+                itemIdOf: { $0.itemId })
+        return planned.flatMap(\.layers)
+    }
 }

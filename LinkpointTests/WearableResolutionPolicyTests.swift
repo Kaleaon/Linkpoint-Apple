@@ -332,4 +332,58 @@ final class WearableResolutionPolicyTests: XCTestCase {
         XCTAssertEqual(
             untouched.map(\.itemId), [shirt1, shirt2, tattoo])
     }
+
+    func testReplacementWornPreservesStackIndex() {
+        let shirt1 = UUID(), shirt2 = UUID(), shirt3 = UUID()
+        let tattoo = UUID(), copied = UUID()
+        let worn = [
+            P.Worn(slot: .shirt, itemId: shirt1),
+            P.Worn(slot: .tattoo, itemId: tattoo),
+            P.Worn(slot: .shirt, itemId: shirt2),
+            P.Worn(slot: .shirt, itemId: shirt3),
+        ]
+        // Copy-save replacement keeps the replaced layer's
+        // exact stack index; other slots keep slot order.
+        let result = P.replacementWorn(
+            worn: worn,
+            newWorn: P.Worn(slot: .shirt, itemId: copied),
+            replacedItemId: shirt2)
+        XCTAssertEqual(
+            result.map(\.itemId),
+            [shirt1, copied, shirt3, tattoo])
+    }
+
+    func testReplacementWornAppendAndCollapse() {
+        let shirt1 = UUID(), shirt2 = UUID(), shape = UUID()
+        let newShape = UUID(), pants = UUID()
+        let worn = [
+            P.Worn(slot: .shirt, itemId: shirt1),
+            P.Worn(slot: .shirt, itemId: shirt2),
+            P.Worn(slot: .shape, itemId: shape),
+        ]
+        // Replaced id absent: existing entry with the new
+        // item id drops, new entry appends on top.
+        let appended = P.replacementWorn(
+            worn: worn,
+            newWorn: P.Worn(slot: .shirt, itemId: shirt1),
+            replacedItemId: UUID())
+        XCTAssertEqual(
+            appended.map(\.itemId), [shirt2, shirt1, shape])
+        // Non-stackable slot collapses to the new entry.
+        let collapsed = P.replacementWorn(
+            worn: worn,
+            newWorn: P.Worn(slot: .shape, itemId: newShape),
+            replacedItemId: shape)
+        XCTAssertEqual(
+            collapsed.map(\.itemId),
+            [shirt1, shirt2, newShape])
+        // Slot not yet present is appended last.
+        let newSlot = P.replacementWorn(
+            worn: worn,
+            newWorn: P.Worn(slot: .pants, itemId: pants),
+            replacedItemId: nil)
+        XCTAssertEqual(
+            newSlot.map(\.itemId),
+            [shirt1, shirt2, shape, pants])
+    }
 }
