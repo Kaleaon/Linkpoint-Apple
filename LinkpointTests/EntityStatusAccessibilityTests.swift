@@ -2386,3 +2386,31 @@ final class ThemedInlineResidentFeedbackS2124Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1185: Resident profile
+/// notes-status dynamic
+/// error/status adoption plans
+/// (no bottom action; incumbent
+/// default .footnote explicit,
+/// notes banner identifier kept).
+final class ThemedInlineResidentNotesC1185Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

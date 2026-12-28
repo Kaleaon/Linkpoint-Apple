@@ -946,9 +946,29 @@ struct ResidentProfileSheet: View {
         if profile.hasValidUUID {
             Section(L10n.Profile.notes.key) {
                 if let notesStatusMessage {
-                    AccessibleStatusBanner(
-                        notesStatusMessage,
-                        role: notesStatusIsError ? .error : .status
+                    // Mirror c1185: ThemedInline
+                    // adoption; dynamic
+                    // error/status -> error
+                    // assertive / neutral
+                    // polite, no override, no
+                    // bottom action, incumbent
+                    // default .footnote
+                    // explicit,
+                    // resident_profile_notes_
+                    // status_banner kept.
+                    let notesBannerPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: notesStatusIsError
+                                ? .error : .status,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: notesStatusMessage,
+                        tone: notesBannerPlan.tone,
+                        announcementOverride:
+                            notesBannerPlan
+                            .announcementOverride,
+                        font: .footnote
                     )
                     .accessibilityIdentifier("resident_profile_notes_status_banner")
                 }
