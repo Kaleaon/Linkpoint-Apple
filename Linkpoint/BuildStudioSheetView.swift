@@ -386,6 +386,8 @@ struct BuildStudioSheetView: View {
     @State private var status: BuildStudioStatus?
     @State private var activeAssetPicker: BuildStudioAssetPickerRequest?
     @State private var showLocalTexturePicker = false
+    @State private var showMediaSettingsSheet = false
+    @State private var mediaFetchInFlight = false
     @State private var promotedLocalTexture: LocalTextureEntry?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
 
@@ -640,6 +642,8 @@ struct BuildStudioSheetView: View {
                     case .pbr:
                         pbrMaterialSection
                     }
+
+                    mediaSettingsCardSection
                 case .content:
                     contentTabSection
                 }
@@ -694,6 +698,12 @@ struct BuildStudioSheetView: View {
             if target.localId > 0 {
                 refreshContentItems()
                 hydrateGeneralDraftFromStore()
+                prefetchObjectMediaIfNeeded()
+            }
+        }
+        .onChange(of: selectedTab) { _, newTab in
+            if newTab == .texture {
+                prefetchObjectMediaIfNeeded()
             }
         }
         .onChange(of: currentEditSnapshot) { _, _ in
@@ -721,6 +731,22 @@ struct BuildStudioSheetView: View {
             LocalTexturePickerSheetView { entry in
                 applyLocalTexturePreview(entry)
             }
+            .environment(commerceInventoryStore)
+        }
+        .sheet(isPresented: $showMediaSettingsSheet) {
+            MediaSettingsSheetView(
+                objectId: target.objectId,
+                faceIndex: mediaTargetFaceIndex,
+                permissions: generalPermissions,
+                existingFace: activeFaceMedia,
+                isLoadingInitial: mediaFetchInFlight,
+                onSaveFace: { face in
+                    await saveObjectMediaFace(face)
+                },
+                onRemoveFace: { faceIdx in
+                    await removeObjectMediaFace(at: faceIdx)
+                }
+            )
             .environment(commerceInventoryStore)
         }
         .sheet(item: $promotedLocalTexture) { localEntry in
@@ -1318,6 +1344,293 @@ struct BuildStudioSheetView: View {
                 )
             }
             return dispatched
+        }
+    }
+
+    // MARK: - Shared Media (ObjectMedia)
+
+    private var mediaTargetFaceIndex: Int {
+        selectedFaceIndex >= 0 ? selectedFaceIndex : 0
+    }
+
+    private var cachedObjectMedia: ObjectMediaSnapshot? {
+        guard let objectId = target.objectId else { return nil }
+        return commerceInventoryStore.objectMedia(for: objectId)
+    }
+
+    private var activeFaceMedia: ObjectMediaFace? {
+        cachedObjectMedia?.face(at: mediaTargetFaceIndex)
+    }
+
+    private var faceHasConfiguredMedia: Bool {
+        activeFaceMedia?.hasNavigableUrl == true
+            || workingState.legacyFace(for: mediaTargetFaceIndex).hasMedia
+    }
+
+    private var mediaSettingsCardSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(L10n.Shell.MediaSettings.sectionTitle.key)
+                    .linkpointFont(.subheadline, weight: .semibold)
+                Spacer(minLength: 0)
+                if faceHasConfiguredMedia {
+                    Text(L10n.Shell.MediaSettings.activeBadge.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(theme.scheme.onPrimary.color)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Color.accentColor, in: Capsule())
+                        .accessibilityIdentifier("build_media_active_badge")
+                }
+            }
+
+            if mediaFetchInFlight {
+                HStack(spacing: 6) {
+                    ProgressView()
+                    Text(L10n.Shell.MediaSettings.loadingStatus.key)
+                        .linkpointFont(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } else if let url = activeFaceMedia?.effectiveInitialUrl, !url.isEmpty {
+                Text(url)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityIdentifier("build_media_status_summary")
+            } else {
+                Text(
+                    L10n.Shell.MediaSettings.noMediaFace.formatted(
+                        in: locale,
+                        ["face": "\(mediaTargetFaceIndex)"]
+                    )
+                )
+                .linkpointFont(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("build_media_status_summary")
+            }
+
+            Button {
+                openMediaSettings()
+            } label: {
+                Text(L10n.Shell.MediaSettings.openAction.key)
+                    .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+            }
+            .buttonStyle(.bordered)
+            .disabled(mediaFetchInFlight)
+            .accessibilityIdentifier("build_open_media_settings")
+        }
+        .padding(12)
+        .background(
+            Color.primary.opacity(0.05),
+            in: RoundedRectangle(cornerRadius: 10)
+        )
+    }
+
+    private func prefetchObjectMediaIfNeeded() {
+        guard let objectId = target.objectId,
+              commerceInventoryStore.objectMedia(for: objectId) == nil,
+              !mediaFetchInFlight else {
+            return
+        }
+        mediaFetchInFlight = true
+        Task {
+            _ = await commerceInventoryStore.fetchObjectMedia(
+                objectId: objectId,
+                localId: target.localId,
+                objectName: target.label
+            )
+            mediaFetchInFlight = false
+        }
+    }
+
+    private func openMediaSettings() {
+        guard let objectId = target.objectId else {
+            showMediaSettingsSheet = true
+            return
+        }
+        mediaFetchInFlight = true
+        Task {
+            _ = await commerceInventoryStore.fetchObjectMedia(
+                objectId: objectId,
+                localId: target.localId,
+                objectName: target.label,
+                forceRefresh: true
+            )
+            mediaFetchInFlight = false
+            showMediaSettingsSheet = true
+        }
+    }
+
+    private func syncFaceHasMedia(faceIndex: Int, hasMedia: Bool) -> Bool {
+        let currentFace = workingState.legacyFace(for: faceIndex)
+        let updatedFace = FaceAppearance(
+            textureId: currentFace.textureId,
+            color: currentFace.color,
+            repeatU: currentFace.repeatU,
+            repeatV: currentFace.repeatV,
+            glow: currentFace.glow,
+            offsetU: currentFace.offsetU,
+            offsetV: currentFace.offsetV,
+            rotation: currentFace.rotation,
+            fullbright: currentFace.fullbright,
+            bump: currentFace.bump,
+            shiny: currentFace.shiny,
+            hasMedia: hasMedia,
+            texGen: currentFace.texGen
+        )
+        let updatedEntry = workingState.updatedTextureEntry(for: faceIndex, face: updatedFace)
+        let dispatched: Bool
+        if let onApplyLegacyTexture {
+            dispatched = onApplyLegacyTexture(target.localId, faceIndex, updatedEntry)
+        } else {
+            dispatched = commerceInventoryStore.applyLegacyObjectTexture(
+                localId: target.localId,
+                faceIndex: faceIndex,
+                textureEntry: updatedEntry
+            )
+        }
+        workingState.recordLegacyCommit(updatedEntry, dispatched: dispatched)
+        return dispatched
+    }
+
+    private func saveObjectMediaFace(_ face: ObjectMediaFace) async -> BuildStudioStatus {
+        guard commerceInventoryStore.hasActiveSession else {
+            let err = BuildStudioStatus(
+                message: L10n.Shell.MediaSettings.readonlyNoSession.localized(in: locale),
+                isError: true
+            )
+            status = err
+            return err
+        }
+        guard let objectId = target.objectId else {
+            let err = BuildStudioStatus(
+                message: L10n.Shell.MediaSettings.readonlyNoObjectId.localized(in: locale),
+                isError: true
+            )
+            status = err
+            return err
+        }
+        if let denial = generalPermissions.modifyDenialStatus() {
+            status = denial
+            return denial
+        }
+
+        let previousSnapshot = commerceInventoryStore.objectMedia(for: objectId)
+        let baseSnapshot = previousSnapshot ?? ObjectMediaSnapshot(
+            objectId: objectId,
+            localId: target.localId,
+            objectName: target.label,
+            faces: []
+        )
+        let nextFaces = baseSnapshot.updatingFace(face).faces
+
+        let updateResult = await commerceInventoryStore.updateObjectMedia(
+            objectId: objectId,
+            localId: target.localId,
+            objectName: target.label,
+            faces: nextFaces,
+            faceCount: resolvedFaceCount,
+            commitCache: false
+        )
+
+        switch updateResult {
+        case .failure(let error):
+            commerceInventoryStore.restoreObjectMediaCache(for: objectId, snapshot: previousSnapshot)
+            let err = BuildStudioStatus(message: error.message, isError: true)
+            status = err
+            return err
+        case .success(let updatedSnapshot):
+            let synced = syncFaceHasMedia(faceIndex: face.faceIndex, hasMedia: true)
+            guard synced else {
+                commerceInventoryStore.restoreObjectMediaCache(for: objectId, snapshot: previousSnapshot)
+                let err = BuildStudioStatus(
+                    message: L10n.Shell.MediaSettings.textureSyncFailed.localized(in: locale),
+                    isError: true
+                )
+                status = err
+                return err
+            }
+            commerceInventoryStore.applyObjectMedia(updatedSnapshot)
+            let ok = BuildStudioStatus(
+                message: L10n.Shell.MediaSettings.savedBanner.formatted(
+                    in: locale,
+                    ["face": "\(face.faceIndex)"]
+                ),
+                isError: false
+            )
+            status = ok
+            return ok
+        }
+    }
+
+    private func removeObjectMediaFace(at faceIndex: Int) async -> BuildStudioStatus {
+        guard commerceInventoryStore.hasActiveSession else {
+            let err = BuildStudioStatus(
+                message: L10n.Shell.MediaSettings.readonlyNoSession.localized(in: locale),
+                isError: true
+            )
+            status = err
+            return err
+        }
+        guard let objectId = target.objectId else {
+            let err = BuildStudioStatus(
+                message: L10n.Shell.MediaSettings.readonlyNoObjectId.localized(in: locale),
+                isError: true
+            )
+            status = err
+            return err
+        }
+        if let denial = generalPermissions.modifyDenialStatus() {
+            status = denial
+            return denial
+        }
+
+        let previousSnapshot = commerceInventoryStore.objectMedia(for: objectId)
+        let baseSnapshot = previousSnapshot ?? ObjectMediaSnapshot(
+            objectId: objectId,
+            localId: target.localId,
+            objectName: target.label,
+            faces: []
+        )
+        let nextFaces = baseSnapshot.removingFace(at: faceIndex).faces
+
+        let updateResult = await commerceInventoryStore.updateObjectMedia(
+            objectId: objectId,
+            localId: target.localId,
+            objectName: target.label,
+            faces: nextFaces,
+            faceCount: resolvedFaceCount,
+            commitCache: false
+        )
+
+        switch updateResult {
+        case .failure(let error):
+            commerceInventoryStore.restoreObjectMediaCache(for: objectId, snapshot: previousSnapshot)
+            let err = BuildStudioStatus(message: error.message, isError: true)
+            status = err
+            return err
+        case .success(let updatedSnapshot):
+            let synced = syncFaceHasMedia(faceIndex: faceIndex, hasMedia: false)
+            guard synced else {
+                commerceInventoryStore.restoreObjectMediaCache(for: objectId, snapshot: previousSnapshot)
+                let err = BuildStudioStatus(
+                    message: L10n.Shell.MediaSettings.textureSyncFailed.localized(in: locale),
+                    isError: true
+                )
+                status = err
+                return err
+            }
+            commerceInventoryStore.applyObjectMedia(updatedSnapshot)
+            let ok = BuildStudioStatus(
+                message: L10n.Shell.MediaSettings.removedBanner.formatted(
+                    in: locale,
+                    ["face": "\(faceIndex)"]
+                ),
+                isError: false
+            )
+            status = ok
+            return ok
         }
     }
 

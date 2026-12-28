@@ -5169,6 +5169,64 @@ extension LocalizedStrings.Shell {
         public static let allKeys: [L10nKey] = [addAllowedDomain, addBlockedDomain, clearGridWebData, disabledMessage, enableAction, faceLabel, noFacesMessage, avPlayerUnavailable, httpsVideoHostA11y, openInSafariShort, openParcelMediaInSafariA11y, playVideo]
     }
 
+    public enum MediaSettings {
+        public static let activeBadge = L10nKey(rawValue: "shell.media_settings.active_badge")
+        public static let altImageEnable = L10nKey(rawValue: "shell.media_settings.alt_image_enable")
+        public static let applyAction = L10nKey(rawValue: "shell.media_settings.apply_action")
+        public static let autoLoop = L10nKey(rawValue: "shell.media_settings.auto_loop")
+        public static let autoPlay = L10nKey(rawValue: "shell.media_settings.auto_play")
+        public static let autoScale = L10nKey(rawValue: "shell.media_settings.auto_scale")
+        public static let autoZoom = L10nKey(rawValue: "shell.media_settings.auto_zoom")
+        public static let controlPermissions = L10nKey(rawValue: "shell.media_settings.control_permissions")
+        public static let controlStyle = L10nKey(rawValue: "shell.media_settings.control_style")
+        public static let controlStyleMini = L10nKey(rawValue: "shell.media_settings.control_style_mini")
+        public static let controlStyleStandard = L10nKey(rawValue: "shell.media_settings.control_style_standard")
+        public static let controlsSection = L10nKey(rawValue: "shell.media_settings.controls_section")
+        public static let currentUrl = L10nKey(rawValue: "shell.media_settings.current_url")
+        public static let dimensionsSection = L10nKey(rawValue: "shell.media_settings.dimensions_section")
+        public static let duplicatePattern = L10nKey(rawValue: "shell.media_settings.duplicate_pattern")
+        public static let firstClickInteract = L10nKey(rawValue: "shell.media_settings.first_click_interact")
+        public static let heightPixels = L10nKey(rawValue: "shell.media_settings.height_pixels")
+        public static let homeUrl = L10nKey(rawValue: "shell.media_settings.home_url")
+        public static let interactPermissions = L10nKey(rawValue: "shell.media_settings.interact_permissions")
+        public static let invalidDimension = L10nKey(rawValue: "shell.media_settings.invalid_dimension")
+        public static let loadingStatus = L10nKey(rawValue: "shell.media_settings.loading_status")
+        public static let noMediaFace = L10nKey(rawValue: "shell.media_settings.no_media_face")
+        public static let openAction = L10nKey(rawValue: "shell.media_settings.open_action")
+        public static let permEveryone = L10nKey(rawValue: "shell.media_settings.perm_everyone")
+        public static let permGroup = L10nKey(rawValue: "shell.media_settings.perm_group")
+        public static let permOwner = L10nKey(rawValue: "shell.media_settings.perm_owner")
+        public static let playbackSection = L10nKey(rawValue: "shell.media_settings.playback_section")
+        public static let readonlyNoCapability = L10nKey(rawValue: "shell.media_settings.readonly_no_capability")
+        public static let readonlyNoModify = L10nKey(rawValue: "shell.media_settings.readonly_no_modify")
+        public static let readonlyNoObjectId = L10nKey(rawValue: "shell.media_settings.readonly_no_object_id")
+        public static let readonlyNoSession = L10nKey(rawValue: "shell.media_settings.readonly_no_session")
+        public static let removeAction = L10nKey(rawValue: "shell.media_settings.remove_action")
+        public static let removeConfirmMessage = L10nKey(rawValue: "shell.media_settings.remove_confirm_message")
+        public static let removeConfirmTitle = L10nKey(rawValue: "shell.media_settings.remove_confirm_title")
+        public static let removePatternA11y = L10nKey(rawValue: "shell.media_settings.remove_pattern_a11y")
+        public static let removedBanner = L10nKey(rawValue: "shell.media_settings.removed_banner")
+        public static let removingProgress = L10nKey(rawValue: "shell.media_settings.removing_progress")
+        public static let savedBanner = L10nKey(rawValue: "shell.media_settings.saved_banner")
+        public static let savingProgress = L10nKey(rawValue: "shell.media_settings.saving_progress")
+        public static let sectionTitle = L10nKey(rawValue: "shell.media_settings.section_title")
+        public static let sheetTitle = L10nKey(rawValue: "shell.media_settings.sheet_title")
+        public static let tabCustomize = L10nKey(rawValue: "shell.media_settings.tab_customize")
+        public static let tabGeneral = L10nKey(rawValue: "shell.media_settings.tab_general")
+        public static let tabPicker = L10nKey(rawValue: "shell.media_settings.tab_picker")
+        public static let tabSecurity = L10nKey(rawValue: "shell.media_settings.tab_security")
+        public static let textureSyncFailed = L10nKey(rawValue: "shell.media_settings.texture_sync_failed")
+        public static let urlPlaceholder = L10nKey(rawValue: "shell.media_settings.url_placeholder")
+        public static let whitelistAdd = L10nKey(rawValue: "shell.media_settings.whitelist_add")
+        public static let whitelistEmpty = L10nKey(rawValue: "shell.media_settings.whitelist_empty")
+        public static let whitelistEnable = L10nKey(rawValue: "shell.media_settings.whitelist_enable")
+        public static let whitelistPlaceholder = L10nKey(rawValue: "shell.media_settings.whitelist_placeholder")
+        public static let whitelistSection = L10nKey(rawValue: "shell.media_settings.whitelist_section")
+        public static let whitelistUsage = L10nKey(rawValue: "shell.media_settings.whitelist_usage")
+        public static let widthPixels = L10nKey(rawValue: "shell.media_settings.width_pixels")
+        public static let allKeys: [L10nKey] = [activeBadge, altImageEnable, applyAction, autoLoop, autoPlay, autoScale, autoZoom, controlPermissions, controlStyle, controlStyleMini, controlStyleStandard, controlsSection, currentUrl, dimensionsSection, duplicatePattern, firstClickInteract, heightPixels, homeUrl, interactPermissions, invalidDimension, loadingStatus, noMediaFace, openAction, permEveryone, permGroup, permOwner, playbackSection, readonlyNoCapability, readonlyNoModify, readonlyNoObjectId, readonlyNoSession, removeAction, removeConfirmMessage, removeConfirmTitle, removePatternA11y, removedBanner, removingProgress, savedBanner, savingProgress, sectionTitle, sheetTitle, tabCustomize, tabGeneral, tabPicker, tabSecurity, textureSyncFailed, urlPlaceholder, whitelistAdd, whitelistEmpty, whitelistEnable, whitelistPlaceholder, whitelistSection, whitelistUsage, widthPixels]
+    }
+
     public enum Typed {}
 
     public enum AbuseReport {
@@ -6134,7 +6192,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, MediaSettings.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {

@@ -168,6 +168,7 @@ let package = Package(
                 "MacroPreferences.swift",
                 "MarketplaceListingsSheetView.swift",
                 "McpControlCenterView.swift",
+                "MediaSettingsSheetView.swift",
                 "MessagesView.swift",
                 "MetalHudOverlayRenderer.swift",
                 "MetalWorldRenderer.swift",

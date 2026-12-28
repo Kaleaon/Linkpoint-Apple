@@ -105,6 +105,290 @@ final class SharedMediaTests: XCTestCase {
         XCTAssertNil(ObjectMediaLlsdCodec.parseResponse(data: Data("<not-llsd>".utf8), objectId: objectId))
     }
 
+    func testParseObjectMediaPermissionsAndAltImageFields() throws {
+        let objectId = UUID(uuidString: "12345678-1234-1234-1234-1234567890ab")!
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd>
+          <map>
+            <key>object_media_data</key>
+            <array>
+              <map>
+                <key>home_url</key><string>https://vendor.example.com/</string>
+                <key>perms_interact</key><integer>7</integer>
+                <key>perms_control</key><integer>1</integer>
+                <key>alt_image_enable</key><boolean>1</boolean>
+              </map>
+              <map>
+                <key>home_url</key><string>https://defaults.example.com/</string>
+              </map>
+            </array>
+          </map>
+        </llsd>
+        """
+
+        let snapshot = try XCTUnwrap(
+            ObjectMediaLlsdCodec.parseResponse(data: Data(xml.utf8), objectId: objectId)
+        )
+        XCTAssertEqual(snapshot.faces.count, 2)
+
+        let face0 = try XCTUnwrap(snapshot.face(at: 0))
+        XCTAssertEqual(face0.permsInteract, ObjectMediaPermissions.all)
+        XCTAssertEqual(face0.permsControl, ObjectMediaPermissions.owner)
+        XCTAssertTrue(face0.altImageEnabled)
+
+        let face1 = try XCTUnwrap(snapshot.face(at: 1))
+        XCTAssertEqual(face1.permsInteract, ObjectMediaPermissions.all)
+        XCTAssertEqual(face1.permsControl, ObjectMediaPermissions.all)
+        XCTAssertFalse(face1.altImageEnabled)
+    }
+
+    func testEncodeUpdateRequestRoundTripsAllCanonicalLLMediaEntryFields() throws {
+        let objectId = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+        let face1 = ObjectMediaFace(
+            faceIndex: 1,
+            currentUrl: "https://shop.example.com/view?a=1&b=2&tag=<hi>&q=\"x\"&p='y'",
+            homeUrl: "https://shop.example.com/home?k=1&v=2",
+            autoPlay: true,
+            autoLoop: true,
+            autoScale: false,
+            autoZoom: true,
+            firstClickInteract: true,
+            widthPixels: 1280,
+            heightPixels: 720,
+            controls: .mini,
+            whitelistEnabled: true,
+            whitelist: ["*.example.com", "https://cdn.example.org/assets?x=1&y=2"],
+            permsInteract: ObjectMediaPermissions.owner | ObjectMediaPermissions.anyone,
+            permsControl: ObjectMediaPermissions.owner,
+            altImageEnabled: true
+        )
+
+        let encoded = ObjectMediaLlsdCodec.encodeUpdateRequest(
+            objectId: objectId,
+            faces: [face1],
+            faceCount: 4
+        )
+        let xml = String(decoding: encoded, as: UTF8.self)
+
+        XCTAssertTrue(xml.contains("<key>verb</key><string>UPDATE</string>"))
+        XCTAssertTrue(xml.contains("<key>object_id</key><uuid>11111111-2222-3333-4444-555555555555</uuid>"))
+        XCTAssertTrue(xml.contains("<key>object_media_data</key><array><undef/><map>"))
+        XCTAssertTrue(xml.contains("</map><undef/><undef/></array>"))
+        XCTAssertTrue(xml.contains("&amp;b=2&amp;tag=&lt;hi&gt;&amp;q=&quot;x&quot;&amp;p=&apos;y&apos;"))
+
+        let parsed = try XCTUnwrap(
+            ObjectMediaLlsdCodec.parseResponse(data: encoded, objectId: objectId)
+        )
+        XCTAssertEqual(parsed.faces.count, 1)
+        let roundTripped = try XCTUnwrap(parsed.face(at: 1))
+        XCTAssertEqual(roundTripped, face1)
+    }
+
+    func testEncodeUpdateRequestClearingFaceEmitsUndefSlot() throws {
+        let objectId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let face0 = ObjectMediaFace(faceIndex: 0, homeUrl: "https://face0.example.com/")
+        let face2 = ObjectMediaFace(faceIndex: 2, homeUrl: "https://face2.example.com/")
+        let initial = ObjectMediaSnapshot(objectId: objectId, faces: [face0, face2])
+
+        let cleared = initial.removingFace(at: 0)
+        XCTAssertNil(cleared.face(at: 0))
+        XCTAssertEqual(cleared.face(at: 2), face2)
+
+        let encoded = ObjectMediaLlsdCodec.encodeUpdateRequest(
+            objectId: objectId,
+            faces: cleared.faces,
+            faceCount: 3
+        )
+        let xml = String(decoding: encoded, as: UTF8.self)
+        XCTAssertTrue(xml.contains("<key>object_media_data</key><array><undef/><undef/><map>"))
+
+        let parsed = try XCTUnwrap(
+            ObjectMediaLlsdCodec.parseResponse(data: encoded, objectId: objectId)
+        )
+        XCTAssertNil(parsed.face(at: 0))
+        XCTAssertEqual(parsed.face(at: 2)?.homeUrl, "https://face2.example.com/")
+    }
+
+    func testObjectMediaValidatorEnforcesProtocolLimits() {
+        let missingUrl = ObjectMediaFace(faceIndex: 0)
+        XCTAssertEqual(ObjectMediaValidator.validate(missingUrl), .failure(.missingUrl))
+
+        let badScheme = ObjectMediaFace(faceIndex: 0, homeUrl: "javascript:alert(1)")
+        XCTAssertEqual(ObjectMediaValidator.validate(badScheme), .failure(.invalidHomeUrl))
+
+        let embeddedCreds = ObjectMediaFace(faceIndex: 0, currentUrl: "https://user:pass@example.com/")
+        XCTAssertEqual(ObjectMediaValidator.validate(embeddedCreds), .failure(.invalidCurrentUrl))
+
+        let longUrl = "https://example.com/" + String(repeating: "a", count: 1020)
+        if case .failure(.homeUrlTooLong) = ObjectMediaValidator.validate(
+            ObjectMediaFace(faceIndex: 0, homeUrl: longUrl)
+        ) {
+            // Expected
+        } else {
+            XCTFail("Expected homeUrlTooLong validation failure")
+        }
+
+        let wideFace = ObjectMediaFace(faceIndex: 0, homeUrl: "https://example.com/", widthPixels: 2049)
+        XCTAssertEqual(
+            ObjectMediaValidator.validate(wideFace),
+            .failure(.widthOutOfRange(value: 2049, min: 0, max: 2048))
+        )
+
+        let negativeHeight = ObjectMediaFace(faceIndex: 0, homeUrl: "https://example.com/", heightPixels: -1)
+        XCTAssertEqual(
+            ObjectMediaValidator.validate(negativeHeight),
+            .failure(.heightOutOfRange(value: -1, min: 0, max: 2048))
+        )
+
+        // Boundary 0 and 2048 are valid
+        let boundaryFace = ObjectMediaFace(
+            faceIndex: 0,
+            homeUrl: "https://example.com/",
+            widthPixels: 0,
+            heightPixels: 2048,
+            whitelistEnabled: true,
+            whitelist: [" *.Example.COM "]
+        )
+        switch ObjectMediaValidator.validate(boundaryFace) {
+        case .success(let normalized):
+            XCTAssertEqual(normalized.whitelist, ["*.example.com"])
+        case .failure(let error):
+            XCTFail("Expected valid boundary face, got \(error)")
+        }
+
+        // Too many whitelist entries (> 64)
+        let tooManyEntries = (0 ..< 65).map { "s\($0).ex.co" }
+        let tooManyFace = ObjectMediaFace(
+            faceIndex: 0,
+            homeUrl: "https://example.com/",
+            whitelist: tooManyEntries
+        )
+        XCTAssertEqual(
+            ObjectMediaValidator.validate(tooManyFace),
+            .failure(.whitelistTooManyEntries(count: 65, maxEntries: 64))
+        )
+
+        // Whitelist total bytes > 1024
+        let oversizedPatterns = (0 ..< 20).map { "sub\($0)." + String(repeating: "a", count: 55) + ".com" }
+        let oversizedFace = ObjectMediaFace(
+            faceIndex: 0,
+            homeUrl: "https://example.com/",
+            whitelist: oversizedPatterns
+        )
+        if case .failure(.whitelistTooLarge) = ObjectMediaValidator.validate(oversizedFace) {
+            // Expected
+        } else {
+            XCTFail("Expected whitelistTooLarge validation failure")
+        }
+    }
+
+    func testCommerceInventoryStoreUpdateObjectMediaUpdatesCacheAndPreservesOnFailure() async {
+        let objectId = UUID(uuidString: "22222222-3333-4444-5555-666666666666")!
+        let existingFace = ObjectMediaFace(faceIndex: 0, homeUrl: "https://old.example.com/")
+        let initialSnapshot = ObjectMediaSnapshot(
+            objectId: objectId,
+            localId: 10,
+            objectName: "Board",
+            version: "x-mv:1/test",
+            faces: [existingFace]
+        )
+
+        await MainActor.run {
+            let store = CommerceInventoryStore()
+            store.applyObjectMedia(initialSnapshot)
+            XCTAssertEqual(store.objectMedia(for: objectId), initialSnapshot)
+        }
+
+        // Requires active session
+        let noSessionResult = await MainActor.run { () -> CommerceInventoryStore in
+            let store = CommerceInventoryStore()
+            store.applyObjectMedia(initialSnapshot)
+            return store
+        }.updateObjectMedia(
+            objectId: objectId,
+            localId: 10,
+            objectName: "Board",
+            faces: [ObjectMediaFace(faceIndex: 0, homeUrl: "https://new.example.com/")],
+            faceCount: 6
+        )
+        XCTAssertEqual(noSessionResult, .failure(.noActiveSession))
+
+        // Validation error rejects before handler invocation and leaves cache untouched
+        let store = await MainActor.run { () -> CommerceInventoryStore in
+            let s = CommerceInventoryStore()
+            s.bindSession(gridKey: "secondlife", name: "Test Resident", agentId: UUID())
+            s.applyObjectMedia(initialSnapshot)
+            return s
+        }
+        var handlerCalled = false
+        await MainActor.run {
+            store.onUpdateObjectMedia = { _, _, _, _, _ in
+                handlerCalled = true
+                return .failure(.httpStatus(500))
+            }
+        }
+        let invalidResult = await store.updateObjectMedia(
+            objectId: objectId,
+            localId: 10,
+            objectName: "Board",
+            faces: [ObjectMediaFace(faceIndex: 0, homeUrl: "https://new.example.com/", widthPixels: 4096)],
+            faceCount: 6
+        )
+        XCTAssertFalse(handlerCalled)
+        XCTAssertEqual(
+            invalidResult,
+            .failure(.validationFailed(.widthOutOfRange(value: 4096, min: 0, max: 2048)))
+        )
+        let cachedAfterInvalid = await MainActor.run { store.objectMedia(for: objectId) }
+        XCTAssertEqual(cachedAfterInvalid, initialSnapshot)
+
+        // HTTP failure preserves cached snapshot
+        let failedResult = await store.updateObjectMedia(
+            objectId: objectId,
+            localId: 10,
+            objectName: "Board",
+            faces: [ObjectMediaFace(faceIndex: 0, homeUrl: "https://new.example.com/")],
+            faceCount: 6
+        )
+        XCTAssertTrue(handlerCalled)
+        XCTAssertEqual(failedResult, .failure(.httpStatus(500)))
+        let cachedAfterHttpFailure = await MainActor.run { store.objectMedia(for: objectId) }
+        XCTAssertEqual(cachedAfterHttpFailure, initialSnapshot)
+
+        // Success updates cached snapshot
+        let newFace = ObjectMediaFace(
+            faceIndex: 0,
+            homeUrl: "https://new.example.com/",
+            autoPlay: true,
+            controls: .mini,
+            permsInteract: ObjectMediaPermissions.all,
+            permsControl: ObjectMediaPermissions.owner
+        )
+        let expectedUpdated = ObjectMediaSnapshot(
+            objectId: objectId,
+            localId: 10,
+            objectName: "Board",
+            version: "x-mv:2/test",
+            faces: [newFace]
+        )
+        await MainActor.run {
+            store.onUpdateObjectMedia = { _, _, _, _, _ in
+                .success(expectedUpdated)
+            }
+        }
+        let okResult = await store.updateObjectMedia(
+            objectId: objectId,
+            localId: 10,
+            objectName: "Board",
+            faces: [newFace],
+            faceCount: 6
+        )
+        XCTAssertEqual(okResult, .success(expectedUpdated))
+        let cachedAfterSuccess = await MainActor.run { store.objectMedia(for: objectId) }
+        XCTAssertEqual(cachedAfterSuccess, expectedUpdated)
+    }
+
     // MARK: - Domain Allowlist & URL Security Validation
 
     func testDomainMatcherSupportsExactSubdomainWildcardLeadingDotAndPaths() throws {
