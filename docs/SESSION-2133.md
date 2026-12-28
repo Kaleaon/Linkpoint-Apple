@@ -1,0 +1,3 @@
+# Session 2133 (iOS)
+
+c1191 356f3e1a verified live head; CI 356f3e1a Detect success x2, Appetize skipped, rest failure (standing class). Android 21e714fe..9a46d5f4 ahead1 CI import fix, no new iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live 6/2. ThemedInline adoption, one census site: VoiceMixerView live-captions error migrates via adoptionPlan (.warning assertive, override kept, no bottom action), incumbent .footnote explicit, Settings sibling and voice_mixer_live_captions_error kept; 2 sites remain in file. Census: 5 AccessibleStatusBanner sites remain in 2 Linkpoint files (VoiceMixer 2, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.

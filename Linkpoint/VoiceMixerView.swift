@@ -362,9 +362,29 @@ struct VoiceMixerView: View {
 
             if let error = captionState.error {
                 VStack(alignment: .leading, spacing: 8) {
-                    AccessibleStatusBanner(
-                        error.localizationKey.localized(in: locale),
-                        role: .warning,
+                    // s2133: ThemedInline
+                    // adoption; voice-mixer
+                    // live-captions error
+                    // -> .warning
+                    // assertive, override
+                    // kept, no bottom
+                    // action, incumbent
+                    // .footnote explicit,
+                    // Settings sibling and
+                    // voice_mixer_live_
+                    // captions_error kept.
+                    let voiceMixerLiveCaptionsErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: error.localizationKey
+                            .localized(in: locale),
+                        tone: voiceMixerLiveCaptionsErrorPlan.tone,
+                        announcementOverride:
+                            voiceMixerLiveCaptionsErrorPlan
+                            .announcementOverride,
                         font: .footnote
                     )
                     .accessibilityIdentifier("voice_mixer_live_captions_error")

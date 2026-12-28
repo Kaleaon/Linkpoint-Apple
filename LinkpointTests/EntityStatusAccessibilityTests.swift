@@ -2700,3 +2700,25 @@ final class ThemedInlineVoiceMixerMicPermissionC1191Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2133: Voice-mixer
+/// live-captions error
+/// adoption plan (.warning
+/// assertive, override kept,
+/// no bottom action;
+/// incumbent .footnote
+/// explicit, Settings
+/// sibling kept).
+final class ThemedInlineVoiceMixerLiveCaptionsErrorS2133Tests:
+    XCTestCase {
+    func testWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
