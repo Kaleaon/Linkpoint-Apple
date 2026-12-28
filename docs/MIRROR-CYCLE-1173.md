@@ -1,0 +1,3 @@
+# Mirror cycle 1173 (iOS leg)
+
+Apple 2f99d8d7..0c2fabed: s2105 land over-limit + s2106 contribution validation ThemedInline (5 sites remained in file, census 51/13 at leg start), not duplicated. Android 3c50d4ff..05336ea7: c1172 world-gestures ThemedInline + test-scope change (moved fe31b62c test-scope during leg), no genuine iOS contract outranking the census site. ThemedInline adoption, one census site: GroupInfoHubView accounting-permission notice migrates via adoptionPlan (.status neutral polite, no override, no bottom action); incumbent default .footnote kept explicit, identifier group_info_accounting_permission_notice kept (4 sites remain in file). Census: 50 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

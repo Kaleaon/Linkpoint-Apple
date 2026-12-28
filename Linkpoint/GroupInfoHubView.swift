@@ -1328,9 +1328,28 @@ struct GroupInfoHubSheet: View {
                 .linkpointHeading(.h2)
 
             if membership?.canViewAccounting != true {
-                AccessibleStatusBanner(
-                    L10n.Shell.Groups.accountingPermissionRequired.localized(in: locale),
-                    role: .status
+                // ThemedInline adoption
+                // (c1173): accounting
+                // permission .status
+                // neutral polite, no
+                // override, no bottom
+                // action; incumbent
+                // default .footnote
+                // kept explicit (host
+                // default .subheadline);
+                // identifier kept.
+                let accountingPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.Groups.accountingPermissionRequired.localized(in: locale),
+                    tone: accountingPlan.tone,
+                    announcementOverride:
+                        accountingPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .accessibilityIdentifier("group_info_accounting_permission_notice")
             } else {

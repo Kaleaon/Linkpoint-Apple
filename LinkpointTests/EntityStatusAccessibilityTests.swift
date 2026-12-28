@@ -1807,3 +1807,19 @@ final class ThemedInlineGroupInfoContributionS2106Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1173: GroupInfoHubView
+/// accounting permission adoption
+/// plan (no bottom action).
+final class ThemedInlineGroupInfoAccountingC1173Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
