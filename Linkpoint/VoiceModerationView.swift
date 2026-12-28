@@ -87,7 +87,32 @@ struct VoiceModerationView: View {
             if let notice = voiceStore.selfModeratorMutedNotice {
                 Section {
                     HStack(alignment: .top) {
-                        AccessibleStatusBanner(notice, role: .warning, font: .callout)
+                        // s2135: ThemedInline
+                        // adoption; voice-
+                        // moderation self-mute
+                        // notice -> .warning
+                        // assertive, override
+                        // kept, no bottom
+                        // action, incumbent
+                        // .callout explicit,
+                        // notice + Dismiss
+                        // sibling kept; no
+                        // banner identifier
+                        // existed. 2 sites
+                        // remain in file.
+                        let voiceModerationSelfMutePlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .warning,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: notice,
+                            tone: voiceModerationSelfMutePlan.tone,
+                            announcementOverride:
+                                voiceModerationSelfMutePlan
+                                .announcementOverride,
+                            font: .callout
+                        )
                         Spacer()
                         Button(L10n.Common.dismiss.key) {
                             voiceStore.dismissSelfModeratorMuteNotice()

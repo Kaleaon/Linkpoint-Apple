@@ -1,0 +1,3 @@
+# Session 2135 (iOS)
+
+c1192 e7454445 verified live head; CI e7454445 Detect success x2, Appetize skipped, rest failure (standing class). Android 7665c0a2..46f2af9d ahead1 voice-mixer live-captions error ThemedInline parity (s2133), no new iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live 3/1. ThemedInline adoption, one census site: VoiceModerationView self-moderator-mute notice migrates via adoptionPlan (.warning assertive, override kept, no bottom action), incumbent .callout explicit, notice and Dismiss sibling kept, no banner identifier existed; 2 sites remain in file. Census: 2 AccessibleStatusBanner sites remain in 1 Linkpoint file (VoiceModeration 2). XCTest x1. UNVERIFIED-ON-APPLE.
