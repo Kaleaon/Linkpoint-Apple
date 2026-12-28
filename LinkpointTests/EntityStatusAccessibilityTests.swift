@@ -2678,3 +2678,25 @@ final class ThemedInlineVoiceMixerVoiceStatusS2132Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// c1191: Voice-mixer mic
+/// permission-denied notice
+/// adoption plan (.warning
+/// assertive, override kept,
+/// no bottom action;
+/// incumbent .footnote
+/// explicit, Settings
+/// sibling kept).
+final class ThemedInlineVoiceMixerMicPermissionC1191Tests:
+    XCTestCase {
+    func testWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

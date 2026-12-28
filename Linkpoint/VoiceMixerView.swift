@@ -305,9 +305,30 @@ struct VoiceMixerView: View {
 
             if voiceStore.voiceMicrophonePermissionDenied {
                 HStack {
-                    AccessibleStatusBanner(
-                        AppLocalization.string(.voicePermissionDeniedNotice, locale: locale),
-                        role: .warning,
+                    // c1191: ThemedInline
+                    // adoption; voice-mixer
+                    // mic permission-denied
+                    // notice -> .warning
+                    // assertive, override
+                    // kept, no bottom
+                    // action, incumbent
+                    // .footnote explicit,
+                    // Settings sibling
+                    // kept; no banner
+                    // identifier existed.
+                    let voiceMixerMicPermissionPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: AppLocalization.string(
+                            .voicePermissionDeniedNotice,
+                            locale: locale),
+                        tone: voiceMixerMicPermissionPlan.tone,
+                        announcementOverride:
+                            voiceMixerMicPermissionPlan
+                            .announcementOverride,
                         font: .footnote
                     )
                     Spacer()
