@@ -140,7 +140,32 @@ struct VoiceMixerView: View {
         if let notice = voiceStore.selfModeratorMutedNotice {
             Section {
                 HStack(alignment: .top) {
-                    AccessibleStatusBanner(notice, role: .warning, font: .callout)
+                    // s2131: ThemedInline
+                    // adoption; voice-mixer
+                    // self-moderator-mute
+                    // notice -> .warning
+                    // assertive, override
+                    // kept, no bottom
+                    // action, incumbent
+                    // .callout explicit,
+                    // notice and Dismiss
+                    // sibling kept; no
+                    // banner identifier
+                    // existed. First census
+                    // site in file.
+                    let voiceMixerSelfModeratorMutePlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .warning,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: notice,
+                        tone: voiceMixerSelfModeratorMutePlan.tone,
+                        announcementOverride:
+                            voiceMixerSelfModeratorMutePlan
+                            .announcementOverride,
+                        font: .callout
+                    )
                     Spacer()
                     Button(AppLocalization.string(.commonDismiss, locale: locale)) {
                         voiceStore.dismissSelfModeratorMuteNotice()

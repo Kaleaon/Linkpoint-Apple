@@ -2636,3 +2636,25 @@ final class ThemedInlineSnapshotShareSuccessC1190Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2131: Voice-mixer
+/// self-moderator-mute notice
+/// adoption plan (.warning
+/// assertive, override kept,
+/// no bottom action;
+/// incumbent .callout
+/// explicit, Dismiss sibling
+/// kept).
+final class ThemedInlineVoiceMixerSelfModeratorMuteS2131Tests:
+    XCTestCase {
+    func testWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
