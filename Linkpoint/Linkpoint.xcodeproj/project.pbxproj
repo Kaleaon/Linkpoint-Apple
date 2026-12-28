@@ -1131,6 +1131,10 @@
 		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
 		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
 		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
+		A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */; };
+		A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */; };
+		A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */; };
+		A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2289,6 +2293,10 @@
 		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpArchiveCodec.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupSheetViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3017,6 +3025,9 @@
 				5E5510990000000000000006 /* VisualLensScanner.swift */,
 				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
 				5E551099000000000000000A /* VisualLensSheetView.swift */,
+				A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */,
+				A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */,
+				A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3463,6 +3474,7 @@
 				9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */,
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
 				5E551099000000000000000C /* VisualLensTests.swift */,
+				A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -4254,6 +4266,9 @@
 				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
 				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
 				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
+				A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */,
+				A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */,
+				A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4691,6 +4706,7 @@
 				FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */,
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
 				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
+				A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

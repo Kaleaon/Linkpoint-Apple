@@ -184,6 +184,7 @@ let package = Package(
                 "OnboardingViews.swift",
                 "OutfitLookbookSheetView.swift",
                 "OutfitsView.swift",
+                "OxpBackupSheetViews.swift",
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioHudControl.swift",
                 "ParcelAudioPlayerController.swift",

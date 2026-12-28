@@ -10,6 +10,7 @@
 // - Typed success/error status banner (`BuildStudioStatus`)
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Identifiable target descriptor for presenting `BuildStudioSheetView` from the world viewport.
 struct BuildStudioTarget: Identifiable, Equatable {
@@ -378,6 +379,7 @@ struct BuildStudioSheetView: View {
     /// the live commerce-store seam at placement, so a
     /// supplier only owns preflight / rez / cancel.
     var wizardClosures: RezStudioPlanWizardClosures?
+    var oxpBackupClosures: OxpBackupUiClosures?
 
     @State private var selectedTab: BuildStudioTab
     @State private var workingState: BuildStudioWorkingState
@@ -388,6 +390,10 @@ struct BuildStudioSheetView: View {
     @State private var showLocalTexturePicker = false
     @State private var promotedLocalTexture: LocalTextureEntry?
     @State private var pendingDestructiveAction: PendingDestructiveAction?
+    @State private var showingOxpExportSheet = false
+    @State private var showingOxpFileImporter = false
+    @State private var showingOxpImportSheet = false
+    @State private var pendingOxpImportData: Data?
 
     // Create tab state
     @State private var selectedCreatePreset: PrimCreationPreset = .box
@@ -476,10 +482,12 @@ struct BuildStudioSheetView: View {
             (_ axis: WorldGizmoAxis, _ operation: WorldGizmoAlignOperation)
                 -> (status: BuildStudioStatus, updatedPrimaryTransform: BuildStudioObjectTransform?)
         )? = nil,
-        wizardClosures: RezStudioPlanWizardClosures? = nil
+        wizardClosures: RezStudioPlanWizardClosures? = nil,
+        oxpBackupClosures: OxpBackupUiClosures? = nil
     ) {
         self.target = target
         self.wizardClosures = wizardClosures
+        self.oxpBackupClosures = oxpBackupClosures
         self.onApplyLegacyTexture = onApplyLegacyTexture
         self.onCommitPbrBatch = onCommitPbrBatch
         self.onRequestTapToRez = onRequestTapToRez
@@ -722,6 +730,37 @@ struct BuildStudioSheetView: View {
                 applyLocalTexturePreview(entry)
             }
             .environment(commerceInventoryStore)
+        }
+        .sheet(isPresented: $showingOxpExportSheet) {
+            OxpExportSheetView(
+                closures: resolvedOxpBackupClosures(),
+                onDismiss: { showingOxpExportSheet = false },
+                onCompleted: { exportStatus in
+                    status = exportStatus
+                }
+            )
+        }
+        .sheet(isPresented: $showingOxpImportSheet) {
+            if let importData = pendingOxpImportData {
+                OxpImportSheetView(
+                    archiveData: importData,
+                    closures: resolvedOxpBackupClosures(),
+                    onDismiss: {
+                        showingOxpImportSheet = false
+                        pendingOxpImportData = nil
+                    },
+                    onCompleted: { importStatus in
+                        status = importStatus
+                    }
+                )
+            }
+        }
+        .fileImporter(
+            isPresented: $showingOxpFileImporter,
+            allowedContentTypes: [.oxpArchive, .zip, .data],
+            allowsMultipleSelection: false
+        ) { result in
+            handleOxpFileImportResult(result)
         }
         .sheet(item: $promotedLocalTexture) { localEntry in
             AssetUploadView(
@@ -2545,6 +2584,35 @@ struct BuildStudioSheetView: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("build_obj_take_copy")
                     }
+
+                    Divider()
+
+                    Text(L10n.Shell.BuildStudio.oxpBackupSection.key)
+                        .linkpointFont(.headline)
+                        .linkpointHeading(.h2)
+
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 140), spacing: 8)],
+                        spacing: 8
+                    ) {
+                        Button {
+                            showingOxpExportSheet = true
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.oxpExportAction.key, systemImage: "square.and.arrow.up")
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("build_obj_export_oxp")
+
+                        Button {
+                            showingOxpFileImporter = true
+                        } label: {
+                            Label(L10n.Shell.BuildStudio.oxpImportAction.key, systemImage: "square.and.arrow.down")
+                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("build_obj_import_oxp")
+                    }
                 }
             }
         }
@@ -2818,6 +2886,65 @@ struct BuildStudioSheetView: View {
         status = accepted
             ? BuildStudioStatus(message: "Linked \(target.selectedLocalIds.count) objects.", isError: false)
             : BuildStudioStatus(message: "Could not link objects.", isError: true)
+    }
+
+    private func resolvedOxpBackupClosures() -> OxpBackupUiClosures {
+        if let oxpBackupClosures {
+            return oxpBackupClosures
+        }
+        let anchor = target.initialTransform.position
+        return OxpBackupLiveAdapter.makeClosures(
+            target: target,
+            store: commerceInventoryStore,
+            selfId: commerceInventoryStore.selfId,
+            policyMode: .secondLife,
+            regionName: "",
+            gridName: "",
+            authorName: "",
+            anchorPosition: {
+                OxpVec3(x: Double(anchor.x), y: Double(anchor.y), z: Double(anchor.z))
+            },
+            scenePrimsProvider: { [] }
+        )
+    }
+
+    private func handleOxpFileImportResult(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            status = BuildStudioStatus(
+                message: "Could not open .oxp file: \(error.localizedDescription)",
+                isError: true
+            )
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let didAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didAccess {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+            do {
+                let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                if let fileSize = values.fileSize, Int64(fileSize) > OxpArchiveLimits.maxArchiveBytes {
+                    status = BuildStudioStatus(
+                        message: OxpArchiveError.archiveTooLarge(
+                            actual: Int64(fileSize),
+                            max: OxpArchiveLimits.maxArchiveBytes
+                        ).userFacingDescription,
+                        isError: true
+                    )
+                    return
+                }
+                let data = try Data(contentsOf: url)
+                pendingOxpImportData = data
+                showingOxpImportSheet = true
+            } catch {
+                status = BuildStudioStatus(
+                    message: "Could not read .oxp file: \(error.localizedDescription)",
+                    isError: true
+                )
+            }
+        }
     }
 
     private func performUnlink() {

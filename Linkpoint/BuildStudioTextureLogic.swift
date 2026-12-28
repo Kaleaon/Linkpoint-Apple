@@ -1049,6 +1049,48 @@ enum BuildStudioDeRezAction: Int, Equatable, Sendable {
     }
 }
 
+/// Grid-level policy governing `.oxp` backup export permissions, matching
+/// Firestorm `FSExportPermsCheck` Second Life vs. OpenSimulator rules.
+enum OxpExportPolicyMode: Equatable, Sendable {
+    /// Strict Second Life rules: current agent must be both creator and owner with full permissions.
+    case secondLife
+    /// OpenSimulator grid advertising `export-supported = true`: honors `PERM_EXPORT` (`1 << 11`)
+    /// on `everyoneMask` in addition to creator-owned full-permission objects.
+    case openSimExportFlag
+    /// OpenSimulator grid without `export-supported`: requires creator + owner + full permissions.
+    case openSimLegacy
+}
+
+/// Specific reason an object or texture cannot be exported to an `.oxp` backup archive.
+enum OxpExportDenialReason: Equatable, Sendable {
+    case meshExportBlocked
+    case notOwner
+    case notCreator
+    case missingExportPermission
+    case missingFullPermissions
+    case missingCreatorMetadata
+    case blockedAsset(assetId: UUID)
+
+    var message: String {
+        switch self {
+        case .meshExportBlocked:
+            return "Mesh prims cannot be exported to .oxp backup archives."
+        case .notOwner:
+            return "Only the object owner can export this prim to .oxp."
+        case .notCreator:
+            return "You must be the creator of this prim to export it to .oxp."
+        case .missingExportPermission:
+            return "Export permission (OpenSim PERM_EXPORT) is not enabled on this prim."
+        case .missingFullPermissions:
+            return "Full permissions (Modify, Copy, Transfer) are required to export this prim."
+        case .missingCreatorMetadata:
+            return "Creator metadata is unavailable; cannot verify export rights."
+        case .blockedAsset(let assetId):
+            return "Texture \(assetId.uuidString.lowercased()) cannot be exported and will be skipped."
+        }
+    }
+}
+
 /// Parcel and object permission gates for Build Studio actions.
 struct BuildStudioPermissions: Equatable, Sendable {
     var parcelAllowsBuild: Bool = true
@@ -1058,6 +1100,11 @@ struct BuildStudioPermissions: Equatable, Sendable {
     var isLocked: Bool = false
     var isOwner: Bool = true
     var ownerMask: Int64 = BuildStudioPermissionMask.all
+    var creatorId: UUID?
+    var ownerId: UUID?
+    var everyoneMask: Int64 = 0
+    var baseMask: Int64 = BuildStudioPermissionMask.all
+    var isMesh: Bool = false
 
     func createDenialStatus() -> BuildStudioStatus? {
         guard parcelAllowsBuild else {
@@ -1124,6 +1171,111 @@ struct BuildStudioPermissions: Equatable, Sendable {
             }
             return copyDenialStatus()
         }
+    }
+
+    /// Evaluates `.oxp` export eligibility modeled on Firestorm `FSExportPermsCheck::canExportNode`.
+    /// Returns `nil` when export is permitted, or an actionable denial reason when blocked.
+    func oxpExportDenialReason(
+        selfId: UUID?,
+        policyMode: OxpExportPolicyMode = .secondLife
+    ) -> OxpExportDenialReason? {
+        if isMesh {
+            return .meshExportBlocked
+        }
+        guard let selfId, selfId != LlsdXmlCodec.nilUuid else {
+            return .missingCreatorMetadata
+        }
+        let effectiveIsOwner = isOwner && (ownerId == nil || ownerId == selfId)
+        guard effectiveIsOwner else {
+            return .notOwner
+        }
+        let fullPermMask = BuildStudioPermissionMask.modify
+            | BuildStudioPermissionMask.copy
+            | BuildStudioPermissionMask.transfer
+        let hasFullPerms = canModify && canCopy && canTransfer
+            && (ownerMask & fullPermMask) == fullPermMask
+
+        let exportBit = Int64(ObjectPermissionWirePolicy.permExport)
+        let hasOpenSimExportFlag = (everyoneMask & exportBit) != 0 && (baseMask & exportBit) != 0
+
+        switch policyMode {
+        case .openSimExportFlag:
+            if hasOpenSimExportFlag {
+                return nil
+            }
+            guard let creatorId, creatorId != LlsdXmlCodec.nilUuid else {
+                return .missingCreatorMetadata
+            }
+            if creatorId != selfId {
+                return .missingExportPermission
+            }
+            guard hasFullPerms else {
+                return .missingFullPermissions
+            }
+            return nil
+        case .secondLife, .openSimLegacy:
+            guard let creatorId, creatorId != LlsdXmlCodec.nilUuid else {
+                return .missingCreatorMetadata
+            }
+            guard creatorId == selfId else {
+                return .notCreator
+            }
+            guard hasFullPerms else {
+                return .missingFullPermissions
+            }
+            return nil
+        }
+    }
+
+    func oxpExportDenialStatus(
+        selfId: UUID?,
+        policyMode: OxpExportPolicyMode = .secondLife
+    ) -> BuildStudioStatus? {
+        guard let reason = oxpExportDenialReason(selfId: selfId, policyMode: policyMode) else {
+            return nil
+        }
+        return BuildStudioStatus(message: reason.message, isError: true)
+    }
+
+    /// Evaluates whether a referenced texture asset may be bundled into an `.oxp` archive
+    /// (modeled on Firestorm `FSExportPermsCheck::canExportAsset`).
+    static func canExportTextureAsset(
+        assetId: UUID,
+        selfId: UUID?,
+        creatorId: UUID?,
+        ownerId: UUID?,
+        ownerMask: Int64,
+        everyoneMask: Int64,
+        baseMask: Int64 = BuildStudioPermissionMask.all,
+        policyMode: OxpExportPolicyMode = .secondLife
+    ) -> Bool {
+        guard CapabilityAssetSentinelPolicy.mayAuditTextureId(assetId) else {
+            return false
+        }
+        // Built-in default/blank/invisible/transparent textures are standard grid assets
+        // and do not require private creator ownership verification.
+        if CapabilityAssetSentinelPolicy.isSentinelId(assetId) {
+            return true
+        }
+        guard let selfId, selfId != LlsdXmlCodec.nilUuid else {
+            return false
+        }
+        let exportBit = Int64(ObjectPermissionWirePolicy.permExport)
+        if policyMode == .openSimExportFlag,
+           (everyoneMask & exportBit) != 0,
+           (baseMask & exportBit) != 0 {
+            return true
+        }
+        let fullPermMask = BuildStudioPermissionMask.modify
+            | BuildStudioPermissionMask.copy
+            | BuildStudioPermissionMask.transfer
+        guard let creatorId, creatorId == selfId else {
+            return false
+        }
+        if let ownerId, ownerId != selfId {
+            return false
+        }
+        return (ownerMask & fullPermMask) == fullPermMask
     }
 }
 
