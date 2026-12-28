@@ -2062,3 +2062,21 @@ final class ThemedInlinePaymentTransferDisabledS2114Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1179:
+/// LindenPaymentModal object
+/// load-failed adoption plan
+/// (error, no bottom action;
+/// Close/Retry siblings).
+final class ThemedInlinePaymentObjectLoadFailedC1179Tests:
+    XCTestCase {
+    func testObjectLoadFailedPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

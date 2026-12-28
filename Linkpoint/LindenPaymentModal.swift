@@ -1062,9 +1062,30 @@ private extension Array {
                                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         }
                     } else if target.isResident == false && payPricePresentation == .loadFailed && payPrice == nil {
-                        AccessibleStatusBanner(
-                            L10n.Shell.Payment.objectLoadFailed.localized(in: locale),
-                            role: .error,
+                        // ThemedInline adoption
+                        // (mirror c1179): payment
+                        // object load-failed,
+                        // .error assertive via
+                        // adoptionPlan, no bottom
+                        // action (Close/Retry stay
+                        // siblings below);
+                        // incumbent .body explicit
+                        // (host default
+                        // .subheadline); no banner
+                        // identifier existed.
+                        let paymentObjectLoadFailedPlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .error,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: L10n.Shell.Payment
+                                .objectLoadFailed
+                                .localized(in: locale),
+                            tone: paymentObjectLoadFailedPlan.tone,
+                            announcementOverride:
+                                paymentObjectLoadFailedPlan
+                                .announcementOverride,
                             font: .body
                         )
                         HStack {
