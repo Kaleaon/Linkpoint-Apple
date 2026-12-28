@@ -1736,9 +1736,32 @@ private struct GroupSessionNoticeListView: View {
             }
 
             if let statusFeedback {
-                AccessibleStatusBanner(
-                    statusFeedback.message,
-                    role: statusFeedback.isError ? .error : .status
+                // Mirror cycle 1170 (iOS):
+                // ThemedInline adoption, group
+                // session notices status (next
+                // GroupChatView census site)
+                // via adoptionPlan (dynamic
+                // error assertive / status
+                // neutral polite, no bottom
+                // action; incumbent default
+                // .footnote kept explicit, host
+                // default is .subheadline);
+                // padding and identifier kept;
+                // loading/readonly siblings and
+                // other 2 sites untouched.
+                let noticesPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: statusFeedback.isError
+                            ? .error : .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: statusFeedback.message,
+                    tone: noticesPlan.tone,
+                    announcementOverride:
+                        noticesPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal, 10)
                 .accessibilityIdentifier("group_session_notices_status")

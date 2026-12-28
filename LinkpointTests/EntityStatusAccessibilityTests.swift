@@ -1642,3 +1642,26 @@ final class ThemedInlineGroupEjectS2101Tests:
         XCTAssertFalse(statusPlan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1170 (iOS): GroupChatView
+/// group session notices status dynamic
+/// error/status adoption plans (no
+/// bottom action).
+final class ThemedInlineGroupNoticesC1170Tests:
+    XCTestCase {
+    func testErrorAndStatusPlans() {
+        let errorPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(errorPlan.tone, .error)
+        XCTAssertEqual(errorPlan.priority, .assertive)
+        XCTAssertNil(errorPlan.announcementOverride)
+        let statusPlan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(statusPlan.tone, .neutral)
+        XCTAssertEqual(statusPlan.priority, .polite)
+        XCTAssertNil(statusPlan.announcementOverride)
+        XCTAssertFalse(statusPlan.hasBottomAction)
+    }
+}
