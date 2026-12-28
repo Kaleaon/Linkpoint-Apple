@@ -1,0 +1,3 @@
+# Session 2118 (iOS)
+
+s2117 c3b3e9eb verified live head; CI at probe: Detect success, SwiftFormat/ShellCheck/guardrails/simulator failure, native builds in progress (standing class). Android 436d6364 unchanged, no iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live: 32 sites in 9 files. ThemedInline adoption, one census site: LindenSpendGateCoordinator spend-guardrail banner migrates via adoptionPlan (dynamic error/warning, both assertive, warning override kept, no bottom action), incumbent default .footnote explicit, spend_guardrail_banner identifier kept; 2 sites remain in file. Census: 31 AccessibleStatusBanner sites remain in 9 Linkpoint files. XCTest x2. UNVERIFIED-ON-APPLE.

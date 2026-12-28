@@ -2158,3 +2158,32 @@ final class ThemedInlineBalanceTransferDisabledS2117Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2118: LindenSpendGate
+/// spend-guardrail adoption plan
+/// (dynamic error/warning, no
+/// bottom action; incumbent
+/// .footnote explicit).
+final class ThemedInlineSpendGuardrailS2118Tests:
+    XCTestCase {
+    func testHardBlockedErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+
+    func testWarningPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .warning, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .warning)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertEqual(
+            plan.announcementOverride, .assertive)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

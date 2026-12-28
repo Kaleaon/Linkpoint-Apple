@@ -275,9 +275,32 @@ struct SpendGuardrailSectionView: View {
 
     var body: some View {
         if amountLinden > 0, !gate.bannerMessages.isEmpty {
-            AccessibleStatusBanner(
-                gate.bannerMessages.joined(separator: "\n"),
-                role: gate.evaluation.isHardBlocked ? .error : .warning
+            // ThemedInline adoption
+            // (s2118): spend-guardrail
+            // banner, dynamic
+            // error/warning via
+            // adoptionPlan (both
+            // assertive; warning keeps
+            // its override), no bottom
+            // action; incumbent default
+            // .footnote explicit (host
+            // default .subheadline);
+            // banner identifier kept.
+            let spendGuardrailPlan =
+                ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: gate.evaluation
+                        .isHardBlocked
+                        ? .error : .warning,
+                    hasBottomAction: false)
+            ThemedInlineStatusBanner(
+                message: gate.bannerMessages
+                    .joined(separator: "\n"),
+                tone: spendGuardrailPlan.tone,
+                announcementOverride:
+                    spendGuardrailPlan
+                    .announcementOverride,
+                font: .footnote
             )
             .accessibilityIdentifier("\(accessibilityPrefix)_spend_guardrail_banner")
         }
