@@ -2530,3 +2530,23 @@ final class ThemedInlineScriptDebugUnavailableC1188Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// s2128: Script-debug
+/// copied notice adoption
+/// plan (.status neutral
+/// polite, no override, no
+/// bottom action; incumbent
+/// default .footnote explicit,
+/// identifier kept).
+final class ThemedInlineScriptDebugCopiedS2128Tests:
+    XCTestCase {
+    func testStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .status)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

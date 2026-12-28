@@ -1,0 +1,3 @@
+# Session 2128 (iOS)
+
+c1188 985e85c7 verified live head; CI 985e85c7 Detect success x2, Appetize skipped, rest failure (standing class). Android 38693262..d5c2e168 ahead2 refactor splits (GroupRosterPanel, chat unread handler), no iOS banner contract folded. ThemedInline adoption, one census site: ScriptDebugConsoleView copied notice migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent default .footnote explicit, script_debug_copied_banner identifier and horizontal padding kept; no AccessibleStatusBanner remains in file. Census: 13 AccessibleStatusBanner sites remain in 3 Linkpoint files (Snapshot 4, VoiceMixer 6, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.

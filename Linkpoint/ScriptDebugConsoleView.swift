@@ -109,9 +109,27 @@ struct ScriptDebugConsoleView: View {
             .padding(.horizontal)
 
             if copiedFeedbackVisible {
-                AccessibleStatusBanner(
-                    L10n.Shell.ScriptDebug.copiedNotice.localized(in: locale),
-                    role: .status
+                // s2128: ThemedInline
+                // adoption; script-debug
+                // copied notice
+                // -> .status neutral
+                // polite, no override,
+                // no bottom action,
+                // incumbent default
+                // .footnote explicit,
+                // identifier kept.
+                let scriptDebugCopiedPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.ScriptDebug.copiedNotice.localized(in: locale),
+                    tone: scriptDebugCopiedPlan.tone,
+                    announcementOverride:
+                        scriptDebugCopiedPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .padding(.horizontal)
                 .accessibilityIdentifier("script_debug_copied_banner")
