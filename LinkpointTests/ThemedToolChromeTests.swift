@@ -1944,3 +1944,41 @@ final class SkeuomorphBevelTranscriptC1202Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2146: bevel per-field adoption at
+/// the IM inbox filter well, fourteenth field
+/// after s2138-s2145, c1201 and c1202. Pins
+/// the fractional above-floor and negative
+/// corner arms, plus the enabled state
+/// resolving a rimless sunken light plan.
+final class SkeuomorphBevelImInboxS2146Tests:
+    XCTestCase {
+    func testFractionalAndNegativeCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 9.5),
+            9.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: -3),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 10)
+        XCTAssertEqual(plan?.cornerRadiusPt, 10)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

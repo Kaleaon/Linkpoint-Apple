@@ -318,6 +318,33 @@ struct ImInboxFilterBar: View {
         .frame(minHeight: 48)
         .background(theme.scheme.surfaceContainerHigh.color)
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        // Bevel per-field adoption
+        // (s2146): the IM inbox filter
+        // well takes the s2066
+        // text-field bevel host
+        // (sunken, rimless, enabled
+        // forwarded -- this field is
+        // never disabled), following
+        // s2138-s2145, c1201 and c1202.
+        // The s2063 gate keeps every
+        // non-skeuomorph pack on the
+        // surfaceContainerHigh well
+        // above unchanged; the overlay
+        // is decorative and
+        // hit-test-transparent, so
+        // entry, the clear button,
+        // focus, a11y label and
+        // identifier, the stroke
+        // overlay below, and the
+        // 48 pt minimum height are
+        // untouched. Corner is the
+        // pack cornerSmall floored at
+        // 8 pt, 0 when the pack
+        // geometry is rectangular.
+        .textFieldWellBevelHost(
+            enabled: true,
+            isRectangular: theme.layout.cornerSmall == 0,
+            cornerSmallPt: theme.layout.cornerSmall)
         .overlay(
             RoundedRectangle(cornerRadius: 10)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
