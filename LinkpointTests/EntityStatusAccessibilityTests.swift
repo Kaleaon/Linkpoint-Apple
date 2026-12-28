@@ -2138,3 +2138,23 @@ final class ThemedInlinePaymentConfirmErrorC1180Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2117: LindenPaymentModal
+/// balance-dialog transfer-disabled
+/// adoption plan (status, no bottom
+/// action; incumbent .footnote
+/// explicit). Last census site in
+/// the file.
+final class ThemedInlineBalanceTransferDisabledS2117Tests:
+    XCTestCase {
+    func testBalanceTransferDisabledPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

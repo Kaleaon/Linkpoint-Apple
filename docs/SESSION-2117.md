@@ -1,0 +1,3 @@
+# Session 2117 (iOS)
+
+c1180 569b5bbc verified live head (payment confirm-error), CI Detect queued, ShellCheck failure (standing class). Android c9da0e20..f84e6bb0 ahead20 test/merge delta + Mirror c1180 Android share folder-error ThemedInline, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: LindenPaymentModal last site, balance-dialog transfer-disabled migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent default .footnote explicit, balance_dialog_transfer_disabled_banner kept; no AccessibleStatusBanner remains in LindenPaymentModal. Census: 32 AccessibleStatusBanner sites remain in 9 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

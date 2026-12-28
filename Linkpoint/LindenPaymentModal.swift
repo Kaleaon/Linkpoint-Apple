@@ -1790,9 +1790,32 @@ private extension Array {
                             }
                         }
                         if !commerceInventoryStore.canSendLiveLindenTransfer {
-                            AccessibleStatusBanner(
-                                L10n.Shell.Payment.transferDisabled.localized(in: locale),
-                                role: .status
+                            // ThemedInline adoption
+                            // (s2117): balance-dialog
+                            // transfer-disabled,
+                            // .status neutral polite
+                            // via adoptionPlan, no
+                            // bottom action;
+                            // incumbent default
+                            // .footnote explicit
+                            // (host default
+                            // .subheadline); banner
+                            // identifier kept. Last
+                            // census site in file.
+                            let balanceTransferDisabledPlan =
+                                ThemedInlineStatusBannerPolicy
+                                .adoptionPlan(
+                                    for: .status,
+                                    hasBottomAction: false)
+                            ThemedInlineStatusBanner(
+                                message: L10n.Shell.Payment
+                                    .transferDisabled
+                                    .localized(in: locale),
+                                tone: balanceTransferDisabledPlan.tone,
+                                announcementOverride:
+                                    balanceTransferDisabledPlan
+                                    .announcementOverride,
+                                font: .footnote
                             )
                             .accessibilityIdentifier("balance_dialog_transfer_disabled_banner")
                         }
