@@ -1759,3 +1759,19 @@ final class ThemedInlineGroupInfoStatusS2104Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1172: GroupInfoHubView
+/// land error adoption plan
+/// (Retry sibling, no bottom action).
+final class ThemedInlineGroupInfoLandErrorC1172Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

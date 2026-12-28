@@ -1108,7 +1108,30 @@ struct GroupInfoHubSheet: View {
 
             if let landError = socialChatStore.groupLandErrorByGroup[groupId], !landError.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    AccessibleStatusBanner(landError, role: .error)
+                    // ThemedInline adoption
+                    // (c1172): land error
+                    // .error assertive, no
+                    // override, no bottom
+                    // action (Retry stays
+                    // sibling); incumbent
+                    // default .footnote
+                    // kept explicit (host
+                    // default .subheadline);
+                    // no banner identifier
+                    // existed, Retry id kept.
+                    let landErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: landError,
+                        tone: landErrorPlan.tone,
+                        announcementOverride:
+                            landErrorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                     Button(L10n.Common.retry.key) {
                         socialChatStore.refreshGroupOwnedParcels(groupId: groupId)
                     }

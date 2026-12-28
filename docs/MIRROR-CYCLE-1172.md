@@ -1,0 +1,3 @@
+# Mirror cycle 1172 (iOS)
+
+Apple 9611c027..a39ed4a2 = s2104 group_info_status_banner, not duplicated; CI a39ed4a2 no check-runs yet. Android 1c78e967..17663d65 ahead46 merge-storm delta (87c43720 at brief), no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: GroupInfoHubView land error migrates via adoptionPlan (.error assertive, no override, no bottom action, Retry sibling + group_info_land_retry_button kept); incumbent default .footnote kept explicit, no banner identifier existed (7 sites remain in file). Census: 53 AccessibleStatusBanner sites remain in 13 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
