@@ -1678,3 +1678,40 @@ final class SkeuomorphBevelWorldMapSlurlC1199Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2142: bevel per-field adoption at the
+/// Places SLurl well, seventh field after
+/// s2138-c1199. Pins the exact-floor and large
+/// corner arms, plus the disabled state resolving
+/// a rimless sunken light plan.
+final class SkeuomorphBevelPlacesSlurlS2142Tests:
+    XCTestCase {
+    func testExactFloorAndLargeCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 8),
+            8)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 24),
+            24)
+    }
+
+    func testDisabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 24)
+        XCTAssertEqual(plan?.cornerRadiusPt, 24)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
