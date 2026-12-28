@@ -10739,6 +10739,15 @@ final class SessionBridge {
             return false
         }
 
+        func optionalBoolProperty(_ keys: [String]) -> Bool? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.boolValue
+                }
+            }
+            return nil
+        }
+
         func uuidProperty(_ keys: [String]) -> UUID? {
             for key in keys where obj.responds(to: NSSelectorFromString(key)) {
                 guard let raw = obj.value(forKey: key) else { continue }
@@ -10783,7 +10792,8 @@ final class SessionBridge {
             estateName: stringProperty(["estateName", "estate"]),
             authorizedBuyerId: uuidProperty(["authorizedBuyerId", "authBuyerId", "saleBuyerId", "authorizedBuyerID"]),
             saleIncludesObjects: boolProperty(["saleIncludesObjects", "forSaleObjects", "sellWithObjects"])
-                || (((parcelFlags ?? 0) & ParcelFlags.forSaleObjects) != 0)
+                || (((parcelFlags ?? 0) & ParcelFlags.forSaleObjects) != 0),
+            seeAvatars: optionalBoolProperty(["seeAvatars", "seeAVs", "allowSeeAvatars", "isSeeAvatars"])
         )
     }
 

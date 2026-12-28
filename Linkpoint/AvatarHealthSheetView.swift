@@ -223,6 +223,29 @@ struct AvatarHealthSheetView: View {
                 }
                 .disabled(!isConnected || isRefreshingAttachments)
                 .accessibilityIdentifier("avatar_health_refresh_attachments_button")
+
+                let refreshLabels = TextureRefreshLabels.localized(in: locale)
+                Button {
+                    runRefreshAvatarTextures()
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.clockwise")
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(refreshLabels.avatarTitle)
+                                .linkpointFont(.body)
+                            Text(refreshLabels.avatarSubtitle)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 8)
+                    }
+                    .frame(minHeight: minTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .disabled(!isConnected)
+                .accessibilityLabel(refreshLabels.avatarTitle)
+                .accessibilityIdentifier("avatar_health_refresh_textures_button")
             } header: {
                 Text(L10n.Shell.AvatarHealth.appearanceAndAttachmentsHeader.key)
                     .linkpointFont(.caption)
@@ -596,6 +619,20 @@ struct AvatarHealthSheetView: View {
         )
         lastSyncedAttachmentCount = attachments.count
         statusMessage = "Refreshed attachments (\(attachments.count) worn)."
+    }
+
+    private func runRefreshAvatarTextures() {
+        guard isConnected else { return }
+        let labels = TextureRefreshLabels.localized(in: locale)
+        switch commerceInventoryStore.refreshSelfAvatarTextures() {
+        case .refreshed(let count):
+            statusMessage = labels.status(count: count, locale: locale)
+        case .noTextures:
+            statusMessage = labels.noTextures
+        case .assetFetchDisabled:
+            statusMessage = ViewerAssetTextureError.assetFetchDisabled.errorDescription
+                ?? labels.noTextures
+        }
     }
 }
 

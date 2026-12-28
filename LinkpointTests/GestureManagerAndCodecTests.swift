@@ -176,6 +176,171 @@ final class GestureManagerAndCodecTests: XCTestCase {
         )
     }
 
+    func testShortcutPickerModifiersAndFunctionKeysRoundTrip() {
+        XCTAssertEqual(GestureShortcutModifier.allCases.map(\.rawValue), [0, 0x0004, 0x0001])
+        XCTAssertEqual(
+            GestureShortcutKey.allCases.map(\.rawValue),
+            [0, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x8B, 0x8C, 0x8D]
+        )
+
+        for modifier in GestureShortcutModifier.allCases {
+            for key in GestureShortcutKey.allCases where key != .none {
+                let asset = GestureAsset(
+                    key: key.rawValue,
+                    mask: modifier.rawValue,
+                    trigger: "/test",
+                    replaceWith: ""
+                )
+                let parsed = GestureAssetCodec.parse(GestureAssetCodec.serialize(asset))
+                XCTAssertEqual(parsed?.key, key.rawValue)
+                XCTAssertEqual(parsed?.mask, modifier.rawValue)
+                let expectedLabel = modifier.displayName.map { "\($0)+\(key.displayName ?? "")" }
+                    ?? key.displayName
+                XCTAssertEqual(parsed?.shortcutDisplayLabel, expectedLabel)
+            }
+        }
+    }
+
+    func testSerializeNormalizesMaskToZeroWhenKeyIsUnbound() {
+        let cleared = GestureAsset(
+            key: GestureShortcutKey.none.rawValue,
+            mask: GestureShortcutModifier.control.rawValue,
+            trigger: "/clear"
+        )
+        let serialized = GestureAssetCodec.serializeToString(cleared)
+        let lines = serialized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        XCTAssertEqual(lines[1], "0")
+        XCTAssertEqual(lines[2], "0")
+
+        let parsed = GestureAssetCodec.parse(serialized)
+        XCTAssertEqual(parsed?.key, 0)
+        XCTAssertEqual(parsed?.mask, 0)
+        XCTAssertNil(parsed?.shortcutDisplayLabel)
+    }
+
+    func testLegacyNonStandardShortcutBindingsArePreservedOnRoundTrip() {
+        let legacyCases: [(key: Int, mask: Int, expectedLabel: String)] = [
+            (0x82, GestureShortcutFormatter.maskControl | GestureShortcutFormatter.maskShift, "Ctrl+Shift+F1"),
+            (0x47, GestureShortcutFormatter.maskAlt, "Alt+G"),
+            (0x82, 0, "F1"),
+        ]
+        for legacy in legacyCases {
+            let asset = GestureAsset(key: legacy.key, mask: legacy.mask, trigger: "/legacy")
+            let parsed = GestureAssetCodec.parse(GestureAssetCodec.serialize(asset))
+            XCTAssertEqual(parsed?.key, legacy.key)
+            XCTAssertEqual(parsed?.mask, legacy.mask)
+            XCTAssertEqual(parsed?.shortcutDisplayLabel, legacy.expectedLabel)
+        }
+    }
+
+    func testShortcutConflictDetectorFindsActiveDuplicatesAndReservedCtrlF10() {
+        XCTAssertTrue(
+            GestureShortcutConflictDetector.isReservedShortcut(
+                key: GestureShortcutKey.f10.rawValue,
+                mask: GestureShortcutModifier.control.rawValue
+            )
+        )
+        XCTAssertFalse(
+            GestureShortcutConflictDetector.isReservedShortcut(
+                key: GestureShortcutKey.f10.rawValue,
+                mask: GestureShortcutModifier.shift.rawValue
+            )
+        )
+        XCTAssertFalse(
+            GestureShortcutConflictDetector.isReservedShortcut(
+                key: GestureShortcutKey.f2.rawValue,
+                mask: GestureShortcutModifier.control.rawValue
+            )
+        )
+
+        let selfId = UUID(uuidString: "00000000-0000-4000-8000-000000000001")!
+        let activeMatchId = UUID(uuidString: "00000000-0000-4000-8000-000000000002")!
+        let inactiveMatchId = UUID(uuidString: "00000000-0000-4000-8000-000000000003")!
+        let activeDifferentMaskId = UUID(uuidString: "00000000-0000-4000-8000-000000000004")!
+        let activeUncachedId = UUID(uuidString: "00000000-0000-4000-8000-000000000005")!
+
+        let activeIds: Set<UUID> = [selfId, activeMatchId, activeDifferentMaskId, activeUncachedId]
+        let metadata: [UUID: GestureListMetadata] = [
+            selfId: GestureListMetadata(
+                trigger: "/self",
+                replaceWith: nil,
+                shortcutLabel: "Ctrl+F2",
+                key: GestureShortcutKey.f2.rawValue,
+                mask: GestureShortcutModifier.control.rawValue
+            ),
+            activeMatchId: GestureListMetadata(
+                trigger: "/wave",
+                replaceWith: nil,
+                shortcutLabel: "Ctrl+F2",
+                key: GestureShortcutKey.f2.rawValue,
+                mask: GestureShortcutModifier.control.rawValue
+            ),
+            inactiveMatchId: GestureListMetadata(
+                trigger: "/inactive",
+                replaceWith: nil,
+                shortcutLabel: "Ctrl+F2",
+                key: GestureShortcutKey.f2.rawValue,
+                mask: GestureShortcutModifier.control.rawValue
+            ),
+            activeDifferentMaskId: GestureListMetadata(
+                trigger: "/shift",
+                replaceWith: nil,
+                shortcutLabel: "Shift+F2",
+                key: GestureShortcutKey.f2.rawValue,
+                mask: GestureShortcutModifier.shift.rawValue
+            ),
+        ]
+
+        let conflicts = GestureShortcutConflictDetector.conflictingActiveGestureIds(
+            key: GestureShortcutKey.f2.rawValue,
+            mask: GestureShortcutModifier.control.rawValue,
+            excludingItemId: selfId,
+            activeGestureIds: activeIds,
+            metadataByItemId: metadata
+        )
+        XCTAssertEqual(conflicts, [activeMatchId])
+
+        let unboundConflicts = GestureShortcutConflictDetector.conflictingActiveGestureIds(
+            key: GestureShortcutKey.none.rawValue,
+            mask: GestureShortcutModifier.control.rawValue,
+            excludingItemId: selfId,
+            activeGestureIds: activeIds,
+            metadataByItemId: metadata
+        )
+        XCTAssertTrue(unboundConflicts.isEmpty)
+    }
+
+    @MainActor
+    func testCacheGestureMetadataStoresNormalizedShortcutKeyAndMask() {
+        let store = CommerceInventoryStore()
+        let boundId = UUID()
+        let unboundId = UUID()
+
+        store.cacheGestureMetadata(
+            itemId: boundId,
+            from: GestureAsset(
+                key: GestureShortcutKey.f5.rawValue,
+                mask: GestureShortcutModifier.shift.rawValue,
+                trigger: "/cheer"
+            )
+        )
+        XCTAssertEqual(store.gestureMetadataByItemId[boundId]?.key, GestureShortcutKey.f5.rawValue)
+        XCTAssertEqual(store.gestureMetadataByItemId[boundId]?.mask, GestureShortcutModifier.shift.rawValue)
+        XCTAssertEqual(store.gestureMetadataByItemId[boundId]?.shortcutLabel, "Shift+F5")
+
+        store.cacheGestureMetadata(
+            itemId: unboundId,
+            from: GestureAsset(
+                key: GestureShortcutKey.none.rawValue,
+                mask: GestureShortcutModifier.control.rawValue,
+                trigger: "/none"
+            )
+        )
+        XCTAssertEqual(store.gestureMetadataByItemId[unboundId]?.key, 0)
+        XCTAssertEqual(store.gestureMetadataByItemId[unboundId]?.mask, 0)
+        XCTAssertNil(store.gestureMetadataByItemId[unboundId]?.shortcutLabel)
+    }
+
     // MARK: - UpdateGestureAgentInventory LLSD Encoding & Upload
 
     func testEncodeUpdateGestureAgentInventoryRequestContainsLowercaseItemId() {

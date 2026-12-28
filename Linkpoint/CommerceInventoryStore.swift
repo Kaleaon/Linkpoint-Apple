@@ -439,6 +439,53 @@ final class CommerceInventoryStore {
     /// Callback invoked on `@MainActor` when local texture UUIDs must be evicted from GPU caches.
     @ObservationIgnored var onLocalTexturesEvicted: ((Set<UUID>) -> Void)?
 
+    /// Callback invoked on `@MainActor` when targeted remote texture UUIDs must be evicted from
+    /// render-engine GPU caches, CPU resource pools, and streamers so they immediately re-stream.
+    @ObservationIgnored var onTexturesEvicted: ((Set<UUID>) -> Void)?
+
+    /// Callback wired by `WorldViewportHostView` to collect refreshable texture UUIDs for a live
+    /// scene prim (or a single face when `faceIndex >= 0`).
+    @ObservationIgnored var onCollectPrimTextureIds: ((_ localId: Int64, _ faceIndex: Int?) -> Set<UUID>)?
+
+    /// Callback wired by `WorldViewportHostView` to collect refreshable texture UUIDs for the
+    /// signed-in avatar's baked layers and worn attachments.
+    @ObservationIgnored var onCollectSelfAvatarTextureIds: (() -> Set<UUID>)?
+
+    /// Outcome returned by `refreshTextures(_:)` and `refreshSelfAvatarTextures()`.
+    enum TextureRefreshOutcome: Equatable {
+        case refreshed(count: Int)
+        case noTextures
+        case assetFetchDisabled
+    }
+
+    /// Evicts only the specified non-local texture UUIDs from `textureFetchSource` and triggers
+    /// `WorldRenderEngine.evictTextures(_:)` via `onTexturesEvicted` so Metal/Filament drop GPU
+    /// handles and immediately re-stream the target textures.
+    @discardableResult
+    func refreshTextures(_ ids: Set<UUID>) -> TextureRefreshOutcome {
+        let targetIds = WorldTextureRefreshCollector.filterRefreshableTextureIds(ids)
+        guard !targetIds.isEmpty else {
+            return .noTextures
+        }
+        guard isAssetFetchAllowedProvider?() ?? true else {
+            return .assetFetchDisabled
+        }
+        textureFetchSource.invalidate(ids: targetIds)
+        if let onTexturesEvicted {
+            onTexturesEvicted(targetIds)
+        } else {
+            onLocalTexturesEvicted?(targetIds)
+        }
+        return .refreshed(count: targetIds.count)
+    }
+
+    /// Evicts and re-fetches baked and worn-attachment textures for the signed-in avatar.
+    @discardableResult
+    func refreshSelfAvatarTextures() -> TextureRefreshOutcome {
+        let targetIds = onCollectSelfAvatarTextureIds?() ?? []
+        return refreshTextures(targetIds)
+    }
+
     /// Callback invoked on `@MainActor` when a prim face's displayed texture UUID changes locally.
     @ObservationIgnored var onApplyLocalFaceTexture: ((Int64, Int, UUID) -> Void)?
 
@@ -2726,10 +2773,14 @@ final class CommerceInventoryStore {
     func cacheGestureMetadata(itemId: UUID, from asset: GestureAsset) {
         let trimmedTrigger = asset.trigger.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedReplace = asset.replaceWith.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normalizedKey = max(asset.key, 0)
+        let normalizedMask = normalizedKey == 0 ? 0 : max(asset.mask, 0)
         gestureMetadataByItemId[itemId] = GestureListMetadata(
             trigger: trimmedTrigger.isEmpty ? nil : trimmedTrigger,
             replaceWith: trimmedReplace.isEmpty ? nil : trimmedReplace,
-            shortcutLabel: asset.shortcutDisplayLabel
+            shortcutLabel: asset.shortcutDisplayLabel,
+            key: normalizedKey,
+            mask: normalizedMask
         )
     }
 

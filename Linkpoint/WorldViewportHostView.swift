@@ -2332,6 +2332,29 @@ struct WorldViewportHostView: View {
             commerceInventoryStore.onLocalTexturesEvicted = { evictedIds in
                 controller.engine?.evictTextures(evictedIds)
             }
+            commerceInventoryStore.onTexturesEvicted = { evictedIds in
+                controller.engine?.evictTextures(evictedIds)
+            }
+            commerceInventoryStore.onCollectPrimTextureIds = { localId, faceIndex in
+                guard let baseEngine = controller.engine as? BaseWorldRenderEngine else {
+                    return []
+                }
+                return WorldTextureRefreshCollector.collectObjectTextureIds(
+                    targetLocalId: localId,
+                    primsByLocalId: baseEngine.primsByLocalId,
+                    faceIndex: faceIndex,
+                    includeLinkset: false
+                )
+            }
+            commerceInventoryStore.onCollectSelfAvatarTextureIds = {
+                guard let baseEngine = controller.engine as? BaseWorldRenderEngine else {
+                    return []
+                }
+                return WorldTextureRefreshCollector.collectAvatarTextureIds(
+                    avatarId: socialChatStore.signedInAgentId,
+                    primsByLocalId: baseEngine.primsByLocalId
+                )
+            }
             commerceInventoryStore.onApplyLocalFaceTexture = { localId, faceIndex, textureId in
                 controller.engine?.applyLocalFaceTextureOverride(
                     localId: localId,
@@ -2342,6 +2365,9 @@ struct WorldViewportHostView: View {
         }
         .onDisappear {
             commerceInventoryStore.onLocalTexturesEvicted = nil
+            commerceInventoryStore.onTexturesEvicted = nil
+            commerceInventoryStore.onCollectPrimTextureIds = nil
+            commerceInventoryStore.onCollectSelfAvatarTextureIds = nil
             commerceInventoryStore.onApplyLocalFaceTexture = nil
         }
         .sheet(item: $buildStudioTarget) { target in
@@ -2999,6 +3025,44 @@ struct WorldViewportHostView: View {
                 }
                 .padding(.top, 8)
                 .padding(.horizontal, 8)
+
+                let isSessionConnected: Bool = {
+                    if case .connected = lifecycleStore.state {
+                        return true
+                    }
+                    return false
+                }()
+                if ParcelStatusBarPolicy.shouldShowViewportPill(
+                    isConnected: isSessionConnected,
+                    zenMode: controller.cockpit.zenMode,
+                    showTopEssentialsBar: hudGatePlan.showTopEssentialsBar,
+                    suppressForSnapshot: suppressInterfaceUIForSnapshot
+                ) {
+                    let hideLocation = RlvaUiGateDecision
+                        .decide(store: commerceInventoryStore.rlvaRestrictions)
+                        .applyingPrivacyShield(active: privacyShieldActive)
+                        .hideLocation
+                    let parcelPresentation = ParcelStatusBarPolicy.presentation(
+                        parcel: teleportStore.currentParcel,
+                        regionName: teleportStore.minimapSnapshot?.regionName,
+                        regionMaturity: nil,
+                        selfPosition: teleportStore.minimapSnapshot?.selfPosition,
+                        hideLocation: hideLocation,
+                        locale: locale
+                    )
+                    ViewportParcelStatusPill(
+                        presentation: parcelPresentation,
+                        onOpenParcelInfo: {
+                            guard !hideLocation else { return }
+                            shellCommandRouter.send(.openParcelInfo)
+                        },
+                        onCopySlurl: { slurl in
+                            guard !hideLocation else { return }
+                            PlatformBridge.copyToClipboard(slurl)
+                        }
+                    )
+                    .padding(.horizontal, 8)
+                }
 
                 let miniMapMount =
                     HudMiniMapMountPolicy.plan(
@@ -5177,6 +5241,8 @@ struct WorldViewportHostView: View {
             return L10n.Shell.Ui.derender
         case .derenderBlacklist:
             return L10n.Shell.Ui.blacklist
+        case .textureRefresh:
+            return L10n.World.actionTextureRefresh
         case .inspect:
             return L10n.Shell.Docked.inspect
         }
@@ -5213,6 +5279,8 @@ struct WorldViewportHostView: View {
             return L10n.Shell.Ui.temporarilyDerender.formatted(in: locale, ["v1": residentName])
         case .derenderBlacklist:
             return L10n.Shell.Ui.permanentlyBlacklist.formatted(in: locale, ["v1": residentName])
+        case .textureRefresh:
+            return "\(TextureRefreshLabels.localized(in: locale).action) \(residentName)"
         case .inspect:
             return L10n.Shell.Ui.inspect.formatted(in: locale, ["v1": residentName])
         }
@@ -5265,11 +5333,44 @@ struct WorldViewportHostView: View {
             performDerender(pick: pick, isAvatar: true, permanent: false)
         case .derenderBlacklist:
             performDerender(pick: pick, isAvatar: true, permanent: true)
+        case .textureRefresh:
+            performTextureRefresh(pick: pick, isAvatar: true, avatarId: resolved.avatarId)
         case .inspect:
             inspectedObjectFocus = .overview
             inspectedObject = pick.fullId != nil
                 ? WorldViewportActionCoordinator.inspectObject(for: pick)
                 : resolved.object
+        }
+    }
+
+    private func performTextureRefresh(
+        pick: WorldPickResult,
+        isAvatar: Bool,
+        avatarId: UUID? = nil
+    ) {
+        let primsByLocalId = (controller.engine as? BaseWorldRenderEngine)?.primsByLocalId ?? [:]
+        let textureIds: Set<UUID> = if isAvatar {
+            WorldTextureRefreshCollector.collectAvatarTextureIds(
+                avatarLocalId: pick.localId,
+                avatarId: avatarId ?? pick.fullId,
+                primsByLocalId: primsByLocalId
+            )
+        } else {
+            WorldTextureRefreshCollector.collectObjectTextureIds(
+                targetLocalId: pick.localId,
+                primsByLocalId: primsByLocalId
+            )
+        }
+
+        let labels = TextureRefreshLabels.localized(in: locale)
+        switch commerceInventoryStore.refreshTextures(textureIds) {
+        case .refreshed(let count):
+            controller.buildStatusMessage = labels.status(count: count, locale: locale)
+        case .noTextures:
+            controller.buildStatusMessage = labels.noTextures
+        case .assetFetchDisabled:
+            controller.buildStatusMessage = ViewerAssetTextureError.assetFetchDisabled.errorDescription
+                ?? labels.noTextures
         }
     }
 
@@ -5508,6 +5609,18 @@ struct WorldViewportHostView: View {
                         .buttonStyle(.bordered)
                         .accessibilityLabel(L10n.Shell.Ui.inspectInBuildStudio.key)
                         .accessibilityIdentifier("world_pick_build_button")
+                    }
+
+                    if resolved.showTextureRefresh {
+                        Button {
+                            performTextureRefresh(pick: pick, isAvatar: false)
+                        } label: {
+                            Label(L10n.World.actionTextureRefresh.key, systemImage: "arrow.clockwise")
+                                .frame(maxWidth: .infinity, minHeight: 48)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel(L10n.World.actionTextureRefresh.key)
+                        .accessibilityIdentifier("world_pick_texture_refresh_button")
                     }
 
                     if resolved.showDerender {
@@ -5959,6 +6072,15 @@ struct WorldViewportHostView: View {
                                     initialFaceIndex: pick.face
                                 )
                             )
+                        }
+                    )
+                }
+                if resolved.showTextureRefresh {
+                    actions.append(
+                        DesktopObjectContextMenuAction(
+                            title: TextureRefreshLabels.localized(in: locale).action
+                        ) {
+                            performTextureRefresh(pick: pick, isAvatar: false)
                         }
                     )
                 }
