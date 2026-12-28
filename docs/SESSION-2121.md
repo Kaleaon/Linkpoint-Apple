@@ -1,0 +1,3 @@
+# Session 2121 (iOS)
+
+s2120 82bbf19d verified live head; CI Detect success, ShellCheck/SwiftFormat/guardrails/native/simulator/visionOS failure (standing class). Android 122a7bd2..577e6c5b ahead1 test-only liveIoTestScope, no iOS banner contract folded; appearance layer-order audit still owed separately. Census re-verified live: 27 AccessibleStatusBanner sites in 7 Linkpoint files. ThemedInline adoption, one census site: MicSoundRecorderSheetView first site, voice-paused notice migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent .callout explicit, mic_recorder_voice_notice identifier kept; 1 site remains in file. Census: 26 AccessibleStatusBanner sites remain in 7 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

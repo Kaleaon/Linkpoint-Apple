@@ -51,9 +51,25 @@ struct MicSoundRecorderSheetView: View {
                 .foregroundStyle(.secondary)
 
             if voiceStore.voiceConnected {
-                AccessibleStatusBanner(
-                    L10n.Shell.LocalCapture.micVoicePausedNotice.localized(in: locale),
-                    role: .status,
+                // ThemedInline adoption
+                // (s2121): voice-paused
+                // notice, .status neutral
+                // polite via adoptionPlan,
+                // no bottom action;
+                // incumbent .callout kept
+                // explicit; banner
+                // identifier kept.
+                let voiceNoticePlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10n.Shell.LocalCapture.micVoicePausedNotice.localized(in: locale),
+                    tone: voiceNoticePlan.tone,
+                    announcementOverride:
+                        voiceNoticePlan
+                        .announcementOverride,
                     font: .callout
                 )
                 .accessibilityIdentifier("mic_recorder_voice_notice")

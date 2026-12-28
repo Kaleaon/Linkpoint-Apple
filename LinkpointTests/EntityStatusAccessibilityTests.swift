@@ -2263,3 +2263,22 @@ final class ThemedInlineSavedBannerS2120Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2121: Mic recorder
+/// voice-paused notice adoption
+/// plan (status, no bottom
+/// action; incumbent .callout
+/// explicit).
+final class ThemedInlineMicVoiceNoticeS2121Tests:
+    XCTestCase {
+    func testMicVoiceNoticeStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
