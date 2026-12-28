@@ -2253,6 +2253,41 @@ private struct OutfitItemPickerSheetView: View {
                     .linkpointFont(.body)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    // Bevel per-field adoption
+                    // (s2150): the outfits
+                    // add-item search well in
+                    // OutfitItemPickerSheetView
+                    // takes the s2066 text-field
+                    // bevel host (sunken,
+                    // rimless, enabled
+                    // forwarded -- this field
+                    // is never disabled; only
+                    // the Add buttons gate on
+                    // controller.isBusy),
+                    // following s2138-s2149
+                    // and c1201-c1206. Applied
+                    // on the field itself so
+                    // the overlay matches the
+                    // well, with the magnifier
+                    // and clear siblings
+                    // outside it. The s2063
+                    // gate keeps every
+                    // non-skeuomorph pack on
+                    // the existing well
+                    // unchanged; the overlay
+                    // is decorative and
+                    // hit-test-transparent, so
+                    // entry, filtering, and
+                    // the touch target are
+                    // untouched. Corner is
+                    // the pack cornerSmall
+                    // floored at 8 pt, 0 when
+                    // the pack geometry is
+                    // rectangular.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
 
                     if !searchQuery.isEmpty {
                         Button {
