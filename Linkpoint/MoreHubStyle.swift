@@ -1397,6 +1397,17 @@ enum MoreHubSearch {
             systemImage: "wrench.and.screwdriver",
             keywords: ["dev", "debug", "hud", "performance", "monitor", "render stats", "fps", "overlay"]
         ),
+        SettingsSearchItem(
+            destinationId: "debugSettings",
+            title: "Debug Settings",
+            subtitle: "Search, edit & reset viewer flags",
+            sectionTitle: "Account & System",
+            titleKey: L10n.Shell.AppShell.debugSettings,
+            subtitleKey: L10n.Shell.AppShell.debugSettingsSubtitle,
+            sectionTitleKey: L10n.Shell.AppShell.sectionAccountSystem,
+            systemImage: "slider.horizontal.below.square.and.square.filled",
+            keywords: ["debug", "settings", "inspector", "registry", "flags", "reset", "defaults", "keys"]
+        ),
     ]
 
     static let settingsByDestinationId: [String: SettingsSearchItem] = Dictionary(

@@ -2139,12 +2139,13 @@ final class DiagnosticsAndShellTests: XCTestCase {
     }
 
     func testRegistryAvailabilityMetadataAndGridConsoleFloatingDefault() {
-        XCTAssertEqual(LpLayoutModel.registry.count, 34)
+        XCTAssertEqual(LpLayoutModel.registry.count, 35)
 
         let wiredDefs = LpLayoutModel.registry.filter { $0.availability.isWired }
         let unavailableDefs = LpLayoutModel.registry.filter { !$0.availability.isWired }
-        XCTAssertEqual(wiredDefs.count, 34)
+        XCTAssertEqual(wiredDefs.count, 35)
         XCTAssertEqual(unavailableDefs.count, 0)
+        XCTAssertEqual(LpLayoutModel.def("debug_settings")?.defaultSlot, .floating)
 
         let expectedTier1Wired = [
             "animation_override", "profile", "notices", "teleport", "objects", "parcel",

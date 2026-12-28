@@ -120,6 +120,7 @@ let package = Package(
                 "ContactSetsViews.swift",
                 "ContactsView.swift",
                 "CustomThemeStudioView.swift",
+                "DebugSettingsView.swift",
                 "DeveloperSettingsView.swift",
                 "DiagnosticsViews.swift",
                 "DiagnosticsSummary.swift",

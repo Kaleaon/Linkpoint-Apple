@@ -407,8 +407,8 @@ final class MoreHubStyleTests: XCTestCase {
 
     func testMoreHubSearchCatalogContainsAllTwentySixSettingsDestinations() {
         let ids = MoreHubSearch.allSettingsItems.map(\.destinationId)
-        XCTAssertEqual(ids.count, 26)
-        XCTAssertEqual(Set(ids).count, 26)
+        XCTAssertEqual(ids.count, 27)
+        XCTAssertEqual(Set(ids).count, 27)
         XCTAssertTrue(ids.contains("sound"))
         XCTAssertTrue(ids.contains("presence"))
         XCTAssertTrue(ids.contains("paymentSecurity"))
@@ -416,10 +416,11 @@ final class MoreHubStyleTests: XCTestCase {
         XCTAssertTrue(ids.contains("chatAutoReplace"))
         XCTAssertTrue(ids.contains("backupAndRestore"))
         XCTAssertTrue(ids.contains("developerSettings"))
+        XCTAssertTrue(ids.contains("debugSettings"))
     }
 
     func testMoreHubSearchFiltersSettingsByTitleSubtitleSectionAndKeywords() {
-        XCTAssertEqual(MoreHubSearch.filterSettings(query: "").count, 26)
+        XCTAssertEqual(MoreHubSearch.filterSettings(query: "").count, 27)
 
         let backupMatches = MoreHubSearch.filterSettings(query: "backup")
         XCTAssertTrue(backupMatches.contains { $0.destinationId == "backupAndRestore" })
@@ -582,7 +583,7 @@ final class SettingsCatalogLocalizationTests: XCTestCase {
         let strings = try XCTUnwrap(root["strings"] as? [String: Any])
         let locales = ["ar", "de", "en", "es", "fr", "it", "ja", "ko", "pt-BR", "ru", "zh-Hans"]
 
-        XCTAssertEqual(MoreHubSearch.allSettingsItems.count, 25)
+        XCTAssertEqual(MoreHubSearch.allSettingsItems.count, 27)
         for item in MoreHubSearch.allSettingsItems {
             for (key, english) in [
                 (item.titleKey.rawValue, item.title),

@@ -966,6 +966,9 @@
 		E9B4C10000000001 /* SettingsBackupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B4C10000000002 /* SettingsBackupStore.swift */; };
 		E9B4C10000000003 /* SettingsBackupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B4C10000000004 /* SettingsBackupView.swift */; };
 		E9B4C10000000005 /* SettingsBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9B4C10000000006 /* SettingsBackupTests.swift */; };
+		D8E9F10000000001 /* DebugSettingsRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E9F10000000002 /* DebugSettingsRegistry.swift */; };
+		D8E9F10000000003 /* DebugSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E9F10000000004 /* DebugSettingsView.swift */; };
+		D8E9F10000000005 /* DebugSettingsRegistryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8E9F10000000006 /* DebugSettingsRegistryTests.swift */; };
 		E70B100000000001 /* OfflineOutboxStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000002 /* OfflineOutboxStore.swift */; };
 		E70B100000000003 /* OfflineOutboxSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */; };
 		E70B100000000005 /* OfflineCompanionHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70B100000000006 /* OfflineCompanionHubView.swift */; };
@@ -2121,6 +2124,9 @@
 		E9B4C10000000002 /* SettingsBackupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupStore.swift; sourceTree = "<group>"; };
 		E9B4C10000000004 /* SettingsBackupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupView.swift; sourceTree = "<group>"; };
 		E9B4C10000000006 /* SettingsBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsBackupTests.swift; sourceTree = "<group>"; };
+		D8E9F10000000002 /* DebugSettingsRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSettingsRegistry.swift; sourceTree = "<group>"; };
+		D8E9F10000000004 /* DebugSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSettingsView.swift; sourceTree = "<group>"; };
+		D8E9F10000000006 /* DebugSettingsRegistryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugSettingsRegistryTests.swift; sourceTree = "<group>"; };
 		E70B100000000002 /* OfflineOutboxStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxStore.swift; sourceTree = "<group>"; };
 		E70B100000000004 /* OfflineOutboxSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineOutboxSyncCoordinator.swift; sourceTree = "<group>"; };
 		E70B100000000006 /* OfflineCompanionHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineCompanionHubView.swift; sourceTree = "<group>"; };
@@ -2940,6 +2946,8 @@
 				E9C3A7010000000000000004 /* RecentPeopleView.swift */,
 				C0A7AC750000000000000004 /* ContactSetsViews.swift */,
 				A1B2C3D4E5F6F217 /* DeveloperSettingsView.swift */,
+				D8E9F10000000002 /* DebugSettingsRegistry.swift */,
+				D8E9F10000000004 /* DebugSettingsView.swift */,
 				A1B2C3D4E5F6F219 /* LocalContactsStore.swift */,
 				A1B2C3D4E5F6F21B /* ParcelInfoModel.swift */,
 				C7A1B20000000002 /* ParcelAudioModel.swift */,
@@ -3420,6 +3428,7 @@
 				C4A7F1E2093B48D100000006 /* ChatFeedbackAndPaidOfferTests.swift */,
 				D11310000000002F /* AccountFileStoreTests.swift */,
 				E9B4C10000000006 /* SettingsBackupTests.swift */,
+				D8E9F10000000006 /* DebugSettingsRegistryTests.swift */,
 				E70B10000000000A /* OfflineOutboxTests.swift */,
 				D724000000000004 /* NotecardDraftStoreTests.swift */,
 				A1B2C3D4E5F60425 /* LaunchModalAndLoginValidationTests.swift */,
@@ -4183,6 +4192,8 @@
 				E9C3A7010000000000000003 /* RecentPeopleView.swift in Sources */,
 				C0A7AC750000000000000003 /* ContactSetsViews.swift in Sources */,
 				A1B2C3D4E5F6F216 /* DeveloperSettingsView.swift in Sources */,
+				D8E9F10000000001 /* DebugSettingsRegistry.swift in Sources */,
+				D8E9F10000000003 /* DebugSettingsView.swift in Sources */,
 				A1B2C3D4E5F6F218 /* LocalContactsStore.swift in Sources */,
 				A1B2C3D4E5F6F21A /* ParcelInfoModel.swift in Sources */,
 				C7A1B20000000001 /* ParcelAudioModel.swift in Sources */,
@@ -4648,6 +4659,7 @@
 				C4A7F1E2093B48D100000005 /* ChatFeedbackAndPaidOfferTests.swift in Sources */,
 				D11310000000002E /* AccountFileStoreTests.swift in Sources */,
 				E9B4C10000000005 /* SettingsBackupTests.swift in Sources */,
+				D8E9F10000000005 /* DebugSettingsRegistryTests.swift in Sources */,
 				E70B100000000009 /* OfflineOutboxTests.swift in Sources */,
 				D724000000000003 /* NotecardDraftStoreTests.swift in Sources */,
 				A1B2C3D4E5F60424 /* LaunchModalAndLoginValidationTests.swift in Sources */,

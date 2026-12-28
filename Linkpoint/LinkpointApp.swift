@@ -3364,6 +3364,7 @@ enum SettingsDestination: String, Hashable, Identifiable, CaseIterable {
     case helpAndAbout
     case updates
     case developerSettings
+    case debugSettings
     case backupAndRestore
 
     var id: String { rawValue }
@@ -3673,6 +3674,14 @@ struct UnifiedSettingsHubView: View {
                         role: .advanced,
                         destination: .developerSettings
                     ),
+                    SettingsRowDescriptor(
+                        title: L10n.Shell.AppShell.debugSettings.localized(in: locale),
+                        subtitle: L10n.Shell.AppShell.debugSettingsSubtitle.localized(in: locale),
+                        systemImage: "slider.horizontal.below.square.and.square.filled",
+                        role: .advanced,
+                        destination: .debugSettings,
+                        accessibilityId: "settings_destination_debugSettings"
+                    ),
                 ]
             ),
         ]
@@ -3975,6 +3984,8 @@ struct UnifiedSettingsHubView: View {
             )
         case .developerSettings:
             DeveloperSettingsView(embeddedInNavigationStack: true)
+        case .debugSettings:
+            DebugSettingsView(embeddedInNavigationStack: true)
         case .backupAndRestore:
             SettingsBackupView(embeddedInNavigationStack: true)
         }
@@ -4235,6 +4246,9 @@ struct DockedSessionHost: View {
             },
             "grid_console": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedGridConsolePanelHost(session: session).linkpointScreenSurface())
+            },
+            "debug_settings": DockedPanelBuilder(ownsNavigationStack: true) {
+                AnyView(DebugSettingsView().linkpointScreenSurface())
             },
             "area_search": DockedPanelBuilder(ownsNavigationStack: true) {
                 AnyView(DockedAreaSearchPanelHost().linkpointScreenSurface())

@@ -363,6 +363,7 @@ public enum LpLayoutModel {
         // Default FLOATING (matching mute_list above) so opening never
         // resolves to a HIDDEN no-op once a grid console host lands.
         sideDef("grid_console", "5040", "GRID CONSOLE", .floating, false),
+        sideDef("debug_settings", "5050", "DEBUG SETTINGS", .floating, false),
         // Bridge extras (spec §4.3): no design screen, code stays nil.
         extraDef("area_search", "AREA SEARCH"),
         extraDef("blacklist", "BLACKLIST"),

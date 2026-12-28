@@ -130,6 +130,31 @@ struct DeveloperSettingsView: View {
             }
 
             Section {
+                NavigationLink {
+                    DebugSettingsView(embeddedInNavigationStack: true)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "slider.horizontal.below.square.and.square.filled")
+                            .frame(width: 24)
+                            .foregroundStyle(theme.scheme.primary.color)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(L10n.Shell.DebugSettings.openInspectorAction.key)
+                                .foregroundStyle(theme.scheme.onSurface.color)
+                            Text(L10n.Shell.DebugSettings.openInspectorSubtitle.key)
+                                .linkpointFont(.caption)
+                                .foregroundStyle(theme.extra.mutedOnSurface.color)
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("developer_settings_debug_inspector_link")
+            } header: {
+                Text(L10n.Shell.DebugSettings.inspectorSectionHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
                 Button(role: .destructive) {
                     showRenderStats = RenderStatsHudPolicy.defaultShowRenderStats
                     performanceMonitorEnabled = RenderStatsHudPolicy.defaultPerformanceMonitorEnabled

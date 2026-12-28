@@ -1202,6 +1202,8 @@ extension LocalizedStrings.Shell {
         public static let developerSettingsSubtitle = L10nKey(rawValue: "shell.app_shell.developer_settings_subtitle")
         public static let backupAndRestore = L10nKey(rawValue: "shell.app_shell.backup_and_restore")
         public static let backupAndRestoreSubtitle = L10nKey(rawValue: "shell.app_shell.backup_and_restore_subtitle")
+        public static let debugSettings = L10nKey(rawValue: "shell.app_shell.debug_settings")
+        public static let debugSettingsSubtitle = L10nKey(rawValue: "shell.app_shell.debug_settings_subtitle")
         public static let chooseObject = L10nKey(rawValue: "shell.app_shell.choose_object")
         public static let desktopWindowSignInPrompt = L10nKey(rawValue: "shell.app_shell.desktop_window_sign_in_prompt")
         public static let eepPresetLabel = L10nKey(rawValue: "shell.app_shell.eep_preset_label")
@@ -1218,7 +1220,7 @@ extension LocalizedStrings.Shell {
         public static let menuTakeSnapshot = L10nKey(rawValue: "shell.app_shell.menu_take_snapshot")
         public static let menuThemeAndLayout = L10nKey(rawValue: "shell.app_shell.menu_theme_and_layout")
         public static let quickTouchOnPinch = L10nKey(rawValue: "shell.app_shell.quick_touch_on_pinch")
-        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuHideShowWornHuds, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings, appearanceSubtitle, dockedLayoutSubtitle, languageSubtitle, accessibilitySubtitle, notificationsSubtitle, connectionBackgroundSubtitle, graphicsSubtitle, quickPrefsSubtitle, assetStreamingSubtitle, controlsSubtitle, soundSubtitle, voiceModerationSubtitle, privacySubtitle, paymentSecuritySubtitle, spendGuardrailsSubtitle, messageRulesSubtitle, savedAccountsSubtitle, presenceAutoReplySubtitle, cacheSubtitle, diagnosticsSubtitle, bugReportsSubtitle, helpAndAboutSubtitle, updatesSubtitle, developerSettingsSubtitle, backupAndRestore, backupAndRestoreSubtitle]
+        public static let allKeys: [L10nKey] = [accessibility, animationOverrider, appearance, assetStreaming, authenticatorCodePlaceholder, bugReports, cache, chatLogs, controls, crossGridTeleportBlocked, crossGridTeleportMessage, crossGridTeleportTitle, diagnostics, director, doNotDisturb, dockedLayout, externalTeleportConfirmBody, externalTeleportGridHost, gestures, glowBloom, graphics, language, lindenBalanceUnknown, lindenBalanceValue, localRegion, lod, logOut, markAllRead, markRead, menuHideShowHud, menuHideShowWornHuds, menuLocalChat, menuToggleVoiceMute, menuWorld, messageRules, motionSmoothing, notAvailableYetTitle, notificationsCountHeader, notificationsFilter, notificationsLiveProtocolsNotice, notificationsTitle, passwordPlaceholder, privacy, quickPrefs, savedAccounts, sectionAccountCommerce, sectionAccountSystem, sectionAppearanceInterface, sectionChatPrivacy, sectionCommunicationPrivacy, sectionConnectionBackground, sectionControlsVoicePrivacy, sectionControlsWorld, sectionGraphicsRendering, sectionLayoutSession, sectionSystemDiagnostics, sectionToolsAutomation, sectionWorldAvatar, settingsAndToolsTitle, shadowDetail, switchGridAndLogOutAction, teleportAction, teleportHome, teleportToSlurlTitle, updates, chooseObject, desktopWindowSignInPrompt, eepPresetLabel, menuBuildStudio, menuCameraPan, menuCycleCameraMode, menuFollowMode, menuFreeOrbit, menuFriendsAndPeople, menuMouselook, menuParcelInfo, menuSnapCamera, menuStandUp, menuTakeSnapshot, menuThemeAndLayout, quickTouchOnPinch, soundVoiceMedia, voiceModeration, paymentSecurity, spendGuardrails, presenceAutoReply, helpAndAbout, developerSettings, appearanceSubtitle, dockedLayoutSubtitle, languageSubtitle, accessibilitySubtitle, notificationsSubtitle, connectionBackgroundSubtitle, graphicsSubtitle, quickPrefsSubtitle, assetStreamingSubtitle, controlsSubtitle, soundSubtitle, voiceModerationSubtitle, privacySubtitle, paymentSecuritySubtitle, spendGuardrailsSubtitle, messageRulesSubtitle, savedAccountsSubtitle, presenceAutoReplySubtitle, cacheSubtitle, diagnosticsSubtitle, bugReportsSubtitle, helpAndAboutSubtitle, updatesSubtitle, developerSettingsSubtitle, backupAndRestore, backupAndRestoreSubtitle, debugSettings, debugSettingsSubtitle]
     }
 
     public enum Appearance {
@@ -5751,6 +5753,63 @@ extension LocalizedStrings.Shell {
         ]
     }
 
+    public enum DebugSettings {
+        public static let screenTitle = L10nKey(rawValue: "shell.debug_settings.screen_title")
+        public static let searchPrompt = L10nKey(rawValue: "shell.debug_settings.search_prompt")
+        public static let showChangedOnly = L10nKey(rawValue: "shell.debug_settings.show_changed_only")
+        public static let showChangedOnlySummary = L10nKey(rawValue: "shell.debug_settings.show_changed_only_summary")
+        public static let resetToDefault = L10nKey(rawValue: "shell.debug_settings.reset_to_default")
+        public static let scopeAllAccounts = L10nKey(rawValue: "shell.debug_settings.scope_all_accounts")
+        public static let scopeActiveAccount = L10nKey(rawValue: "shell.debug_settings.scope_active_account")
+        public static let modifiedBadge = L10nKey(rawValue: "shell.debug_settings.modified_badge")
+        public static let defaultValueLabel = L10nKey(rawValue: "shell.debug_settings.default_value_label")
+        public static let categoryAll = L10nKey(rawValue: "shell.debug_settings.category_all")
+        public static let categoryRendering = L10nKey(rawValue: "shell.debug_settings.category_rendering")
+        public static let categoryHud = L10nKey(rawValue: "shell.debug_settings.category_hud")
+        public static let categoryCameraInput = L10nKey(rawValue: "shell.debug_settings.category_camera_input")
+        public static let categoryCacheStreaming = L10nKey(rawValue: "shell.debug_settings.category_cache_streaming")
+        public static let categoryPrivacySafety = L10nKey(rawValue: "shell.debug_settings.category_privacy_safety")
+        public static let categoryWorkspace = L10nKey(rawValue: "shell.debug_settings.category_workspace")
+        public static let emptyModifiedTitle = L10nKey(rawValue: "shell.debug_settings.empty_modified_title")
+        public static let emptyModifiedMessage = L10nKey(rawValue: "shell.debug_settings.empty_modified_message")
+        public static let emptySearchTitle = L10nKey(rawValue: "shell.debug_settings.empty_search_title")
+        public static let emptySearchMessage = L10nKey(rawValue: "shell.debug_settings.empty_search_message")
+        public static let signInRequiredNote = L10nKey(rawValue: "shell.debug_settings.sign_in_required_note")
+        public static let inspectorSectionHeader = L10nKey(rawValue: "shell.debug_settings.inspector_section_header")
+        public static let openInspectorAction = L10nKey(rawValue: "shell.debug_settings.open_inspector_action")
+        public static let openInspectorSubtitle = L10nKey(rawValue: "shell.debug_settings.open_inspector_subtitle")
+        public static let summaryModifiedCount = L10nKey(rawValue: "shell.debug_settings.summary_modified_count")
+        public static let summaryAllDefault = L10nKey(rawValue: "shell.debug_settings.summary_all_default")
+        public static let allKeys: [L10nKey] = [
+            screenTitle,
+            searchPrompt,
+            showChangedOnly,
+            showChangedOnlySummary,
+            resetToDefault,
+            scopeAllAccounts,
+            scopeActiveAccount,
+            modifiedBadge,
+            defaultValueLabel,
+            categoryAll,
+            categoryRendering,
+            categoryHud,
+            categoryCameraInput,
+            categoryCacheStreaming,
+            categoryPrivacySafety,
+            categoryWorkspace,
+            emptyModifiedTitle,
+            emptyModifiedMessage,
+            emptySearchTitle,
+            emptySearchMessage,
+            signInRequiredNote,
+            inspectorSectionHeader,
+            openInspectorAction,
+            openInspectorSubtitle,
+            summaryModifiedCount,
+            summaryAllDefault,
+        ]
+    }
+
     public enum Backup {
         public static let appVersionLabel = L10nKey(rawValue: "shell.backup.app_version_label")
         public static let applyRestoreAction = L10nKey(rawValue: "shell.backup.apply_restore_action")
@@ -6134,7 +6193,7 @@ extension LocalizedStrings.Shell {
         ]
     }
 
-    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
+    public static var allKeys: [L10nKey] { [Accessibility.allKeys, AnimationExplorer.allKeys, AutoReplace.allKeys, Backup.allKeys, DebugSettings.allKeys, Beacons.allKeys, Places.allKeys, LinkManager.allKeys, RegionRestart.allKeys, RegionEstate.allKeys, Mcp.allKeys, People.allKeys, AvatarHealth.allKeys, AbuseReport.allKeys, Account.allKeys, Ao.allKeys, AppShell.allKeys, Appearance.allKeys, AssetBlacklist.allKeys, Automation.allKeys, BugReport.allKeys, BuildStudio.allKeys, BuyLandValidation.allKeys, Cache.allKeys, Calendar.allKeys, Camera.allKeys, Chat.allKeys, ChatAi.allKeys, Common.allKeys, Connected.allKeys, Contacts.allKeys, Controls.allKeys, Crash.allKeys, Design.allKeys, Desktop.allKeys, Diagnostics.allKeys, Director.allKeys, Docked.allKeys, Experiences.allKeys, Gamepad.allKeys, Gestures.allKeys, Glow.allKeys, Graphics.allKeys, GridSplash.allKeys, Groups.allKeys, Help.allKeys, Inventory.allKeys, InventoryAssetType.allKeys, InventoryExt.allKeys, Language.allKeys, LocalCapture.allKeys, LocalRegion.allKeys, Lod.allKeys, Login.allKeys, Macro.allKeys, Logo.allKeys, MarketplaceListings.allKeys, MediaFilter.allKeys, Minimap.allKeys, More.allKeys, Motion.allKeys, NotecardAssetType.allKeys, Notifications.allKeys, OfflineOutbox.allKeys, Omnifilter.allKeys, Onboarding.allKeys, Outfits.allKeys, Payment.allKeys, Pip.allKeys, PrivacyShield.allKeys, Presence.allKeys, QuickPrefs.allKeys, Radar.allKeys, Recording.allKeys, Rlva.allKeys, SavedAccounts.allKeys, ScriptDebug.allKeys, ScriptDialog.allKeys, SidePane.allKeys, ShapeStudio.allKeys, SharedMedia.allKeys, Sound.allKeys, SpotShadow.allKeys, Streaming.allKeys, Teleport.allKeys, TextMode.allKeys, Thumbnail.allKeys, Typed.allKeys, Ui.allKeys, Updates.allKeys, Upload.allKeys, VisualLens.allKeys, Voice.allKeys, World.allKeys, WorldControls.allKeys, WorldMap.allKeys].flatMap { $0 } }
 }
 
 extension LocalizedStrings.Shell.Typed {
