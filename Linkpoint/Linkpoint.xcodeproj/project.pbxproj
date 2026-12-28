@@ -1119,6 +1119,7 @@
 		AE1846000000000000000201 /* AnimationExplorerPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE1846000000000000000202 /* AnimationExplorerPolicyTests.swift */; };
 		A3AE6340A8E60FDA881CE6C9 /* LandmarkOrganizationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0C559036926DC6F8B0459C5 /* LandmarkOrganizationPolicy.swift */; };
 		71D9AC9E0C785B21FBE44C79 /* InventoryLandmarkInspectorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319A812AB776011F84583859 /* InventoryLandmarkInspectorSheet.swift */; };
+		A9E3658287814B41A1812FF1 /* InventoryItemPropertiesSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9E3658287814B41A1812FF2 /* InventoryItemPropertiesSheetView.swift */; };
 		FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */; };
 		21CA5557DB757B599CA79992 /* ChatIntelligenceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E27689E0412F1AD22D265C0 /* ChatIntelligenceEngine.swift */; };
 		4BA3DDB4D77D607372F19963 /* AppleChatIntelligenceEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9B6DE1A9379DD8B65664612 /* AppleChatIntelligenceEngine.swift */; };
@@ -2277,6 +2278,7 @@
 		AE1846000000000000000202 /* AnimationExplorerPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimationExplorerPolicyTests.swift; sourceTree = "<group>"; };
 		C0C559036926DC6F8B0459C5 /* LandmarkOrganizationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOrganizationPolicy.swift; sourceTree = "<group>"; };
 		319A812AB776011F84583859 /* InventoryLandmarkInspectorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLandmarkInspectorSheet.swift; sourceTree = "<group>"; };
+		A9E3658287814B41A1812FF2 /* InventoryItemPropertiesSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryItemPropertiesSheetView.swift; sourceTree = "<group>"; };
 		9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LandmarkOrganizationPolicyTests.swift; sourceTree = "<group>"; };
 		7E27689E0412F1AD22D265C0 /* ChatIntelligenceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatIntelligenceEngine.swift; sourceTree = "<group>"; };
 		B9B6DE1A9379DD8B65664612 /* AppleChatIntelligenceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleChatIntelligenceEngine.swift; sourceTree = "<group>"; };
@@ -3008,6 +3010,7 @@
 				AE1846000000000000000104 /* AnimationExplorerDrawerView.swift */,
 				C0C559036926DC6F8B0459C5 /* LandmarkOrganizationPolicy.swift */,
 				319A812AB776011F84583859 /* InventoryLandmarkInspectorSheet.swift */,
+				A9E3658287814B41A1812FF2 /* InventoryItemPropertiesSheetView.swift */,
 				7E27689E0412F1AD22D265C0 /* ChatIntelligenceEngine.swift */,
 				B9B6DE1A9379DD8B65664612 /* AppleChatIntelligenceEngine.swift */,
 				66CAF96A1F11E8305CFC111A /* ChatIntelligenceController.swift */,
@@ -4245,6 +4248,7 @@
 				AE1846000000000000000103 /* AnimationExplorerDrawerView.swift in Sources */,
 				A3AE6340A8E60FDA881CE6C9 /* LandmarkOrganizationPolicy.swift in Sources */,
 				71D9AC9E0C785B21FBE44C79 /* InventoryLandmarkInspectorSheet.swift in Sources */,
+				A9E3658287814B41A1812FF1 /* InventoryItemPropertiesSheetView.swift in Sources */,
 				21CA5557DB757B599CA79992 /* ChatIntelligenceEngine.swift in Sources */,
 				4BA3DDB4D77D607372F19963 /* AppleChatIntelligenceEngine.swift in Sources */,
 				0110EF04330F66BEAE15F335 /* ChatIntelligenceController.swift in Sources */,
