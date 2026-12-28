@@ -1940,3 +1940,21 @@ final class ThemedInlineShareFeedbackS2110Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1176:
+/// InventorySharePickerSheetView
+/// fetch-error adoption plan
+/// (Retry sibling, no bottom
+/// action).
+final class ThemedInlineShareFetchErrorC1176Tests:
+    XCTestCase {
+    func testFetchErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

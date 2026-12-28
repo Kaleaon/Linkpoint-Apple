@@ -1,0 +1,3 @@
+# Mirror cycle 1176 (iOS)
+
+Apple 470b2024..77e6862d = s2110 ThemedInline share feedback, not duplicated; Android 1fa56e4a..ce8d838b ahead50 merge-storm delta, no iOS banner contract folded. ThemedInline adoption, one census site (last in file): InventorySharePickerSheetView fetch-error banner migrates via adoptionPlan (.error assertive, no override, no bottom action, Retry sibling touch target preserved); incumbent default .footnote kept explicit, inventory_share_picker_fetch_error_banner identifier kept. Census: 43 AccessibleStatusBanner sites remain in 11 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

@@ -131,10 +131,33 @@ struct InventorySharePickerSheetView: View {
             visible: guardMessage == nil
         ) {
             Section {
-                AccessibleStatusBanner(
-                    L10nKey(rawValue: banner.messageKey)
-                        .localized(in: locale),
-                    role: .error
+                // ThemedInline adoption
+                // (c1176): fetch-error
+                // .error assertive, no
+                // override, no bottom
+                // action (Retry stays a
+                // sibling touch target);
+                // incumbent default
+                // .footnote kept explicit
+                // (host default
+                // .subheadline); container
+                // identifier kept. Last
+                // census site in file.
+                let fetchErrorPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: L10nKey(
+                        rawValue: banner.messageKey
+                    )
+                    .localized(in: locale),
+                    tone: fetchErrorPlan.tone,
+                    announcementOverride:
+                        fetchErrorPlan
+                        .announcementOverride,
+                    font: .footnote
                 )
                 .accessibilityIdentifier(
                     "inventory_share_picker_fetch_error_banner"
