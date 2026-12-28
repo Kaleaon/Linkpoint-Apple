@@ -674,6 +674,7 @@ final class WorldPickLocalizedSaleLabelTests: XCTestCase {
             showTake: false,
             showTakeCopy: false,
             showDerender: false,
+            showTextureRefresh: false,
             showDelete: false,
             needsObjectPropertiesFetch: false,
             avatarId: nil,
