@@ -1103,11 +1103,33 @@ private extension Array {
                             .accessibilityIdentifier("payment_retry_pay_price")
                         }
                     } else if target.isResident == false && payPrice?.isPayable == false {
-                        AccessibleStatusBanner(
-                            L10n.Shell.Payment.thisObjectHasHiddenAll.localized(in: locale),
-                            role: .status,
-                            font: .body,
-                            announcement: "This object has hidden all Linden dollar payment buttons and custom input."
+                        // ThemedInline adoption
+                        // (s2115): payment
+                        // not-payable, .status
+                        // neutral polite via
+                        // adoptionPlan, no bottom
+                        // action (Close stays a
+                        // sibling below);
+                        // incumbent .body explicit
+                        // (host default
+                        // .subheadline); custom
+                        // announcement and banner
+                        // identifier kept verbatim.
+                        let paymentNotPayablePlan =
+                            ThemedInlineStatusBannerPolicy
+                            .adoptionPlan(
+                                for: .status,
+                                hasBottomAction: false)
+                        ThemedInlineStatusBanner(
+                            message: L10n.Shell.Payment
+                                .thisObjectHasHiddenAll
+                                .localized(in: locale),
+                            tone: paymentNotPayablePlan.tone,
+                            announcementOverride:
+                                paymentNotPayablePlan
+                                .announcementOverride,
+                            announcement: "This object has hidden all Linden dollar payment buttons and custom input.",
+                            font: .body
                         )
                         .accessibilityIdentifier("payment_not_payable_message")
                         HStack {

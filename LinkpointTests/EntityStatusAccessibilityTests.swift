@@ -2080,3 +2080,27 @@ final class ThemedInlinePaymentObjectLoadFailedC1179Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Session 2115: LindenPaymentModal
+/// not-payable adoption plan
+/// (status, no bottom action;
+/// Close sibling, custom
+/// announcement kept).
+final class ThemedInlinePaymentNotPayableS2115Tests:
+    XCTestCase {
+    func testNotPayablePlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertNotEqual(plan.tone, .positive)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+        XCTAssertEqual(
+            ThemedInlineStatusBannerPolicy.spokenText(
+                message: "visible",
+                announcement: "custom"),
+            "custom")
+    }
+}

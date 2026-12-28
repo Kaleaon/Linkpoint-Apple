@@ -1,0 +1,3 @@
+# Session 2115 (iOS)
+
+Mirror c1179 iOS 7dcb6922 (object load-failed) verified live parent, no check-runs yet. Android ba621abd..c9da0e20 ahead1 Mirror c1179 notecard copy-status ThemedInline, no iOS banner contract folded; appearance layer-order audit still owed separately. ThemedInline adoption, one census site: LindenPaymentModal payment not-payable migrates via adoptionPlan (.status neutral polite, no override, no bottom action; Close stays sibling), incumbent .body explicit, custom announcement and payment_not_payable_message kept verbatim; 3 sites remain in file. Census: 35 AccessibleStatusBanner sites remain in 10 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.
