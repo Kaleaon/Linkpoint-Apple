@@ -2187,3 +2187,21 @@ final class ThemedInlineSpendGuardrailS2118Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1181: LindenSpendGate
+/// spend-guardrail blocked
+/// adoption plan (error, no
+/// bottom action; incumbent
+/// .footnote explicit).
+final class ThemedInlineSpendGuardrailBlockedC1181Tests:
+    XCTestCase {
+    func testBlockedErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

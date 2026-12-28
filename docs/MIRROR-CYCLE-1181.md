@@ -1,0 +1,3 @@
+# Mirror cycle 1181 iOS leg
+
+s2118 e72e51e7 verified live head (spend-guardrail banner, census 31/9); CI Detect success, SwiftFormat/ShellCheck/guardrails failure, native builds queued (standing class). Android 436d6364..0409462f ahead1 test-only liveIoTestScope, no iOS banner contract folded. ThemedInline adoption, one census site: LindenSpendGateCoordinator spend-guardrail blocked banner migrates via adoptionPlan (.error assertive, no override, no bottom action, review-spend-guardrails button kept as sibling), incumbent default .footnote explicit, spend_guardrail_blocked identifier kept; 1 site remains in file. Census: 30 AccessibleStatusBanner sites remain in 9 Linkpoint files. XCTest x1. UNVERIFIED-ON-APPLE.

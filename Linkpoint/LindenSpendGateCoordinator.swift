@@ -314,8 +314,32 @@ struct SpendGuardrailSectionView: View {
             )
         }
         if acknowledged != nil, let blocked = gate.blockedMessage {
-            AccessibleStatusBanner(blocked, role: .error)
-                .accessibilityIdentifier("\(accessibilityPrefix)_spend_guardrail_blocked")
+            // ThemedInline adoption
+            // (c1181): spend-guardrail
+            // blocked banner via
+            // adoptionPlan (.error
+            // assertive, no override),
+            // no bottom action (review
+            // button stays a sibling);
+            // incumbent default
+            // .footnote explicit (host
+            // default .subheadline);
+            // banner identifier kept.
+            let spendGuardrailBlockedPlan =
+                ThemedInlineStatusBannerPolicy
+                .adoptionPlan(
+                    for: .error,
+                    hasBottomAction: false)
+            ThemedInlineStatusBanner(
+                message: blocked,
+                tone: spendGuardrailBlockedPlan
+                    .tone,
+                announcementOverride:
+                    spendGuardrailBlockedPlan
+                    .announcementOverride,
+                font: .footnote
+            )
+            .accessibilityIdentifier("\(accessibilityPrefix)_spend_guardrail_blocked")
             if let onOpenSpendGuardrails {
                 Button {
                     onOpenSpendGuardrails()
