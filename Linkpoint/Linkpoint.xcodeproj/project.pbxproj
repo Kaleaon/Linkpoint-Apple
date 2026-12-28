@@ -1109,6 +1109,7 @@
 		A1B2C3D4E5F69B0100000007 /* ViewportVideoRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B0100000008 /* ViewportVideoRecorder.swift */; };
 		A1B2C3D4E5F69B0100000009 /* VideoRecordingAndMotionExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69B010000000A /* VideoRecordingAndMotionExportTests.swift */; };
 		F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */; };
+		F4A8C2D10000000000000107 /* WearableLayerOrderPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000108 /* WearableLayerOrderPlanner.swift */; };
 		F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000104 /* InventoryLinkManager.swift */; };
 		F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */; };
 		F4A8C2D10000000000000201 /* InventoryLinkManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */; };
@@ -2265,6 +2266,7 @@
 		A1B2C3D4E5F69B0100000008 /* ViewportVideoRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewportVideoRecorder.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69B010000000A /* VideoRecordingAndMotionExportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRecordingAndMotionExportTests.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLayerOrderCodec.swift; sourceTree = "<group>"; };
+		F4A8C2D10000000000000108 /* WearableLayerOrderPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WearableLayerOrderPlanner.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000104 /* InventoryLinkManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManager.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerSheetView.swift; sourceTree = "<group>"; };
 		F4A8C2D10000000000000202 /* InventoryLinkManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryLinkManagerTests.swift; sourceTree = "<group>"; };
@@ -2997,6 +2999,7 @@
 				A1B2C3D4E5F69B0100000006 /* MotionExportLogic.swift */,
 				A1B2C3D4E5F69B0100000008 /* ViewportVideoRecorder.swift */,
 				F4A8C2D10000000000000102 /* WearableLayerOrderCodec.swift */,
+				F4A8C2D10000000000000108 /* WearableLayerOrderPlanner.swift */,
 				F4A8C2D10000000000000104 /* InventoryLinkManager.swift */,
 				F4A8C2D10000000000000106 /* InventoryLinkManagerSheetView.swift */,
 				AE1846000000000000000102 /* AnimationExplorerPolicy.swift */,
@@ -4232,6 +4235,7 @@
 				A1B2C3D4E5F69B0100000005 /* MotionExportLogic.swift in Sources */,
 				A1B2C3D4E5F69B0100000007 /* ViewportVideoRecorder.swift in Sources */,
 				F4A8C2D10000000000000101 /* WearableLayerOrderCodec.swift in Sources */,
+				F4A8C2D10000000000000107 /* WearableLayerOrderPlanner.swift in Sources */,
 				F4A8C2D10000000000000103 /* InventoryLinkManager.swift in Sources */,
 				F4A8C2D10000000000000105 /* InventoryLinkManagerSheetView.swift in Sources */,
 				AE1846000000000000000101 /* AnimationExplorerPolicy.swift in Sources */,

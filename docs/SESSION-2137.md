@@ -1,0 +1,3 @@
+# Session 2137 (iOS)
+
+Android 5df2844a..a387127b ahead3 (voice-sheet ThemedInline parity, spotless format, My Environments Use Shared button collapse fix — no iOS picker surface for the last). Wired c1194 WearableLayerOrderPlanner into WearableResolutionPolicy.savedOutfitLinks (Android OutfitLinkPlanner parity): desired @<type><layer> descriptions planned from worn order (slot first-appearance, layers in worn order) win for COF entries and worn supplements, then a valid COF token, then the resolved description; slot via existing resolveWearableSlot. Also registered WearableLayerOrderPlanner.swift in project.pbxproj (build file, file reference, group, Sources — it was SwiftPM-discovered only). XCTest x2 in WearableResolutionPolicyTests. UNVERIFIED-ON-APPLE.

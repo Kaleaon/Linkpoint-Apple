@@ -232,4 +232,61 @@ final class WearableResolutionPolicyTests: XCTestCase {
         XCTAssertEqual(inv.resolveItem(dangling), dangling)
         XCTAssertEqual(inv.linkTargetId(dangling), missingTargetId)
     }
+
+    func testSavedOutfitLinksLayerOrderDescriptions() {
+        let shirt1 = UUID(), shirt2 = UUID(), shirt3 = UUID()
+        let link1 = UUID(), link2 = UUID(), link3 = UUID()
+        let inv = P.Inventory(items: [
+            P.Item(id: shirt1, name: "Shirt A", assetType: 5,
+                   invType: 18, description: "plain A", flags: 4),
+            P.Item(id: shirt2, name: "Shirt B", assetType: 5,
+                   invType: 18, description: "plain B", flags: 4),
+            P.Item(id: shirt3, name: "Shirt C", assetType: 5,
+                   invType: 18, description: "plain C", flags: 4),
+        ])
+        // Desired worn order wins over stale COF tokens.
+        let cof = [
+            P.Item(id: link1, assetType: 24, invType: 18,
+                   description: "@401", assetId: shirt1, flags: 4),
+            P.Item(id: link2, assetType: 24, invType: 18,
+                   description: "@400", assetId: shirt2, flags: 4),
+        ]
+        let worn = [
+            P.Worn(slot: .shirt, itemId: shirt1),
+            P.Worn(slot: .shirt, itemId: shirt2),
+        ]
+        let links = P.savedOutfitLinks(
+            cofItems: cof, worn: worn, inventory: inv)
+        XCTAssertEqual(links.map(\.description), ["@400", "@401"])
+        // Valid COF token preserved when not in worn plan.
+        let tokenOnly = P.savedOutfitLinks(
+            cofItems: [
+                P.Item(id: link3, assetType: 24, invType: 18,
+                       description: "@402", assetId: shirt3,
+                       flags: 4),
+            ],
+            worn: [], inventory: inv)
+        XCTAssertEqual(tokenOnly.map(\.description), ["@402"])
+    }
+
+    func testSavedOutfitLinksWornSupplementDescriptions() {
+        let tattoo = UUID(), shape = UUID()
+        let inv = P.Inventory(items: [
+            P.Item(id: tattoo, name: "Tat", assetType: 5,
+                   invType: 18, description: "tat desc", flags: 14),
+            P.Item(id: shape, name: "Shape", assetType: 13,
+                   invType: 18, description: "shape desc", flags: 0),
+        ])
+        let links = P.savedOutfitLinks(
+            cofItems: [],
+            worn: [
+                P.Worn(slot: .tattoo, itemId: tattoo),
+                P.Worn(slot: .shape, itemId: shape),
+            ],
+            inventory: inv)
+        // Stackable supplement gets its layer token;
+        // non-stackable keeps the resolved description.
+        XCTAssertEqual(
+            links.map(\.description), ["@1400", "shape desc"])
+    }
 }

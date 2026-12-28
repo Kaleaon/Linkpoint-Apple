@@ -478,9 +478,27 @@ public enum WearableResolutionPolicy {
     // then worn entries not already linked (skip null id,
     // invType 18, label = worn name, else resolved name —
     // even if blank — else slot label). Count = links sent.
+    // Descriptions via WearableLayerOrderPlanner (Android
+    // OutfitLinkPlanner, s2137): desired @<type><layer>
+    // from worn order wins, then a valid COF token, then
+    // the resolved description.
     static func savedOutfitLinks(
         cofItems: [Item], worn: [Worn], inventory: Inventory
     ) -> [SavedOutfitLink] {
+        var targetIdsBySlot: [(slot: Slot, targetIds: [UUID])] = []
+        for entry in worn {
+            if let index = targetIdsBySlot.firstIndex(
+                where: { $0.slot == entry.slot }
+            ) {
+                targetIdsBySlot[index].targetIds.append(entry.itemId)
+            } else {
+                targetIdsBySlot.append(
+                    (slot: entry.slot, targetIds: [entry.itemId]))
+            }
+        }
+        let desiredDescriptions = WearableLayerOrderPlanner
+            .plan(targetIdsBySlot: targetIdsBySlot)
+            .descriptionsByTargetId
         var seen = Set<UUID>()
         var links: [SavedOutfitLink] = []
         for item in cofItems {
@@ -492,7 +510,14 @@ public enum WearableResolutionPolicy {
                 targetId: targetId,
                 invType: linkInvType(item, inventory: inventory),
                 name: isBlank(resolved.name) ? item.name : resolved.name,
-                description: resolved.description
+                description: WearableLayerOrderPlanner
+                    .resolveLinkDescription(
+                        slot: resolveWearableSlot(
+                            item, inventory: inventory, worn: worn),
+                        targetId: targetId,
+                        desiredDescriptions: desiredDescriptions,
+                        cofLinkDescription: item.description,
+                        fallbackDescription: resolved.description)
             ))
         }
         let nullId = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
@@ -504,7 +529,12 @@ public enum WearableResolutionPolicy {
                 ? entry.name : (resolved?.name ?? entry.slot.label)
             links.append(SavedOutfitLink(
                 targetId: entry.itemId, invType: 18, name: label,
-                description: resolved?.description ?? ""
+                description: WearableLayerOrderPlanner
+                    .resolveLinkDescription(
+                        slot: entry.slot,
+                        targetId: entry.itemId,
+                        desiredDescriptions: desiredDescriptions,
+                        fallbackDescription: resolved?.description ?? "")
             ))
         }
         return links
