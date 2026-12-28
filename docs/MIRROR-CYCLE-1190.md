@@ -1,0 +1,3 @@
+# Mirror cycle 1190 (iOS)
+
+Apple 04633f0b..fd7c648b = s2130 snapshot upload-success (briefed queued site already landed there, not duplicated; census 10/3). CI fd7c648b Detect success x2, Appetize skipped, rest failure (standing class). Android 2496e1d5..4556bf96 ahead3 refactor splits 82-83 + MeshUpload CI file-size fix, no iOS banner contract folded. ThemedInline adoption, one census site: SnapshotPreviewSheetView share-success banner migrates via adoptionPlan (.status neutral polite, no override, no bottom action), incumbent .callout explicit, message and snapshot_share_success_banner identifier kept; last census site in file. Census: 9 AccessibleStatusBanner sites remain in 2 Linkpoint files (VoiceMixer 6, VoiceModeration 3). XCTest x1. UNVERIFIED-ON-APPLE.

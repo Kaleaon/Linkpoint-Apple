@@ -1810,8 +1810,30 @@ enum SnapshotTemporaryFileIO {
                 AccessibleLoadingRow(message, font: .callout)
                     .accessibilityIdentifier("snapshot_share_submitting_indicator")
             case .submitted(let message):
-                AccessibleStatusBanner(message, role: .status, font: .callout)
-                    .accessibilityIdentifier("snapshot_share_success_banner")
+                // c1190: ThemedInline
+                // adoption; snapshot
+                // share-success banner
+                // -> .status neutral
+                // polite, no override,
+                // no bottom action,
+                // incumbent .callout
+                // explicit, message and
+                // identifier kept. Last
+                // census site in file.
+                let snapshotShareSuccessPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: message,
+                    tone: snapshotShareSuccessPlan.tone,
+                    announcementOverride:
+                        snapshotShareSuccessPlan
+                        .announcementOverride,
+                    font: .callout
+                )
+                .accessibilityIdentifier("snapshot_share_success_banner")
             case .failed(let message):
                 ActionErrorBanner(
                     message: message,
