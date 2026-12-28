@@ -87,6 +87,10 @@ struct ParcelSnapshot: Equatable, Sendable {
     let estateName: String?
     let authorizedBuyerId: UUID?
     let saleIncludesObjects: Bool
+    /// Whether avatars on the parcel are visible from outside
+    /// (`ParcelProperties.SeeAVs`). Nil when the backend did not report
+    /// provenance — never fabricated.
+    let seeAvatars: Bool?
 
     init(
         localId: Int,
@@ -111,7 +115,8 @@ struct ParcelSnapshot: Equatable, Sendable {
         covenantText: String? = nil,
         estateName: String? = nil,
         authorizedBuyerId: UUID? = nil,
-        saleIncludesObjects: Bool = false
+        saleIncludesObjects: Bool = false,
+        seeAvatars: Bool? = nil
     ) {
         self.localId = localId
         self.name = name
@@ -137,6 +142,7 @@ struct ParcelSnapshot: Equatable, Sendable {
         self.estateName = estateName
         self.authorizedBuyerId = authorizedBuyerId
         self.saleIncludesObjects = saleIncludesObjects
+        self.seeAvatars = seeAvatars
     }
 
     private static let zeroUUIDString = "00000000-0000-0000-0000-000000000000"

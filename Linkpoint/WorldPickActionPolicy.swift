@@ -81,6 +81,7 @@ enum WorldPickAvatarActionKind: String, CaseIterable, Equatable, Sendable {
     case toggleMute
     case derender
     case derenderBlacklist
+    case textureRefresh
     case inspect
 }
 
@@ -126,6 +127,7 @@ struct WorldPickResolvedActions: Equatable {
     let showTake: Bool
     let showTakeCopy: Bool
     let showDerender: Bool
+    let showTextureRefresh: Bool
     let showDelete: Bool
     let needsObjectPropertiesFetch: Bool
     let avatarId: UUID?
@@ -263,6 +265,7 @@ enum WorldPickActionResolver {
         let showOpen = !isAvatar
             && (capabilities.taskInventory || capabilities.taskInventoryCopy || canMutateContents)
         let showDerender = !isAvatar && hasActiveSession && !pick.isHudPrim && resolvedUuid != nil
+        let showTextureRefresh = !isAvatar && hasActiveSession
         let showDelete = !isAvatar && hasActiveSession && capabilities.deleteObject
         let hasCachedMetadata = metadata != nil || saleMetadata != nil
         let needsObjectPropertiesFetch = !isAvatar && !pick.isHudPrim && !hasCachedMetadata
@@ -297,6 +300,7 @@ enum WorldPickActionResolver {
             showTake: takeEligibility.canTake,
             showTakeCopy: takeEligibility.canTakeCopy,
             showDerender: showDerender,
+            showTextureRefresh: showTextureRefresh,
             showDelete: showDelete,
             needsObjectPropertiesFetch: needsObjectPropertiesFetch,
             avatarId: isAvatar ? resolvedUuid : nil,
@@ -338,6 +342,20 @@ enum WorldPickActionResolver {
             isDestructive: false,
             disabledReason: nil,
             accessibilityIdentifier: "world_pick_zoom_in_button"
+        )
+
+        let textureRefreshAction = WorldPickAvatarAction(
+            kind: .textureRefresh,
+            section: .moderationAndInfo,
+            label: TextureRefreshPolicy.Label.action,
+            l10nKey: L10n.World.actionTextureRefresh.rawValue,
+            systemImage: "arrow.clockwise",
+            isEnabled: isConnected,
+            isDestructive: false,
+            disabledReason: isConnected
+                ? nil
+                : "Connect to Second Life to refresh textures.",
+            accessibilityIdentifier: "world_pick_texture_refresh_button"
         )
 
         let inspectAction = WorldPickAvatarAction(
@@ -393,7 +411,7 @@ enum WorldPickActionResolver {
                     accessibilityIdentifier: "world_pick_sit_on_ground_button"
                 )
             }
-            return [profileAction, postureAction, zoomInAction, inspectAction]
+            return [profileAction, postureAction, zoomInAction, textureRefreshAction, inspectAction]
         }
 
         let sendImDisabledReason: String? = if !hasUuid {
@@ -541,6 +559,7 @@ enum WorldPickActionResolver {
             toggleMuteAction,
             derenderAction,
             derenderBlacklistAction,
+            textureRefreshAction,
             inspectAction,
         ]
     }
@@ -878,5 +897,208 @@ public enum WorldClickActionIgnorePolicy {
         hasBuildPickFilter: Bool
     ) -> Bool {
         !(buildModeSelectionActive || hasBuildPickFilter)
+    }
+}
+
+// MARK: - Targeted Texture Refresh Collector
+
+/// Pure-Swift collector that gathers non-local, fetchable texture UUIDs for a
+/// targeted object/linkset, prim face, or avatar (including baked slots and
+/// worn attachments) without clearing unrelated scene textures.
+enum WorldTextureRefreshCollector {
+    /// Filters a set of candidate texture UUIDs for targeted refresh:
+    /// resolves BoM sentinels to `bakedBySlot` when available and excludes
+    /// synthetic local textures, null/unset/invisible/blank sentinels, and
+    /// unresolved BoM sentinels.
+    static func filterRefreshableTextureIds(
+        _ ids: Set<UUID>,
+        bakedBySlot: [Int: UUID] = [:]
+    ) -> Set<UUID> {
+        var result = Set<UUID>()
+        func add(_ id: UUID?) {
+            guard let id else { return }
+            if let slot = AvatarTextureSlots.bomUUIDToSlot[id] {
+                if let baked = bakedBySlot[slot] {
+                    add(baked)
+                }
+                return
+            }
+            guard !LocalTextureRegistry.isLocalTextureId(id),
+                  !TextureFetcherNullIdPolicy.isNonFetchableTextureId(id),
+                  !AvatarTextureSlots.isUnsetTexture(id),
+                  !AvatarTextureSlots.isInvisibleTexture(id),
+                  id != AvatarTextureSlots.blankId
+            else {
+                return
+            }
+            result.insert(id)
+        }
+        for id in ids {
+            add(id)
+        }
+        return result
+    }
+
+    /// Collects refreshable texture UUIDs for a single prim face (when
+    /// `faceIndex >= 0`) or for the prim's entire linkset (when `faceIndex` is
+    /// `nil` or `< 0`).
+    static func collectObjectTextureIds(
+        targetLocalId: Int64,
+        primsByLocalId: [Int64: WorldRenderPrim],
+        faceIndex: Int? = nil,
+        includeLinkset: Bool = true,
+        bakedBySlot: [Int: UUID] = [:]
+    ) -> Set<UUID> {
+        guard let selected = primsByLocalId[targetLocalId] else {
+            return []
+        }
+
+        if let faceIndex, faceIndex >= 0 {
+            var candidates = Set<UUID>()
+            if let face = selected.faceAppearances[faceIndex] {
+                if let diffuse = face.textureId ?? selected.defaultTextureId {
+                    candidates.insert(diffuse)
+                }
+                if let normal = face.normalTextureId {
+                    candidates.insert(normal)
+                }
+                if let metallicRoughness = face.metallicRoughnessTextureId {
+                    candidates.insert(metallicRoughness)
+                }
+                if let emissive = face.emissiveTextureId {
+                    candidates.insert(emissive)
+                }
+            } else if let defaultTex = selected.defaultTextureId {
+                candidates.insert(defaultTex)
+            }
+            return filterRefreshableTextureIds(candidates, bakedBySlot: bakedBySlot)
+        }
+
+        let members = includeLinkset
+            ? linksetMembers(of: selected, in: primsByLocalId)
+            : [selected]
+        return collectTextures(from: members, bakedBySlot: bakedBySlot)
+    }
+
+    /// Collects refreshable texture UUIDs for an avatar, including all
+    /// `bakedTextureIds` and every worn attachment (and its child prims).
+    static func collectAvatarTextureIds(
+        avatarLocalId: Int64? = nil,
+        avatarId: UUID? = nil,
+        primsByLocalId: [Int64: WorldRenderPrim],
+        bakedTextureIds: [Int: UUID] = [:]
+    ) -> Set<UUID> {
+        var candidates = Set<UUID>(bakedTextureIds.values)
+        let avatarPrim: WorldRenderPrim? = if let avatarLocalId, let prim = primsByLocalId[avatarLocalId] {
+            prim
+        } else if let avatarId {
+            primsByLocalId.values.first { $0.isAvatar && $0.fullId == avatarId }
+        } else {
+            primsByLocalId.values.first { $0.isAvatar && $0.isSelfAvatar }
+        }
+
+        if let avatarPrim {
+            let members = linksetMembers(of: avatarPrim, in: primsByLocalId)
+            candidates.formUnion(rawTextures(from: members))
+        }
+        return filterRefreshableTextureIds(candidates, bakedBySlot: bakedTextureIds)
+    }
+
+    /// Collects refreshable texture UUIDs directly from a `TextureEntry` (used
+    /// as a fallback in Build Studio when a prim is not in the live render map).
+    static func collectTextureEntryIds(
+        _ entry: TextureEntry,
+        faceIndex: Int
+    ) -> Set<UUID> {
+        var candidates = Set<UUID>()
+        if faceIndex >= 0 {
+            candidates.insert(entry.face(faceIndex).textureId)
+        } else {
+            candidates.insert(entry.defaultFace.textureId)
+            for face in entry.explicitFaces {
+                candidates.insert(entry.face(face).textureId)
+            }
+        }
+        return filterRefreshableTextureIds(candidates)
+    }
+
+    private static func linksetMembers(
+        of selected: WorldRenderPrim,
+        in primsByLocalId: [Int64: WorldRenderPrim]
+    ) -> [WorldRenderPrim] {
+        var policyPrims: [Int64: TextureRefreshPolicy.Prim] = [:]
+        policyPrims.reserveCapacity(primsByLocalId.count)
+        for (localId, prim) in primsByLocalId {
+            policyPrims[localId] = TextureRefreshPolicy.Prim(
+                localId: prim.localId,
+                parentId: prim.parentId,
+                isAvatar: prim.isAvatar
+            )
+        }
+        let selectedNode = policyPrims[selected.localId] ?? TextureRefreshPolicy.Prim(
+            localId: selected.localId,
+            parentId: selected.parentId,
+            isAvatar: selected.isAvatar
+        )
+        let rootNode = TextureRefreshPolicy.linksetRoot(of: selectedNode, in: policyPrims)
+        guard let root = primsByLocalId[rootNode.localId] else {
+            return [selected]
+        }
+
+        var childrenByParent: [Int64: [WorldRenderPrim]] = [:]
+        for prim in primsByLocalId.values where prim.parentId != 0 {
+            childrenByParent[prim.parentId, default: []].append(prim)
+        }
+
+        var members: [WorldRenderPrim] = []
+        var frontier: [WorldRenderPrim] = [root]
+        var seen: Set<Int64> = []
+        while let next = frontier.popLast() {
+            guard seen.insert(next.localId).inserted else { continue }
+            members.append(next)
+            if let children = childrenByParent[next.localId] {
+                for child in children {
+                    frontier.append(child)
+                }
+            }
+        }
+        return members
+    }
+
+    private static func collectTextures(
+        from members: [WorldRenderPrim],
+        bakedBySlot: [Int: UUID]
+    ) -> Set<UUID> {
+        filterRefreshableTextureIds(rawTextures(from: members), bakedBySlot: bakedBySlot)
+    }
+
+    private static func rawTextures(from members: [WorldRenderPrim]) -> Set<UUID> {
+        var candidates = Set<UUID>()
+        for prim in members {
+            if let defaultTex = prim.defaultTextureId {
+                candidates.insert(defaultTex)
+            }
+            if prim.sculptKind != .mesh, prim.sculptType != 5, let sculpt = prim.sculptAssetId {
+                candidates.insert(sculpt)
+            }
+            if let lightTex = prim.lightImageParams?.texture {
+                candidates.insert(lightTex)
+            }
+            for face in prim.faceAppearances.values {
+                if let diffuse = face.textureId {
+                    candidates.insert(diffuse)
+                }
+                if let normal = face.normalTextureId {
+                    candidates.insert(normal)
+                }
+                if let metallicRoughness = face.metallicRoughnessTextureId {
+                    candidates.insert(metallicRoughness)
+                }
+                if let emissive = face.emissiveTextureId {
+                    candidates.insert(emissive)
+                }
+            }
+        }
+        return candidates
     }
 }

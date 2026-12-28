@@ -640,4 +640,223 @@ final class WorldChatBarWidthBudgetPolicyTests: XCTestCase {
             targetSizePt: 20, itemSpacingPt: 4,
             inlineChromeWidthPt: 50), 590)
     }
+
+    // MARK: - Targeted Texture Refresh Gating & Collection
+
+    func testWorldPickActionResolverGatesTextureRefreshForObjectsAndAvatars() {
+        let objectPick = WorldPickResult(
+            localId: 700,
+            fullId: UUID(),
+            label: "Display Wall",
+            isHudPrim: false,
+            isAvatar: false,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(10, 10, 22),
+            distanceMeters: 2.5
+        )
+        let connectedObject = WorldPickActionResolver.resolve(
+            pick: objectPick,
+            nearbyObjects: [],
+            hasActiveSession: true
+        )
+        XCTAssertTrue(connectedObject.showTextureRefresh)
+
+        let offlineObject = WorldPickActionResolver.resolve(
+            pick: objectPick,
+            nearbyObjects: [],
+            hasActiveSession: false
+        )
+        XCTAssertFalse(offlineObject.showTextureRefresh)
+
+        let selfId = UUID()
+        let otherId = UUID()
+        let avatarPick = WorldPickResult(
+            localId: 701,
+            fullId: otherId,
+            label: "Alex Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(12, 10, 22),
+            distanceMeters: 3.0
+        )
+
+        let connectedAvatar = WorldPickActionResolver.resolve(
+            pick: avatarPick,
+            nearbyObjects: [],
+            hasActiveSession: true,
+            avatarContext: WorldPickAvatarContext(signedInAgentId: selfId, isConnected: true)
+        )
+        XCTAssertFalse(connectedAvatar.showTextureRefresh)
+        let connectedAvatarRefresh = connectedAvatar.avatarActions.first { $0.kind == .textureRefresh }
+        XCTAssertEqual(connectedAvatarRefresh?.isEnabled, true)
+        XCTAssertNil(connectedAvatarRefresh?.disabledReason)
+        XCTAssertEqual(connectedAvatarRefresh?.l10nKey, L10n.World.actionTextureRefresh.rawValue)
+
+        let offlineAvatar = WorldPickActionResolver.resolve(
+            pick: avatarPick,
+            nearbyObjects: [],
+            hasActiveSession: false,
+            avatarContext: WorldPickAvatarContext(signedInAgentId: selfId, isConnected: false)
+        )
+        let offlineAvatarRefresh = offlineAvatar.avatarActions.first { $0.kind == .textureRefresh }
+        XCTAssertEqual(offlineAvatarRefresh?.isEnabled, false)
+        XCTAssertNotNil(offlineAvatarRefresh?.disabledReason)
+
+        let selfPick = WorldPickResult(
+            localId: 702,
+            fullId: selfId,
+            label: "Self Resident",
+            isHudPrim: false,
+            isAvatar: true,
+            face: 0,
+            uv: .zero,
+            st: .zero,
+            worldPosition: SIMD3<Float>(12, 10, 22),
+            distanceMeters: 0.5
+        )
+        let connectedSelf = WorldPickActionResolver.resolve(
+            pick: selfPick,
+            nearbyObjects: [],
+            hasActiveSession: true,
+            avatarContext: WorldPickAvatarContext(signedInAgentId: selfId, isConnected: true)
+        )
+        XCTAssertTrue(connectedSelf.isSelfAvatar)
+        XCTAssertEqual(
+            connectedSelf.avatarActions.first { $0.kind == .textureRefresh }?.isEnabled,
+            true
+        )
+    }
+
+    func testWorldTextureRefreshCollectorGathersLinksetFaceAndAvatarTexturesWhileSkippingSentinels() {
+        let diffuseRoot = UUID()
+        let normalFace0 = UUID()
+        let mrFace0 = UUID()
+        let emissiveFace0 = UUID()
+        let face1Tex = UUID()
+        let childSculptTex = UUID()
+        let meshSculptAsset = UUID()
+        let bakedHead = UUID()
+        let attachmentTex = UUID()
+        let localTex = UUID(uuidString: "4c504c54-4c54-4002-8000-000000000002")!
+        let unrelatedTex = UUID()
+
+        let rootPrim = WorldRenderPrim(
+            localId: 10,
+            name: "Root",
+            position: .zero,
+            defaultTextureId: diffuseRoot,
+            faceAppearances: [
+                0: WorldPrimFaceAppearance(
+                    faceIndex: 0,
+                    textureId: diffuseRoot,
+                    normalTextureId: normalFace0,
+                    metallicRoughnessTextureId: mrFace0,
+                    emissiveTextureId: emissiveFace0
+                ),
+                1: WorldPrimFaceAppearance(
+                    faceIndex: 1,
+                    textureId: face1Tex
+                ),
+                2: WorldPrimFaceAppearance(
+                    faceIndex: 2,
+                    textureId: localTex
+                ),
+                3: WorldPrimFaceAppearance(
+                    faceIndex: 3,
+                    textureId: AvatarTextureSlots.blankId
+                ),
+            ]
+        )
+        let childSculpt = WorldRenderPrim(
+            localId: 11,
+            name: "Sculpt Child",
+            position: .zero,
+            parentId: 10,
+            sculptAssetId: childSculptTex,
+            sculptKind: .sculpt,
+            sculptType: 1,
+            defaultTextureId: AvatarTextureSlots.nullId
+        )
+        let childMesh = WorldRenderPrim(
+            localId: 12,
+            name: "Mesh Child",
+            position: .zero,
+            parentId: 10,
+            sculptAssetId: meshSculptAsset,
+            sculptKind: .mesh,
+            sculptType: 5
+        )
+        let unrelatedPrim = WorldRenderPrim(
+            localId: 99,
+            name: "Unrelated",
+            position: .zero,
+            defaultTextureId: unrelatedTex
+        )
+
+        let avatarId = UUID()
+        let avatarPrim = WorldRenderPrim(
+            localId: 50,
+            name: "Self Avatar",
+            position: .zero,
+            isAvatar: true,
+            fullId: avatarId,
+            isSelfAvatar: true
+        )
+        let wornAttachment = WorldRenderPrim(
+            localId: 51,
+            name: "Hat",
+            position: .zero,
+            parentId: 50,
+            defaultTextureId: attachmentTex,
+            attachmentPoint: 2
+        )
+
+        let prims: [Int64: WorldRenderPrim] = [
+            10: rootPrim,
+            11: childSculpt,
+            12: childMesh,
+            50: avatarPrim,
+            51: wornAttachment,
+            99: unrelatedPrim,
+        ]
+
+        // Selecting a child collects the entire linkset (excluding mesh sculpt, local, blank, null, unrelated).
+        let linksetIds = WorldTextureRefreshCollector.collectObjectTextureIds(
+            targetLocalId: 11,
+            primsByLocalId: prims
+        )
+        XCTAssertEqual(
+            linksetIds,
+            [diffuseRoot, normalFace0, mrFace0, emissiveFace0, face1Tex, childSculptTex]
+        )
+
+        // Single face mode collects only that face's maps.
+        let face0Ids = WorldTextureRefreshCollector.collectObjectTextureIds(
+            targetLocalId: 10,
+            primsByLocalId: prims,
+            faceIndex: 0
+        )
+        XCTAssertEqual(face0Ids, [diffuseRoot, normalFace0, mrFace0, emissiveFace0])
+
+        // Single face with only synthetic local texture produces empty set.
+        let face2Ids = WorldTextureRefreshCollector.collectObjectTextureIds(
+            targetLocalId: 10,
+            primsByLocalId: prims,
+            faceIndex: 2
+        )
+        XCTAssertTrue(face2Ids.isEmpty)
+
+        // Avatar collection gathers baked textures + worn attachment textures.
+        let avatarIds = WorldTextureRefreshCollector.collectAvatarTextureIds(
+            avatarId: avatarId,
+            primsByLocalId: prims,
+            bakedTextureIds: [AvatarTextureSlots.headBaked: bakedHead]
+        )
+        XCTAssertEqual(avatarIds, [bakedHead, attachmentTex])
+    }
 }

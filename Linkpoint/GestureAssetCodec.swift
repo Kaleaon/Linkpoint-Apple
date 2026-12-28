@@ -99,6 +99,22 @@ struct GestureListMetadata: Equatable, Sendable {
     let trigger: String?
     let replaceWith: String?
     let shortcutLabel: String?
+    let key: Int
+    let mask: Int
+
+    init(
+        trigger: String?,
+        replaceWith: String?,
+        shortcutLabel: String?,
+        key: Int = 0,
+        mask: Int = 0
+    ) {
+        self.trigger = trigger
+        self.replaceWith = replaceWith
+        self.shortcutLabel = shortcutLabel
+        self.key = key
+        self.mask = mask
+    }
 }
 
 /// Item+asset guard for metadata from an in-flight gesture fetch
@@ -218,7 +234,61 @@ enum GestureFetchRedrivePolicy {
     }
 }
 
-/// Read-only formatter for Second Life `LLMultiGesture` shortcut key/mask metadata.
+/// Editable Second Life gesture shortcut modifier matching `llpreviewgesture.cpp`
+/// (`LLPreviewGesture::addModifiers`: None, Shift, Ctrl).
+enum GestureShortcutModifier: Int, CaseIterable, Identifiable, Hashable, Sendable {
+    case none = 0
+    case shift = 0x0004
+    case control = 0x0001
+
+    var id: Int { rawValue }
+
+    var displayName: String? {
+        switch self {
+        case .none: return nil
+        case .shift: return "Shift"
+        case .control: return "Ctrl"
+        }
+    }
+}
+
+/// Editable Second Life gesture shortcut key matching `llpreviewgesture.cpp`
+/// (`LLPreviewGesture::addKeys`: None plus `KEY_F2` through `KEY_F12`).
+enum GestureShortcutKey: Int, CaseIterable, Identifiable, Hashable, Sendable {
+    case none = 0
+    case f2 = 0x83
+    case f3 = 0x84
+    case f4 = 0x85
+    case f5 = 0x86
+    case f6 = 0x87
+    case f7 = 0x88
+    case f8 = 0x89
+    case f9 = 0x8A
+    case f10 = 0x8B
+    case f11 = 0x8C
+    case f12 = 0x8D
+
+    var id: Int { rawValue }
+
+    var displayName: String? {
+        switch self {
+        case .none: return nil
+        case .f2: return "F2"
+        case .f3: return "F3"
+        case .f4: return "F4"
+        case .f5: return "F5"
+        case .f6: return "F6"
+        case .f7: return "F7"
+        case .f8: return "F8"
+        case .f9: return "F9"
+        case .f10: return "F10"
+        case .f11: return "F11"
+        case .f12: return "F12"
+        }
+    }
+}
+
+/// Formatter for Second Life `LLMultiGesture` shortcut key/mask metadata.
 enum GestureShortcutFormatter {
     static let maskControl = 0x0001
     static let maskAlt = 0x0002
@@ -228,17 +298,19 @@ enum GestureShortcutFormatter {
     private static let slKeyF1 = 0x82
     private static let slKeyF12 = 0x8D
 
-    static func displayLabel(key: Int, mask: Int) -> String? {
+    static func keyDisplayLabel(key: Int) -> String? {
         guard key > 0 else { return nil }
-        let keyName: String
         if (slKeyF1 ... slKeyF12).contains(key) {
-            keyName = "F\(key - slKeyF1 + 1)"
-        } else if (0x21 ... 0x7E).contains(key), let scalar = UnicodeScalar(key) {
-            keyName = String(Character(scalar)).uppercased()
-        } else {
-            keyName = "Key \(key)"
+            return "F\(key - slKeyF1 + 1)"
         }
+        if (0x21 ... 0x7E).contains(key), let scalar = UnicodeScalar(key) {
+            return String(Character(scalar)).uppercased()
+        }
+        return "Key \(key)"
+    }
 
+    static func modifierDisplayLabel(mask: Int) -> String? {
+        guard mask > 0 else { return nil }
         var parts: [String] = []
         if (mask & maskControl) != 0 {
             parts.append("Ctrl")
@@ -249,8 +321,51 @@ enum GestureShortcutFormatter {
         if (mask & maskShift) != 0 {
             parts.append("Shift")
         }
-        parts.append(keyName)
+        guard !parts.isEmpty else { return nil }
         return parts.joined(separator: "+")
+    }
+
+    static func displayLabel(key: Int, mask: Int) -> String? {
+        guard let keyName = keyDisplayLabel(key: key) else { return nil }
+        if let modifierLabel = modifierDisplayLabel(mask: mask) {
+            return "\(modifierLabel)+\(keyName)"
+        }
+        return keyName
+    }
+}
+
+/// Pure conflict and reserved-shortcut checks for `GestureEditorSheetView`.
+enum GestureShortcutConflictDetector {
+    /// Matches Second Life Viewer `llpreviewgesture.cpp` reserved `Ctrl+F10` check.
+    static func isReservedShortcut(key: Int, mask: Int) -> Bool {
+        key == GestureShortcutKey.f10.rawValue
+            && mask == GestureShortcutModifier.control.rawValue
+    }
+
+    /// Returns item IDs of cached active gestures (excluding `excludingItemId`)
+    /// bound to the same `(key, mask)` pair. Returns an empty array when `key <= 0`.
+    static func conflictingActiveGestureIds(
+        key: Int,
+        mask: Int,
+        excludingItemId: UUID? = nil,
+        activeGestureIds: Set<UUID>,
+        metadataByItemId: [UUID: GestureListMetadata]
+    ) -> [UUID] {
+        guard key > 0 else { return [] }
+        let normalizedMask = max(mask, 0)
+        return activeGestureIds
+            .filter { itemId in
+                if itemId == excludingItemId {
+                    return false
+                }
+                guard let metadata = metadataByItemId[itemId],
+                      metadata.key > 0 else {
+                    return false
+                }
+                return metadata.key == key
+                    && max(metadata.mask, 0) == normalizedMask
+            }
+            .sorted { $0.uuidString < $1.uuidString }
     }
 }
 
@@ -397,10 +512,12 @@ enum GestureAssetCodec {
 
     /// Serializes a `GestureAsset` to its canonical Second Life v2 string representation.
     static func serializeToString(_ asset: GestureAsset) -> String {
+        let normalizedKey = max(asset.key, 0)
+        let normalizedMask = normalizedKey == 0 ? 0 : max(asset.mask, 0)
         var lines: [String] = [
             String(GestureAsset.currentVersion),
-            String(max(asset.key, 0)),
-            String(max(asset.mask, 0)),
+            String(normalizedKey),
+            String(normalizedMask),
             sanitizeSingleLine(asset.trigger),
             sanitizeSingleLine(asset.replaceWith),
             String(asset.steps.count),
