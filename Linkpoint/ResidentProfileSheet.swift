@@ -1645,7 +1645,29 @@ private struct ResidentProfileEditorSheet: View {
         Form {
             if let errorMessage {
                 Section {
-                    AccessibleStatusBanner(errorMessage, role: .error)
+                    // s2126: ThemedInline
+                    // adoption; profile-
+                    // editor error
+                    // -> .error assertive,
+                    // no override, no
+                    // bottom action,
+                    // incumbent default
+                    // .footnote explicit,
+                    // no banner identifier
+                    // existed.
+                    let profileEditorErrorPlan =
+                        ThemedInlineStatusBannerPolicy
+                        .adoptionPlan(
+                            for: .error,
+                            hasBottomAction: false)
+                    ThemedInlineStatusBanner(
+                        message: errorMessage,
+                        tone: profileEditorErrorPlan.tone,
+                        announcementOverride:
+                            profileEditorErrorPlan
+                            .announcementOverride,
+                        font: .footnote
+                    )
                 }
             }
 
