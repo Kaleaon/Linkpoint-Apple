@@ -392,7 +392,7 @@ final class RegionEstateTests: XCTestCase {
 
     func testNavigationAndPanelRegistrations() {
         XCTAssertEqual(MoreScreen.regionEstate.route, .regionEstate)
-        XCTAssertEqual(MoreScreen.regionEstate.section, .worldSocial)
+        XCTAssertEqual(MoreScreen.regionEstate.section, .worldAndAssets)
         XCTAssertEqual(SplitCockpitHeaderPolicy.destination(for: .regionEstate), .regionEstate)
         XCTAssertNotNil(LpLayoutModel.def("region_estate"))
         XCTAssertEqual(LpLayoutModel.def("region_estate")?.availability, .wired)

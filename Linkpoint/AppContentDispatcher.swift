@@ -2022,6 +2022,12 @@ enum AppContentDispatcher {
         case radar
         case map
         case world
+        case inventory
+        case outfits
+        case objects
+        case parcel
+        case transactions
+        case muteList
         case more
     }
 
@@ -2050,6 +2056,12 @@ enum AppContentDispatcher {
         case .radar: return .radar
         case .map: return .map
         case .world: return .world
+        case .inventory: return .inventory
+        case .outfits: return .outfits
+        case .objects: return .objects
+        case .parcel: return .parcel
+        case .transactions: return .transactions
+        case .muteList: return .muteList
         case .more: return .more
         }
     }
@@ -2517,6 +2529,42 @@ extension EnvironmentValues {
                         )
                         .id(renderingSettingsStore.renderBackend)
                     }
+                }
+                if visitedTabs.contains(.inventory) {
+                    InventoryView()
+                        .opacity(activeTab == .inventory ? 1 : 0)
+                        .allowsHitTesting(activeTab == .inventory)
+                        .accessibilityHidden(activeTab != .inventory)
+                }
+                if visitedTabs.contains(.outfits) {
+                    OutfitsView()
+                        .opacity(activeTab == .outfits ? 1 : 0)
+                        .allowsHitTesting(activeTab == .outfits)
+                        .accessibilityHidden(activeTab != .outfits)
+                }
+                if visitedTabs.contains(.objects) {
+                    DockedObjectsPanelHost(showCloseButton: false)
+                        .opacity(activeTab == .objects ? 1 : 0)
+                        .allowsHitTesting(activeTab == .objects)
+                        .accessibilityHidden(activeTab != .objects)
+                }
+                if visitedTabs.contains(.parcel) {
+                    ParcelInfoView()
+                        .opacity(activeTab == .parcel ? 1 : 0)
+                        .allowsHitTesting(activeTab == .parcel)
+                        .accessibilityHidden(activeTab != .parcel)
+                }
+                if visitedTabs.contains(.transactions) {
+                    BalanceAndPaymentsView()
+                        .opacity(activeTab == .transactions ? 1 : 0)
+                        .allowsHitTesting(activeTab == .transactions)
+                        .accessibilityHidden(activeTab != .transactions)
+                }
+                if visitedTabs.contains(.muteList) {
+                    MuteAndBlacklistView(initialTab: .muted)
+                        .opacity(activeTab == .muteList ? 1 : 0)
+                        .allowsHitTesting(activeTab == .muteList)
+                        .accessibilityHidden(activeTab != .muteList)
                 }
                 if visitedTabs.contains(.more) {
                     MoreHubView(
