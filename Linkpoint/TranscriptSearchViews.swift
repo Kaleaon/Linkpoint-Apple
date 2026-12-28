@@ -206,6 +206,29 @@ struct InlineTranscriptSearchBar: View {
         .frame(minHeight: 48)
         .background(theme.scheme.surfaceContainerHigh.color)
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        // Bevel per-field adoption (c1202):
+        // the inline transcript search well
+        // takes the s2066 text-field bevel
+        // host (sunken, rimless, enabled
+        // forwarded -- this field is never
+        // disabled), following s2138-s2145
+        // and c1201. The s2063 gate keeps
+        // every non-skeuomorph pack on the
+        // surfaceContainerHigh well above
+        // unchanged; the overlay is
+        // decorative and
+        // hit-test-transparent, so entry,
+        // the clear button, focus, a11y
+        // label and identifier, the stroke
+        // overlay below, and the 48 pt
+        // minimum height are untouched.
+        // Corner is the pack cornerSmall
+        // floored at 8 pt, 0 when the pack
+        // geometry is rectangular.
+        .textFieldWellBevelHost(
+            enabled: true,
+            isRectangular: theme.layout.cornerSmall == 0,
+            cornerSmallPt: theme.layout.cornerSmall)
         .overlay(
             RoundedRectangle(cornerRadius: 8)
                 .stroke(

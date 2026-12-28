@@ -1905,3 +1905,42 @@ final class SkeuomorphBevelLandmarkDescS2145Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1202: bevel per-field
+/// adoption at the inline transcript
+/// search well, thirteenth field after
+/// s2138-s2145 and c1201. Pins the
+/// rectangular and infinity corner arms,
+/// plus the enabled state resolving a
+/// rimless sunken dark plan.
+final class SkeuomorphBevelTranscriptC1202Tests:
+    XCTestCase {
+    func testRectangularAndInfinityCorner() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: true,
+                    cornerSmallPt: 16),
+            0)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: .infinity),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 8)
+        XCTAssertEqual(plan?.cornerRadiusPt, 8)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
