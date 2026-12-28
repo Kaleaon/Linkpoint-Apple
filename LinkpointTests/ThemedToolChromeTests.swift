@@ -2136,3 +2136,41 @@ final class SkeuomorphBevelPeopleSearchC1204Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1205: bevel per-field adoption
+/// at the contents filter well, nineteenth
+/// field after s2138-s2148 and c1201-c1204.
+/// Pins the fractional above-floor and
+/// below-floor corner arms, plus the enabled
+/// state resolving a rimless sunken dark plan.
+final class SkeuomorphBevelContentsFilterC1205Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 17.5),
+            17.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 6.5),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 14)
+        XCTAssertEqual(plan?.cornerRadiusPt, 14)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

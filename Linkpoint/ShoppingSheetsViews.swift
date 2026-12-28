@@ -486,6 +486,7 @@ struct ObjectBuySheetView: View {
 /// with confirm. Callback-driven contract — see header.
 struct ContentsActionsView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let items: [ShoppingTaskItem]
     let copyBusy: Bool
@@ -602,6 +603,36 @@ struct ContentsActionsView: View {
                         prompt: ContentsActionsPolicy.filterPlaceholder,
                         accessibilityIdentifier: "contents_filter_field"
                     )
+                    // Bevel per-field adoption
+                    // (c1205): the contents
+                    // filter well takes the s2066
+                    // text-field bevel host
+                    // (sunken, rimless, enabled
+                    // forwarded -- this field is
+                    // never disabled), following
+                    // s2138-s2148, c1201-c1204.
+                    // Applied on the field itself
+                    // so the overlay matches the
+                    // well and the clear sibling
+                    // stays outside it. The view
+                    // gains the linkpointTheme
+                    // environment value the host
+                    // parameters read. The s2063
+                    // gate keeps every
+                    // non-skeuomorph pack on the
+                    // existing well unchanged;
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // so entry, filtering, and
+                    // the touch target are
+                    // untouched. Corner is the
+                    // pack cornerSmall floored
+                    // at 8 pt, 0 when the pack
+                    // geometry is rectangular.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                     if !filterQuery.isEmpty {
                         Button(L10n.Common.clear.key) {
                             filterQuery = ""
