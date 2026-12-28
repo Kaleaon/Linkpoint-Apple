@@ -4772,8 +4772,30 @@ private struct InventoryNotecardReaderView: View {
             AccessibleSectionHeader(L10n.Shell.Groups.attachmentLabel.localized(in: locale))
 
             if let copyStatusMessage {
-                AccessibleStatusBanner(copyStatusMessage, role: .status, font: .footnote)
-                    .accessibilityIdentifier("notecard_reader_copy_status_banner")
+                // ThemedInline adoption
+                // (c1177): notecard
+                // copy-status, .status
+                // neutral polite via
+                // adoptionPlan, no bottom
+                // action; incumbent
+                // .footnote explicit
+                // (host default
+                // .subheadline);
+                // identifier kept.
+                let notecardCopyStatusPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: copyStatusMessage,
+                    tone: notecardCopyStatusPlan.tone,
+                    announcementOverride:
+                        notecardCopyStatusPlan
+                        .announcementOverride,
+                    font: .footnote
+                )
+                .accessibilityIdentifier("notecard_reader_copy_status_banner")
             }
             if let copyErrorMessage {
                 AccessibleStatusBanner(copyErrorMessage, role: .error, font: .footnote)

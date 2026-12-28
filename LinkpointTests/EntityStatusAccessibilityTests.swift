@@ -1993,3 +1993,20 @@ final class ThemedInlineInventoryRlvaStagedS2112Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror c1177: InventoryView
+/// notecard copy-status adoption
+/// plan (status, no bottom
+/// action).
+final class ThemedInlineNotecardCopyStatusC1177Tests:
+    XCTestCase {
+    func testCopyStatusPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .status, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .neutral)
+        XCTAssertEqual(plan.priority, .polite)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
