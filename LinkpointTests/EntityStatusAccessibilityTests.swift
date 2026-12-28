@@ -1897,3 +1897,20 @@ final class ThemedInlineGroupInviteS2109Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1175 (iOS):
+/// InventorySharePickerSheetView
+/// guard .error adoption plan
+/// (no bottom action).
+final class ThemedInlineShareGuardC1175Tests:
+    XCTestCase {
+    func testErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}

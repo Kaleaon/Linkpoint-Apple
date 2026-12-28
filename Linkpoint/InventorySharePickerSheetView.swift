@@ -70,8 +70,31 @@ struct InventorySharePickerSheetView: View {
     private var bannerSection: some View {
         if let guardMessage {
             Section {
-                AccessibleStatusBanner(guardMessage, role: .error)
-                    .accessibilityIdentifier("inventory_share_picker_guard_banner")
+                // ThemedInline adoption
+                // (c1175): guard .error ->
+                // error assertive, no
+                // override, no bottom
+                // action; incumbent
+                // default .footnote kept
+                // explicit (host default
+                // .subheadline); container
+                // identifier kept.
+                let guardPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: guardMessage,
+                    tone: guardPlan.tone,
+                    announcementOverride:
+                        guardPlan
+                        .announcementOverride,
+                    font: .footnote
+                )
+                .accessibilityIdentifier(
+                    "inventory_share_picker_guard_banner"
+                )
             }
         } else if let feedback {
             Section {
