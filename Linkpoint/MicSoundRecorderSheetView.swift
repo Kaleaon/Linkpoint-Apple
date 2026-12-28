@@ -83,8 +83,26 @@ struct MicSoundRecorderSheetView: View {
             }
 
             if let errorMessage {
-                AccessibleStatusBanner(errorMessage, role: .error, font: .callout)
-                    .accessibilityIdentifier("mic_recorder_error")
+                // Mirror cycle 1183: ThemedInline
+                // adoption, last census site in
+                // file; error tone announces
+                // assertively with no override,
+                // incumbent .callout explicit,
+                // identifier kept.
+                let errorPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: .error,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: errorMessage,
+                    tone: errorPlan.tone,
+                    announcementOverride:
+                        errorPlan
+                        .announcementOverride,
+                    font: .callout
+                )
+                .accessibilityIdentifier("mic_recorder_error")
             }
 
             Spacer(minLength: 0)

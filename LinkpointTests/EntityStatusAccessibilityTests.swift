@@ -2282,3 +2282,22 @@ final class ThemedInlineMicVoiceNoticeS2121Tests:
         XCTAssertFalse(plan.hasBottomAction)
     }
 }
+
+/// Mirror cycle 1183: Mic
+/// recorder error adoption
+/// plan (error, no bottom
+/// action; incumbent .callout
+/// explicit). Last census
+/// site in the file.
+final class ThemedInlineMicErrorC1183Tests:
+    XCTestCase {
+    func testMicErrorPlan() {
+        let plan = ThemedInlineStatusBannerPolicy
+            .adoptionPlan(
+                for: .error, hasBottomAction: false)
+        XCTAssertEqual(plan.tone, .error)
+        XCTAssertEqual(plan.priority, .assertive)
+        XCTAssertNil(plan.announcementOverride)
+        XCTAssertFalse(plan.hasBottomAction)
+    }
+}
