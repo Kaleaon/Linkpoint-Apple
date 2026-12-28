@@ -1700,6 +1700,36 @@ private struct InventoryPaneView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                // Bevel per-field adoption
+                // (s2147): the inventory
+                // search well takes the
+                // s2066 text-field bevel
+                // host (sunken, rimless,
+                // enabled forwarded --
+                // this field is never
+                // disabled), following
+                // s2138-s2146, c1201 and
+                // c1202. The s2063 gate
+                // keeps every
+                // non-skeuomorph pack on
+                // the secondary-opacity
+                // well above unchanged;
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // so entry, the clear
+                // button, the scope menu
+                // sibling, and the touch
+                // target are untouched.
+                // Corner is the pack
+                // cornerSmall floored at
+                // 8 pt, 0 when the pack
+                // geometry is
+                // rectangular.
+                .textFieldWellBevelHost(
+                    enabled: true,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
 
                 Menu {
                     ForEach(InventorySearchScope.allCases, id: \.self) { scope in
