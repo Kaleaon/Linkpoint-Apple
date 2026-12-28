@@ -98,8 +98,33 @@ struct InventorySharePickerSheetView: View {
             }
         } else if let feedback {
             Section {
-                AccessibleStatusBanner(feedback, role: feedbackIsError ? .error : .status)
-                    .accessibilityIdentifier("inventory_share_picker_feedback_banner")
+                // ThemedInline adoption
+                // (s2110): feedback dynamic
+                // error assertive / status
+                // neutral polite, no
+                // override, no bottom
+                // action; incumbent
+                // default .footnote kept
+                // explicit (host default
+                // .subheadline); container
+                // identifier kept.
+                let feedbackPlan =
+                    ThemedInlineStatusBannerPolicy
+                    .adoptionPlan(
+                        for: feedbackIsError
+                            ? .error : .status,
+                        hasBottomAction: false)
+                ThemedInlineStatusBanner(
+                    message: feedback,
+                    tone: feedbackPlan.tone,
+                    announcementOverride:
+                        feedbackPlan
+                        .announcementOverride,
+                    font: .footnote
+                )
+                .accessibilityIdentifier(
+                    "inventory_share_picker_feedback_banner"
+                )
             }
         }
         if let banner = fetchState.errorBanner(
