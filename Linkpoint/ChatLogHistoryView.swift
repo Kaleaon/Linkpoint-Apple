@@ -57,6 +57,7 @@ struct ChatLogHistoryView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var allRecords: [ChatLogRecord] = []
     @State private var cachedChannels: [(key: String, label: String)] = [(key: ChatLogStore.channelAll, label: "All")]
@@ -356,6 +357,37 @@ struct ChatLogHistoryView: View {
         }
         .padding(8)
         .linkpointCardSurface(cornerRadius: 10)
+        // Bevel per-field adoption
+        // (s2148): the chat-log
+        // history search well
+        // takes the s2066
+        // text-field bevel host
+        // (sunken, rimless,
+        // enabled forwarded --
+        // this field is never
+        // disabled), following
+        // s2138-s2147, c1201-c1203.
+        // Applied after the card
+        // surface so the overlay
+        // matches the well. The
+        // s2063 gate keeps every
+        // non-skeuomorph pack on
+        // the card surface above
+        // unchanged; the overlay
+        // is decorative and
+        // hit-test-transparent,
+        // so entry, the clear
+        // sibling, and the touch
+        // target are untouched.
+        // Corner is the pack
+        // cornerSmall floored at
+        // 8 pt, 0 when the pack
+        // geometry is
+        // rectangular.
+        .textFieldWellBevelHost(
+            enabled: true,
+            isRectangular: theme.layout.cornerSmall == 0,
+            cornerSmallPt: theme.layout.cornerSmall)
     }
 
     private func channelChipTitle(
