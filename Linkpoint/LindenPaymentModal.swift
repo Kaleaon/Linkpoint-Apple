@@ -2024,11 +2024,39 @@ private extension Array {
 
         private var historyFilterControls: some View {
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field adoption
+                // (mirror cycle 1241): the
+                // Linden payment history
+                // search well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the entry body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // autocapitalisation /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Payment.historySearchLabel.key,
                     text: $historyFilter.searchQuery,
                     prompt: L10n.Shell.Payment.historySearchPlaceholder.key,
-                    accessibilityIdentifier: "balance_dialog_history_search"
+                    accessibilityIdentifier: "balance_dialog_history_search",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
