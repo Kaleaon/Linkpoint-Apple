@@ -950,7 +950,34 @@ struct RoutineBuilderSheet: View {
                 .linkpointFont(.body)
         case .aoSet:
             if availableAoSetNames.isEmpty {
-                AccessibleLabeledTextField(L10n.Shell.Automation.aoSetPlaceholder.key, text: $aoSetName)
+                // Bevel per-field adoption
+                // (s2227): the routine
+                // builder AO-set well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not to
+                // the form body. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label and binding
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Automation.aoSetPlaceholder.key,
+                    text: $aoSetName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .linkpointFont(.body)
             } else {
                 Picker(L10n.Shell.Automation.aoSetLabel.key, selection: $aoSetName) {
