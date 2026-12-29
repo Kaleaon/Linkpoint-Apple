@@ -493,10 +493,39 @@ struct ClientAoSettingsView: View {
                             bevelIsRectangular: theme.layout.cornerSmall == 0,
                             bevelCornerSmallPt: theme.layout.cornerSmall
                         )
+                        // Bevel per-field adoption
+                        // (mirror cycle 1225): the
+                        // AO asset-UUID well takes
+                        // the s2157
+                        // AccessibleLabeledTextField
+                        // opt-in (sunken, rimless,
+                        // bevelEnabled true, the
+                        // field carries no disabled
+                        // gate; the Add button gate
+                        // is untouched), host on
+                        // the field control inside
+                        // the min-height frame,
+                        // caption label outside
+                        // the overlay, per field
+                        // not to the section. The
+                        // s2063 gate keeps
+                        // non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // the overlay is decorative
+                        // and hit-test-transparent,
+                        // label, newAnimAssetId
+                        // binding, minHeight,
+                        // autocapitalization,
+                        // autocorrection and
+                        // onSubmit untouched.
                         AccessibleLabeledTextField(
                             L10n.Shell.Ao.assetUuid.key,
                             text: $newAnimAssetId,
-                            minHeight: 48
+                            minHeight: 48,
+                            bevelEnabled: true,
+                            bevelIsRectangular: theme.layout.cornerSmall == 0,
+                            bevelCornerSmallPt: theme.layout.cornerSmall
                         )
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
