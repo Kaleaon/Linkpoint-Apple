@@ -3654,3 +3654,52 @@ final class SkeuomorphBevelPbrTextureUuidS2174Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror c1221: bevel
+/// per-field adoption at the
+/// BuildStudio shared
+/// asset-selector manual UUID
+/// well, fifty-fifth per-field
+/// field and thirtieth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true (no
+/// disabled gate). Pins the
+/// fractional above-floor
+/// (71.25 passthrough) and
+/// below-floor (3.25 -> 8)
+/// corner arms and the enabled
+/// state resolving a rimless
+/// sunken light plan at
+/// corner 69.
+final class SkeuomorphBevelManualUuidC1221Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 71.25),
+            71.25)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 3.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 69)
+        XCTAssertEqual(plan?.cornerRadiusPt, 69)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

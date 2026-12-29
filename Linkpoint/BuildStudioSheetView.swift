@@ -2178,6 +2178,28 @@ struct BuildStudioSheetView: View {
             }
 
             if manualExpanded.wrappedValue || errorText != nil {
+                // Bevel per-field adoption
+                // (mirror c1221): the shared
+                // asset-selector manual UUID
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the overlay,
+                // per field not to the card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // uuid binding, trim,
+                // onUuidEdited, error row
+                // and siblings untouched.
                 AccessibleLabeledTextField(
                     fieldLabel,
                     text: Binding(
@@ -2187,7 +2209,10 @@ struct BuildStudioSheetView: View {
                             onUuidEdited()
                         }
                     ),
-                    accessibilityIdentifier: fieldIdentifier
+                    accessibilityIdentifier: fieldIdentifier,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled(true)
