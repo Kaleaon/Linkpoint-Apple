@@ -2175,6 +2175,7 @@ private struct ResidentProfileClassifiedEditorSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var draft: ResidentProfileClassifiedDraft
     @State private var priceText: String
@@ -2267,11 +2268,35 @@ private struct ResidentProfileClassifiedEditorSheet: View {
             }
 
             Section(L10n.Profile.classified.key) {
+                // Bevel per-field adoption
+                // (c1215): the classified
+                // editor name well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // description, pickers, price,
+                // snapshot and save action
+                // untouched.
                 AccessibleLabeledTextField(
                     "Title",
                     text: $draft.name,
                     prompt: "Store, event, or service name",
-                    accessibilityIdentifier: "classified_editor_name_field"
+                    accessibilityIdentifier: "classified_editor_name_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 AccessibleLabeledTextField(
