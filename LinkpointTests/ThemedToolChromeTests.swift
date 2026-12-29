@@ -3557,3 +3557,52 @@ final class SkeuomorphBevelCalendarLocationS2173Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror c1220: bevel
+/// per-field adoption at the
+/// calendar composer notes
+/// well
+/// (calendar_composer_notes_field),
+/// fifty-third per-field field
+/// and twenty-eighth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// enabled true (no disabled
+/// gate on the field). Pins the
+/// fractional above-floor (49.75
+/// passthrough) and below-floor
+/// (1.25 -> 8) corner arms and
+/// the enabled state resolving
+/// a rimless sunken light plan
+/// at corner 51.
+final class SkeuomorphBevelCalendarNotesC1220Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 49.75),
+            49.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 1.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 51)
+        XCTAssertEqual(plan?.cornerRadiusPt, 51)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

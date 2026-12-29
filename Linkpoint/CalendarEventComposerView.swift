@@ -185,11 +185,35 @@ struct CalendarEventComposerView: View {
                     .accessibilityIdentifier("calendar_composer_use_region_button")
                 }
 
+                // Bevel per-field adoption
+                // (mirror c1220): the calendar
+                // composer notes well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled true; no disabled
+                // gate on the field), host
+                // on the field control inside
+                // the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // notes binding, vertical
+                // axis, line limit and
+                // location sibling untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Calendar.descriptionOptional.key,
                     text: $draft.notes,
                     axis: .vertical,
-                    accessibilityIdentifier: "calendar_composer_notes_field"
+                    accessibilityIdentifier: "calendar_composer_notes_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 6)
             } header: {
