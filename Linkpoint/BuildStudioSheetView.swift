@@ -917,11 +917,37 @@ struct BuildStudioSheetView: View {
                     .keyboardType(.decimalPad)
                 #endif
 
+                // Bevel per-field adoption
+                // (session s2172): the build
+                // legacy texture Repeat V
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled true; no disabled
+                // gate on the field), host
+                // on the field control
+                // inside the min-height
+                // frame, caption label
+                // outside the overlay, per
+                // field not to the form.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // repeat binding, prompt,
+                // decimal-pad keyboard and
+                // Repeat U sibling
+                // untouched.
                 AccessibleLabeledTextField(
                     "Repeat V",
                     text: $repeatV,
                     prompt: "1.00",
-                    accessibilityIdentifier: "build_legacy_repeat_v"
+                    accessibilityIdentifier: "build_legacy_repeat_v",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 #if os(iOS)
