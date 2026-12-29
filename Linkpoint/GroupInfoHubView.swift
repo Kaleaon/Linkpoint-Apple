@@ -523,12 +523,41 @@ struct GroupInfoHubSheet: View {
                                     accessibilityIdentifier: "group_info_open_enrollment_toggle"
                                 )
 
+                                // Bevel per-field adoption
+                                // (session 2198): the
+                                // group membership fee
+                                // well takes the s2157
+                                // AccessibleLabeledTextField
+                                // opt-in (sunken, rimless,
+                                // bevelEnabled true -- this
+                                // field has no disabled
+                                // gate; editing itself is
+                                // gated by
+                                // canEditGroupIdentity and
+                                // isEditingSettings), host
+                                // on the field control,
+                                // caption label outside
+                                // the overlay, per field
+                                // not to the settings
+                                // section. The s2063 gate
+                                // keeps non-skeuomorph
+                                // packs unchanged (host
+                                // nil on shipped packs,
+                                // G-544-1); the overlay is
+                                // decorative and
+                                // hit-test-transparent,
+                                // label, prompt, binding,
+                                // identifier and
+                                // minHeight untouched.
                                 AccessibleLabeledTextField(
                                     L10n.Shell.Groups.feeLabel.key,
                                     text: $membershipFeeText,
                                     prompt: L10n.Shell.Groups.membershipFeePlaceholder.key,
                                     accessibilityIdentifier: "group_info_fee_field",
-                                    minHeight: 48
+                                    minHeight: 48,
+                                    bevelEnabled: true,
+                                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                                    bevelCornerSmallPt: theme.layout.cornerSmall
                                 )
 
                                 HStack(spacing: 10) {
