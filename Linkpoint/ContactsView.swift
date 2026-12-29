@@ -638,11 +638,40 @@ private struct ContactEditorSheet: View {
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
 
+                // Bevel per-field adoption
+                // (session 2186): the contact
+                // editor notes well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not to
+                // the section. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label, notes binding,
+                // vertical axis,
+                // accessibilityIdentifier
+                // and line-limit modifier
+                // untouched; contact editor
+                // labeled fields complete.
                 AccessibleLabeledTextField(
                     L10n.Shell.Contacts.notesOptional.key,
                     text: $notes,
                     axis: .vertical,
-                    accessibilityIdentifier: "contact_editor_notes_field"
+                    accessibilityIdentifier: "contact_editor_notes_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 8)
             } header: {
