@@ -42,6 +42,7 @@ struct MacroConsoleView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var scriptText: String = ""
     @State private var commandLine: String = ""
@@ -235,9 +236,35 @@ struct MacroConsoleView: View {
             }
 
             Section {
+                // Bevel per-field adoption
+                // (s2209): the macro command
+                // prefix well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the section body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // autocapitalization /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Macro.commandPrefix.key,
-                    text: $settings.commandPrefix
+                    text: $settings.commandPrefix,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
