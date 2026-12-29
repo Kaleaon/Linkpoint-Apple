@@ -2476,11 +2476,37 @@ struct BuildStudioSheetView: View {
                     BuildStudioStatusBanner(status: editDenial)
                 }
 
+                // Bevel per-field adoption
+                // (session s2175): the
+                // BuildStudio general object
+                // name well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from the canEdit gate),
+                // host on the field control
+                // inside the min-height
+                // frame, caption label
+                // outside the overlay, per
+                // field not to the card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // name binding, prompt,
+                // disabled gate and
+                // description sibling
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.BuildStudio.objectName.localized(in: locale),
                     text: $generalDraft.name,
                     prompt: L10n.Shell.BuildStudio.objectNamePrompt.localized(in: locale),
-                    accessibilityIdentifier: "build_general_name"
+                    accessibilityIdentifier: "build_general_name",
+                    bevelEnabled: canEdit,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .disabled(!canEdit)
