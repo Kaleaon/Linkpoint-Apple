@@ -467,9 +467,36 @@ struct GestureEditorSheetView: View {
             .disabled(!item.canOwnerModify)
             .onChange(of: document.trigger) { hasUnsavedChanges = true }
 
+            // Bevel per-field adoption
+            // (session 2191): the
+            // gesture-editor
+            // replace-with well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the section. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, replace-with
+            // binding, disabled gate
+            // and onChange untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorReplaceWithLabel.key,
-                text: $document.replaceWith
+                text: $document.replaceWith,
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: document.replaceWith) { hasUnsavedChanges = true }
