@@ -429,6 +429,7 @@ struct MuteAndBlacklistView: View {
 private struct AddMuteEntrySheetView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var name = ""
     @State private var uuidText = ""
@@ -456,7 +457,37 @@ private struct AddMuteEntrySheetView: View {
                 }
                 .frame(minHeight: 44)
 
-                AccessibleLabeledTextField("Name", text: $name)
+                // Bevel per-field adoption
+                // (s2212): the add-mute-entry
+                // name well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the sheet body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label and binding
+                // untouched. The search
+                // well above already
+                // carries the c1206
+                // external host.
+                AccessibleLabeledTextField(
+                    "Name",
+                    text: $name,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
 
                 if type != .byName {
                     AccessibleLabeledTextField(
