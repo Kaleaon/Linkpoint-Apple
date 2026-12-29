@@ -1156,6 +1156,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onInspectObjectProperties: ((Int64) async -> WorldObjectMetadata?)?
     @ObservationIgnored var onRequestObjectPropertiesBatch: (([UUID]) async -> [WorldObjectMetadata])?
     @ObservationIgnored var onFetchObjectMedia: ((UUID, Int64, String) async -> ObjectMediaSnapshot?)?
+    @ObservationIgnored var onUpdateObjectMedia: ((UUID, Int64, String, [ObjectMediaFace], Int) async -> Result<ObjectMediaSnapshot, ObjectMediaUpdateError>)?
     @ObservationIgnored var onRemoveTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onInsertTaskInventoryItem: ((Int64, UUID) async -> Bool)?
     @ObservationIgnored var onCreateTaskScript: ((Int64, String, String, Bool, Bool) async -> Bool)?
@@ -4238,6 +4239,15 @@ final class CommerceInventoryStore {
         capabilities[ObjectMediaLlsdCodec.capabilityName]
     }
 
+    /// True when the active region advertises a valid `ObjectMedia` capability URL.
+    var hasObjectMediaCapability: Bool {
+        guard let raw = objectMediaCapabilityUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !raw.isEmpty else {
+            return false
+        }
+        return (try? endpointSecurityPolicy.validateUrl(raw)) != nil
+    }
+
     /// Returns a cached `ObjectMedia` snapshot for `objectId`, if available.
     func objectMedia(for objectId: UUID) -> ObjectMediaSnapshot? {
         objectMediaById[objectId]
@@ -4246,6 +4256,15 @@ final class CommerceInventoryStore {
     /// Stores a parsed `ObjectMedia` snapshot in the per-session cache.
     func applyObjectMedia(_ snapshot: ObjectMediaSnapshot) {
         objectMediaById[snapshot.objectId] = snapshot
+    }
+
+    /// Restores or removes the cached `ObjectMedia` snapshot for `objectId` (used on rollback).
+    func restoreObjectMediaCache(for objectId: UUID, snapshot: ObjectMediaSnapshot?) {
+        if let snapshot {
+            objectMediaById[objectId] = snapshot
+        } else {
+            objectMediaById.removeValue(forKey: objectId)
+        }
     }
 
     /// Fetches `ObjectMedia` for `objectId` via the `SessionBridge` hook or directly
@@ -4320,6 +4339,140 @@ final class CommerceInventoryStore {
             return snapshot
         } catch {
             return nil
+        }
+    }
+
+    /// Updates `ObjectMedia` for `objectId` via the `SessionBridge` hook or directly
+    /// through the `ObjectMedia` HTTP/LLSD capability. Validates `LLMediaEntry` protocol
+    /// limits before sending and leaves `objectMediaById` untouched on failure.
+    @discardableResult
+    func updateObjectMedia(
+        objectId: UUID,
+        localId: Int64 = 0,
+        objectName: String = "",
+        faces: [ObjectMediaFace],
+        faceCount: Int,
+        commitCache: Bool = true
+    ) async -> Result<ObjectMediaSnapshot, ObjectMediaUpdateError> {
+        guard hasActiveSession else {
+            return .failure(.noActiveSession)
+        }
+
+        var validatedFaces: [ObjectMediaFace] = []
+        validatedFaces.reserveCapacity(faces.count)
+        for face in faces {
+            switch ObjectMediaValidator.validate(face) {
+            case .success(let normalized):
+                validatedFaces.append(normalized)
+            case .failure(let validationError):
+                return .failure(.validationFailed(validationError))
+            }
+        }
+
+        let previousSnapshot = objectMediaById[objectId]
+
+        if let handler = onUpdateObjectMedia {
+            let result = await handler(objectId, localId, objectName, validatedFaces, faceCount)
+            switch result {
+            case .success(let updated):
+                if commitCache {
+                    objectMediaById[objectId] = updated
+                } else {
+                    restoreObjectMediaCache(for: objectId, snapshot: previousSnapshot)
+                }
+                return .success(updated)
+            case .failure(let error):
+                restoreObjectMediaCache(for: objectId, snapshot: previousSnapshot)
+                return .failure(error)
+            }
+        }
+
+        guard let capUrl = objectMediaCapabilityUrl,
+              !capUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return .failure(.missingCapability)
+        }
+        return await updateObjectMediaViaCapability(
+            capabilityUrl: capUrl,
+            objectId: objectId,
+            localId: localId,
+            objectName: objectName,
+            faces: validatedFaces,
+            faceCount: faceCount,
+            commitCache: commitCache
+        )
+    }
+
+    /// Posts an `ObjectMedia` `UPDATE` LLSD XML request to `capabilityUrl` using
+    /// `capabilityHttpSessionHolder` with URL validation and bounded response size.
+    @discardableResult
+    func updateObjectMediaViaCapability(
+        capabilityUrl rawCapUrl: String,
+        objectId: UUID,
+        localId: Int64 = 0,
+        objectName: String = "",
+        faces: [ObjectMediaFace],
+        faceCount: Int,
+        commitCache: Bool = true
+    ) async -> Result<ObjectMediaSnapshot, ObjectMediaUpdateError> {
+        guard let url = try? endpointSecurityPolicy.validateUrl(rawCapUrl) else {
+            return .failure(.invalidCapabilityUrl)
+        }
+
+        var validatedFaces: [ObjectMediaFace] = []
+        validatedFaces.reserveCapacity(faces.count)
+        for face in faces {
+            switch ObjectMediaValidator.validate(face) {
+            case .success(let normalized):
+                validatedFaces.append(normalized)
+            case .failure(let validationError):
+                return .failure(.validationFailed(validationError))
+            }
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = ObjectMediaLlsdCodec.encodeUpdateRequest(
+            objectId: objectId,
+            faces: validatedFaces,
+            faceCount: faceCount
+        )
+        request.setValue(ObjectMediaLlsdCodec.contentType, forHTTPHeaderField: "Content-Type")
+        request.setValue(ObjectMediaLlsdCodec.contentType, forHTTPHeaderField: "Accept")
+
+        do {
+            let (data, response) = try await capabilityHttpSessionHolder.boundedData(
+                for: request,
+                maxResponseBytes: HttpResponseCapPolicy.maxCapabilityResponseBytes
+            )
+            if let http = response as? HTTPURLResponse,
+               !(200 ..< 300).contains(http.statusCode) {
+                return .failure(.httpStatus(http.statusCode))
+            }
+
+            let detailed = ObjectMediaLlsdCodec.parseResponseDetailed(
+                data: data,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName
+            )
+            let sortedFaces = validatedFaces.sorted { $0.faceIndex < $1.faceIndex }
+            let resolvedVersion = detailed?.snapshot.version ?? objectMediaById[objectId]?.version
+            let resolvedFaces = detailed?.hasMediaDataArray == true
+                ? (detailed?.snapshot.faces ?? sortedFaces)
+                : sortedFaces
+            let updatedSnapshot = ObjectMediaSnapshot(
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName,
+                version: resolvedVersion,
+                faces: resolvedFaces
+            )
+            if commitCache {
+                objectMediaById[objectId] = updatedSnapshot
+            }
+            return .success(updatedSnapshot)
+        } catch {
+            return .failure(.networkFailure(error.localizedDescription))
         }
     }
 
