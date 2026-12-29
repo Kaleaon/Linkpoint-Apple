@@ -566,10 +566,37 @@
         var body: some View {
             Form {
                 Section {
+                    // Bevel per-field adoption
+                    // (session s2179): the
+                    // auto-replace new-list name
+                    // well takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, the
+                    // sheet carries no disabled
+                    // gate on the field), host
+                    // on the field control
+                    // inside the min-height
+                    // frame, caption label
+                    // outside the overlay, per
+                    // field not to the card.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // name binding, identifier,
+                    // error clearing and the
+                    // keyword/replacement
+                    // siblings untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.AutoReplace.listNameLabel.key,
                         text: $name,
-                        accessibilityIdentifier: "auto_replace_new_list_name_input"
+                        accessibilityIdentifier: "auto_replace_new_list_name_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .onChange(of: name) { _, _ in
                         errorMessage = nil
