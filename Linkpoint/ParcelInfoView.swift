@@ -1112,11 +1112,38 @@ struct ParcelInfoView: View {
                     bevelIsRectangular: theme.layout.cornerSmall == 0,
                     bevelCornerSmallPt: theme.layout.cornerSmall
                 )
+                // Bevel per-field adoption
+                // (c1251): the parcel
+                // description well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself; the
+                // canEditIdentity section
+                // gate stays separate),
+                // host on the field
+                // control, caption label
+                // outside the overlay, per
+                // field not to the form
+                // body. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, axis and
+                // identifier untouched.
                 AccessibleLabeledTextField(
                     "Description",
                     text: $draftDescription,
                     axis: .vertical,
-                    accessibilityIdentifier: "parcel_description_input"
+                    accessibilityIdentifier: "parcel_description_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(2 ... 5)
             } else {
