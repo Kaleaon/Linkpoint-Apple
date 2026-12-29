@@ -6023,3 +6023,50 @@ final class SkeuomorphBevelLslFindC1239Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2205: bevel
+/// per-field adoption at the
+/// LSL editor replace well,
+/// one hundred fourth
+/// per-field field and
+/// eighty-first
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled forwarded
+/// from canEditText. Pins the
+/// fractional above-floor and
+/// below-floor corner arms
+/// and the disabled state
+/// resolving a rimless sunken
+/// light plan at corner 178.
+final class SkeuomorphBevelLslReplaceS2205Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 178.75),
+            178.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 5.25),
+            8)
+    }
+
+    func testDisabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 178)
+        XCTAssertEqual(plan?.cornerRadiusPt, 178)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

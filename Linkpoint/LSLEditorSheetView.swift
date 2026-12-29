@@ -480,11 +480,38 @@ struct LSLEditorSheetView: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
+                // Bevel per-field adoption
+                // (session 2205): the LSL
+                // editor replace well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from canEditText matching
+                // .disabled(!canEditText)),
+                // host on the field
+                // control, caption label
+                // outside the overlay, per
+                // field not to the find
+                // bar. The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier, rounded-
+                // border style and
+                // disabled gate untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Ui.replace.key,
                     text: $replaceQuery,
                     prompt: L10n.Shell.Ui.lslReplacePlaceholder.key,
-                    accessibilityIdentifier: "lsl_editor_replace_input"
+                    accessibilityIdentifier: "lsl_editor_replace_input",
+                    bevelEnabled: canEditText,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 #if canImport(UIKit)
