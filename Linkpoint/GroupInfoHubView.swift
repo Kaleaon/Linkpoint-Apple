@@ -2377,7 +2377,40 @@ private struct GroupRoleEditorSheet: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_role_name_field")
 
-                AccessibleLabeledTextField(L10n.Shell.Groups.roleTitlePlaceholder.key, text: $draft.title)
+                // Bevel per-field adoption
+                // (mirror cycle 1237): the
+                // group role title well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from canEditProperties
+                // && isConnected, matching
+                // .disabled(!canEditProperties
+                // || !isConnected)), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the role-editor
+                // sheet. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // disabled gate,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.roleTitlePlaceholder.key,
+                    text: $draft.title,
+                    bevelEnabled: canEditProperties && isConnected,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
