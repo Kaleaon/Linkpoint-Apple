@@ -7005,3 +7005,51 @@ final class SkeuomorphBevelOmnifilterOwnerUuidC1247Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2218: bevel
+/// per-field adoption at the
+/// omnifilter rule-editor
+/// replacement-text well, one
+/// hundred twenty-fifth
+/// per-field field and one
+/// hundred second
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true with no
+/// disabled gate. Pins the
+/// fractional above-floor and
+/// below-floor corner arms and
+/// the enabled state resolving a
+/// rimless sunken light plan at
+/// corner 210.
+final class SkeuomorphBevelOmnifilterReplacementS2218Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 210.25),
+            210.25)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 3.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 210)
+        XCTAssertEqual(plan?.cornerRadiusPt, 210)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

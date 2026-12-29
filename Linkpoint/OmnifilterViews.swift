@@ -697,12 +697,38 @@ struct OmnifilterSettingsView: View {
             }
             switch ruleAction {
             case .chatReplace:
+                // Bevel per-field adoption
+                // (session 2218): the
+                // omnifilter rule-editor
+                // replacement-text well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the form body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label and binding
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Omnifilter.replacementTextEmptyDropsThe.key,
                     text: Binding(
                         get: { ruleDraft?.chatReplace ?? "" },
                         set: { ruleDraft?.chatReplace = $0 }
-                    )
+                    ),
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Text(L10n.Shell.Omnifilter.emptyReplacementDropsTheMessage.key)
                     .linkpointFont(.footnote)
