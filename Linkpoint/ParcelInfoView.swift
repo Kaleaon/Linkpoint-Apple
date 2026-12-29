@@ -44,6 +44,7 @@ struct ParcelInfoView: View {
     @State private var sellLandPresentation: SellLandPresentation?
     @State private var showingDeedSheet = false
     @State private var showingAbandonConfirm = false
+    @State private var parcelGridMutationMode: ParcelGridMutationMode?
     @State private var refreshingCovenant = false
     @State private var pendingReturnKind: ParcelReturnKind?
     @State private var activeSafariMediaUrl: IdentifiableMediaUrl?
@@ -98,6 +99,10 @@ struct ParcelInfoView: View {
         )
     }
 
+    private var effectiveRegionFlags: UInt64 {
+        teleportStore.currentRegionFlags ?? ParcelAdminGatingPolicy.regionFlagsAllowParcelChanges
+    }
+
     private func canPerform(_ action: ParcelAdminAction) -> Bool {
         ParcelAdminGatingPolicy.canPerform(
             action,
@@ -105,7 +110,9 @@ struct ParcelInfoView: View {
             selfId: lifecycleStore.selfId,
             groups: adminGroups,
             estateOwnerId: effectiveEstateOwnerId,
-            isGodlike: effectiveIsGodlike
+            isGodlike: effectiveIsGodlike,
+            isEstateManager: teleportStore.isCurrentRegionEstateManager,
+            regionFlags: effectiveRegionFlags
         )
     }
 
@@ -180,9 +187,18 @@ struct ParcelInfoView: View {
         capabilities.sellParcel && canPerform(.sellLand)
     }
 
+    private var canSubdivideLand: Bool {
+        capabilities.divideParcel && canPerform(.subdivideLand)
+    }
+
+    private var canJoinLand: Bool {
+        capabilities.joinParcel && canPerform(.joinLand)
+    }
+
     private var canManageAnyLive: Bool {
         canEditIdentity || canEditMedia || canEditFlags || canManageAccessLists
-            || canReturnOthers || canReturnGroup || canDeedToGroup || canAbandonLand || canSellLand
+            || canReturnOthers || canReturnGroup || canDeedToGroup || canAbandonLand
+            || canSellLand || canSubdivideLand || canJoinLand
     }
 
     private var controlState: ParcelAdminControlState {
@@ -299,6 +315,18 @@ struct ParcelInfoView: View {
                     DeedParcelSheetView(
                         parcel: parcel,
                         eligibleGroups: eligibleDeedGroups,
+                        adminGroups: adminGroups,
+                        onCompleted: { message in
+                            statusMessage = message
+                        }
+                    )
+                }
+            }
+            .sheet(item: $parcelGridMutationMode) { mode in
+                if let parcel {
+                    ParcelGridSelectorSheetView(
+                        parcel: parcel,
+                        mode: mode,
                         adminGroups: adminGroups,
                         onCompleted: { message in
                             statusMessage = message
@@ -612,7 +640,9 @@ struct ParcelInfoView: View {
             selfId: lifecycleStore.selfId,
             groups: adminGroups,
             estateOwnerId: effectiveEstateOwnerId,
-            isGodlike: effectiveIsGodlike
+            isGodlike: effectiveIsGodlike,
+            isEstateManager: teleportStore.isCurrentRegionEstateManager,
+            regionFlags: effectiveRegionFlags
         )
     }
 
@@ -1164,6 +1194,38 @@ struct ParcelInfoView: View {
                 }
                 .disabled(!canDeedToGroup)
                 .accessibilityIdentifier("parcel_deed_to_group_button")
+            }
+
+            if canPerform(.subdivideLand) {
+                Button {
+                    parcelGridMutationMode = .divide
+                } label: {
+                    Label(
+                        (canSubdivideLand ? L10n.Parcel.subdivideLand : L10n.Parcel.subdivideLandUnavailable)
+                            .localized(in: locale),
+                        systemImage: "square.split.2x2"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canSubdivideLand)
+                .accessibilityIdentifier("parcel_subdivide_land_button")
+            }
+
+            if canPerform(.joinLand) {
+                Button {
+                    parcelGridMutationMode = .join
+                } label: {
+                    Label(
+                        (canJoinLand ? L10n.Parcel.joinLand : L10n.Parcel.joinLandUnavailable)
+                            .localized(in: locale),
+                        systemImage: "rectangle.arrowtriangle.2.inward"
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.bordered)
+                .disabled(!canJoinLand)
+                .accessibilityIdentifier("parcel_join_land_button")
             }
 
             if canPerform(.abandonLand) {
@@ -3872,6 +3934,383 @@ private struct DeedParcelSheetView: View {
         switch outcome {
         case .sent:
             onCompleted(teleportStore.parcelAdminStatusMessage ?? "Requested deed to group.")
+            dismiss()
+        case .notAuthorized:
+            errorMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+        case .unsupported(let message), .failed(let message):
+            errorMessage = message
+        }
+    }
+}
+
+/// Interactive 2D 4-meter grid selector sheet for `ParcelDivide` and `ParcelJoin`
+/// backed by `MinimapParcelOverlay` property lines, drag-to-select gestures,
+/// accessible 4-meter edge steppers, and `ConfirmDestructiveUndoPolicy`.
+private struct ParcelGridSelectorSheetView: View {
+    let parcel: ParcelSnapshot
+    let mode: ParcelGridMutationMode
+    let adminGroups: [ParcelAdminGroup]
+    let onCompleted: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+
+    @State private var selection: ParcelGridSelection
+    @State private var dragStartMetres: (x: Double, y: Double)?
+    @State private var showingConfirmDialog = false
+    @State private var errorMessage: String?
+
+    init(
+        parcel: ParcelSnapshot,
+        mode: ParcelGridMutationMode,
+        adminGroups: [ParcelAdminGroup],
+        onCompleted: @escaping (String) -> Void
+    ) {
+        self.parcel = parcel
+        self.mode = mode
+        self.adminGroups = adminGroups
+        self.onCompleted = onCompleted
+        _selection = State(initialValue: ParcelGridSelection(west: 0, south: 0, east: 16, north: 16))
+    }
+
+    private var activeOverlay: MinimapParcelOverlay? {
+        guard let overlay = teleportStore.minimapSnapshot?.parcelOverlay,
+              overlay.isValid
+        else {
+            return nil
+        }
+        return overlay
+    }
+
+    private var sheetTitle: String {
+        switch mode {
+        case .divide:
+            return L10n.Parcel.subdivideLand.localized(in: locale)
+        case .join:
+            return L10n.Parcel.joinLand.localized(in: locale)
+        }
+    }
+
+    private var confirmSpec: ConfirmDestructiveSpec {
+        ConfirmDestructiveUndoPolicy.spec(
+            for: mode == .divide ? .divideParcel : .joinParcel,
+            name: parcel.displayName,
+            secondary: selection.boundsSummary
+        )
+    }
+
+    private var canConfirmSelection: Bool {
+        activeOverlay != nil && selection.isValid(for: mode)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                if let overlay = activeOverlay {
+                    parcelMapCanvas(overlay: overlay)
+                    Text(L10n.Parcel.gridSelectorDragHint.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                } else {
+                    HStack(spacing: 12) {
+                        ProgressView()
+                        Text(L10n.Parcel.gridSelectorWaitingOverlay.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .accessibilityIdentifier("parcel_grid_waiting_overlay")
+                }
+            } header: {
+                Text(L10n.Parcel.gridSelectorMapHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Section {
+                HStack {
+                    Text(L10n.Parcel.gridSelectorAreaLabel.key)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(LandCommerceCopy.areaValue(selection.areaSquareMetres, locale: locale))
+                        .linkpointFont(.body)
+                        .monospacedDigit()
+                }
+                .frame(minHeight: 44)
+                .accessibilityIdentifier("parcel_grid_area_value")
+
+                edgeStepperRow(
+                    edge: .west,
+                    labelKey: L10n.Parcel.gridSelectorWestLabel,
+                    value: selection.west
+                )
+                edgeStepperRow(
+                    edge: .south,
+                    labelKey: L10n.Parcel.gridSelectorSouthLabel,
+                    value: selection.south
+                )
+                edgeStepperRow(
+                    edge: .east,
+                    labelKey: L10n.Parcel.gridSelectorEastLabel,
+                    value: selection.east
+                )
+                edgeStepperRow(
+                    edge: .north,
+                    labelKey: L10n.Parcel.gridSelectorNorthLabel,
+                    value: selection.north
+                )
+            } header: {
+                Text(L10n.Parcel.gridSelectorBoundsHeader.key)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            if !selection.isValid(for: mode) {
+                Section {
+                    let messageKey = mode == .divide
+                        ? L10n.Parcel.gridSelectorInvalidDivide
+                        : L10n.Parcel.gridSelectorInvalidJoin
+                    Text(messageKey.key)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(
+                            theme.statusColor(
+                                .warning,
+                                colourblindPreset: colourblindPreset,
+                                highContrast: highContrast
+                            )
+                        )
+                        .accessibilityIdentifier("parcel_grid_validation_warning")
+                }
+            }
+
+            if let errorMessage {
+                Section {
+                    Text(errorMessage)
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(
+                            theme.statusColor(
+                                .error,
+                                colourblindPreset: colourblindPreset,
+                                highContrast: highContrast
+                            )
+                        )
+                        .linkpointPoliteStatus(errorMessage)
+                }
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    showingConfirmDialog = true
+                } label: {
+                    Text(sheetTitle)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canConfirmSelection)
+                .accessibilityIdentifier("parcel_grid_submit_button")
+            }
+        }
+        .linkpointFormSurface()
+        .linkpointFont(.body)
+        .onAppear {
+            if let pos = teleportStore.minimapSnapshot?.selfPosition {
+                selection = ParcelGridSelection.defaultSelection(near: (x: pos.x, y: pos.y))
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.Common.cancel.key) { dismiss() }
+                    .frame(minHeight: 44)
+            }
+        }
+        .confirmationDialog(
+            confirmSpec.title,
+            isPresented: $showingConfirmDialog,
+            titleVisibility: .visible
+        ) {
+            Button(confirmSpec.confirmLabel, role: .destructive) {
+                submitGridMutation()
+            }
+            .accessibilityIdentifier(confirmSpec.confirmAccessibilityId)
+            Button(L10n.Common.cancel.key, role: .cancel) {}
+                .accessibilityIdentifier(confirmSpec.dismissAccessibilityId)
+        } message: {
+            Text(confirmSpec.message)
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: sheetTitle,
+            showsDismissButton: false
+        )
+        .accessibilityIdentifier("parcel_grid_selector_sheet")
+    }
+
+    @ViewBuilder
+    private func parcelMapCanvas(overlay: MinimapParcelOverlay) -> some View {
+        let geometry = MinimapParcelOverlayGeometry.build(from: overlay)
+        let mapPalette = theme.mapCartographicPalette
+        let borderInk = mapPalette.overlayInk.color.opacity(0.88)
+        let gridInk = theme.scheme.outlineVariant.color.opacity(0.45)
+        let selectionStroke = theme.scheme.primary.color
+        let selectionFill = theme.scheme.primary.color.opacity(0.28)
+        let selfDotColor = theme.extra.ok.color
+        let selfPosition = teleportStore.minimapSnapshot?.selfPosition
+
+        GeometryReader { proxy in
+            let side = max(1, min(proxy.size.width, proxy.size.height))
+            let pxPerMetre = side / Double(ParcelGridSelection.regionMaxMetres)
+
+            Canvas { context, _ in
+                let step16 = 16.0
+                var gridPath = Path()
+                var coord = step16
+                while coord < Double(ParcelGridSelection.regionMaxMetres) {
+                    let offset = coord * pxPerMetre
+                    gridPath.move(to: CGPoint(x: offset, y: 0))
+                    gridPath.addLine(to: CGPoint(x: offset, y: side))
+                    gridPath.move(to: CGPoint(x: 0, y: offset))
+                    gridPath.addLine(to: CGPoint(x: side, y: offset))
+                    coord += step16
+                }
+                context.stroke(gridPath, with: .color(gridInk), lineWidth: 0.5)
+
+                var bordersPath = Path()
+                for line in geometry.propertyLines {
+                    let start = CGPoint(
+                        x: line.startX * pxPerMetre,
+                        y: (Double(ParcelGridSelection.regionMaxMetres) - line.startY) * pxPerMetre
+                    )
+                    let end = CGPoint(
+                        x: line.endX * pxPerMetre,
+                        y: (Double(ParcelGridSelection.regionMaxMetres) - line.endY) * pxPerMetre
+                    )
+                    bordersPath.move(to: start)
+                    bordersPath.addLine(to: end)
+                }
+                context.stroke(bordersPath, with: .color(borderInk), lineWidth: 1.5)
+
+                if selection.areaSquareMetres > 0 {
+                    let rect = CGRect(
+                        x: Double(selection.west) * pxPerMetre,
+                        y: Double(ParcelGridSelection.regionMaxMetres - selection.north) * pxPerMetre,
+                        width: Double(selection.widthMetres) * pxPerMetre,
+                        height: Double(selection.heightMetres) * pxPerMetre
+                    )
+                    context.fill(Path(rect), with: .color(selectionFill))
+                    context.stroke(Path(rect), with: .color(selectionStroke), lineWidth: 2.0)
+                }
+
+                if let selfPos = selfPosition {
+                    let dotCenter = CGPoint(
+                        x: selfPos.x * pxPerMetre,
+                        y: (Double(ParcelGridSelection.regionMaxMetres) - selfPos.y) * pxPerMetre
+                    )
+                    let dotRect = CGRect(x: dotCenter.x - 4, y: dotCenter.y - 4, width: 8, height: 8)
+                    context.fill(Path(ellipseIn: dotRect), with: .color(selfDotColor))
+                }
+            }
+            .frame(width: side, height: side)
+            .background(theme.scheme.surfaceContainerLow.color)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let start = dragStartMetres ?? canvasPointToMetres(value.startLocation, side: side)
+                        dragStartMetres = start
+                        let current = canvasPointToMetres(value.location, side: side)
+                        selection = ParcelGridSelection.fromDrag(
+                            startX: start.x,
+                            startY: start.y,
+                            endX: current.x,
+                            endY: current.y
+                        )
+                    }
+                    .onEnded { _ in
+                        dragStartMetres = nil
+                    }
+            )
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxHeight: 280)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L10n.Parcel.gridSelectorMapAccessibilityLabel.localized(in: locale))
+        .accessibilityValue(selection.boundsSummary)
+        .accessibilityIdentifier("parcel_grid_map_canvas")
+    }
+
+    private func canvasPointToMetres(_ point: CGPoint, side: Double) -> (x: Double, y: Double) {
+        let clampedX = min(max(Double(point.x), 0), side)
+        let clampedY = min(max(Double(point.y), 0), side)
+        let metresX = (clampedX / side) * Double(ParcelGridSelection.regionMaxMetres)
+        let metresY = (1.0 - (clampedY / side)) * Double(ParcelGridSelection.regionMaxMetres)
+        return (x: metresX, y: metresY)
+    }
+
+    @ViewBuilder
+    private func edgeStepperRow(
+        edge: ParcelGridSelection.Edge,
+        labelKey: L10nKey,
+        value: Int
+    ) -> some View {
+        let edgeName = labelKey.localized(in: locale)
+        HStack(spacing: 12) {
+            Text(labelKey.key)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("\(value) m")
+                .monospacedDigit()
+                .frame(minWidth: 52, alignment: .trailing)
+                .accessibilityIdentifier("parcel_grid_value_\(edge.rawValue)")
+            Button {
+                selection = selection.adjusted(edge: edge, deltaMetres: -ParcelGridSelection.gridStepMetres)
+            } label: {
+                Image(systemName: "minus")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("\(edgeName): \(L10n.Parcel.gridSelectorDecreaseEdge.localized(in: locale))")
+            .accessibilityIdentifier("parcel_grid_step_\(edge.rawValue)_minus")
+
+            Button {
+                selection = selection.adjusted(edge: edge, deltaMetres: ParcelGridSelection.gridStepMetres)
+            } label: {
+                Image(systemName: "plus")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("\(edgeName): \(L10n.Parcel.gridSelectorIncreaseEdge.localized(in: locale))")
+            .accessibilityIdentifier("parcel_grid_step_\(edge.rawValue)_plus")
+        }
+        .frame(minHeight: 44)
+    }
+
+    private func submitGridMutation() {
+        let outcome: ParcelAdminGatewayOutcome
+        switch mode {
+        case .divide:
+            outcome = teleportStore.divideParcel(
+                selection,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+        case .join:
+            outcome = teleportStore.joinParcel(
+                selection,
+                selfId: lifecycleStore.selfId,
+                groups: adminGroups
+            )
+        }
+        switch outcome {
+        case .sent:
+            onCompleted(teleportStore.parcelAdminStatusMessage ?? sheetTitle)
             dismiss()
         case .notAuthorized:
             errorMessage = ParcelAdminGatingPolicy.notAuthorizedMessage

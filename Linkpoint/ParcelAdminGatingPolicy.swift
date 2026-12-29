@@ -64,6 +64,7 @@ public struct ParcelGroupPowers: OptionSet, Equatable, Sendable {
     public static let landDeed = ParcelGroupPowers(rawValue: 1 << 12)
     public static let landRelease = ParcelGroupPowers(rawValue: 1 << 13)
     public static let landSetSaleInfo = ParcelGroupPowers(rawValue: 1 << 14)
+    public static let landDivideJoin = ParcelGroupPowers(rawValue: 1 << 15)
     public static let landChangeIdentity = ParcelGroupPowers(rawValue: 1 << 18)
     public static let landSetLandingPoint = ParcelGroupPowers(rawValue: 1 << 19)
     public static let landChangeMedia = ParcelGroupPowers(rawValue: 1 << 20)
@@ -155,6 +156,8 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
     case deedToGroup
     case abandonLand
     case sellLand
+    case subdivideLand
+    case joinLand
 
     /// Power bit(s) that authorize this action for a group
     /// officer; any one suffices. Terraform rides landEdit
@@ -182,6 +185,7 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
         case .buyForGroup, .deedToGroup: return .landDeed
         case .abandonLand: return .landRelease
         case .sellLand: return .landSetSaleInfo
+        case .subdivideLand, .joinLand: return .landDivideJoin
         }
     }
 
@@ -192,7 +196,8 @@ public enum ParcelAdminAction: String, CaseIterable, Sendable {
         switch self {
         case .manageAllowed, .manageBanned, .managePasses,
              .returnGroupSet, .returnNonGroup, .returnGroupOwned,
-             .buyLand, .buyForGroup, .deedToGroup, .abandonLand, .sellLand:
+             .buyLand, .buyForGroup, .deedToGroup, .abandonLand, .sellLand,
+             .subdivideLand, .joinLand:
             return false
         default:
             return true
@@ -213,6 +218,9 @@ public struct ParcelAdminControlState: Equatable, Sendable {
 }
 
 public enum ParcelAdminGatingPolicy {
+    /// Second Life `llregionflags.h`: `REGION_FLAGS_ALLOW_PARCEL_CHANGES = (1ULL << 26)`.
+    public static let regionFlagsAllowParcelChanges: UInt64 = 1 << 26
+
     // Exact Android strings_settings.xml copy.
     public static let waitingMessage =
         "Waiting for parcel data from the region\u{2026}"
@@ -298,14 +306,18 @@ public enum ParcelAdminGatingPolicy {
     /// Per-action gate the session verbs and controls use:
     /// owner/estate/godlike may do everything; a group officer
     /// needs the action's own bit (landAdmin covers land
-    /// settings only).
+    /// settings only). `subdivideLand` and `joinLand` also
+    /// require `REGION_FLAGS_ALLOW_PARCEL_CHANGES` unless the
+    /// resident is an estate owner, estate manager, or godlike.
     public static func canPerform(
         _ action: ParcelAdminAction,
         parcel: ParcelAdminParcel?,
         selfId: UUID?,
         groups: [ParcelAdminGroup],
         estateOwnerId: UUID? = nil,
-        isGodlike: Bool = false
+        isGodlike: Bool = false,
+        isEstateManager: Bool = false,
+        regionFlags: UInt64 = ParcelAdminGatingPolicy.regionFlagsAllowParcelChanges
     ) -> Bool {
         let auth = authority(
             parcel: parcel,
@@ -314,6 +326,43 @@ public enum ParcelAdminGatingPolicy {
             estateOwnerId: estateOwnerId,
             isGodlike: isGodlike
         )
+        let isDivideOrJoin = action == .subdivideLand || action == .joinLand
+        let regionAllowsParcelChanges = (regionFlags & Self.regionFlagsAllowParcelChanges) != 0
+
+        if isDivideOrJoin {
+            guard let parcel, parcel.localId >= 0,
+                  let selfId, !isZero(selfId)
+            else {
+                return false
+            }
+            if auth == .godlike || auth == .estateOwner || isEstateManager {
+                return true
+            }
+            guard regionAllowsParcelChanges else {
+                return false
+            }
+            switch auth {
+            case .owner:
+                return true
+            case .groupOfficer(let powers):
+                return !powers.isDisjoint(with: action.requiredPowers)
+            case .none:
+                guard let owner = parcel.ownerId, !isZero(owner) else { return false }
+                var candidates: [UUID] = [owner]
+                if parcel.isGroupOwned, let groupId = parcel.groupId,
+                   !isZero(groupId), groupId != owner {
+                    candidates.append(groupId)
+                }
+                var powers: ParcelGroupPowers = []
+                for group in groups where candidates.contains(group.id) {
+                    powers.formUnion(ParcelGroupPowers(rawValue: group.powers))
+                }
+                return !powers.isDisjoint(with: action.requiredPowers)
+            case .estateOwner, .godlike:
+                return true
+            }
+        }
+
         switch auth {
         case .owner, .estateOwner, .godlike:
             return true

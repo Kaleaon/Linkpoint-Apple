@@ -36,6 +36,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var deedParcel: Bool
     public var abandonParcel: Bool
     public var sellParcel: Bool
+    public var divideParcel: Bool
+    public var joinParcel: Bool
 
     // Slice 3: Moderation and Mute Lists
     public var muteListSync: Bool
@@ -117,6 +119,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         deedParcel: Bool = false,
         abandonParcel: Bool = false,
         sellParcel: Bool = false,
+        divideParcel: Bool = false,
+        joinParcel: Bool = false,
         muteListSync: Bool = false,
         // Fail-closed like every other capability: derender is
         // only live when the bridge probe explicitly reports it,
@@ -184,6 +188,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.deedParcel = deedParcel
         self.abandonParcel = abandonParcel
         self.sellParcel = sellParcel
+        self.divideParcel = divideParcel
+        self.joinParcel = joinParcel
         self.muteListSync = muteListSync
         self.localAssetDerender = localAssetDerender
         self.userReport = userReport
@@ -252,6 +258,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         deedParcel: true,
         abandonParcel: true,
         sellParcel: true,
+        divideParcel: true,
+        joinParcel: true,
         muteListSync: true,
         localAssetDerender: true,
         userReport: true,
@@ -353,14 +361,25 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     }
 
     public var supportsAnyLandTransfer: Bool {
-        buyParcel || deedParcel || abandonParcel || sellParcel
+        buyParcel || deedParcel || abandonParcel || sellParcel || divideParcel || joinParcel
     }
 
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
             || returnParcelObjectsByOwner
             || buyParcel || deedParcel || abandonParcel || sellParcel
+            || divideParcel || joinParcel
     }
+
+    public static let divideParcelSelectors: [String] = [
+        "divideParcelWest:south:east:north:",
+        "parcelDivideWest:south:east:north:",
+    ]
+
+    public static let joinParcelSelectors: [String] = [
+        "joinParcelWest:south:east:north:",
+        "parcelJoinWest:south:east:north:",
+    ]
 
     public var supportsRegionEstateAny: Bool {
         requestRegionInfo || estateOwnerMessage || landStatTopObjects || fetchEstateCovenant
@@ -531,6 +550,8 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:obscureMusic:obscureMedia:",
                 "updateParcelPropertiesLocalId:name:description:musicUrl:mediaUrl:flags:salePrice:authBuyerId:",
             ]),
+            divideParcel: hasAny(Self.divideParcelSelectors),
+            joinParcel: hasAny(Self.joinParcelSelectors),
             muteListSync: hasAny([
                 "requestMuteList",
                 "addMuteEntryId:name:type:",

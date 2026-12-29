@@ -209,4 +209,149 @@ final class ParcelAdminGatingPolicyTests: XCTestCase {
         XCTAssertFalse(P.canPerform(.deedToGroup, parcel: groupParcel, selfId: selfId, groups: adminOfficer))
         XCTAssertFalse(P.canPerform(.abandonLand, parcel: groupParcel, selfId: selfId, groups: adminOfficer))
     }
+
+    func testDivideAndJoinGatingAndRegionFlags() {
+        XCTAssertEqual(ParcelGroupPowers.landDivideJoin.rawValue, 1 << 15)
+        XCTAssertEqual(P.regionFlagsAllowParcelChanges, 1 << 26)
+        XCTAssertEqual(ParcelAdminAction.subdivideLand.requiredPowers, .landDivideJoin)
+        XCTAssertEqual(ParcelAdminAction.joinLand.requiredPowers, .landDivideJoin)
+        XCTAssertFalse(ParcelAdminAction.subdivideLand.isLandSetting)
+        XCTAssertFalse(ParcelAdminAction.joinLand.isLandSetting)
+
+        let ownedParcel = parcel(30, owner: selfId)
+        let otherParcel = parcel(31, owner: otherId)
+        let groupParcel = parcel(32, owner: groupId, group: groupId, groupOwned: true)
+        let divideOfficer = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landDivideJoin.rawValue)]
+        let adminOfficer = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landAdmin.rawValue)]
+        let combinedOfficer = [ParcelAdminGroup(
+            id: groupId,
+            powers: ParcelGroupPowers.landChangeIdentity.rawValue | ParcelGroupPowers.landDivideJoin.rawValue
+        )]
+
+        for action: ParcelAdminAction in [.subdivideLand, .joinLand] {
+            // Direct owner allowed when region allows parcel changes, blocked when bit 26 is cleared.
+            XCTAssertTrue(P.canPerform(
+                action,
+                parcel: ownedParcel,
+                selfId: selfId,
+                groups: [],
+                regionFlags: P.regionFlagsAllowParcelChanges
+            ))
+            XCTAssertFalse(P.canPerform(
+                action,
+                parcel: ownedParcel,
+                selfId: selfId,
+                groups: [],
+                regionFlags: 0
+            ))
+
+            // Estate owner, estate manager, and godlike override missing REGION_FLAGS_ALLOW_PARCEL_CHANGES.
+            XCTAssertTrue(P.canPerform(
+                action,
+                parcel: otherParcel,
+                selfId: selfId,
+                groups: [],
+                estateOwnerId: selfId,
+                regionFlags: 0
+            ))
+            XCTAssertTrue(P.canPerform(
+                action,
+                parcel: otherParcel,
+                selfId: selfId,
+                groups: [],
+                isEstateManager: true,
+                regionFlags: 0
+            ))
+            XCTAssertTrue(P.canPerform(
+                action,
+                parcel: otherParcel,
+                selfId: selfId,
+                groups: [],
+                isGodlike: true,
+                regionFlags: 0
+            ))
+
+            // Group officers need bit 15 (landDivideJoin) + region flag; landAdmin alone never suffices.
+            XCTAssertTrue(P.canPerform(
+                action,
+                parcel: groupParcel,
+                selfId: selfId,
+                groups: divideOfficer,
+                regionFlags: P.regionFlagsAllowParcelChanges
+            ))
+            XCTAssertTrue(P.canPerform(
+                action,
+                parcel: groupParcel,
+                selfId: selfId,
+                groups: combinedOfficer,
+                regionFlags: P.regionFlagsAllowParcelChanges
+            ))
+            XCTAssertFalse(P.canPerform(
+                action,
+                parcel: groupParcel,
+                selfId: selfId,
+                groups: divideOfficer,
+                regionFlags: 0
+            ))
+            XCTAssertFalse(P.canPerform(
+                action,
+                parcel: groupParcel,
+                selfId: selfId,
+                groups: adminOfficer,
+                regionFlags: P.regionFlagsAllowParcelChanges
+            ))
+
+            // Visitors and nil/zero selfId are always rejected.
+            XCTAssertFalse(P.canPerform(
+                action,
+                parcel: otherParcel,
+                selfId: selfId,
+                groups: [],
+                regionFlags: P.regionFlagsAllowParcelChanges
+            ))
+            XCTAssertFalse(P.canPerform(
+                action,
+                parcel: ownedParcel,
+                selfId: nil,
+                groups: [],
+                isEstateManager: true,
+                regionFlags: P.regionFlagsAllowParcelChanges
+            ))
+        }
+    }
+
+    func testParcelGridSelectionSnappingAreaAndValidation() {
+        // 512 m² corner split: 16m x 32m.
+        let split = ParcelGridSelection(west: 0, south: 0, east: 16, north: 32)
+        XCTAssertEqual(split.areaSquareMetres, 512)
+        XCTAssertEqual(split.unitCount, 32)
+        XCTAssertTrue(split.isValid(for: .divide))
+        XCTAssertTrue(split.isValid(for: .join))
+
+        // Single 4x4m unit (16 m²) is valid for subdivide, rejected for join (requires > 1 unit).
+        let singleUnit = ParcelGridSelection(west: 8, south: 8, east: 12, north: 12)
+        XCTAssertEqual(singleUnit.areaSquareMetres, 16)
+        XCTAssertEqual(singleUnit.unitCount, 1)
+        XCTAssertTrue(singleUnit.isValid(for: .divide))
+        XCTAssertFalse(singleUnit.isValid(for: .join))
+
+        // Zero-area, inverted, unaligned, and out-of-bounds rectangles are rejected.
+        XCTAssertFalse(ParcelGridSelection(west: 16, south: 16, east: 16, north: 32).isValid(for: .divide))
+        XCTAssertFalse(ParcelGridSelection(west: 32, south: 0, east: 16, north: 16).isValid(for: .divide))
+        XCTAssertFalse(ParcelGridSelection(west: 2, south: 0, east: 16, north: 16).isValid(for: .divide))
+        XCTAssertFalse(ParcelGridSelection(west: -4, south: 0, east: 16, north: 16).isValid(for: .divide))
+        XCTAssertFalse(ParcelGridSelection(west: 0, south: 0, east: 260, north: 16).isValid(for: .divide))
+
+        // Drag snapping normalizes reverse drags and clamps to 0...256 on 4m boundaries.
+        let dragged = ParcelGridSelection.fromDrag(startX: 19.2, startY: 31.8, endX: 5.1, endY: 13.3)
+        XCTAssertEqual(dragged, ParcelGridSelection(west: 4, south: 12, east: 20, north: 32))
+        XCTAssertEqual(dragged.areaSquareMetres, 320)
+
+        // Steppers move edges by 4m increments and enforce non-empty bounds.
+        let stepped = singleUnit.adjusted(edge: .east, deltaMetres: 4)
+        XCTAssertEqual(stepped, ParcelGridSelection(west: 8, south: 8, east: 16, north: 12))
+        XCTAssertTrue(stepped.isValid(for: .join))
+        let clampedWest = singleUnit.adjusted(edge: .west, deltaMetres: 4)
+        XCTAssertEqual(clampedWest.west, 8)
+    }
 }

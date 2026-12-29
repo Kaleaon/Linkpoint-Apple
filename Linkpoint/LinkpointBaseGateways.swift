@@ -653,6 +653,10 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "deedParcelToGroupLocalId:groupId:contributeWithDeed:"
     static let abandonParcelSelector =
         "abandonParcelLocalId:"
+    static let divideParcelSelector =
+        "divideParcelWest:south:east:north:"
+    static let joinParcelSelector =
+        "joinParcelWest:south:east:north:"
 
     /// Second Life UDP message numbers for Object Owners & targeted return.
     static let parcelObjectOwnersRequestLow: Int = 56
@@ -737,6 +741,15 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         @escaping @convention(block) (AnyObject?, Error?) -> Void
     ) -> Void
 
+    private typealias ParcelBoundsMutationIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Float,
+        Float,
+        Float,
+        Float
+    ) -> ObjCBool
+
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -755,7 +768,13 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             || session.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
-            || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector)) {
+            || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector))
+            || LinkpointBaseCapabilities.divideParcelSelectors.contains(where: {
+                session.responds(to: NSSelectorFromString($0))
+            })
+            || LinkpointBaseCapabilities.joinParcelSelectors.contains(where: {
+                session.responds(to: NSSelectorFromString($0))
+            }) {
             return .available
         }
         return .pendingBase
@@ -1257,6 +1276,80 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             localId: Int32(truncatingIfNeeded: request.parcelLocalId)
         )
         return sent ? .sent : .failed("Failed to send parcel abandon request to simulator.")
+    }
+
+    func divideParcel(
+        _ request: ParcelDivideRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.subdivideLand) else {
+            return .notAuthorized
+        }
+        guard request.selection.isValid(for: .divide) else {
+            return .failed("Invalid 4-meter selection bounds for parcel subdivide.")
+        }
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        return invokeParcelBoundsMutation(
+            on: session as NSObject,
+            selectors: LinkpointBaseCapabilities.divideParcelSelectors,
+            selection: request.selection,
+            unsupportedMessage: "Parcel subdivide verbs are not yet exported by this linkpoint-base build.",
+            failureMessage: "Failed to send parcel subdivide request to simulator."
+        )
+    }
+
+    func joinParcel(
+        _ request: ParcelJoinRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.joinLand) else {
+            return .notAuthorized
+        }
+        guard request.selection.isValid(for: .join) else {
+            return .failed("Invalid 4-meter selection bounds for parcel join.")
+        }
+        guard hasSession, let session = sessionProvider() else {
+            return .failed("Not connected to grid")
+        }
+        return invokeParcelBoundsMutation(
+            on: session as NSObject,
+            selectors: LinkpointBaseCapabilities.joinParcelSelectors,
+            selection: request.selection,
+            unsupportedMessage: "Parcel join verbs are not yet exported by this linkpoint-base build.",
+            failureMessage: "Failed to send parcel join request to simulator."
+        )
+    }
+
+    private func invokeParcelBoundsMutation(
+        on obj: NSObject,
+        selectors: [String],
+        selection: ParcelGridSelection,
+        unsupportedMessage: String,
+        failureMessage: String
+    ) -> ParcelAdminGatewayOutcome {
+        for selectorName in selectors {
+            let selector = NSSelectorFromString(selectorName)
+            guard obj.responds(to: selector),
+                  let imp = obj.method(for: selector)
+            else {
+                continue
+            }
+            let function = unsafeBitCast(imp, to: ParcelBoundsMutationIMP.self)
+            let sent = function(
+                obj,
+                selector,
+                selection.westFloat,
+                selection.southFloat,
+                selection.eastFloat,
+                selection.northFloat
+            ).boolValue
+            return sent ? .sent : .failed(failureMessage)
+        }
+        return .unsupported(unsupportedMessage)
     }
 
     private static func mapCovenantInfo(_ info: EstateCovenantInfo) -> ParcelCovenantReply {
