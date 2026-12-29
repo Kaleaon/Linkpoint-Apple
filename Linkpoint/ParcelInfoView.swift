@@ -2223,6 +2223,7 @@ private struct ParcelAccessListSheetView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var selectedTab: AccessTab = .allowed
     @State private var newResidentUuid = ""
@@ -2263,7 +2264,38 @@ private struct ParcelAccessListSheetView: View {
 
             if canEditCurrentTab {
                 Section {
-                    AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
+                    // Bevel per-field adoption
+                    // (s2223): the parcel access
+                    // list resident UUID well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditCurrentTab section
+                    // gate and the add-button
+                    // UUID-validity gate stay
+                    // separate), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label and binding
+                    // untouched.
+                    AccessibleLabeledTextField(
+                        "Resident UUID",
+                        text: $newResidentUuid,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
