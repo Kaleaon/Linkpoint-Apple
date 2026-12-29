@@ -195,12 +195,13 @@ enum InventoryGiveConsolidationPolicy {
     }
 
     /// Render the localized copied-UUID notice from a template
-    /// carrying exactly one placeholder (%1$s from Android string
-    /// resources, or %@ in iOS .strings). A template without a
-    /// placeholder is a localization defect: return nil rather
-    /// than falling back to hardcoded English.
+    /// carrying exactly one placeholder (`%1$s` from Android string
+    /// resources, `%@` in iOS `.strings`, or `{label}` in
+    /// `Localizable.xcstrings`). A template without a placeholder is
+    /// a localization defect: return nil rather than falling back to
+    /// hardcoded English.
     static func copiedUuidNotice(template: String, label: String) -> String? {
-        for placeholder in ["%1$s", "%@"] {
+        for placeholder in ["%1$s", "%@", "{label}"] {
             let parts = template.components(separatedBy: placeholder)
             if parts.count == 2 {
                 return parts[0] + label + parts[1]

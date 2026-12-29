@@ -480,6 +480,11 @@ struct InventoryItemPropertiesUpdate: Equatable {
 }
 
 enum InventoryPropertiesPolicy {
+    /// Second Life / Firestorm `II_FLAGS_OBJECT_SLAM_PERM` (0x0000_0100):
+    /// set on inventory objects (`assetType == 6`) whenever permissions are
+    /// edited so the simulator slams the updated masks onto the rezzed object.
+    static let objectSlamPermFlag: Int = 0x0000_0100
+
     /// Clamp requested CMT bits to effectiveAllowedMask, preserving
     /// non-CMT bits of the current mask (Android ViewerSession
     /// sanitisation verbatim); invalid sale fields reject (nil).
@@ -487,6 +492,10 @@ enum InventoryPropertiesPolicy {
                           update: InventoryItemPropertiesUpdate) -> InventoryItemPropertiesUpdate? {
         if let saleType = update.saleType, !(0 ... 3).contains(saleType) { return nil }
         if let salePrice = update.salePrice, salePrice < 0 { return nil }
+        if let name = update.name,
+           name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nil
+        }
         let allowed = item.effectiveAllowedMask()
         func clamp(_ requested: UInt32?, current: UInt32) -> UInt32? {
             requested.map {
@@ -501,6 +510,104 @@ enum InventoryPropertiesPolicy {
             everyoneMask: clamp(update.everyoneMask, current: item.everyoneMask),
             saleType: update.saleType, salePrice: update.salePrice,
             groupId: update.groupId, groupOwned: update.groupOwned
+        )
+    }
+
+    /// True when the item itself can be edited in the active session
+    /// (connected, owner has modify permission, and item is not a link).
+    static func isEditable(hasActiveSession: Bool, item: InventoryItemInfo) -> Bool {
+        hasActiveSession && item.canOwnerModify && !item.isLink
+    }
+
+    /// True when permissions and sale fields can be persisted (requires AISv3).
+    static func canEditPermissionsAndSale(
+        hasActiveSession: Bool,
+        hasAisV3: Bool,
+        item: InventoryItemInfo
+    ) -> Bool {
+        isEditable(hasActiveSession: hasActiveSession, item: item) && hasAisV3
+    }
+
+    /// True when name and description can be persisted (via AISv3 or base fallback).
+    static func canEditNameAndDescription(
+        hasActiveSession: Bool,
+        hasAisV3: Bool,
+        hasBaseUpdateFallback: Bool,
+        item: InventoryItemInfo
+    ) -> Bool {
+        isEditable(hasActiveSession: hasActiveSession, item: item)
+            && (hasAisV3 || hasBaseUpdateFallback)
+    }
+
+    /// True when the update modifies any permission field relative to `item`.
+    private static func hasPermissionChanges(
+        in update: InventoryItemPropertiesUpdate,
+        relativeTo item: InventoryItemInfo
+    ) -> Bool {
+        if let nextOwner = update.nextOwnerMask, nextOwner != item.nextOwnerMask { return true }
+        if let group = update.groupMask, group != item.groupMask { return true }
+        if let everyone = update.everyoneMask, everyone != item.everyoneMask { return true }
+        if let groupId = update.groupId, groupId != item.groupId { return true }
+        if let groupOwned = update.groupOwned, groupOwned != item.groupOwned { return true }
+        return false
+    }
+
+    /// True when the update modifies any permission or sale field relative to `item`.
+    static func hasPermissionOrSaleChanges(
+        in update: InventoryItemPropertiesUpdate,
+        relativeTo item: InventoryItemInfo
+    ) -> Bool {
+        if hasPermissionChanges(in: update, relativeTo: item) { return true }
+        if let saleType = update.saleType, saleType != item.saleType { return true }
+        if let salePrice = update.salePrice, salePrice != item.salePrice { return true }
+        return false
+    }
+
+    /// Returns the updated `flags` integer with `II_FLAGS_OBJECT_SLAM_PERM`
+    /// ORed in when `item` is an object (`assetType == 6`) and any permission
+    /// field changes; returns `nil` when flags do not need to change.
+    static func effectiveFlags(
+        for item: InventoryItemInfo,
+        update: InventoryItemPropertiesUpdate
+    ) -> Int? {
+        guard item.assetType == InventoryActionLogic.assetObject,
+              hasPermissionChanges(in: update, relativeTo: item)
+        else {
+            return nil
+        }
+        return item.flags | objectSlamPermFlag
+    }
+
+    /// Returns a copy of `item` with the sanitized update and optional flags applied.
+    static func applying(
+        _ update: InventoryItemPropertiesUpdate,
+        flags: Int? = nil,
+        to item: InventoryItemInfo
+    ) -> InventoryItemInfo {
+        InventoryItemInfo(
+            id: item.id,
+            parentId: item.parentId,
+            name: update.name ?? item.name,
+            assetType: item.assetType,
+            description: update.description ?? item.description,
+            assetId: item.assetId,
+            invType: item.invType,
+            flags: flags ?? item.flags,
+            creatorId: item.creatorId,
+            ownerId: item.ownerId,
+            lastOwnerId: item.lastOwnerId,
+            groupId: update.groupId ?? item.groupId,
+            groupOwned: update.groupOwned ?? item.groupOwned,
+            baseMask: item.baseMask,
+            ownerMask: item.ownerMask,
+            groupMask: update.groupMask ?? item.groupMask,
+            everyoneMask: update.everyoneMask ?? item.everyoneMask,
+            nextOwnerMask: update.nextOwnerMask ?? item.nextOwnerMask,
+            saleType: update.saleType ?? item.saleType,
+            salePrice: update.salePrice ?? item.salePrice,
+            creationDate: item.creationDate,
+            crc32: 0,
+            thumbnailId: item.thumbnailId
         )
     }
 }
