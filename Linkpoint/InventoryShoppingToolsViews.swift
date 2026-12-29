@@ -835,10 +835,37 @@ struct NotecardEditorView: View {
                 .accessibilityIdentifier("notecard_editor_draft_restored_banner")
             }
             if mode.isCreate {
+                // Bevel per-field adoption
+                // (session 2204): the
+                // notecard title well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from !saving, matching
+                // the disabled gate
+                // below), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the notecard editor.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // identifier and disabled
+                // gate untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Inventory.notecardTitle.key,
                     text: $title,
-                    accessibilityIdentifier: "notecard_editor_title_input"
+                    accessibilityIdentifier: "notecard_editor_title_input",
+                    bevelEnabled: !saving,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .disabled(saving)
