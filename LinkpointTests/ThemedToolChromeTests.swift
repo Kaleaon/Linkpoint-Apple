@@ -2992,3 +2992,43 @@ final class SkeuomorphBevelClassifiedEditorNameC1215Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2166: bevel per-field
+/// adoption at the classified
+/// editor description well via
+/// the AccessibleLabeledTextField
+/// opt-in -- fractional corner
+/// arms, plus the enabled state
+/// resolving a rimless sunken
+/// light plan.
+final class SkeuomorphBevelClassifiedEditorDescriptionS2166Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 51.5),
+            51.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 4.75),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 50)
+        XCTAssertEqual(plan?.cornerRadiusPt, 50)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
