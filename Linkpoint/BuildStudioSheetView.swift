@@ -1992,10 +1992,35 @@ struct BuildStudioSheetView: View {
 
             if isExpanded || pbrSlotErrors[slot] != nil {
                 HStack(alignment: .bottom, spacing: 8) {
+                    // Bevel per-field adoption
+                    // (session s2174): the PBR
+                    // texture slot manual UUID
+                    // well takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled forwarded
+                    // from the pbrControlsEnabled
+                    // section gate), host on
+                    // the field control inside
+                    // the min-height frame,
+                    // caption label outside the
+                    // overlay, per field not to
+                    // the form. The s2063 gate
+                    // keeps non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // draft binding, Set apply,
+                    // errors and siblings
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Typed.BuildStudio.textureUuid.formatted(in: locale, ["slot": slot.label]),
                         text: draftBinding,
-                        accessibilityIdentifier: "\(slot.accessibilityIdentifier)_uuid"
+                        accessibilityIdentifier: "\(slot.accessibilityIdentifier)_uuid",
+                        bevelEnabled: pbrControlsEnabled,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled(true)
