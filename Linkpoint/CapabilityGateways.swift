@@ -1769,19 +1769,25 @@ public struct ParcelAdminAuthorityContext: Equatable, Sendable {
     public let groups: [ParcelAdminGroup]
     public let estateOwnerId: UUID?
     public let isGodlike: Bool
+    public let isEstateManager: Bool
+    public let regionFlags: UInt64
 
     public init(
         parcel: ParcelAdminParcel?,
         selfId: UUID?,
         groups: [ParcelAdminGroup],
         estateOwnerId: UUID? = nil,
-        isGodlike: Bool = false
+        isGodlike: Bool = false,
+        isEstateManager: Bool = false,
+        regionFlags: UInt64 = ParcelAdminGatingPolicy.regionFlagsAllowParcelChanges
     ) {
         self.parcel = parcel
         self.selfId = selfId
         self.groups = groups
         self.estateOwnerId = estateOwnerId
         self.isGodlike = isGodlike
+        self.isEstateManager = isEstateManager
+        self.regionFlags = regionFlags
     }
 
     public func canPerform(_ action: ParcelAdminAction) -> Bool {
@@ -1791,7 +1797,9 @@ public struct ParcelAdminAuthorityContext: Equatable, Sendable {
             selfId: selfId,
             groups: groups,
             estateOwnerId: estateOwnerId,
-            isGodlike: isGodlike
+            isGodlike: isGodlike,
+            isEstateManager: isEstateManager,
+            regionFlags: regionFlags
         )
     }
 }
@@ -2079,6 +2087,205 @@ struct ParcelAbandonRequest: Equatable, Sendable {
     let parcelLocalId: Int
 }
 
+/// Mode for 2D 4-meter grid parcel boundary mutations (`ParcelDivide` / `ParcelJoin`).
+public enum ParcelGridMutationMode: String, Identifiable, Equatable, Sendable {
+    case divide
+    case join
+
+    public var id: String { rawValue }
+
+    public var requiredAction: ParcelAdminAction {
+        switch self {
+        case .divide: return .subdivideLand
+        case .join: return .joinLand
+        }
+    }
+}
+
+/// 4-meter-aligned region selection rectangle (`0...256` metres) for
+/// `ParcelDivide` and `ParcelJoin` simulator messages.
+public struct ParcelGridSelection: Equatable, Sendable {
+    public enum Edge: String, CaseIterable, Sendable {
+        case west
+        case south
+        case east
+        case north
+    }
+
+    public static let gridStepMetres = 4
+    public static let regionMinMetres = 0
+    public static let regionMaxMetres = 256
+    public static let minimumDivideAreaSquareMetres = 16
+    public static let minimumJoinAreaSquareMetres = 32
+
+    public var west: Int
+    public var south: Int
+    public var east: Int
+    public var north: Int
+
+    public init(west: Int, south: Int, east: Int, north: Int) {
+        self.west = west
+        self.south = south
+        self.east = east
+        self.north = north
+    }
+
+    public var westFloat: Float { Float(west) }
+    public var southFloat: Float { Float(south) }
+    public var eastFloat: Float { Float(east) }
+    public var northFloat: Float { Float(north) }
+
+    public var widthMetres: Int { max(0, east - west) }
+    public var heightMetres: Int { max(0, north - south) }
+
+    /// Area in square metres: `(east - west) * (north - south)` when ordered, else `0`.
+    public var areaSquareMetres: Int {
+        guard east > west, north > south else { return 0 }
+        return (east - west) * (north - south)
+    }
+
+    /// Number of 4m x 4m (16 m²) land units covered by the selection.
+    public var unitCount: Int {
+        areaSquareMetres / Self.minimumDivideAreaSquareMetres
+    }
+
+    public var isAlignedToGrid: Bool {
+        west % Self.gridStepMetres == 0
+            && south % Self.gridStepMetres == 0
+            && east % Self.gridStepMetres == 0
+            && north % Self.gridStepMetres == 0
+    }
+
+    public var isWithinRegionBounds: Bool {
+        west >= Self.regionMinMetres
+            && south >= Self.regionMinMetres
+            && east <= Self.regionMaxMetres
+            && north <= Self.regionMaxMetres
+    }
+
+    public var isValidBounds: Bool {
+        isAlignedToGrid
+            && isWithinRegionBounds
+            && west < east
+            && south < north
+            && areaSquareMetres >= Self.minimumDivideAreaSquareMetres
+    }
+
+    public func isValid(for mode: ParcelGridMutationMode) -> Bool {
+        guard isValidBounds else { return false }
+        switch mode {
+        case .divide:
+            return areaSquareMetres >= Self.minimumDivideAreaSquareMetres
+        case .join:
+            return areaSquareMetres >= Self.minimumJoinAreaSquareMetres
+        }
+    }
+
+    public var boundsSummary: String {
+        "\(areaSquareMetres) m\u{00B2} (W \(west)m, S \(south)m, E \(east)m, N \(north)m)"
+    }
+
+    public static func snapDown(_ metres: Double) -> Int {
+        guard metres.isFinite else { return regionMinMetres }
+        let clamped = min(max(metres, Double(regionMinMetres)), Double(regionMaxMetres))
+        return Int(floor(clamped / Double(gridStepMetres))) * gridStepMetres
+    }
+
+    public static func snapUp(_ metres: Double) -> Int {
+        guard metres.isFinite else { return gridStepMetres }
+        let clamped = min(max(metres, Double(regionMinMetres)), Double(regionMaxMetres))
+        return Int(ceil(clamped / Double(gridStepMetres))) * gridStepMetres
+    }
+
+    /// Builds a normalized 4-meter-snapped rectangle from a 2D drag gesture
+    /// in region-local metres (`0...256`).
+    public static func fromDrag(
+        startX: Double,
+        startY: Double,
+        endX: Double,
+        endY: Double
+    ) -> ParcelGridSelection {
+        let minX = min(startX, endX)
+        let maxX = max(startX, endX)
+        let minY = min(startY, endY)
+        let maxY = max(startY, endY)
+
+        var w = min(snapDown(minX), regionMaxMetres - gridStepMetres)
+        var e = max(snapUp(maxX), w + gridStepMetres)
+        if e > regionMaxMetres {
+            e = regionMaxMetres
+            w = max(regionMinMetres, min(w, e - gridStepMetres))
+        }
+
+        var s = min(snapDown(minY), regionMaxMetres - gridStepMetres)
+        var n = max(snapUp(maxY), s + gridStepMetres)
+        if n > regionMaxMetres {
+            n = regionMaxMetres
+            s = max(regionMinMetres, min(s, n - gridStepMetres))
+        }
+
+        return ParcelGridSelection(west: w, south: s, east: e, north: n)
+    }
+
+    /// Returns a sensible initial 8m x 8m (64 m²) snapped selection near `selfPosition`
+    /// (valid for both Subdivide and Join).
+    public static func defaultSelection(near selfPosition: (x: Double, y: Double)?) -> ParcelGridSelection {
+        guard let pos = selfPosition else {
+            return ParcelGridSelection(west: 0, south: 0, east: 16, north: 16)
+        }
+        let centerX = snapDown(pos.x)
+        let centerY = snapDown(pos.y)
+        let w = max(regionMinMetres, min(centerX - gridStepMetres, regionMaxMetres - 8))
+        let s = max(regionMinMetres, min(centerY - gridStepMetres, regionMaxMetres - 8))
+        return ParcelGridSelection(west: w, south: s, east: w + 8, north: s + 8)
+    }
+
+    /// Adjusts a single boundary edge by a 4-meter step while keeping the
+    /// rectangle within `0...256` and at least 4m wide/tall.
+    public func adjusted(edge: Edge, deltaMetres: Int) -> ParcelGridSelection {
+        let snappedDelta = (deltaMetres / Self.gridStepMetres) * Self.gridStepMetres
+        guard snappedDelta != 0 else { return self }
+        var next = self
+        switch edge {
+        case .west:
+            next.west = max(Self.regionMinMetres, min(west + snappedDelta, east - Self.gridStepMetres))
+        case .east:
+            next.east = min(Self.regionMaxMetres, max(east + snappedDelta, west + Self.gridStepMetres))
+        case .south:
+            next.south = max(Self.regionMinMetres, min(south + snappedDelta, north - Self.gridStepMetres))
+        case .north:
+            next.north = min(Self.regionMaxMetres, max(north + snappedDelta, south + Self.gridStepMetres))
+        }
+        return next
+    }
+}
+
+/// Request payload for `ParcelDivide` (4-meter-aligned region bounds).
+struct ParcelDivideRequest: Equatable, Sendable {
+    static let requiredGroupPower: ParcelGroupPowers = ParcelGroupPowers.landDivideJoin
+
+    let parcelLocalId: Int
+    let selection: ParcelGridSelection
+
+    var west: Float { selection.westFloat }
+    var south: Float { selection.southFloat }
+    var east: Float { selection.eastFloat }
+    var north: Float { selection.northFloat }
+}
+
+/// Request payload for `ParcelJoin` (4-meter-aligned region bounds).
+struct ParcelJoinRequest: Equatable, Sendable {
+    static let requiredGroupPower: ParcelGroupPowers = ParcelGroupPowers.landDivideJoin
+
+    let parcelLocalId: Int
+    let selection: ParcelGridSelection
+
+    var west: Float { selection.westFloat }
+    var south: Float { selection.southFloat }
+    var east: Float { selection.eastFloat }
+    var north: Float { selection.northFloat }
+}
+
 /// Outcome returned by `ParcelAdminGateway` mutations.
 enum ParcelAdminGatewayOutcome: Equatable, Sendable {
     case sent
@@ -2141,6 +2348,18 @@ protocol ParcelAdminGateway {
 
     func abandonParcel(
         _ request: ParcelAbandonRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func divideParcel(
+        _ request: ParcelDivideRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
+    func joinParcel(
+        _ request: ParcelJoinRequest,
         authority: ParcelAdminAuthorityContext,
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
@@ -2224,6 +2443,40 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
+    }
+
+    func divideParcel(
+        _ request: ParcelDivideRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.subdivideLand) else {
+            return .notAuthorized
+        }
+        guard request.selection.isValid(for: .divide) else {
+            return .failed("Invalid 4-meter selection bounds for parcel subdivide.")
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel subdivide verbs are pending linkpoint-base support.")
+    }
+
+    func joinParcel(
+        _ request: ParcelJoinRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.joinLand) else {
+            return .notAuthorized
+        }
+        guard request.selection.isValid(for: .join) else {
+            return .failed("Invalid 4-meter selection bounds for parcel join.")
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel join verbs are pending linkpoint-base support.")
     }
 }
 
@@ -2446,6 +2699,40 @@ struct PendingBaseParcelAdminGateway: ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel abandonment verbs are pending linkpoint-base support.")
+    }
+
+    func divideParcel(
+        _ request: ParcelDivideRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.subdivideLand) else {
+            return .notAuthorized
+        }
+        guard request.selection.isValid(for: .divide) else {
+            return .failed("Invalid 4-meter selection bounds for parcel subdivide.")
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel subdivide verbs are pending linkpoint-base support.")
+    }
+
+    func joinParcel(
+        _ request: ParcelJoinRequest,
+        authority: ParcelAdminAuthorityContext,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard authority.canPerform(.joinLand) else {
+            return .notAuthorized
+        }
+        guard request.selection.isValid(for: .join) else {
+            return .failed("Invalid 4-meter selection bounds for parcel join.")
+        }
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel join verbs are pending linkpoint-base support.")
     }
 }
 
