@@ -165,6 +165,32 @@ struct CustomThemeStudioView: View {
                 .accessibilityIdentifier("custom_theme_name_counter")
             }
 
+            // Bevel per-field adoption
+            // (mirror cycle 1228): the
+            // custom theme name well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, the
+            // field carries no disabled
+            // gate), host on the field
+            // control inside the
+            // min-height frame, caption
+            // label outside the
+            // overlay, per field not to
+            // the section. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, theme-name binding,
+            // prompt, accessibility
+            // label/hint/identifier,
+            // minHeight and the padded
+            // background/clip/overlay
+            // modifiers untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Appearance.themeNameLabel.key,
                 text: themeNameBinding,
@@ -175,7 +201,10 @@ struct CustomThemeStudioView: View {
                     ["max": "\(CustomThemeCodec.maxThemeNameLength)"]
                 ),
                 accessibilityIdentifier: "custom_theme_name_field",
-                minHeight: Self.minTouchTarget
+                minHeight: Self.minTouchTarget,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
