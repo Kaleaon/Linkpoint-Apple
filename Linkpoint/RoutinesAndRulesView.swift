@@ -1277,11 +1277,38 @@ struct RuleEditorSheet: View {
                 }
 
                 if triggerType.requiresLocationMatch {
+                    // Bevel per-field
+                    // adoption (c1257): the
+                    // rule editor match well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken,
+                    // rimless, bevelEnabled
+                    // true, no disabled gate
+                    // on the field itself;
+                    // canSave stays the host
+                    // gate), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not
+                    // to the form body. The
+                    // s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         triggerType == .regionEnter
                             ? L10n.Shell.Automation.regionMatchPlaceholder.key
                             : L10n.Shell.Automation.parcelMatchPlaceholder.key,
-                        text: $matchValue
+                        text: $matchValue,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .linkpointFont(.body)
                     .accessibilityIdentifier("rule_editor_match_field")
