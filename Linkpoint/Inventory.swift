@@ -752,6 +752,47 @@ struct InventorySnapshot: Equatable, Sendable {
         return (next, true)
     }
 
+    /// Applies a confirmed `InventoryItemPropertiesUpdate` (and optional flags)
+    /// to a single item in-place without rebuilding folder indexes.
+    func applyingItemPropertiesUpdate(
+        itemId: UUID,
+        update: InventoryItemPropertiesUpdate,
+        flags: Int? = nil
+    ) -> (snapshot: InventorySnapshot, changed: Bool) {
+        guard let existing = itemById[itemId] else {
+            return (self, false)
+        }
+        let updated = InventoryPropertiesPolicy.applying(update, flags: flags, to: existing)
+        guard updated != existing else {
+            return (self, false)
+        }
+        var nextItems = items
+        var nextItemById = itemById
+        if var list = nextItems[existing.parentId],
+           let idx = list.firstIndex(where: { $0.id == itemId }) {
+            list[idx] = updated
+            nextItems[existing.parentId] = list
+        }
+        nextItemById[itemId] = updated
+        let next = InventorySnapshot(
+            rootId: rootId,
+            folders: folders,
+            items: nextItems,
+            loaded: loaded,
+            childrenByParent: childrenByParent,
+            cachedTrashFolderId: cachedTrashFolderId,
+            cachedCurrentOutfitFolderId: cachedCurrentOutfitFolderId,
+            cachedMyOutfitsFolderId: cachedMyOutfitsFolderId,
+            cachedInboxFolderId: cachedInboxFolderId,
+            cachedOutboxFolderId: cachedOutboxFolderId,
+            cachedMarketplaceListingsFolderId: cachedMarketplaceListingsFolderId,
+            cachedMarketplaceStockFolderIds: cachedMarketplaceStockFolderIds,
+            cachedMarketplaceVersionFolderIds: cachedMarketplaceVersionFolderIds,
+            itemById: nextItemById
+        )
+        return (next, true)
+    }
+
     /// Builds a deterministically ordered `WearableResolutionPolicy.Inventory`
     /// across all loaded folders on first use so `AT_LINK` chains resolve
     /// consistently without eagerly double-indexing on every snapshot update.
@@ -2450,6 +2491,7 @@ struct InventoryActionSheetVisibility: Equatable {
     let showsPasteAsLink: Bool
     let showsRestoreFromTrash: Bool
     let showsCreateNew: Bool
+    let showsProperties: Bool
 
     var showsEmptyTrash: Bool { emptyTrashRowCount > 0 }
 
@@ -2461,8 +2503,10 @@ struct InventoryActionSheetVisibility: Equatable {
         supportsNotecardEditing: Bool,
         supportsBoxUnpacking: Bool,
         supportsCopyInventoryItem: Bool = true,
-        supportsCreateInventoryLink: Bool = true
+        supportsCreateInventoryLink: Bool = true,
+        state: InventorySnapshot = .empty
     ) -> InventoryActionSheetVisibility {
+        let shareCaps = InventorySharingPolicy.capabilities(state: state, target: target)
         switch target {
         case .folder:
             let canEmptyTrash = capabilities.canEmptyTrashWithConfirm && supportsPurgeInventoryFolder
@@ -2476,7 +2520,8 @@ struct InventoryActionSheetVisibility: Equatable {
                 showsPaste: capabilities.canPaste && supportsCopyInventoryItem,
                 showsPasteAsLink: capabilities.canPasteAsLink && supportsCreateInventoryLink,
                 showsRestoreFromTrash: capabilities.canRestoreFromTrash,
-                showsCreateNew: capabilities.canCreateItems
+                showsCreateNew: capabilities.canCreateItems,
+                showsProperties: shareCaps.canViewProperties
             )
         case .item(let item):
             let showsEditNotecard = item.assetType == InventoryActionLogic.assetNotecard
@@ -2498,7 +2543,8 @@ struct InventoryActionSheetVisibility: Equatable {
                 showsPaste: false,
                 showsPasteAsLink: false,
                 showsRestoreFromTrash: capabilities.canRestoreFromTrash,
-                showsCreateNew: capabilities.canCreateItems
+                showsCreateNew: capabilities.canCreateItems,
+                showsProperties: shareCaps.canViewProperties
             )
         }
     }

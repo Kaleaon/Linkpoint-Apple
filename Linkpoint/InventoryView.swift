@@ -277,6 +277,7 @@ private struct InventoryPaneView: View {
     // Primary tap modals: About Landmark inspector sheet and the
     // notecard UTF-8 reader.
     @State private var inspectingLandmark: InventoryItemInfo?
+    @State private var propertiesItem: InventoryItemInfo?
     @State private var readingNotecard: InventoryItemInfo?
     @State private var notecardBody: String?
     @State private var notecardEditContext: NotecardEmbeddedItemsPolicy.EditContext?
@@ -648,6 +649,12 @@ private struct InventoryPaneView: View {
                     activeSheetTarget = nil
                     deferModalPresentation {
                         inspectingLandmark = item
+                    }
+                },
+                onProperties: { item in
+                    activeSheetTarget = nil
+                    deferModalPresentation {
+                        propertiesItem = item
                     }
                 },
                 onShowLandmarkOnMap: { item in
@@ -1111,6 +1118,17 @@ private struct InventoryPaneView: View {
                 InventoryLandmarkInspectorSheet(
                     landmark: landmark,
                     onDismiss: { inspectingLandmark = nil },
+                    onNotice: { message in
+                        bulkSummaryMessage = message
+                    }
+                )
+                .linkpointScreenSurface()
+                .presentationDetents([.medium, .large])
+            }
+            .sheet(item: $propertiesItem) { item in
+                InventoryItemPropertiesSheetView(
+                    item: item,
+                    onDismiss: { propertiesItem = nil },
                     onNotice: { message in
                         bulkSummaryMessage = message
                     }
@@ -3908,6 +3926,7 @@ private struct InventoryActionSheetView: View {
     let onEmptyTrashRequest: (InventoryFolderInfo) -> Void
     let onPrimaryLandmarkTeleport: (InventoryItemInfo) -> Void
     let onAboutLandmark: (InventoryItemInfo) -> Void
+    let onProperties: (InventoryItemInfo) -> Void
     let onShowLandmarkOnMap: (InventoryItemInfo) -> Void
     let onCopyLandmarkSlurl: (InventoryItemInfo) -> Void
     let onToggleLandmarkFavorite: (InventoryItemInfo) -> Void
@@ -3967,7 +3986,8 @@ private struct InventoryActionSheetView: View {
             supportsNotecardEditing: commerceInventoryStore.supportsNotecardEditing,
             supportsBoxUnpacking: commerceInventoryStore.supportsBoxUnpacking,
             supportsCopyInventoryItem: commerceInventoryStore.supportsCopyInventoryItem,
-            supportsCreateInventoryLink: commerceInventoryStore.supportsCreateInventoryLink
+            supportsCreateInventoryLink: commerceInventoryStore.supportsCreateInventoryLink,
+            state: snapshot
         )
     }
 
@@ -4302,6 +4322,18 @@ private struct InventoryActionSheetView: View {
                             L10n.Shell.InventoryExt.copyItemA11y.formatted(in: locale, ["name": item.name])
                         )
                         .accessibilityIdentifier("inventory_sheet_copy")
+                    }
+                    if visibility.showsProperties {
+                        Button {
+                            onProperties(item)
+                        } label: {
+                            Label(L10n.InventoryProperties.action.key, systemImage: "info.circle")
+                                .frame(minHeight: CGFloat(InventoryGiveConsolidationPolicy.minimumTouchTargetPoints))
+                        }
+                        .accessibilityLabel(
+                            L10n.InventoryProperties.actionA11y.formatted(in: locale, values: ["name": item.name])
+                        )
+                        .accessibilityIdentifier("inventory_sheet_properties")
                     }
                 }
                 Button {

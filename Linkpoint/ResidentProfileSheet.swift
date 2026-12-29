@@ -973,12 +973,36 @@ struct ResidentProfileSheet: View {
                     .accessibilityIdentifier("resident_profile_notes_status_banner")
                 }
 
+                // Bevel per-field adoption
+                // (s2162): the resident
+                // profile notes well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // line limit, save action
+                // and status banner above
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Profile.notes.localized(in: locale),
                     text: $notesDraft,
                     prompt: "Add private reminders about this resident",
                     axis: .vertical,
-                    accessibilityIdentifier: "resident_profile_notes_field"
+                    accessibilityIdentifier: "resident_profile_notes_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 8)
 
@@ -1615,6 +1639,7 @@ private struct ResidentProfileEditorSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var about: String
     @State private var firstLifeAbout: String
@@ -1692,33 +1717,103 @@ private struct ResidentProfileEditorSheet: View {
             }
 
             Section(L10n.Shell.Ui.aboutSecondLife.key) {
+                // Bevel per-field adoption
+                // (c1213): the profile editor
+                // about well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // line limit, photo rows and
+                // save action untouched.
                 AccessibleLabeledTextField(
                     "About (Second Life)",
                     text: $about,
                     prompt: "Tell other residents about yourself",
                     axis: .vertical,
-                    accessibilityIdentifier: "profile_editor_about_field"
+                    accessibilityIdentifier: "profile_editor_about_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(4 ... 10)
             }
 
             Section(L10n.Shell.Ui.firstLifeNotes.key) {
+                // Bevel per-field adoption
+                // (s2163): the profile editor
+                // first-life well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // line limit, web URL field
+                // and save action untouched.
                 AccessibleLabeledTextField(
                     "First Life Notes",
                     text: $firstLifeAbout,
                     prompt: "Optional first-life notes",
                     axis: .vertical,
-                    accessibilityIdentifier: "profile_editor_first_life_field"
+                    accessibilityIdentifier: "profile_editor_first_life_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 8)
             }
 
             Section(L10n.Profile.webProfile.key) {
+                // Bevel per-field adoption
+                // (s2164): the profile editor
+                // web URL well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // URL keyboard, autocap,
+                // autocorrection, visibility
+                // toggle and save action
+                // untouched.
                 AccessibleLabeledTextField(
                     "Profile Web URL",
                     text: $profileUrl,
                     prompt: "https://example.com",
-                    accessibilityIdentifier: "profile_editor_web_url_field"
+                    accessibilityIdentifier: "profile_editor_web_url_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 #if canImport(UIKit)
                 .keyboardType(.URL)
@@ -1851,6 +1946,7 @@ private struct ResidentProfilePickEditorSheet: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var draft: ResidentProfilePickDraft
     @State private var showingSnapshotPicker = false
@@ -1907,11 +2003,34 @@ private struct ResidentProfilePickEditorSheet: View {
             }
 
             Section(L10n.Profile.pick.key) {
+                // Bevel per-field adoption
+                // (c1214): the pick editor
+                // name well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // description field, snapshot
+                // picker and save action
+                // untouched.
                 AccessibleLabeledTextField(
                     "Title",
                     text: $draft.name,
                     prompt: "Favorite venue or hangout",
-                    accessibilityIdentifier: "pick_editor_name_field"
+                    accessibilityIdentifier: "pick_editor_name_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 AccessibleLabeledTextField(
