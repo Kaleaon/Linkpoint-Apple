@@ -6257,3 +6257,49 @@ final class SkeuomorphBevelHistorySearchC1241Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2208: bevel per-field
+/// adoption at the reconnect
+/// authenticator-code well, one
+/// hundred ninth per-field field
+/// and eighty-sixth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled forwarded from
+/// !isReconnecting. Pins the
+/// fractional above-floor and
+/// below-floor corner arms and
+/// the disabled state resolving
+/// a rimless sunken dark plan
+/// at corner 188.
+final class SkeuomorphBevelReconnectMfaS2208Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 188.25),
+            188.25)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 3.5),
+            8)
+    }
+
+    func testDisabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 188)
+        XCTAssertEqual(plan?.cornerRadiusPt, 188)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

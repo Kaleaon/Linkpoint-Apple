@@ -2511,11 +2511,38 @@ private struct ReconnectRecoveryBannerView: View {
                 }
 
                 if disconnected.needsMfa {
+                    // Bevel per-field adoption
+                    // (s2208): the reconnect
+                    // authenticator-code well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled forwarded
+                    // from !isReconnecting,
+                    // matching the disabled
+                    // gate), host on the field
+                    // control, caption label
+                    // outside the overlay, per
+                    // field not to the banner
+                    // body. The s2063 gate
+                    // keeps non-skeuomorph
+                    // packs unchanged (host
+                    // nil on shipped packs,
+                    // G-544-1); the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, binding,
+                    // identifier, keyboard,
+                    // rounded border, disabled
+                    // and onChange untouched.
                     AccessibleLabeledTextField(
                         AppLocalization.string(.loginAuthenticatorCode, locale: locale),
                         text: $mfaCode,
                         accessibilityIdentifier: "reconnect_mfa_field",
-                        minHeight: minTouchTarget
+                        minHeight: minTouchTarget,
+                        bevelEnabled: !disconnected.isReconnecting,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .keyboardType(.asciiCapable)
                     .textInputAutocapitalization(.never)
