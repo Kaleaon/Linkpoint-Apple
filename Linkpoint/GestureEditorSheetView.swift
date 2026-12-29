@@ -684,6 +684,30 @@ struct GestureEditorSheetView: View {
     private func stepFields(at index: Int) -> some View {
         switch document.steps[index].kind {
         case .animation(let name, let assetId, let stop):
+            // Bevel per-field adoption
+            // (mirror cycle 1231): the
+            // gesture-editor animation
+            // step asset-name well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, asset-name
+            // binding and disabled
+            // gate untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetNameLabel.key,
                 text: Binding(
@@ -691,7 +715,10 @@ struct GestureEditorSheetView: View {
                     set: { updated in
                         updateStep(at: index, to: .animation(name: updated, assetId: assetId, stop: stop))
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
 
