@@ -6582,3 +6582,50 @@ final class SkeuomorphBevelAddMuteEntryNameS2212Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1244 (iOS):
+/// bevel per-field adoption at
+/// the add-mute-entry UUID
+/// well, one hundred sixteenth
+/// per-field field and
+/// ninety-third
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true with no
+/// disabled gate. Pins the
+/// fractional above-floor and
+/// below-floor corner arms and
+/// the enabled state resolving a
+/// rimless sunken light plan at
+/// corner 200.
+final class SkeuomorphBevelAddMuteEntryUuidC1244Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 200.25),
+            200.25)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 200)
+        XCTAssertEqual(plan?.cornerRadiusPt, 200)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
