@@ -8,6 +8,7 @@ import SwiftUI
 
 struct RegionEstateView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -273,10 +274,37 @@ struct RegionEstateView: View {
         }
 
         Section {
+            // Bevel per-field adoption
+            // (mirror c1216): the estate
+            // message well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded from the
+            // same authority/capability
+            // gate that disables the
+            // field), host on the field
+            // control inside the
+            // min-height frame, caption
+            // label outside the overlay,
+            // per field not to the form.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // send action, draft
+            // clearing and the disabled
+            // gate untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.RegionEstate.estateMessagePlaceholder.localized(in: locale),
                 text: $estateMessageDraft,
-                accessibilityIdentifier: "region_estate_message_input"
+                accessibilityIdentifier: "region_estate_message_input",
+                bevelEnabled: authority.canPerform(.sendEstateMessage)
+                    && capabilities.estateOwnerMessage,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!authority.canPerform(.sendEstateMessage) || !capabilities.estateOwnerMessage)
 
