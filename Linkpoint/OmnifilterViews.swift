@@ -596,12 +596,37 @@ struct OmnifilterSettingsView: View {
                 summary: L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.localized(in: locale),
                 accessibilityLabelOverride: L10n.Shell.Omnifilter.contentCaseSensitiveA11y.localized(in: locale)
             )
+            // Bevel per-field adoption
+            // (s2217): the omnifilter
+            // rule-editor region well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.regionExactEmptyAny.key,
                 text: Binding(
                     get: { ruleDraft?.region ?? "" },
                     set: { ruleDraft?.region = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.ownerUuidEmptyAny.key,
