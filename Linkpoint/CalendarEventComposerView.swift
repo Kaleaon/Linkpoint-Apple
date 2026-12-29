@@ -8,6 +8,7 @@ import SwiftUI
 struct CalendarEventComposerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -71,10 +72,34 @@ struct CalendarEventComposerView: View {
             savedUpcomingEventsSection
 
             Section {
+                // Bevel per-field adoption
+                // (mirror c1219): the calendar
+                // composer event title well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled true; no disabled
+                // gate on the field), host
+                // on the field control inside
+                // the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // title binding, date and
+                // duration siblings
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Calendar.eventTitle.key,
                     text: $draft.title,
-                    accessibilityIdentifier: "calendar_composer_title_field"
+                    accessibilityIdentifier: "calendar_composer_title_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 DatePicker(
