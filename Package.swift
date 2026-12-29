@@ -160,6 +160,7 @@ let package = Package(
                 "LinkpointBaseGateways.swift",
                 "LocalRegionView.swift",
                 "LocalTexturePickerSheetView.swift",
+                "LocalTextureSketchpadSheetView.swift",
                 "LodDebugOverlay.swift",
                 "LodSettingsView.swift",
                 "LoginView.swift",

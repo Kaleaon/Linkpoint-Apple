@@ -54,6 +54,8 @@ private struct OutfitsContentView: View {
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
     @State private var sortAttachmentsByArc = false
+    @State private var paintingBomChannel: BakedTextureChannel?
+    @State private var promotedBomLocalTexture: LocalTextureEntry?
 
     private let lookbookGridColumns: [GridItem] = [
         GridItem(.flexible(), spacing: 10),
@@ -238,6 +240,53 @@ private struct OutfitsContentView: View {
                 }
             } header: {
                 Text(L10n.Shell.Outfits.currentlyWornCount.formatted(in: locale, values: ["count": "\(totalWorn)"]))
+            }
+
+            Section {
+                let _ = commerceInventoryStore.localTextureRevision
+                Text(L10n.Shell.LocalCapture.bomLocalSectionHint.key)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(.secondary)
+
+                ForEach(BakedTextureChannel.allCases, id: \.rawValue) { channel in
+                    let activeLocalId = commerceInventoryStore.localTextureRegistry.resolveBomOverride(
+                        bakedSlot: channel.teSlot
+                    )
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(channel.label)
+                                .linkpointFont(.subheadline, weight: .medium)
+                            if activeLocalId != nil {
+                                Text(L10n.Shell.LocalCapture.localTextureActiveBadge.key)
+                                    .linkpointFont(.caption)
+                                    .foregroundStyle(theme.scheme.onPrimary.color)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(Color.accentColor, in: Capsule())
+                                    .accessibilityIdentifier("outfits_bom_active_\(channel.rawValue)")
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Button(L10n.Shell.LocalCapture.bomPaintLocalPreviewBtn.key) {
+                            paintingBomChannel = channel
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                        .accessibilityIdentifier("outfits_bom_paint_\(channel.rawValue)")
+
+                        if activeLocalId != nil {
+                            Button(L10n.Shell.LocalCapture.bomRevertLocalPreviewBtn.key, role: .destructive) {
+                                _ = commerceInventoryStore.clearLocalBomOverride(bakedSlot: channel.teSlot)
+                            }
+                            .buttonStyle(.bordered)
+                            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                            .accessibilityIdentifier("outfits_bom_revert_\(channel.rawValue)")
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            } header: {
+                Text(L10n.Shell.LocalCapture.bomLocalSectionTitle.key)
             }
 
             Section(
@@ -936,6 +985,44 @@ private struct OutfitsContentView: View {
                         localId: localId,
                         transform: transform
                     )
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
+        .sheet(item: $paintingBomChannel) { channel in
+            let existingId = commerceInventoryStore.localTextureRegistry.resolveBomOverride(
+                bakedSlot: channel.teSlot
+            )
+            LocalTextureSketchpadSheetView(
+                displayName: channel.label,
+                initialUvOverlay: SecondLifeUvOverlay.fromChannel(channel),
+                initialLocalTextureId: existingId,
+                onBoundLocalTexture: { entry in
+                    _ = commerceInventoryStore.applyLocalBomOverride(
+                        bakedSlot: channel.teSlot,
+                        localTextureId: entry.id
+                    )
+                },
+                onPromoteToUpload: { entry in
+                    paintingBomChannel = nil
+                    promotedBomLocalTexture = entry
+                }
+            )
+            .environment(commerceInventoryStore)
+        }
+        .sheet(item: $promotedBomLocalTexture) { localEntry in
+            AssetUploadView(
+                initialFolderId: nil,
+                initialKind: .image,
+                prequeuedFiles: [(localEntry.pngBytes, "\(localEntry.displayName).png")],
+                onUploadCompleted: { receipts in
+                    if let first = receipts.first {
+                        _ = commerceInventoryStore.promoteLocalTexture(
+                            localEntry.id,
+                            toServerAssetId: first.assetId
+                        )
+                    }
+                    promotedBomLocalTexture = nil
                 }
             )
             .environment(commerceInventoryStore)

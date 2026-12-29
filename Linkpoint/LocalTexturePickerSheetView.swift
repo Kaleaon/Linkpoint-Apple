@@ -8,7 +8,14 @@ import CoreGraphics
 import ImageIO
 import SwiftUI
 
-/// SwiftUI sheet for picking, capturing, managing, and applying session-scoped Local Textures.
+/// Request payload for launching `LocalTextureSketchpadSheetView` from the local texture picker.
+private struct LocalTexturePickerSketchRequest: Identifiable {
+    let id = UUID()
+    let displayName: String
+    let existingTextureId: UUID?
+}
+
+/// SwiftUI sheet for picking, capturing, sketching, managing, and applying session-scoped Local Textures.
 struct LocalTexturePickerSheetView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
@@ -16,11 +23,21 @@ struct LocalTexturePickerSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
 
     let onSelectTexture: (LocalTextureEntry) -> Void
+    let onPromoteToUpload: ((LocalTextureEntry) -> Void)?
 
     @State private var showPhotoPicker = false
     @State private var showDocumentPicker = false
     @State private var showCameraCapture = false
+    @State private var sketchpadRequest: LocalTexturePickerSketchRequest?
     @State private var errorMessage: String?
+
+    init(
+        onSelectTexture: @escaping (LocalTextureEntry) -> Void,
+        onPromoteToUpload: ((LocalTextureEntry) -> Void)? = nil
+    ) {
+        self.onSelectTexture = onSelectTexture
+        self.onPromoteToUpload = onPromoteToUpload
+    }
 
     private var entries: [LocalTextureEntry] {
         _ = commerceInventoryStore.localTextureRevision
@@ -134,30 +151,54 @@ struct LocalTexturePickerSheetView: View {
                 importPickedFiles([(pngData, fileName)])
             }
         }
+        .sheet(item: $sketchpadRequest) { request in
+            LocalTextureSketchpadSheetView(
+                displayName: request.displayName,
+                initialUvOverlay: .none,
+                initialLocalTextureId: request.existingTextureId,
+                onBoundLocalTexture: { entry in
+                    onSelectTexture(entry)
+                },
+                onPromoteToUpload: onPromoteToUpload
+            )
+            .environment(commerceInventoryStore)
+        }
     }
 
     private var importButtons: some View {
-        HStack(spacing: 8) {
-            Button(L10n.Shell.LocalCapture.localTexturePickPhoto.key) {
-                showPhotoPicker = true
-            }
-            .buttonStyle(.borderedProminent)
-            .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityIdentifier("local_texture_pick_photo_btn")
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Button(L10n.Shell.LocalCapture.localTexturePickPhoto.key) {
+                    showPhotoPicker = true
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityIdentifier("local_texture_pick_photo_btn")
 
-            Button(L10n.Shell.LocalCapture.localTexturePickFile.key) {
-                showDocumentPicker = true
+                Button(L10n.Shell.LocalCapture.localTexturePickFile.key) {
+                    showDocumentPicker = true
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityIdentifier("local_texture_pick_file_btn")
+
+                Button(L10n.Shell.LocalCapture.capturePhoto.key) {
+                    showCameraCapture = true
+                }
+                .buttonStyle(.bordered)
+                .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
+                .accessibilityIdentifier("local_texture_capture_photo_btn")
+            }
+
+            Button(L10n.Shell.LocalCapture.sketchpadNewBtn.key) {
+                sketchpadRequest = LocalTexturePickerSketchRequest(
+                    displayName: L10n.Shell.LocalCapture.sketchpadDefaultName.localized(in: locale),
+                    existingTextureId: nil
+                )
             }
             .buttonStyle(.bordered)
             .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityIdentifier("local_texture_pick_file_btn")
-
-            Button(L10n.Shell.LocalCapture.capturePhoto.key) {
-                showCameraCapture = true
-            }
-            .buttonStyle(.bordered)
-            .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
-            .accessibilityIdentifier("local_texture_capture_photo_btn")
+            .accessibilityIdentifier("local_texture_new_sketch_btn")
         }
     }
 
@@ -172,6 +213,16 @@ struct LocalTexturePickerSheetView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
+            Button(L10n.Shell.LocalCapture.sketchpadEditBtn.key) {
+                sketchpadRequest = LocalTexturePickerSketchRequest(
+                    displayName: entry.displayName,
+                    existingTextureId: entry.id
+                )
+            }
+            .buttonStyle(.bordered)
+            .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
+            .accessibilityIdentifier("local_texture_sketch_\(entry.id.uuidString.lowercased())")
+
             Button(L10n.Shell.LocalCapture.localTextureApplyBtn.key) {
                 onSelectTexture(entry)
                 dismiss()
