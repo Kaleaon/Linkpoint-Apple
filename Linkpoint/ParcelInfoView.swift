@@ -2298,7 +2298,39 @@ private struct ParcelAccessListSheetView: View {
                     )
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
+                    // Bevel per-field adoption
+                    // (s2224): the parcel access
+                    // list display name well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditCurrentTab section
+                    // gate and the add-button
+                    // UUID-validity gate stay
+                    // separate), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label, binding and
+                    // prompt untouched.
+                    AccessibleLabeledTextField(
+                        "Display Name",
+                        text: $newResidentName,
+                        prompt: "Display Name (optional)",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
                     Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
                         addEntry()
                     }
