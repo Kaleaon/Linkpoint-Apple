@@ -3265,3 +3265,52 @@ final class SkeuomorphBevelTopObjectsFilterS2169Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session s2170: bevel
+/// per-field adoption at the
+/// asset upload name well
+/// (upload_name_input),
+/// forty-seventh per-field field
+/// and twenty-second
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// enabled forwarded from the
+/// selection/uploading disabled
+/// gate. Pins the fractional
+/// above-floor (57.5
+/// passthrough) and below-floor
+/// (2.75 -> 8) corner arms and
+/// the disabled state resolving
+/// a rimless sunken dark plan
+/// at corner 56.
+final class SkeuomorphBevelUploadNameS2170Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 57.5),
+            57.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 2.75),
+            8)
+    }
+
+    func testDisabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 56)
+        XCTAssertEqual(plan?.cornerRadiusPt, 56)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

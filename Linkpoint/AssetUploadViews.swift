@@ -731,10 +731,35 @@ struct AssetUploadView: View {
 
     private var nameAndDescription: some View {
         VStack(alignment: .leading, spacing: 8) {
+            // Bevel per-field adoption
+            // (session s2170): the asset
+            // upload name well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded from
+            // the selection/uploading
+            // disabled gate below),
+            // host on the field control
+            // inside the min-height frame,
+            // caption label outside the
+            // overlay, per field not to
+            // the form. The s2063 gate
+            // keeps non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // name binding, description
+            // sibling and disabled gate
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Common.name.key,
                 text: selectedNameBinding,
-                accessibilityIdentifier: "upload_name_input"
+                accessibilityIdentifier: "upload_name_input",
+                bevelEnabled: !(selectedItem == nil || uploading),
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .textFieldStyle(.roundedBorder)
             .disabled(selectedItem == nil || uploading)
