@@ -307,9 +307,36 @@ struct BugReportsView: View {
                 .accessibilityIdentifier("bug_reports_clear_all")
             }
             Section(L10n.Shell.Diagnostics.reportAProblemManually.key) {
+                // Bevel per-field adoption
+                // (session 2188): the
+                // manual report title
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no
+                // disabled gate), host on
+                // the field control inside
+                // the min-height frame,
+                // caption label outside
+                // the overlay, per field
+                // not to the section. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, title binding
+                // and detail editor /
+                // send actions untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Common.title.key,
-                    text: $manualTitle
+                    text: $manualTitle,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 TextEditor(text: $manualDetail)
                     .frame(minHeight: 120)
