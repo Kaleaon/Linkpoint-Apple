@@ -3113,3 +3113,53 @@ final class SkeuomorphBevelEstateMessageC1216Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session s2168: bevel
+/// per-field adoption at the
+/// region estate kick resident
+/// UUID well
+/// (region_estate_kick_uuid_input),
+/// forty-fourth per-field field
+/// and nineteenth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// enabled forwarded from the
+/// authority/capability gate
+/// that disables the field.
+/// Pins the fractional
+/// above-floor (49.5 passthrough)
+/// and below-floor (1.75 -> 8)
+/// corner arms and the disabled
+/// state resolving a rimless
+/// sunken dark plan at corner 48.
+final class SkeuomorphBevelKickResidentUuidS2168Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 49.5),
+            49.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 1.75),
+            8)
+    }
+
+    func testDisabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 48)
+        XCTAssertEqual(plan?.cornerRadiusPt, 48)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
