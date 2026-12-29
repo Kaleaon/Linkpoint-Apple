@@ -5835,3 +5835,50 @@ final class SkeuomorphBevelGroupBanUuidS2202Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2203: bevel
+/// per-field adoption at the
+/// HUD macro name well,
+/// hundredth per-field field
+/// and seventy-seventh
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true with no
+/// disabled gate on the
+/// field. Pins the fractional
+/// above-floor and
+/// below-floor corner arms
+/// and the enabled state
+/// resolving a rimless sunken
+/// light plan at corner 170.
+final class SkeuomorphBevelHudMacroNameS2203Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 170.75),
+            170.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.75),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 170)
+        XCTAssertEqual(plan?.cornerRadiusPt, 170)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
