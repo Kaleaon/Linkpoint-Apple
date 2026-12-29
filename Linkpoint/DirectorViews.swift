@@ -184,9 +184,38 @@ struct DirectorView: View {
                     .foregroundStyle(.secondary)
             }
             HStack(alignment: .bottom) {
+                // Bevel per-field adoption
+                // (mirror cycle 1229): the
+                // Director new-track name
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no disabled
+                // gate; only the New Track
+                // button beside it is
+                // disabled on an empty
+                // name), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not to
+                // the row. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host nil
+                // on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, new-track-name
+                // binding and the New Track
+                // button untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Director.newTrackName.key,
-                    text: $newTrackName
+                    text: $newTrackName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.Director.newTrack.key) {
                     cameraDirectorStore.directorNewTrack(name: newTrackName)
