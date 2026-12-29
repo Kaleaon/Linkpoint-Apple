@@ -5170,3 +5170,51 @@ final class SkeuomorphBevelGestureSoundStepAssetIdS2193Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2194: bevel
+/// per-field adoption at the
+/// gesture-editor chat step
+/// message well,
+/// eighty-sixth per-field
+/// field and sixty-first
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled forwarded
+/// from item.canOwnerModify.
+/// Pins the fractional
+/// above-floor and
+/// below-floor corner arms
+/// and the enabled state
+/// resolving a rimless sunken
+/// dark plan at corner 142.
+final class SkeuomorphBevelGestureChatStepMessageS2194Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 143.75),
+            143.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 1.25),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 142)
+        XCTAssertEqual(plan?.cornerRadiusPt, 142)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

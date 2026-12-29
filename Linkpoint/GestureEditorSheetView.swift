@@ -855,6 +855,30 @@ struct GestureEditorSheetView: View {
             .disabled(!item.canOwnerModify)
 
         case .chat(let text, let flags):
+            // Bevel per-field adoption
+            // (session 2194): the
+            // gesture-editor chat step
+            // message well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, message binding
+            // and disabled gate
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorChatMessageLabel.key,
                 text: Binding(
@@ -862,7 +886,10 @@ struct GestureEditorSheetView: View {
                     set: { updated in
                         updateStep(at: index, to: .chat(text: updated, flags: flags))
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
 
