@@ -566,13 +566,40 @@ struct DirectorView: View {
                 Text(LocalizedStringKey("director.track.focus_note"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
+                // Bevel per-field adoption
+                // (session 2189): the
+                // Director key-color well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no
+                // disabled gate), host on
+                // the field control inside
+                // the min-height frame,
+                // caption label outside
+                // the overlay, per field
+                // not to the section. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, key-color binding,
+                // prompt and rounded-border
+                // style untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Director.keyColor.key,
                     text: Binding(
                         get: { track.isolation.keyColor },
                         set: { cameraDirectorStore.directorSetKeyColor($0) }
                     ),
-                    prompt: "#00FF00"
+                    prompt: "#00FF00",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 // Isolation stored for round-trip; applying it is M3 renderer work.
