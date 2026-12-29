@@ -2680,3 +2680,236 @@ final class SkeuomorphBevelAbuseReportSummaryS2161Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1212: bevel per-field
+/// adoption at the camera preset name
+/// well via the AccessibleLabeledTextField
+/// opt-in -- fractional corner arms, plus
+/// the enabled state resolving a rimless
+/// sunken dark plan.
+final class SkeuomorphBevelCameraPresetNameC1212Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 42.5),
+            42.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 6.25),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 41)
+        XCTAssertEqual(plan?.cornerRadiusPt, 41)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
+
+/// Session 2162: bevel per-field
+/// adoption at the resident profile
+/// notes well via the
+/// AccessibleLabeledTextField opt-in
+/// -- fractional corner arms, plus
+/// the enabled state resolving a
+/// rimless sunken light plan.
+final class SkeuomorphBevelResidentProfileNotesS2162Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 43.5),
+            43.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 42)
+        XCTAssertEqual(plan?.cornerRadiusPt, 42)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
+
+/// Mirror cycle 1213: bevel per-field
+/// adoption at the profile editor
+/// about well via the
+/// AccessibleLabeledTextField opt-in
+/// -- fractional corner arms, plus
+/// the enabled state resolving a
+/// rimless sunken dark plan.
+final class SkeuomorphBevelProfileEditorAboutC1213Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 44.5),
+            44.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.75),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 43)
+        XCTAssertEqual(plan?.cornerRadiusPt, 43)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
+
+/// Session 2163: bevel per-field
+/// adoption at the profile editor
+/// first-life well via the
+/// AccessibleLabeledTextField opt-in
+/// -- fractional corner arms, plus
+/// the enabled state resolving a
+/// rimless sunken light plan.
+final class SkeuomorphBevelProfileEditorFirstLifeS2163Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 45.5),
+            45.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 6.75),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 44)
+        XCTAssertEqual(plan?.cornerRadiusPt, 44)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
+
+/// Session 2164: bevel per-field
+/// adoption at the profile editor
+/// web URL well via the
+/// AccessibleLabeledTextField opt-in
+/// -- fractional corner arms, plus
+/// the enabled state resolving a
+/// rimless sunken dark plan.
+final class SkeuomorphBevelProfileEditorWebUrlS2164Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 47.5),
+            47.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.75),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 46)
+        XCTAssertEqual(plan?.cornerRadiusPt, 46)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
+
+/// Mirror cycle 1214: bevel
+/// per-field adoption at the pick
+/// editor name well via the
+/// AccessibleLabeledTextField opt-in
+/// -- fractional corner arms, plus
+/// the enabled state resolving a
+/// rimless sunken dark plan.
+final class SkeuomorphBevelPickEditorNameC1214Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 48.5),
+            48.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.75),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 47)
+        XCTAssertEqual(plan?.cornerRadiusPt, 47)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

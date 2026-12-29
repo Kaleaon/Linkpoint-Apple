@@ -148,6 +148,7 @@ let package = Package(
                 "HudPrecisionLoupeOverlayView.swift",
                 "InWorldAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
+                "InventoryItemPropertiesSheetView.swift",
                 "InventoryLandmarkInspectorSheet.swift",
                 "InventoryLinkManagerSheetView.swift",
                 "InventorySharePickerSheetView.swift",

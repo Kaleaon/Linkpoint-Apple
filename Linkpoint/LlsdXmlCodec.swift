@@ -331,6 +331,90 @@ enum LlsdXmlCodec {
         return Data(xml.utf8)
     }
 
+    /// Encodes an AISv3 `PATCH /item/{itemId}` inventory item properties update
+    /// as LLSD XML matching `LLInventoryItem::asLLSD()`:
+    /// - `name` (`<string>`) and `desc` (`<string>`) when present
+    /// - `flags` (`<integer>`) when explicitly provided or when
+    ///   `InventoryPropertiesPolicy.effectiveFlags(for:update:)` sets
+    ///   `II_FLAGS_OBJECT_SLAM_PERM` for object permission edits
+    /// - `permissions` (`<map>`) with `next_owner_mask`, `group_mask`,
+    ///   `everyone_mask`, `group_id`, and `is_owner_group`
+    /// - `sale_info` (`<map>`) with `sale_type` and `sale_price`
+    /// Returns `nil` if `update` contains no fields to patch.
+    static func encodeInventoryItemPropertiesPatch(
+        item: InventoryItemInfo,
+        update: InventoryItemPropertiesUpdate,
+        flags: Int? = nil
+    ) -> Data? {
+        var entries: [String] = []
+        if let name = update.name {
+            entries.append("<key>name</key><string>\(xmlEscape(name))</string>")
+        }
+        if let description = update.description {
+            entries.append("<key>desc</key><string>\(xmlEscape(description))</string>")
+        }
+        let resolvedFlags: Int? = {
+            if let explicitFlags = flags {
+                return explicitFlags
+            }
+            if let computed = InventoryPropertiesPolicy.effectiveFlags(for: item, update: update) {
+                return computed | InventoryPropertiesPolicy.objectSlamPermFlag
+            }
+            return nil
+        }()
+        if let resolvedFlags {
+            entries.append("<key>flags</key><integer>\(resolvedFlags)</integer>")
+        }
+
+        var permissionEntries: [String] = []
+        if let nextOwnerMask = update.nextOwnerMask {
+            permissionEntries.append(
+                "<key>next_owner_mask</key><integer>\(Int32(bitPattern: nextOwnerMask))</integer>"
+            )
+        }
+        if let groupMask = update.groupMask {
+            permissionEntries.append(
+                "<key>group_mask</key><integer>\(Int32(bitPattern: groupMask))</integer>"
+            )
+        }
+        if let everyoneMask = update.everyoneMask {
+            permissionEntries.append(
+                "<key>everyone_mask</key><integer>\(Int32(bitPattern: everyoneMask))</integer>"
+            )
+        }
+        if let groupId = update.groupId {
+            permissionEntries.append(
+                "<key>group_id</key><uuid>\(groupId.uuidString.lowercased())</uuid>"
+            )
+        }
+        if let groupOwned = update.groupOwned {
+            permissionEntries.append(
+                "<key>is_owner_group</key><boolean>\(groupOwned ? "true" : "false")</boolean>"
+            )
+        }
+        if !permissionEntries.isEmpty {
+            entries.append("<key>permissions</key><map>\(permissionEntries.joined())</map>")
+        }
+
+        var saleEntries: [String] = []
+        if let saleType = update.saleType {
+            saleEntries.append("<key>sale_type</key><integer>\(saleType)</integer>")
+        }
+        if let salePrice = update.salePrice {
+            saleEntries.append("<key>sale_price</key><integer>\(salePrice)</integer>")
+        }
+        if !saleEntries.isEmpty {
+            entries.append("<key>sale_info</key><map>\(saleEntries.joined())</map>")
+        }
+
+        guard !entries.isEmpty else { return nil }
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>\(entries.joined())</map></llsd>
+        """
+        return Data(xml.utf8)
+    }
+
     /// Encodes a Second Life `ChatSessionRequest` group/conference moderation
     /// request as LLSD XML:
     /// - Single-participant actions (`muteText`, `allowText`, `muteVoice`,
