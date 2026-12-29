@@ -3192,6 +3192,20 @@ final class SessionBridge {
                 objectName: objectName
             )
         }
+        commerceInventoryStore.onUpdateObjectMedia = { [weak self] objectId, localId, objectName, faces, faceCount in
+            guard let self else { return .failure(.noActiveSession) }
+            let rawCapUrl = self.lifecycleStore.sessionCapabilities[ObjectMediaLlsdCodec.capabilityName]
+                ?? self.commerceInventoryStore.objectMediaCapabilityUrl
+            guard let rawCapUrl, !rawCapUrl.isEmpty else { return .failure(.missingCapability) }
+            return await self.commerceInventoryStore.updateObjectMediaViaCapability(
+                capabilityUrl: rawCapUrl,
+                objectId: objectId,
+                localId: localId,
+                objectName: objectName,
+                faces: faces,
+                faceCount: faceCount
+            )
+        }
         socialChatStore.onLocalDerenderChanged = { [weak self] snapshot in
             guard let self else { return }
             let blacklistedSoundIds = snapshot.soundIds
