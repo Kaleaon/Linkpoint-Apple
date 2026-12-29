@@ -497,6 +497,7 @@ private struct ContactEditorSheet: View {
     let onSave: (_ name: String, _ residentUUID: String, _ notes: String, _ slurl: String) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
     @State private var name: String
     @State private var residentUUID: String
     @State private var notes: String
@@ -523,10 +524,37 @@ private struct ContactEditorSheet: View {
     var body: some View {
         Form {
             Section {
+                // Bevel per-field adoption
+                // (session 2184): the contact
+                // editor resident-name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not to
+                // the section. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label, name binding,
+                // accessibilityIdentifier
+                // and the UUID/SLURL/notes
+                // siblings untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Contacts.residentName.key,
                     text: $name,
-                    accessibilityIdentifier: "contact_editor_name_field"
+                    accessibilityIdentifier: "contact_editor_name_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 AccessibleLabeledTextField(
