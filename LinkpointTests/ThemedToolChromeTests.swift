@@ -6676,3 +6676,50 @@ final class SkeuomorphBevelAddBlacklistUuidS2213Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2214: bevel
+/// per-field adoption at the
+/// add-blacklist label well,
+/// one hundred eighteenth
+/// per-field field and
+/// ninety-fifth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true with no
+/// disabled gate. Pins the
+/// fractional above-floor and
+/// below-floor corner arms and
+/// the enabled state resolving a
+/// rimless sunken light plan at
+/// corner 203.
+final class SkeuomorphBevelAddBlacklistLabelS2214Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 203.25),
+            203.25)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 4.75),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 203)
+        XCTAssertEqual(plan?.cornerRadiusPt, 203)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
