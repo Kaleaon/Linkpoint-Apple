@@ -268,9 +268,35 @@ struct MacroConsoleView: View {
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                // Bevel per-field adoption
+                // (mirror c1242): the macro
+                // script file name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the section body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // autocapitalization /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Macro.scriptFileName.key,
-                    text: $settings.automationScriptName
+                    text: $settings.automationScriptName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
