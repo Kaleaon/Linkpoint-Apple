@@ -457,12 +457,37 @@ struct OmnifilterSettingsView: View {
 
     private func ruleEditorSection() -> some View {
         Section {
+            // Bevel per-field adoption
+            // (s2215): the omnifilter
+            // rule-editor name well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Common.name.key,
                 text: Binding(
                     get: { ruleDraft?.name ?? "" },
                     set: { ruleDraft?.name = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             AccessibleSwitchRow(
                 title: L10n.Shell.Common.enabled.localized(in: locale),
