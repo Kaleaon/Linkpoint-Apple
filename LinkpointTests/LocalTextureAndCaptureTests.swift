@@ -560,4 +560,298 @@ final class LocalTextureFullyTransparentTests: XCTestCase {
             hasAlpha: true))
         XCTAssertFalse(opaque.entry.isFullyTransparent)
     }
+
+    // MARK: - In-Place Hot-Reload (`updatePixels`) & BoM Channel Overrides
+
+    func testUpdatePixelsIncrementsContentVersionPreservesBindingsAndEnforcesMemoryCaps() throws {
+        // Cap allows 1 x 128x128 RGBA8 (65,536 bytes) plus 1 x 64x64 RGBA8 (16,384 bytes) = 81,920 bytes,
+        // so upgrading the second entry from 64x64 to 128x128 must evict the first entry while protecting the edited entry.
+        let registry = LocalTextureRegistry(
+            maxEntries: 4,
+            maxTotalBytes: 90_000
+        )
+
+        let older = try XCTUnwrap(
+            registry.register(
+                displayName: "Older",
+                width: 64,
+                height: 64,
+                rgbaBytes: makeRgba(width: 64, height: 64, fill: 0x10),
+                hasAlpha: false
+            )
+        )
+        let edited = try XCTUnwrap(
+            registry.register(
+                displayName: "Head Tattoo",
+                width: 64,
+                height: 64,
+                rgbaBytes: makeRgba(width: 64, height: 64, fill: 0x20),
+                hasAlpha: true,
+                pngBytes: Data([0x89, 0x50, 0x4E, 0x47])
+            )
+        )
+        XCTAssertEqual(edited.entry.contentVersion, 1)
+
+        let originalServerId = UUID()
+        XCTAssertTrue(
+            registry.bindFace(
+                localId: 500,
+                faceIndex: 1,
+                localTextureId: edited.entry.id,
+                originalServerTextureId: originalServerId
+            )
+        )
+        XCTAssertTrue(
+            registry.bindBomChannel(
+                bakedSlot: BakedTextureChannel.head.teSlot,
+                localTextureId: edited.entry.id
+            )
+        )
+
+        // Growing edited entry to 128x128 (65,536 bytes) + older (16,384 bytes) + PNG exceeds 90,000 bytes -> evicts older, never edited.
+        let updated = try XCTUnwrap(
+            registry.updatePixels(
+                localTextureId: edited.entry.id,
+                width: 128,
+                height: 128,
+                rgbaBytes: makeRgba(width: 128, height: 128, fill: 0x7F),
+                hasAlpha: true,
+                pngBytes: Data(repeating: 0xAB, count: 16_000)
+            )
+        )
+
+        XCTAssertEqual(updated.entry.id, edited.entry.id)
+        XCTAssertEqual(updated.entry.displayName, "Head Tattoo")
+        XCTAssertEqual(updated.entry.createdAtMs, edited.entry.createdAtMs)
+        XCTAssertEqual(updated.entry.contentVersion, 2)
+        XCTAssertEqual(updated.entry.width, 128)
+        XCTAssertEqual(updated.entry.height, 128)
+        XCTAssertEqual(updated.evictedTextureIds, [older.entry.id])
+        XCTAssertNotNil(registry.entry(for: edited.entry.id))
+        XCTAssertNil(registry.entry(for: older.entry.id))
+
+        // Prim-face and BoM bindings are preserved in place across updatePixels.
+        XCTAssertEqual(
+            registry.bindingForFace(localId: 500, faceIndex: 1)?.localTextureId,
+            edited.entry.id
+        )
+        XCTAssertEqual(
+            registry.resolveBomOverride(bakedSlot: BakedTextureChannel.head.teSlot),
+            edited.entry.id
+        )
+
+        // Invalid dimensions or byte counts are rejected without mutating the existing entry.
+        XCTAssertNil(
+            registry.updatePixels(
+                localTextureId: edited.entry.id,
+                width: 100,
+                height: 100,
+                rgbaBytes: makeRgba(width: 100, height: 100),
+                hasAlpha: true
+            )
+        )
+        XCTAssertEqual(registry.entry(for: edited.entry.id)?.contentVersion, 2)
+    }
+
+    func testBomChannelOverridesRestrictTo11BakedSlotsAndCleanupOnRemoveAndClear() throws {
+        var clearedSlotsLog: [[Int]] = []
+        let registry = LocalTextureRegistry(onClearedBomSlots: { clearedSlotsLog.append($0) })
+        let entry = try XCTUnwrap(
+            registry.register(
+                displayName: "Skin Draft",
+                width: 64,
+                height: 64,
+                rgbaBytes: makeRgba(width: 64, height: 64),
+                hasAlpha: true
+            )
+        ).entry
+
+        // Non-baked TE slot (e.g. wearable slot 0 or invalid 99) must be rejected.
+        XCTAssertFalse(registry.bindBomChannel(bakedSlot: 0, localTextureId: entry.id))
+        XCTAssertFalse(registry.bindBomChannel(bakedSlot: 99, localTextureId: entry.id))
+        // Non-synthetic UUID must be rejected.
+        XCTAssertFalse(registry.bindBomChannel(bakedSlot: BakedTextureChannel.head.teSlot, localTextureId: UUID()))
+
+        // All 11 canonical BakedTextureChannel TE slots must bind and resolve cleanly.
+        for channel in BakedTextureChannel.allCases {
+            XCTAssertTrue(registry.bindBomChannel(bakedSlot: channel.teSlot, localTextureId: entry.id))
+            XCTAssertEqual(registry.resolveBomOverride(bakedSlot: channel.teSlot), entry.id)
+        }
+        XCTAssertEqual(registry.bomBindingsForTexture(entry.id).count, 11)
+
+        // Unbind a single slot.
+        XCTAssertTrue(registry.unbindBomChannel(bakedSlot: BakedTextureChannel.head.teSlot))
+        XCTAssertNil(registry.resolveBomOverride(bakedSlot: BakedTextureChannel.head.teSlot))
+        XCTAssertEqual(registry.bomBindingsForTexture(entry.id).count, 10)
+
+        // Clear removes all remaining BoM bindings and fires onClearedBomSlots.
+        let clearedIds = registry.clear()
+        XCTAssertEqual(clearedIds, [entry.id])
+        XCTAssertTrue(registry.activeBomBindings.isEmpty)
+        XCTAssertEqual(clearedSlotsLog.last?.count, 10)
+    }
+
+    func testAvatarAppearanceResolverPrioritizesClientOnlyBomOverride() throws {
+        let registry = LocalTextureRegistry()
+        let localId = try XCTUnwrap(
+            registry.register(
+                displayName: "Local Head",
+                width: 64,
+                height: 64,
+                rgbaBytes: makeRgba(width: 64, height: 64),
+                hasAlpha: true
+            )
+        ).entry.id
+        XCTAssertTrue(registry.bindBomChannel(bakedSlot: AvatarTextureSlots.headBaked, localTextureId: localId))
+
+        let serverBakedHead = UUID()
+        let serverBakedUpper = UUID()
+        let appearance = AvatarAppearanceSnapshot(
+            stateBakedTextureIds: [
+                AvatarTextureSlots.headBaked: serverBakedHead,
+                AvatarTextureSlots.upperBaked: serverBakedUpper,
+            ],
+            animationIds: []
+        )
+
+        // Head resolves to client-only local override before server baked UUID.
+        let resolvedHead = AvatarAppearanceResolver.resolveTexture(
+            AvatarTextureSlots.bomHead,
+            appearance: appearance,
+            avatarFaceTextures: nil,
+            localBomOverrideResolver: { slot in registry.resolveBomOverride(bakedSlot: slot) }
+        )
+        XCTAssertTrue(resolvedHead.isBom)
+        XCTAssertEqual(resolvedHead.bomSlot, AvatarTextureSlots.headBaked)
+        XCTAssertEqual(resolvedHead.textureId, localId)
+
+        // Upper (not overridden) falls back to server baked UUID.
+        let resolvedUpper = AvatarAppearanceResolver.resolveTexture(
+            AvatarTextureSlots.bomUpper,
+            appearance: appearance,
+            avatarFaceTextures: nil,
+            localBomOverrideResolver: { slot in registry.resolveBomOverride(bakedSlot: slot) }
+        )
+        XCTAssertTrue(resolvedUpper.isBom)
+        XCTAssertEqual(resolvedUpper.textureId, serverBakedUpper)
+    }
+
+    // MARK: - StylusStrokeEngine & Hot-Reload Throttler
+
+    func testStylusStrokeEnginePressureTiltPalmRejectionAndBoundedHistory() throws {
+        let engine = StylusStrokeEngine(maxHistorySteps: 3)
+        let config = SketchBrushConfig(colorArgb: 0xFFE6_3946, baseRadiusPx: 10, baseOpacity: 1.0, isEraser: false)
+
+        // Pressure and tilt modulate radius and opacity smoothly.
+        let lightVertical = StylusStrokeEngine.computeStrokePoint(
+            sample: StylusPointerSample(x: 10, y: 10, pressure: 0.1, tilt: 0, toolType: .stylus),
+            config: config
+        )
+        let heavyVertical = StylusStrokeEngine.computeStrokePoint(
+            sample: StylusPointerSample(x: 20, y: 20, pressure: 1.0, tilt: 0, toolType: .stylus),
+            config: config
+        )
+        let heavyTilted = StylusStrokeEngine.computeStrokePoint(
+            sample: StylusPointerSample(x: 30, y: 30, pressure: 1.0, tilt: Float.pi / 3.0, toolType: .stylus),
+            config: config
+        )
+        XCTAssertGreaterThan(heavyVertical.radiusPx, lightVertical.radiusPx)
+        XCTAssertGreaterThan(heavyVertical.opacity, lightVertical.opacity)
+        XCTAssertGreaterThan(heavyTilted.radiusPx, heavyVertical.radiusPx)
+        XCTAssertLessThan(heavyTilted.opacity, heavyVertical.opacity)
+
+        // Palm rejection: finger touches while stylus is down are rejected; after stylus lifts, finger pans/zooms.
+        XCTAssertEqual(engine.routePointer(phase: .began, toolType: .stylus, pointerCount: 1), .draw)
+        XCTAssertEqual(engine.routePointer(phase: .began, toolType: .finger, pointerCount: 2), .rejectPalm)
+        XCTAssertEqual(engine.routePointer(phase: .ended, toolType: .stylus, pointerCount: 0), .draw)
+        XCTAssertEqual(engine.routePointer(phase: .began, toolType: .finger, pointerCount: 1), .panZoom)
+
+        // Hardware eraser & primary side button trigger effective eraser mode.
+        XCTAssertTrue(
+            StylusStrokeEngine.isEffectiveEraser(toolType: .eraser, isPrimaryButtonPressed: false, config: config)
+        )
+        XCTAssertTrue(
+            StylusStrokeEngine.isEffectiveEraser(toolType: .stylus, isPrimaryButtonPressed: true, config: config)
+        )
+
+        // Bounded undo/redo history (cap = 3) and reversible clearAll.
+        for idx in 0 ..< 5 {
+            engine.beginStroke(
+                sample: StylusPointerSample(x: Float(idx * 10), y: 10, pressure: 0.8, toolType: .stylus),
+                config: config
+            )
+            _ = engine.appendSamples(
+                [StylusPointerSample(x: Float(idx * 10 + 5), y: 15, pressure: 0.8, toolType: .stylus)],
+                config: config
+            )
+            XCTAssertNotNil(engine.endStroke())
+        }
+        XCTAssertEqual(engine.committedStrokes.count, 3)
+        XCTAssertTrue(engine.canUndo)
+        XCTAssertFalse(engine.canRedo)
+
+        XCTAssertTrue(engine.undo())
+        XCTAssertEqual(engine.committedStrokes.count, 2)
+        XCTAssertTrue(engine.canRedo)
+
+        XCTAssertTrue(engine.redo())
+        XCTAssertEqual(engine.committedStrokes.count, 3)
+
+        XCTAssertTrue(engine.clearAll())
+        XCTAssertEqual(engine.committedStrokes.count, 0)
+        XCTAssertTrue(engine.undo())
+        XCTAssertEqual(engine.committedStrokes.count, 3)
+    }
+
+    func testLocalTextureHotReloadThrottlerDebounceAndStrokeEndFlush() {
+        var nowMs: Int64 = 1_000
+        let throttler = LocalTextureHotReloadThrottler(minIntervalMs: 250, clockMs: { nowMs })
+
+        XCTAssertFalse(throttler.shouldFlushMidStroke())
+        throttler.markDirty()
+        XCTAssertTrue(throttler.shouldFlushMidStroke())
+        throttler.recordFlushed()
+
+        throttler.markDirty()
+        nowMs = 1_100
+        XCTAssertFalse(throttler.shouldFlushMidStroke())
+        XCTAssertTrue(throttler.shouldFlushOnStrokeEnd())
+
+        nowMs = 1_250
+        XCTAssertTrue(throttler.shouldFlushMidStroke())
+        throttler.recordFlushed()
+        XCTAssertFalse(throttler.shouldFlushOnStrokeEnd())
+
+        throttler.recordFlushFailed()
+        XCTAssertTrue(throttler.shouldFlushOnStrokeEnd())
+    }
+
+    // MARK: - SecondLifeUvTemplates
+
+    func testSecondLifeUvTemplatesNormalizedPolylinesAndSlotMapping() {
+        XCTAssertTrue(SecondLifeUvTemplates.polylines(for: .none).isEmpty)
+
+        for overlay in [SecondLifeUvOverlay.head, .upper, .lower] {
+            let polylines = SecondLifeUvTemplates.polylines(for: overlay)
+            XCTAssertFalse(polylines.isEmpty, "Expected polylines for \(overlay)")
+            for polyline in polylines {
+                XCTAssertGreaterThanOrEqual(polyline.points.count, 2)
+                for pt in polyline.points {
+                    XCTAssertGreaterThanOrEqual(pt.u, 0)
+                    XCTAssertLessThanOrEqual(pt.u, 1)
+                    XCTAssertGreaterThanOrEqual(pt.v, 0)
+                    XCTAssertLessThanOrEqual(pt.v, 1)
+                }
+            }
+        }
+
+        XCTAssertEqual(SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.headBaked), .head)
+        XCTAssertEqual(SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.upperBaked), .upper)
+        XCTAssertEqual(SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.lowerBaked), .lower)
+        XCTAssertEqual(SecondLifeUvOverlay.fromBakedSlot(AvatarTextureSlots.eyesBaked), .none)
+        XCTAssertEqual(SecondLifeUvOverlay.fromChannel(.head), .head)
+        XCTAssertEqual(SecondLifeUvOverlay.fromChannel(.upper), .upper)
+        XCTAssertEqual(SecondLifeUvOverlay.fromChannel(.lower), .lower)
+        XCTAssertEqual(SecondLifeUvOverlay.fromChannel(.aux1), .none)
+    }
 }

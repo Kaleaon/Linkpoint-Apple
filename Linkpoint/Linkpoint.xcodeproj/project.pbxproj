@@ -1136,6 +1136,9 @@
 		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
 		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
 		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
+		A1B2C3D4E5F67F02 /* StylusStrokeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */; };
+		A1B2C3D4E5F67F04 /* SecondLifeUvTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */; };
+		A1B2C3D4E5F67F06 /* LocalTextureSketchpadSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */; };
 		D7A4E910B2C3456700000001 /* HudLoupeGeometryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */; };
 		D7A4E910B2C3456700000003 /* HudTapMacroPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */; };
 		D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */; };
@@ -2305,6 +2308,9 @@
 		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylusStrokeEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondLifeUvTemplates.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTextureSketchpadSheetView.swift; sourceTree = "<group>"; };
 		D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeGeometryPolicy.swift; sourceTree = "<group>"; };
 		D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudTapMacroPolicy.swift; sourceTree = "<group>"; };
 		D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroAppIntent.swift; sourceTree = "<group>"; };
@@ -3043,6 +3049,9 @@
 				5E5510990000000000000006 /* VisualLensScanner.swift */,
 				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
 				5E551099000000000000000A /* VisualLensSheetView.swift */,
+				A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */,
+				A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */,
+				A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */,
 				D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */,
 				D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */,
 				D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */,
@@ -4291,6 +4300,9 @@
 				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
 				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
 				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
+				A1B2C3D4E5F67F02 /* StylusStrokeEngine.swift in Sources */,
+				A1B2C3D4E5F67F04 /* SecondLifeUvTemplates.swift in Sources */,
+				A1B2C3D4E5F67F06 /* LocalTextureSketchpadSheetView.swift in Sources */,
 				D7A4E910B2C3456700000001 /* HudLoupeGeometryPolicy.swift in Sources */,
 				D7A4E910B2C3456700000003 /* HudTapMacroPolicy.swift in Sources */,
 				D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */,

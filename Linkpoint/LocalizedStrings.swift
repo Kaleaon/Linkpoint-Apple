@@ -5881,6 +5881,10 @@ extension LocalizedStrings.Shell {
     }
 
     public enum LocalCapture {
+        public static let bomLocalSectionHint = L10nKey(rawValue: "shell.capture.bom_local_section_hint")
+        public static let bomLocalSectionTitle = L10nKey(rawValue: "shell.capture.bom_local_section_title")
+        public static let bomPaintLocalPreviewBtn = L10nKey(rawValue: "shell.capture.bom_paint_local_preview_btn")
+        public static let bomRevertLocalPreviewBtn = L10nKey(rawValue: "shell.capture.bom_revert_local_preview_btn")
         public static let cameraCaptureBtn = L10nKey(rawValue: "shell.capture.camera_capture_btn")
         public static let cameraPermissionDenied = L10nKey(rawValue: "shell.capture.camera_permission_denied")
         public static let cameraRetakeBtn = L10nKey(rawValue: "shell.capture.camera_retake_btn")
@@ -5919,7 +5923,32 @@ extension LocalizedStrings.Shell {
         public static let micVoicePausedNotice = L10nKey(rawValue: "shell.capture.mic_voice_paused_notice")
         public static let openSettings = L10nKey(rawValue: "shell.capture.open_settings")
         public static let recordSound = L10nKey(rawValue: "shell.capture.record_sound")
+        public static let sketchpadBrushOpacity = L10nKey(rawValue: "shell.capture.sketchpad_brush_opacity")
+        public static let sketchpadBrushSize = L10nKey(rawValue: "shell.capture.sketchpad_brush_size")
+        public static let sketchpadBrushTool = L10nKey(rawValue: "shell.capture.sketchpad_brush_tool")
+        public static let sketchpadClear = L10nKey(rawValue: "shell.capture.sketchpad_clear")
+        public static let sketchpadDefaultName = L10nKey(rawValue: "shell.capture.sketchpad_default_name")
+        public static let sketchpadEditBtn = L10nKey(rawValue: "shell.capture.sketchpad_edit_btn")
+        public static let sketchpadEraserTool = L10nKey(rawValue: "shell.capture.sketchpad_eraser_tool")
+        public static let sketchpadNewBtn = L10nKey(rawValue: "shell.capture.sketchpad_new_btn")
+        public static let sketchpadPromoteBtn = L10nKey(rawValue: "shell.capture.sketchpad_promote_btn")
+        public static let sketchpadRedo = L10nKey(rawValue: "shell.capture.sketchpad_redo")
+        public static let sketchpadReloadError = L10nKey(rawValue: "shell.capture.sketchpad_reload_error")
+        public static let sketchpadTitle = L10nKey(rawValue: "shell.capture.sketchpad_title")
+        public static let sketchpadUndo = L10nKey(rawValue: "shell.capture.sketchpad_undo")
+        public static let sketchpadUvGuideLabel = L10nKey(rawValue: "shell.capture.sketchpad_uv_guide_label")
+        public static let sketchpadUvHead = L10nKey(rawValue: "shell.capture.sketchpad_uv_head")
+        public static let sketchpadUvLower = L10nKey(rawValue: "shell.capture.sketchpad_uv_lower")
+        public static let sketchpadUvNone = L10nKey(rawValue: "shell.capture.sketchpad_uv_none")
+        public static let sketchpadUvUpper = L10nKey(rawValue: "shell.capture.sketchpad_uv_upper")
+        public static let sketchpadZoomIn = L10nKey(rawValue: "shell.capture.sketchpad_zoom_in")
+        public static let sketchpadZoomOut = L10nKey(rawValue: "shell.capture.sketchpad_zoom_out")
+        public static let sketchpadZoomReset = L10nKey(rawValue: "shell.capture.sketchpad_zoom_reset")
         public static let allKeys: [L10nKey] = [
+            bomLocalSectionHint,
+            bomLocalSectionTitle,
+            bomPaintLocalPreviewBtn,
+            bomRevertLocalPreviewBtn,
             cameraCaptureBtn,
             cameraPermissionDenied,
             cameraRetakeBtn,
@@ -5958,6 +5987,27 @@ extension LocalizedStrings.Shell {
             micVoicePausedNotice,
             openSettings,
             recordSound,
+            sketchpadBrushOpacity,
+            sketchpadBrushSize,
+            sketchpadBrushTool,
+            sketchpadClear,
+            sketchpadDefaultName,
+            sketchpadEditBtn,
+            sketchpadEraserTool,
+            sketchpadNewBtn,
+            sketchpadPromoteBtn,
+            sketchpadRedo,
+            sketchpadReloadError,
+            sketchpadTitle,
+            sketchpadUndo,
+            sketchpadUvGuideLabel,
+            sketchpadUvHead,
+            sketchpadUvLower,
+            sketchpadUvNone,
+            sketchpadUvUpper,
+            sketchpadZoomIn,
+            sketchpadZoomOut,
+            sketchpadZoomReset,
         ]
     }
 

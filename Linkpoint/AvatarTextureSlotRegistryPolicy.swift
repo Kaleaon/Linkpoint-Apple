@@ -67,9 +67,11 @@ struct WearableTextureSlotEntry: Equatable {
 }
 
 /// The 11 EBakedTextureIndex channels (0...10) in wire order.
-enum BakedTextureChannel: Int, CaseIterable, Equatable {
+enum BakedTextureChannel: Int, CaseIterable, Equatable, Identifiable {
     case head = 0, upper, lower, eyes, skirt, hair
     case leftArm, leftLeg, aux1, aux2, aux3
+
+    var id: Int { rawValue }
 
     /// TextureEntry face slot this channel bakes onto.
     var teSlot: Int {

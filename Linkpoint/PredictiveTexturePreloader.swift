@@ -290,12 +290,17 @@ struct ResolvedAvatarTexture {
 /// object's own TextureEntry explicit faces (face index -> id).
 enum AvatarAppearanceResolver {
     /// Look up the concrete texture UUID for one avatar baked slot,
-    /// checking both `appearance` and `avatarFaceTextures`.
+    /// checking optional client-only BoM overrides first, then `appearance` and `avatarFaceTextures`.
     static func bakedTextureFor(
         slot: Int,
         appearance: AvatarAppearanceSnapshot?,
-        avatarFaceTextures: [Int: UUID]?
+        avatarFaceTextures: [Int: UUID]?,
+        localBomOverrideResolver: ((Int) -> UUID?)? = nil
     ) -> UUID? {
+        if let localOverride = localBomOverrideResolver?(slot),
+           !AvatarTextureSlots.isUnsetTexture(localOverride) {
+            return localOverride
+        }
         func lookup(_ faces: [Int: UUID]?, _ faceIndex: Int) -> UUID? {
             guard let faces, let id = faces[faceIndex], !AvatarTextureSlots.isUnsetTexture(id) else { return nil }
             return id
@@ -313,11 +318,13 @@ enum AvatarAppearanceResolver {
 
     /// Resolve any texture UUID on an avatar or body attachment,
     /// substituting Bakes on Mesh sentinels (`IMG_USE_BAKED_*`) with the
-    /// owning avatar's real baked texture UUID and flagging `IMG_INVISIBLE`.
+    /// owning avatar's client-only BoM override (for self avatar) or real baked texture UUID
+    /// and flagging `IMG_INVISIBLE`.
     static func resolveTexture(
         _ id: UUID?,
         appearance: AvatarAppearanceSnapshot?,
-        avatarFaceTextures: [Int: UUID]?
+        avatarFaceTextures: [Int: UUID]?,
+        localBomOverrideResolver: ((Int) -> UUID?)? = nil
     ) -> ResolvedAvatarTexture {
         guard let id, id != AvatarTextureSlots.nullId, id != AvatarTextureSlots.blankId else {
             return ResolvedAvatarTexture(textureId: nil, isInvisible: false, isBom: false, bomSlot: nil)
@@ -328,7 +335,12 @@ enum AvatarAppearanceResolver {
         guard let slot = AvatarTextureSlots.bomUUIDToSlot[id] else {
             return ResolvedAvatarTexture(textureId: id, isInvisible: false, isBom: false, bomSlot: nil)
         }
-        let baked = bakedTextureFor(slot: slot, appearance: appearance, avatarFaceTextures: avatarFaceTextures)
+        let baked = bakedTextureFor(
+            slot: slot,
+            appearance: appearance,
+            avatarFaceTextures: avatarFaceTextures,
+            localBomOverrideResolver: localBomOverrideResolver
+        )
         if baked == AvatarTextureSlots.imgInvisible {
             return ResolvedAvatarTexture(textureId: nil, isInvisible: true, isBom: true, bomSlot: slot)
         }

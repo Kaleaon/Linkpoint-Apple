@@ -531,6 +531,29 @@ struct WorldLiveSceneSyncToken: Equatable {
     let waterPrimDrawCount: Int
     let terrainHeights: [Float]
     let lifecycleState: LoginState
+    let localTextureRevision: Int
+
+    init(
+        sessionIdentifier: UInt,
+        sceneVersion: Int64,
+        animeshCount: Int,
+        animeshDigest: Int,
+        waterFogSettings: WaterFogSettings,
+        waterPrimDrawCount: Int,
+        terrainHeights: [Float],
+        lifecycleState: LoginState,
+        localTextureRevision: Int = 0
+    ) {
+        self.sessionIdentifier = sessionIdentifier
+        self.sceneVersion = sceneVersion
+        self.animeshCount = animeshCount
+        self.animeshDigest = animeshDigest
+        self.waterFogSettings = waterFogSettings
+        self.waterPrimDrawCount = waterPrimDrawCount
+        self.terrainHeights = terrainHeights
+        self.lifecycleState = lifecycleState
+        self.localTextureRevision = localTextureRevision
+    }
 }
 
 /// Result of polling `SessionBridge` for a live 3D scene snapshot.
