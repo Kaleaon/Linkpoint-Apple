@@ -763,10 +763,35 @@ struct AssetUploadView: View {
             )
             .textFieldStyle(.roundedBorder)
             .disabled(selectedItem == nil || uploading)
+            // Bevel per-field adoption
+            // (mirror c1218): the asset
+            // upload description well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded from
+            // the uploading disabled
+            // gate), host on the field
+            // control inside the
+            // min-height frame, caption
+            // label outside the overlay,
+            // per field not to the form.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // description binding, name
+            // sibling and disabled gate
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Upload.description.key,
                 text: selectedDescriptionBinding,
-                accessibilityIdentifier: "upload_desc_input"
+                accessibilityIdentifier: "upload_desc_input",
+                bevelEnabled: !uploading,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .textFieldStyle(.roundedBorder)
             .disabled(uploading)
