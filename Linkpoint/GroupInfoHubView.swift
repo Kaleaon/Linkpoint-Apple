@@ -477,13 +477,42 @@ struct GroupInfoHubSheet: View {
                                     .linkpointFont(.headline)
                                     .linkpointHeading(.h2)
 
+                                // Bevel per-field adoption
+                                // (mirror cycle 1235): the
+                                // group charter well takes
+                                // the s2157
+                                // AccessibleLabeledTextField
+                                // opt-in (sunken, rimless,
+                                // bevelEnabled true -- this
+                                // field has no disabled
+                                // gate; editing itself is
+                                // gated by
+                                // canEditGroupIdentity and
+                                // isEditingSettings), host
+                                // on the field control,
+                                // caption label outside
+                                // the overlay, per field
+                                // not to the settings
+                                // section. The s2063 gate
+                                // keeps non-skeuomorph
+                                // packs unchanged (host
+                                // nil on shipped packs,
+                                // G-544-1); the overlay is
+                                // decorative and
+                                // hit-test-transparent,
+                                // label, prompt, binding,
+                                // axis, identifier and
+                                // minHeight untouched.
                                 AccessibleLabeledTextField(
                                     L10n.Shell.Groups.charterHeading.key,
                                     text: $charterDraft,
                                     prompt: L10n.Shell.Groups.charterPlaceholder.key,
                                     axis: .vertical,
                                     accessibilityIdentifier: "group_info_charter_field",
-                                    minHeight: 48
+                                    minHeight: 48,
+                                    bevelEnabled: true,
+                                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                                    bevelCornerSmallPt: theme.layout.cornerSmall
                                 )
 
                                 AccessibleSwitchRow(
