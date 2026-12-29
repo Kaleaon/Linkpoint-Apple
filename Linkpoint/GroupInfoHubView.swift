@@ -1359,12 +1359,40 @@ struct GroupInfoHubSheet: View {
             .accessibilityIdentifier("group_info_land_quota_summary")
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field adoption
+                // (mirror cycle 1236): the
+                // group land contribution
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true -- this
+                // field has no disabled
+                // gate; submission itself
+                // is gated by connection
+                // and updating state), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the quota card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, prompt, binding,
+                // identifier and
+                // minHeight untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Groups.contributionInputLabel.key,
                     text: $contributionDraft,
                     prompt: L10n.Shell.Groups.contributionInputPlaceholder.key,
                     accessibilityIdentifier: "group_info_contribution_field",
-                    minHeight: 48
+                    minHeight: 48,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 if let contributionValidationError {
