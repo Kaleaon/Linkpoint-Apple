@@ -2509,6 +2509,7 @@ private struct GroupRoleEditorSheet: View {
 private struct GroupBanAddSheet: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
 
     let groupId: UUID
@@ -2534,7 +2535,37 @@ private struct GroupBanAddSheet: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                AccessibleLabeledTextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $uuidInput)
+                // Bevel per-field adoption
+                // (session 2202): the
+                // group ban UUID well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the ban-add sheet.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.addResidentUuidPlaceholder.key,
+                    text: $uuidInput,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_ban_uuid_field")
