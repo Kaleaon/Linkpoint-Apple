@@ -534,10 +534,33 @@ struct RegionEstateView: View {
             .pickerStyle(.segmented)
             .accessibilityIdentifier("region_estate_top_objects_sort_picker")
 
+            // Bevel per-field adoption
+            // (session s2169): the estate
+            // top-objects filter well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded; the field
+            // carries no disabled gate),
+            // host on the field control
+            // inside the min-height frame,
+            // caption label outside the
+            // overlay, per field not to
+            // the form. The s2063 gate
+            // keeps non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // filter binding, sort picker
+            // and request action untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.RegionEstate.topFilterPlaceholder.localized(in: locale),
                 text: $topObjectsFilter,
-                accessibilityIdentifier: "region_estate_top_objects_filter_input"
+                accessibilityIdentifier: "region_estate_top_objects_filter_input",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
 
             Button {
