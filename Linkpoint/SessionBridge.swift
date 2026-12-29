@@ -7521,6 +7521,7 @@ final class SessionBridge {
                         rlvaCanTeleportLocation: !rlva.enabled || !rlva.isRestricted("tploc"),
                         rlvaCanTeleportLandmark: !rlva.enabled || !rlva.isRestricted("tplm"),
                         rlvaCanSendIm: !rlva.enabled || rlva.canSendIm(),
+                        rlvaCanShowHud: !rlva.enabled || !rlva.isRestricted("showhud"),
                         worldBuildFfiAvailable: false
                     )
                 },
@@ -7539,6 +7540,12 @@ final class SessionBridge {
                 },
                 onLogout: { [weak self] in
                     self?.logout()
+                },
+                onTriggerHudMacro: { macroId, macroLabel in
+                    HudTapMacroRuntimeRegistry.shared.trigger(
+                        macroId: macroId,
+                        macroLabel: macroLabel
+                    )
                 }
             )
         )

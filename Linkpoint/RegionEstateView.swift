@@ -334,10 +334,38 @@ struct RegionEstateView: View {
         }
 
         Section {
+            // Bevel per-field adoption
+            // (session s2168): the kick
+            // resident UUID well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // enabled forwarded from the
+            // same authority/capability
+            // gate that disables the
+            // field), host on the field
+            // control inside the
+            // min-height frame, caption
+            // label outside the overlay,
+            // per field not to the form.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // UUID parsing, destructive
+            // confirmation, kick/kick-all
+            // actions and the disabled
+            // gate untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.RegionEstate.kickResidentPlaceholder.localized(in: locale),
                 text: $kickResidentUuidDraft,
-                accessibilityIdentifier: "region_estate_kick_uuid_input"
+                accessibilityIdentifier: "region_estate_kick_uuid_input",
+                bevelEnabled: authority.canPerform(.kickResident)
+                    && capabilities.estateOwnerMessage,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!authority.canPerform(.kickResident) || !capabilities.estateOwnerMessage)
 
@@ -422,10 +450,37 @@ struct RegionEstateView: View {
             }
 
             if authority.canPerform(selectedAccessKind.requiredAction), capabilities.estateOwnerMessage {
+                // Bevel per-field adoption
+                // (mirror c1217): the estate
+                // access-add UUID well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded from the
+                // same authority/capability
+                // gate that conditionally
+                // renders the field), host on
+                // the field control inside the
+                // min-height frame, caption
+                // label outside the overlay,
+                // per field not to the form.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // UUID parsing, add action,
+                // draft clearing and the
+                // conditional gate untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.RegionEstate.accessAddPlaceholder.localized(in: locale),
                     text: $accessEntryUuidDraft,
-                    accessibilityIdentifier: "region_estate_access_add_input"
+                    accessibilityIdentifier: "region_estate_access_add_input",
+                    bevelEnabled: authority.canPerform(selectedAccessKind.requiredAction)
+                        && capabilities.estateOwnerMessage,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 Button {

@@ -167,6 +167,14 @@ struct WorldBottomEndState: Equatable {
     /// by the host alongside the c905 render gate;
     /// durable displayed/showAll state is untouched.
     var mouselookHudHidden: Bool = false
+    /// Precision 4x HUD loupe mode enabled from the HUD menu.
+    var hudLoupeModeEnabled: Bool = false
+    /// Record-macro mode armed so the next HUD loupe tap pins a durable macro.
+    var hudRecordMacroModeEnabled: Bool = false
+    /// Collapsible bottom HUD macro strip visibility toggle.
+    var hudMacroStripVisible: Bool = false
+    /// Count of saved pinned HUD tap macros.
+    var hudMacroCount: Int = 0
 
     /// The Cam chip selected rule, verbatim: expanded, OR a
     /// non-zero hover height (|hover| > 0.004).
@@ -393,6 +401,12 @@ struct WorldBottomEndActions {
     var onSetShowAllHuds: (Bool) -> Void = { _ in }
     /// Toggle resident-driven live HUD visibility without clearing selection or layout.
     var onSetUserHudHidden: (Bool) -> Void = { _ in }
+    /// Toggle 4x precision HUD loupe mode.
+    var onToggleHudLoupeMode: () -> Void = {}
+    /// Toggle record-macro mode (arms pin-on-release for the next HUD tap).
+    var onToggleHudRecordMacroMode: () -> Void = {}
+    /// Toggle visibility of the collapsible bottom HUD macro strip.
+    var onToggleHudMacroStrip: () -> Void = {}
     /// Sit on the ground (posture Sit chip, c861).
     var onSitOnGround: () -> Void = {}
     /// Stand up (posture Stand chip while seated).
@@ -759,6 +773,34 @@ struct WorldBottomEndCluster: View {
             Button(action: { actions.onSetUserHudHidden(!state.userHudHidden) }, label: {
                 Text(state.userHudHidden ? L10n.Shell.World.showHuds.key : L10n.Shell.World.hideHuds.key)
             })
+            Divider()
+            Button(action: { actions.onToggleHudLoupeMode() }, label: {
+                Label(
+                    state.hudLoupeModeEnabled
+                        ? L10n.World.hudLoupeModeActive.key
+                        : L10n.World.hudLoupeMode.key,
+                    systemImage: "magnifyingglass.circle"
+                )
+            })
+            .disabled(!state.hudSelectionEnabled || state.userHudHidden)
+            Button(action: { actions.onToggleHudRecordMacroMode() }, label: {
+                Label(
+                    state.hudRecordMacroModeEnabled
+                        ? L10n.World.hudRecordMacroActive.key
+                        : L10n.World.hudRecordMacro.key,
+                    systemImage: "pin.circle"
+                )
+            })
+            .disabled(!state.hudSelectionEnabled || state.userHudHidden)
+            Button(action: { actions.onToggleHudMacroStrip() }, label: {
+                Label(
+                    state.hudMacroStripVisible
+                        ? L10n.World.hudMacroStripHide.key
+                        : L10n.World.hudMacroStripShow.key,
+                    systemImage: "rectangle.grid.1x2"
+                )
+            })
+            .disabled(!state.hudSelectionEnabled || state.userHudHidden)
             Divider()
             Button(action: { actions.onSetShowAllHuds(!state.showAllHuds) }, label: {
                 Text(state.showAllHuds ? "Show All HUDs · shown" : "Show All HUDs")

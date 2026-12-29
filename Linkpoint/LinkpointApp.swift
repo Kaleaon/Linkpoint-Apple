@@ -919,6 +919,21 @@ struct LinkpointApp: App {
                 rendering.stopMovementDispatch()
                 return AutomationStepExecutionResult(isError: false, message: "Stopped avatar movement")
 
+            case AutomationStepKind.hudTap.toolName:
+                #if canImport(AppIntents)
+                    _ = TriggerHudMacroIntent.self
+                #endif
+                let macroId = step.stringArg("macroId")
+                let macroLabel = step.stringArg("macroLabel")
+                let result = HudTapMacroRuntimeRegistry.shared.trigger(
+                    macroId: macroId.isEmpty ? nil : macroId,
+                    macroLabel: macroLabel.isEmpty ? nil : macroLabel
+                )
+                return AutomationStepExecutionResult(
+                    isError: !result.succeeded,
+                    message: result.message
+                )
+
             case AutomationStepKind.landmark.toolName:
                 let destination = step.stringArg("destination")
                 if !destination.isEmpty {

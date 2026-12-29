@@ -703,6 +703,9 @@ struct RoutineBuilderSheet: View {
     @State private var graphicsChoice: String = "medium"
     @State private var drawDistanceDraft: Int = 128
     @State private var batterySaverDraft: Bool = false
+    @State private var selectedHudMacroId: String = ""
+    @State private var hudMacroLabelDraft: String = ""
+    private let savedHudMacros: [HudTapMacro] = HudTapMacroStore.load()
 
     init(
         initialRoutine: QuickRoutine?,
@@ -716,6 +719,9 @@ struct RoutineBuilderSheet: View {
         _selectedIcon = State(initialValue: initialRoutine?.icon ?? .autoAwesome)
         _steps = State(initialValue: initialRoutine?.steps ?? [])
         _aoSetName = State(initialValue: availableAoSetNames.first ?? "")
+        let initialMacros = HudTapMacroStore.load()
+        _selectedHudMacroId = State(initialValue: initialMacros.first?.id ?? "")
+        _hudMacroLabelDraft = State(initialValue: initialMacros.first?.label ?? "")
     }
 
     private var canSave: Bool {
@@ -945,6 +951,23 @@ struct RoutineBuilderSheet: View {
                 title: L10n.Shell.Automation.batterySaverLabel.localized(in: locale),
                 isOn: $batterySaverDraft
             )
+        case .hudTap:
+            if savedHudMacros.isEmpty {
+                AccessibleLabeledTextField(
+                    L10n.Shell.Automation.hudMacroPlaceholder.key,
+                    text: $hudMacroLabelDraft
+                )
+                .linkpointFont(.body)
+                .accessibilityIdentifier("routine_builder_hud_macro_field")
+            } else {
+                Picker(L10n.Shell.Automation.hudMacroLabel.key, selection: $selectedHudMacroId) {
+                    ForEach(savedHudMacros) { macro in
+                        Text(macro.label).tag(macro.id)
+                    }
+                }
+                .linkpointTouchTarget(minWidth: 48, minHeight: 48)
+                .accessibilityIdentifier("routine_builder_hud_macro_picker")
+            }
         case .stopMovement, .avatarPose, .cinematicLook:
             Text(
                 L10n.Shell.Automation.appliesDefaultParameters.formatted(
@@ -991,6 +1014,17 @@ struct RoutineBuilderSheet: View {
             return QuickRoutineStep(
                 label: "Cinematic Look",
                 toolName: AutomationStepKind.cinematicLook.toolName
+            )
+        case .hudTap:
+            if let matched = savedHudMacros.first(where: { $0.id == selectedHudMacroId }) {
+                return AutomationStepBuilders.hudTapStep(
+                    macroId: matched.id,
+                    macroLabel: matched.label
+                )
+            }
+            return AutomationStepBuilders.hudTapStep(
+                macroId: nil,
+                macroLabel: hudMacroLabelDraft
             )
         }
     }

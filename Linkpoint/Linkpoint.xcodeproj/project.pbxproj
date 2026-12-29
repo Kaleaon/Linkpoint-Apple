@@ -1139,6 +1139,12 @@
 		A1B2C3D4E5F67F02 /* StylusStrokeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */; };
 		A1B2C3D4E5F67F04 /* SecondLifeUvTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */; };
 		A1B2C3D4E5F67F06 /* LocalTextureSketchpadSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */; };
+		D7A4E910B2C3456700000001 /* HudLoupeGeometryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */; };
+		D7A4E910B2C3456700000003 /* HudTapMacroPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */; };
+		D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */; };
+		D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */; };
+		D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */; };
+		D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */; };
 		A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */; };
 		A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */; };
 		A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */; };
@@ -2309,6 +2315,12 @@
 		A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylusStrokeEngine.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondLifeUvTemplates.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTextureSketchpadSheetView.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeGeometryPolicy.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudTapMacroPolicy.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroAppIntent.swift; sourceTree = "<group>"; };
+		D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudPrecisionLoupeOverlayView.swift; sourceTree = "<group>"; };
+		D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroStripOverlayView.swift; sourceTree = "<group>"; };
+		D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeAndMacroPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpArchiveCodec.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupSheetViews.swift; sourceTree = "<group>"; };
@@ -3048,6 +3060,11 @@
 				A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */,
 				A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */,
 				A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */,
+				D7A4E910B2C3456700000002 /* HudLoupeGeometryPolicy.swift */,
+				D7A4E910B2C3456700000004 /* HudTapMacroPolicy.swift */,
+				D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */,
+				D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */,
+				D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */,
 				A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */,
 				A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */,
 				A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */,
@@ -3498,6 +3515,7 @@
 				9A63DABC36FE73AFA21043DB /* LandmarkOrganizationPolicyTests.swift */,
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
 				5E551099000000000000000C /* VisualLensTests.swift */,
+				D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */,
 				A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */,
 			);
 			name = LinkpointTests;
@@ -4297,6 +4315,11 @@
 				A1B2C3D4E5F67F02 /* StylusStrokeEngine.swift in Sources */,
 				A1B2C3D4E5F67F04 /* SecondLifeUvTemplates.swift in Sources */,
 				A1B2C3D4E5F67F06 /* LocalTextureSketchpadSheetView.swift in Sources */,
+				D7A4E910B2C3456700000001 /* HudLoupeGeometryPolicy.swift in Sources */,
+				D7A4E910B2C3456700000003 /* HudTapMacroPolicy.swift in Sources */,
+				D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */,
+				D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */,
+				D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */,
 				A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */,
 				A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */,
 				A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */,
@@ -4738,6 +4761,7 @@
 				FDEB255BA1486847C1D5BA6C /* LandmarkOrganizationPolicyTests.swift in Sources */,
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
 				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
+				D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */,
 				A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
