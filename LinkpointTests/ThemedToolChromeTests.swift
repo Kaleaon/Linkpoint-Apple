@@ -5266,3 +5266,53 @@ final class SkeuomorphBevelGestureWaitStepSecondsC1233Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2195: bevel
+/// per-field adoption at the
+/// grid-search filter
+/// max-price well,
+/// eighty-eighth per-field
+/// field and sixty-third /
+/// sixty-fourth
+/// AccessibleLabeledTextField
+/// bevel opt-in call sites
+/// (same logical field in
+/// both platform branches),
+/// bevelEnabled true (no
+/// disabled gate). Pins the
+/// fractional above-floor and
+/// below-floor corner arms
+/// and the enabled state
+/// resolving a rimless sunken
+/// dark plan at corner 146.
+final class SkeuomorphBevelGridSearchFilterMaxPriceS2195Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 147.75),
+            147.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 3.25),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 146)
+        XCTAssertEqual(plan?.cornerRadiusPt, 146)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
