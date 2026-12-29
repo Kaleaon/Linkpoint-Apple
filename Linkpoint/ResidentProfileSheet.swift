@@ -2033,12 +2033,35 @@ private struct ResidentProfilePickEditorSheet: View {
                     bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
+                // Bevel per-field adoption
+                // (s2165): the pick editor
+                // description well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // line limit, snapshot picker
+                // and save action untouched.
                 AccessibleLabeledTextField(
                     L10n.Parcel.description.localized(in: locale),
                     text: $draft.description,
                     prompt: "Optional description",
                     axis: .vertical,
-                    accessibilityIdentifier: "pick_editor_description_field"
+                    accessibilityIdentifier: "pick_editor_description_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3 ... 8)
             }
