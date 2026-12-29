@@ -586,6 +586,7 @@ private struct AddMuteEntrySheetView: View {
 
 private struct AddBlacklistEntrySheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let regionName: String
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
@@ -602,7 +603,36 @@ private struct AddBlacklistEntrySheetView: View {
     var body: some View {
         Form {
             Section {
-                AccessibleLabeledTextField("Asset or Object UUID", text: $uuidText)
+                // Bevel per-field adoption
+                // (s2213): the add-blacklist
+                // asset/object UUID well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the sheet body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // keyboard traits
+                // untouched.
+                AccessibleLabeledTextField(
+                    "Asset or Object UUID",
+                    text: $uuidText,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 AccessibleLabeledTextField("Label", text: $name, prompt: "Label (optional)")
