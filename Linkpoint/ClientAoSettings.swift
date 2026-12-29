@@ -460,10 +460,38 @@ struct ClientAoSettingsView: View {
                     isExpanded: $showManualUuidEntry
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
+                        // Bevel per-field adoption
+                        // (session 2182): the AO
+                        // animation-name well takes
+                        // the s2157
+                        // AccessibleLabeledTextField
+                        // opt-in (sunken, rimless,
+                        // bevelEnabled true, the
+                        // field carries no disabled
+                        // gate; the Add button gate
+                        // is untouched), host on
+                        // the field control inside
+                        // the min-height frame,
+                        // caption label outside
+                        // the overlay, per field
+                        // not to the section. The
+                        // s2063 gate keeps
+                        // non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // the overlay is decorative
+                        // and hit-test-transparent,
+                        // label, newAnimName
+                        // binding, minHeight and
+                        // the asset-UUID sibling
+                        // untouched.
                         AccessibleLabeledTextField(
                             L10n.Shell.Ao.animationName.key,
                             text: $newAnimName,
-                            minHeight: 48
+                            minHeight: 48,
+                            bevelEnabled: true,
+                            bevelIsRectangular: theme.layout.cornerSmall == 0,
+                            bevelCornerSmallPt: theme.layout.cornerSmall
                         )
                         AccessibleLabeledTextField(
                             L10n.Shell.Ao.assetUuid.key,
