@@ -376,11 +376,37 @@ struct LSLEditorSheetView: View {
         let activeIdx = effectiveActiveMatchIndex
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
+                // Bevel per-field adoption
+                // (mirror cycle 1239): the
+                // LSL editor find well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the find bar. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and rounded-
+                // border style untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Ui.lslFind.key,
                     text: $findQuery,
                     prompt: L10n.Shell.Ui.lslFindPlaceholder.key,
-                    accessibilityIdentifier: "lsl_editor_find_input"
+                    accessibilityIdentifier: "lsl_editor_find_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 #if canImport(UIKit)
