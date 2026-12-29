@@ -807,6 +807,7 @@ private extension Array {
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
         @Environment(\.openURL) private var openURL
         @Environment(\.scenePhase) private var scenePhase
         let target: PaymentTarget
@@ -1276,11 +1277,40 @@ private extension Array {
                     }
                 }
                 if customVisible {
+                    // Bevel per-field adoption
+                    // (mirror cycle 1240): the
+                    // Linden payment custom-
+                    // amount well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself), host on
+                    // the field control,
+                    // caption label outside
+                    // the overlay, per field
+                    // not to the entry body.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, binding, hint,
+                    // identifier, keyboard,
+                    // rounded-border style,
+                    // focus and sanitising
+                    // onChange untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Payment.customLAmount.key,
                         text: $customInput,
                         accessibilityHint: validationText,
-                        accessibilityIdentifier: "payment_custom_amount_input"
+                        accessibilityIdentifier: "payment_custom_amount_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
