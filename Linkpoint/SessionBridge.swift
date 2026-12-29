@@ -2465,6 +2465,33 @@ final class SessionBridge {
                 Task { @MainActor in completion(error) }
             }
         }
+        commerceInventoryStore.onUpdateInventoryItemMetadata = { [weak self] itemId, name, description, completion in
+            guard let self,
+                  let session = self.session,
+                  let id = Uuid.companion.parse(text: itemId.uuidString) else {
+                completion(InventoryBridgeError.noSession)
+                return
+            }
+            if Self.invokeUpdateInventoryItem(
+                on: session,
+                itemId: id,
+                name: name,
+                description: description,
+                completion: { error in
+                    Task { @MainActor in completion(error) }
+                }
+            ) {
+                return
+            }
+            if let existing = self.commerceInventoryStore.inventorySnapshot.findItem(id: itemId),
+               existing.description == description {
+                session.renameInventoryItem(itemId: id, newName: name) { error in
+                    Task { @MainActor in completion(error) }
+                }
+                return
+            }
+            completion(InventoryBridgeError.unsupportedVerb)
+        }
         commerceInventoryStore.onMoveInventoryFolder = { [weak self] folderId, newParentId, completion in
             guard let session = self?.session,
                   let id = Uuid.companion.parse(text: folderId.uuidString),
@@ -11614,6 +11641,57 @@ final class SessionBridge {
                 return true
             }
         }
+        return false
+    }
+
+    private static func invokeUpdateInventoryItem(
+        on session: ViewerSession,
+        itemId: AnyObject,
+        name: String,
+        description: String,
+        completion: @escaping (Error?) -> Void
+    ) -> Bool {
+        let obj = session as NSObject
+        let nsName = name as NSString
+        let nsDescription = description as NSString
+
+        let asyncSelector = NSSelectorFromString(
+            "updateInventoryItemItemId:name:description:completionHandler:"
+        )
+        if obj.responds(to: asyncSelector) {
+            let imp = obj.method(for: asyncSelector)
+            typealias AsyncBlock = @convention(block) (NSError?) -> Void
+            typealias UpdateAsyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                AnyObject,
+                NSString,
+                NSString,
+                @escaping AsyncBlock
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UpdateAsyncIMP.self)
+            function(obj, asyncSelector, itemId, nsName, nsDescription) { error in
+                completion(error)
+            }
+            return true
+        }
+
+        let syncSelector = NSSelectorFromString("updateInventoryItemItemId:name:description:")
+        if obj.responds(to: syncSelector) {
+            let imp = obj.method(for: syncSelector)
+            typealias UpdateSyncIMP = @convention(c) (
+                AnyObject,
+                Selector,
+                AnyObject,
+                NSString,
+                NSString
+            ) -> Void
+            let function = unsafeBitCast(imp, to: UpdateSyncIMP.self)
+            function(obj, syncSelector, itemId, nsName, nsDescription)
+            completion(nil)
+            return true
+        }
+
         return false
     }
 
