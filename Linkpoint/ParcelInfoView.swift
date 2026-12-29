@@ -1413,10 +1413,35 @@ struct ParcelInfoView: View {
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    // Bevel per-field adoption
+                    // (c1252): the parcel media
+                    // URL well takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditMedia section gate
+                    // stays separate), host on
+                    // the field control,
+                    // caption label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         "Parcel Media URL",
                         text: $draftMediaUrl,
-                        accessibilityIdentifier: "parcel_media_url_input"
+                        accessibilityIdentifier: "parcel_media_url_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
