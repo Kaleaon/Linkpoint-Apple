@@ -4490,3 +4490,52 @@ final class SkeuomorphBevelContactEditorUuidS2185Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1227: bevel
+/// per-field adoption at the
+/// contact editor SLURL well,
+/// seventy-second per-field
+/// field and forty-seventh
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true (no
+/// disabled gate on the
+/// field). Pins the fractional
+/// above-floor (113.75
+/// passthrough) and
+/// below-floor (3.25 -> 8)
+/// corner arms and the enabled
+/// state resolving a rimless
+/// sunken dark plan at
+/// corner 112.
+final class SkeuomorphBevelContactEditorSlurlC1227Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 113.75),
+            113.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 3.25),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 112)
+        XCTAssertEqual(plan?.cornerRadiusPt, 112)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
