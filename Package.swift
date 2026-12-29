@@ -144,6 +144,8 @@ let package = Package(
                 "GroupChatView.swift",
                 "GroupInfoHubView.swift",
                 "HelpAndAboutView.swift",
+                "HudMacroStripOverlayView.swift",
+                "HudPrecisionLoupeOverlayView.swift",
                 "InWorldAudioEngine.swift",
                 "InventoryAssetPickerSheetView.swift",
                 "InventoryItemPropertiesSheetView.swift",

@@ -1710,8 +1710,6 @@
       "RlvaRestrictionStore.canAttachSharedFolder",
       "RlvaRestrictionStore.canDetachSharedFolder",
       "RlvaRestrictionStore.canOpenWorldMap",
-      "RlvaRestrictionStore.canShowHud",
-      "RlvaRestrictionStore.canTouchHud",
       "RlvaRestrictionStore.hasException",
       "RlvaRestrictionStore.isFolderLocked",
       "RlvaRestrictionStore.normalizeOption",
