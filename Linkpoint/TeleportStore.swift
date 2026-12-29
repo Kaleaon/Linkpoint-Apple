@@ -126,6 +126,8 @@ final class TeleportStore {
     private(set) var isCurrentRegionEstateManager: Bool = false
     /// Whether the active session has godlike privileges (`moderationContext().isGodlike`).
     private(set) var isCurrentSessionGodlike: Bool = false
+    /// Raw region flags for the active region (`REGION_FLAGS_*` from `llregionflags.h`).
+    private(set) var currentRegionFlags: UInt64?
     /// Parcel administration save-wait progress and simulator confirmation status.
     private(set) var parcelAdminSaving: Bool = false
     private(set) var parcelAdminStatusMessage: String?
@@ -170,7 +172,9 @@ final class TeleportStore {
                 || returnParcelObjectsHandler != nil
                 || buyParcelHandler != nil
                 || deedParcelHandler != nil
-                || abandonParcelHandler != nil)
+                || abandonParcelHandler != nil
+                || divideParcelHandler != nil
+                || joinParcelHandler != nil)
     }
 
     /// Sanitized grid-supplied `map-server-url` (never falls back to Second Life
@@ -262,6 +266,8 @@ final class TeleportStore {
     @ObservationIgnored var buyParcelHandler: ((ParcelBuyRequest, [ParcelAdminGroup]) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var deedParcelHandler: ((ParcelDeedRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var abandonParcelHandler: ((ParcelAbandonRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var divideParcelHandler: ((ParcelDivideRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var joinParcelHandler: ((ParcelJoinRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     // Region & Estate administration handlers (wired by SessionBridge)
     @ObservationIgnored var requestRegionInfoHandler: (() async -> RegionEstateInfoGatewayOutcome)?
     @ObservationIgnored var sendEstateOwnerMessageHandler: ((String, [String], RegionEstateAuthorityContext, RegionEstateAction) -> RegionEstateGatewayOutcome)?
@@ -276,6 +282,8 @@ final class TeleportStore {
 
     @ObservationIgnored private var activeParcelSaveWait: ParcelSaveSyncWait?
     @ObservationIgnored private var activeParcelSaveConfirmedMessage: String = ParcelAdminGatingPolicy.savedMessage
+    @ObservationIgnored private var activeParcelSaveAcceptsAnyLocalId: Bool = false
+    @ObservationIgnored private var activeParcelOverlayWaitBaselineRevision: Int64?
     @ObservationIgnored private var parcelSaveTimeoutTask: Task<Void, Never>?
 
     /// Host-scoped task for inspector-launched teleports so dismissing `GridSearchView`
@@ -2466,10 +2474,19 @@ final class TeleportStore {
         rebuildMinimapSnapshot()
     }
 
-    func applyParcelOverlay(_ overlay: MinimapParcelOverlay?) {
+    func applyParcelOverlay(
+        _ overlay: MinimapParcelOverlay?,
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) {
         guard latestParcelOverlay != overlay else { return }
         latestParcelOverlay = overlay
         rebuildMinimapSnapshot()
+        if let overlay, overlay.isValid {
+            evaluateActiveParcelOverlayWait(
+                overlayRevision: overlay.revision,
+                nowMonotonic: nowMonotonic
+            )
+        }
     }
 
     /// Persists the current visited region into per-account login history
@@ -2736,6 +2753,10 @@ final class TeleportStore {
         isCurrentSessionGodlike = isGodlike
     }
 
+    func applyRegionFlags(_ flags: UInt64?) {
+        currentRegionFlags = flags
+    }
+
     func applyParcelInfo(
         _ parcel: ParcelSnapshot?,
         revision: Int64? = nil,
@@ -2862,14 +2883,18 @@ final class TeleportStore {
         _ outcome: ParcelAdminGatewayOutcome,
         parcelLocalId: Int,
         confirmedMessage: String,
-        nowMonotonic: Double
+        nowMonotonic: Double,
+        acceptOverlayRevision: Bool = false,
+        acceptAnyParcelLocalId: Bool = false
     ) {
         switch outcome {
         case .sent:
             beginParcelSaveWait(
                 parcelLocalId: parcelLocalId,
                 confirmedMessage: confirmedMessage,
-                nowMonotonic: nowMonotonic
+                nowMonotonic: nowMonotonic,
+                acceptOverlayRevision: acceptOverlayRevision,
+                acceptAnyParcelLocalId: acceptAnyParcelLocalId
             )
         case .notAuthorized:
             cancelParcelSaveWait()
@@ -2886,7 +2911,9 @@ final class TeleportStore {
     private func beginParcelSaveWait(
         parcelLocalId: Int,
         confirmedMessage: String,
-        nowMonotonic: Double
+        nowMonotonic: Double,
+        acceptOverlayRevision: Bool = false,
+        acceptAnyParcelLocalId: Bool = false
     ) {
         cancelParcelSaveWait()
         let wait = ParcelSaveSyncWait(
@@ -2896,6 +2923,10 @@ final class TeleportStore {
         )
         activeParcelSaveWait = wait
         activeParcelSaveConfirmedMessage = confirmedMessage
+        activeParcelSaveAcceptsAnyLocalId = acceptAnyParcelLocalId
+        activeParcelOverlayWaitBaselineRevision = acceptOverlayRevision
+            ? (latestParcelOverlay?.revision ?? 0)
+            : nil
         parcelAdminSaving = true
         parcelAdminStatusMessage = ParcelSaveSyncWait.message(
             for: .pending,
@@ -2914,9 +2945,10 @@ final class TeleportStore {
         nowMonotonic: Double
     ) {
         guard let wait = activeParcelSaveWait else { return }
+        let effectiveLocalId = activeParcelSaveAcceptsAnyLocalId ? wait.parcelLocalId : parcelLocalId
         let outcome = wait.outcome(
             revision: parcelPropertiesRevision,
-            parcelLocalId: parcelLocalId,
+            parcelLocalId: effectiveLocalId,
             nowMonotonic: nowMonotonic
         )
         switch outcome {
@@ -2932,10 +2964,37 @@ final class TeleportStore {
         }
     }
 
+    private func evaluateActiveParcelOverlayWait(
+        overlayRevision: Int64,
+        nowMonotonic: Double
+    ) {
+        guard let wait = activeParcelSaveWait,
+              let baselineOverlayRevision = activeParcelOverlayWaitBaselineRevision
+        else {
+            return
+        }
+        let outcome: ParcelSaveSyncWait.Outcome
+        if nowMonotonic >= wait.deadlineMonotonic {
+            outcome = .timedOut
+        } else if overlayRevision > baselineOverlayRevision {
+            outcome = .confirmed
+        } else {
+            return
+        }
+        let message = ParcelSaveSyncWait.message(
+            for: outcome,
+            confirmedMessage: activeParcelSaveConfirmedMessage
+        )
+        cancelParcelSaveWait()
+        parcelAdminStatusMessage = message
+    }
+
     private func cancelParcelSaveWait() {
         parcelSaveTimeoutTask?.cancel()
         parcelSaveTimeoutTask = nil
         activeParcelSaveWait = nil
+        activeParcelSaveAcceptsAnyLocalId = false
+        activeParcelOverlayWaitBaselineRevision = nil
         parcelAdminSaving = false
     }
 
@@ -3557,6 +3616,126 @@ final class TeleportStore {
         return outcome
     }
 
+    /// Subdivides a parcel along 4-meter-aligned bounds when
+    /// `ParcelAdminGatingPolicy.canPerform(.subdivideLand)` authorizes the resident
+    /// and `parcelCapabilities.divideParcel` is available.
+    @discardableResult
+    func divideParcel(
+        _ selection: ParcelGridSelection,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid")
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike,
+            isEstateManager: isCurrentRegionEstateManager,
+            regionFlags: currentRegionFlags ?? ParcelAdminGatingPolicy.regionFlagsAllowParcelChanges
+        )
+        guard authority.canPerform(.subdivideLand) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        guard selection.isValid(for: .divide) else {
+            let message = "Invalid 4-meter selection bounds for parcel subdivide."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .failed(message)
+        }
+        guard parcelCapabilities.divideParcel else {
+            let message = "Parcel subdivide is not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+        let request = ParcelDivideRequest(parcelLocalId: parcel.localId, selection: selection)
+        let outcome = divideParcelHandler?(request, authority)
+            ?? .unsupported("Parcel subdivide verbs are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Subdivided parcel (confirmed by simulator).",
+            nowMonotonic: nowMonotonic,
+            acceptOverlayRevision: true,
+            acceptAnyParcelLocalId: true
+        )
+        return outcome
+    }
+
+    /// Joins adjacent owned parcels spanning 4-meter-aligned bounds when
+    /// `ParcelAdminGatingPolicy.canPerform(.joinLand)` authorizes the resident
+    /// and `parcelCapabilities.joinParcel` is available.
+    @discardableResult
+    func joinParcel(
+        _ selection: ParcelGridSelection,
+        selfId: UUID?,
+        groups: [ParcelAdminGroup],
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid")
+        }
+        guard let parcel = currentParcel else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.waitingMessage
+            return .failed(ParcelAdminGatingPolicy.waitingMessage)
+        }
+        let authority = ParcelAdminAuthorityContext(
+            parcel: parcel.adminParcel,
+            selfId: selfId,
+            groups: groups,
+            estateOwnerId: estateOwnerId ?? currentRegionEstateOwnerId,
+            isGodlike: isGodlike || isCurrentSessionGodlike,
+            isEstateManager: isCurrentRegionEstateManager,
+            regionFlags: currentRegionFlags ?? ParcelAdminGatingPolicy.regionFlagsAllowParcelChanges
+        )
+        guard authority.canPerform(.joinLand) else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = ParcelAdminGatingPolicy.notAuthorizedMessage
+            return .notAuthorized
+        }
+        guard selection.isValid(for: .join) else {
+            let message = "Invalid 4-meter selection bounds for parcel join."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .failed(message)
+        }
+        guard parcelCapabilities.joinParcel else {
+            let message = "Parcel join is not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+        let request = ParcelJoinRequest(parcelLocalId: parcel.localId, selection: selection)
+        let outcome = joinParcelHandler?(request, authority)
+            ?? .unsupported("Parcel join verbs are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Joined parcels (confirmed by simulator).",
+            nowMonotonic: nowMonotonic,
+            acceptOverlayRevision: true,
+            acceptAnyParcelLocalId: true
+        )
+        return outcome
+    }
+
     // MARK: - Region & Estate Administration
 
     func regionEstateAuthority(selfId: UUID?) -> RegionEstateAuthorityContext {
@@ -3905,6 +4084,7 @@ final class TeleportStore {
         currentRegionEstateOwnerId = nil
         isCurrentRegionEstateManager = false
         isCurrentSessionGodlike = false
+        currentRegionFlags = nil
         cancelParcelSaveWait()
         parcelAdminStatusMessage = nil
         parcelRevision = 0

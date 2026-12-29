@@ -1897,4 +1897,173 @@ final class WorldToolsAndMuteListTests: XCTestCase {
         XCTAssertEqual(resolution.tool, .none)
         XCTAssertEqual(resolution.action, .presentPoseStandSheet)
     }
+
+    // MARK: - ParcelDivide & ParcelJoin Capabilities, Gateway, and Store Confirmation
+
+    func testDivideAndJoinCapabilityProbingAndGatewayFallbacks() {
+        let none = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { _ in false },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertFalse(none.divideParcel)
+        XCTAssertFalse(none.joinParcel)
+
+        let divideOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "divideParcelWest:south:east:north:" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertTrue(divideOnly.divideParcel)
+        XCTAssertFalse(divideOnly.joinParcel)
+        XCTAssertTrue(divideOnly.supportsAnyLandTransfer)
+
+        let joinOnly = LinkpointBaseCapabilities.probe(
+            sessionRespondsTo: { $0 == "parcelJoinWest:south:east:north:" },
+            groupInfoRespondsTo: { _ in false }
+        )
+        XCTAssertFalse(joinOnly.divideParcel)
+        XCTAssertTrue(joinOnly.joinParcel)
+        XCTAssertTrue(joinOnly.supportsSlice2AnyParcelMutation)
+
+        let ownerId = UUID()
+        let visitorId = UUID()
+        let parcel = ParcelAdminParcel(localId: 42, ownerId: ownerId)
+        let ownerAuth = ParcelAdminAuthorityContext(parcel: parcel, selfId: ownerId, groups: [])
+        let visitorAuth = ParcelAdminAuthorityContext(parcel: parcel, selfId: visitorId, groups: [])
+        let gateway = StubParcelAdminGateway()
+        let selection = ParcelGridSelection(west: 0, south: 0, east: 16, north: 32)
+        let divideReq = ParcelDivideRequest(parcelLocalId: 42, selection: selection)
+        let joinReq = ParcelJoinRequest(parcelLocalId: 42, selection: selection)
+
+        XCTAssertEqual(gateway.divideParcel(divideReq, authority: visitorAuth, hasSession: true), .notAuthorized)
+        XCTAssertEqual(gateway.joinParcel(joinReq, authority: visitorAuth, hasSession: true), .notAuthorized)
+
+        if case .unsupported = gateway.divideParcel(divideReq, authority: ownerAuth, hasSession: true) {
+            // Expected honest unsupported state on stub gateway.
+        } else {
+            XCTFail("Expected .unsupported for authorized divideParcel on StubParcelAdminGateway")
+        }
+        if case .unsupported = gateway.joinParcel(joinReq, authority: ownerAuth, hasSession: true) {
+            // Expected honest unsupported state on stub gateway.
+        } else {
+            XCTFail("Expected .unsupported for authorized joinParcel on StubParcelAdminGateway")
+        }
+    }
+
+    func testTeleportStoreDivideAndJoinConfirmationViaOverlaySnapshotAndTimeout() async {
+        await MainActor.run {
+            let store = TeleportStore()
+            let ownerId = UUID()
+            let visitorId = UUID()
+            let groupId = UUID()
+            let parcel = ParcelSnapshot(
+                localId: 91,
+                name: "Pine Ridge",
+                ownerId: groupId,
+                groupId: groupId,
+                isGroupOwned: true,
+                area: 2048
+            )
+            store.bindSession(gridKey: "sl", name: "Resident")
+            store.applyParcelCapabilities(.allLive)
+            store.applyParcelInfo(parcel)
+            store.applyRegionFlags(ParcelAdminGatingPolicy.regionFlagsAllowParcelChanges)
+
+            let baselineOverlay = MinimapParcelOverlay(
+                regionHandle: 1234,
+                gridWidth: 64,
+                gridHeight: 64,
+                cellSizeMetres: 4.0,
+                cells: [UInt8](repeating: 0, count: 64 * 64),
+                revision: 5
+            )
+            store.applyParcelOverlay(baselineOverlay, nowMonotonic: 100)
+
+            var capturedDivide: ParcelDivideRequest?
+            var capturedJoin: ParcelJoinRequest?
+            store.divideParcelHandler = { req, _ in
+                capturedDivide = req
+                return .sent
+            }
+            store.joinParcelHandler = { req, _ in
+                capturedJoin = req
+                return .sent
+            }
+
+            let splitSelection = ParcelGridSelection(west: 0, south: 0, east: 16, north: 32)
+            let officerGroups = [ParcelAdminGroup(id: groupId, powers: ParcelGroupPowers.landDivideJoin.rawValue)]
+
+            // Visitor rejected before invoking handler.
+            XCTAssertEqual(
+                store.divideParcel(splitSelection, selfId: visitorId, groups: [], nowMonotonic: 101),
+                .notAuthorized
+            )
+            XCTAssertNil(capturedDivide)
+
+            // Authorized group officer dispatches ParcelDivide and confirms on next ParcelOverlay revision.
+            XCTAssertEqual(
+                store.divideParcel(splitSelection, selfId: ownerId, groups: officerGroups, nowMonotonic: 102),
+                .sent
+            )
+            XCTAssertEqual(capturedDivide, ParcelDivideRequest(parcelLocalId: 91, selection: splitSelection))
+            XCTAssertTrue(store.parcelAdminSaving)
+
+            let updatedOverlay = MinimapParcelOverlay(
+                regionHandle: 1234,
+                gridWidth: 64,
+                gridHeight: 64,
+                cellSizeMetres: 4.0,
+                cells: [UInt8](repeating: 0x40, count: 64 * 64),
+                revision: 6
+            )
+            store.applyParcelOverlay(updatedOverlay, nowMonotonic: 103)
+            XCTAssertFalse(store.parcelAdminSaving)
+            XCTAssertEqual(store.parcelAdminStatusMessage, "Subdivided parcel (confirmed by simulator).")
+
+            // Join rejects single 4x4m unit, accepts multi-unit selection, and confirms on ParcelSnapshot update.
+            let singleUnit = ParcelGridSelection(west: 0, south: 0, east: 4, north: 4)
+            if case .failed = store.joinParcel(singleUnit, selfId: ownerId, groups: officerGroups, nowMonotonic: 110) {
+                // Expected validation failure for single-unit join.
+            } else {
+                XCTFail("Expected .failed for single-unit join selection")
+            }
+
+            let joinSelection = ParcelGridSelection(west: 0, south: 0, east: 32, north: 32)
+            XCTAssertEqual(
+                store.joinParcel(joinSelection, selfId: ownerId, groups: officerGroups, nowMonotonic: 111),
+                .sent
+            )
+            XCTAssertEqual(capturedJoin, ParcelJoinRequest(parcelLocalId: 91, selection: joinSelection))
+            XCTAssertTrue(store.parcelAdminSaving)
+
+            let mergedParcel = ParcelSnapshot(
+                localId: 92,
+                name: "Pine Ridge",
+                ownerId: groupId,
+                groupId: groupId,
+                isGroupOwned: true,
+                area: 3072
+            )
+            store.applyParcelInfo(mergedParcel, nowMonotonic: 112)
+            XCTAssertFalse(store.parcelAdminSaving)
+            XCTAssertEqual(store.parcelAdminStatusMessage, "Joined parcels (confirmed by simulator).")
+
+            // Monotonic timeout surfaces timeout copy without faking confirmation.
+            XCTAssertEqual(
+                store.divideParcel(splitSelection, selfId: ownerId, groups: officerGroups, nowMonotonic: 200),
+                .sent
+            )
+            XCTAssertTrue(store.parcelAdminSaving)
+            store.checkParcelSaveWaitTimeout(nowMonotonic: 205.5)
+            XCTAssertFalse(store.parcelAdminSaving)
+            XCTAssertEqual(store.parcelAdminStatusMessage, ParcelAdminGatingPolicy.saveTimeoutMessage)
+
+            // Older linkpoint-base build without divide/join capability reports honest .unsupported.
+            store.applyParcelCapabilities(.none)
+            if case .unsupported = store.divideParcel(splitSelection, selfId: ownerId, groups: officerGroups, nowMonotonic: 210) {
+                // Expected.
+            } else {
+                XCTFail("Expected .unsupported when divideParcel capability is false")
+            }
+        }
+    }
 }

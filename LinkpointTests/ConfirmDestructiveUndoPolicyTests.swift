@@ -13,7 +13,7 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
     typealias P = ConfirmDestructiveUndoPolicy
 
     func testCatalogCoversAllAndroidConfirmActions() {
-        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 29)
+        XCTAssertEqual(ConfirmDestructiveAction.allCases.count, 31)
         XCTAssertEqual(UndoableResetAction.allCases.count, 6)
         for action in ConfirmDestructiveAction.allCases {
             let spec = P.spec(for: action, name: "X", secondary: "grid", count: 2)
@@ -73,6 +73,28 @@ final class ConfirmDestructiveUndoPolicyTests: XCTestCase {
         XCTAssertEqual(abandon.title, "Abandon Land?")
         XCTAssertTrue(abandon.message.contains("Sunset Meadow"))
         XCTAssertEqual(abandon.confirmAccessibilityId, "parcel_confirm_abandon")
+
+        let divide = P.spec(
+            for: .divideParcel,
+            name: "Sunset Meadow",
+            secondary: "512 m² (W 0m, S 0m, E 16m, N 32m)"
+        )
+        XCTAssertEqual(divide.title, "Subdivide Land?")
+        XCTAssertTrue(divide.message.contains("Sunset Meadow"))
+        XCTAssertTrue(divide.message.contains("512 m²"))
+        XCTAssertEqual(divide.confirmLabel, "Subdivide Land")
+        XCTAssertEqual(divide.confirmAccessibilityId, "parcel_confirm_divide")
+
+        let join = P.spec(
+            for: .joinParcel,
+            name: "Sunset Meadow",
+            secondary: "1024 m² (W 0m, S 0m, E 32m, N 32m)"
+        )
+        XCTAssertEqual(join.title, "Join Land?")
+        XCTAssertTrue(join.message.contains("Sunset Meadow"))
+        XCTAssertTrue(join.message.contains("1024 m²"))
+        XCTAssertEqual(join.confirmLabel, "Join Land")
+        XCTAssertEqual(join.confirmAccessibilityId, "parcel_confirm_join")
 
         let customGrid = P.spec(for: .deleteCustomGrid, name: "OSGrid")
         XCTAssertEqual(customGrid.title, "Delete Custom Grid?")

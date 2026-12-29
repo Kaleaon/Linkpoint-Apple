@@ -1879,6 +1879,22 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.divideParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.divideParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
+        teleportStore.joinParcelHandler = { [weak self] request, authority in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.joinParcel(
+                request,
+                authority: authority,
+                hasSession: self.session != nil
+            )
+        }
         teleportStore.requestRegionInfoHandler = { [weak self] in
             guard let self else { return .failed("Session unavailable.") }
             return await self.regionEstateGateway.requestRegionInfo(
@@ -9391,6 +9407,9 @@ final class SessionBridge {
                     estateOwnerId: estateOwner,
                     isGodlike: godlike
                 )
+                if let rawRegionFlags = Self.dynamicUInt64Property(regionObj, keys: ["regionFlags", "flags"]) {
+                    teleportStore?.applyRegionFlags(rawRegionFlags)
+                }
             }
             let mapped = region.map { Self.mapRegionInput($0) }
             teleportStore?.applyRegionInfo(mapped)
@@ -11094,6 +11113,9 @@ final class SessionBridge {
         let regionX = Self.dynamicUInt32Property(payload, keys: ["regionX", "regionOriginX"])
         let regionY = Self.dynamicUInt32Property(payload, keys: ["regionY", "regionOriginY"])
         let regionFlags = Self.dynamicUInt32Property(payload, keys: ["regionFlags"]) ?? 0
+        if regionFlags != 0 {
+            teleportStore.applyRegionFlags(UInt64(regionFlags))
+        }
         let objectCapacity = Self.dynamicUInt32Property(payload, keys: ["objectCapacity"]) ?? 0
 
         let fallbackCoords = lastObservedRegionHandle.map {
