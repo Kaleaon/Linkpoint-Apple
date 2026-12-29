@@ -1136,6 +1136,9 @@
 		5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E5510990000000000000008 /* VisualLensCropOverlayView.swift */; };
 		5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000A /* VisualLensSheetView.swift */; };
 		5E551099000000000000000B /* VisualLensTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E551099000000000000000C /* VisualLensTests.swift */; };
+		A1B2C3D4E5F67F02 /* StylusStrokeEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */; };
+		A1B2C3D4E5F67F04 /* SecondLifeUvTemplates.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */; };
+		A1B2C3D4E5F67F06 /* LocalTextureSketchpadSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2299,6 +2302,9 @@
 		5E5510990000000000000008 /* VisualLensCropOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensCropOverlayView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000A /* VisualLensSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensSheetView.swift; sourceTree = "<group>"; };
 		5E551099000000000000000C /* VisualLensTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VisualLensTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StylusStrokeEngine.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecondLifeUvTemplates.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTextureSketchpadSheetView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3031,6 +3037,9 @@
 				5E5510990000000000000006 /* VisualLensScanner.swift */,
 				5E5510990000000000000008 /* VisualLensCropOverlayView.swift */,
 				5E551099000000000000000A /* VisualLensSheetView.swift */,
+				A1B2C3D4E5F67F01 /* StylusStrokeEngine.swift */,
+				A1B2C3D4E5F67F03 /* SecondLifeUvTemplates.swift */,
+				A1B2C3D4E5F67F05 /* LocalTextureSketchpadSheetView.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -4273,6 +4282,9 @@
 				5E5510990000000000000005 /* VisualLensScanner.swift in Sources */,
 				5E5510990000000000000007 /* VisualLensCropOverlayView.swift in Sources */,
 				5E5510990000000000000009 /* VisualLensSheetView.swift in Sources */,
+				A1B2C3D4E5F67F02 /* StylusStrokeEngine.swift in Sources */,
+				A1B2C3D4E5F67F04 /* SecondLifeUvTemplates.swift in Sources */,
+				A1B2C3D4E5F67F06 /* LocalTextureSketchpadSheetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

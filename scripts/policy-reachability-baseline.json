@@ -219,7 +219,6 @@
       "AvatarTextureSlotRegistryPolicy.bakeDecision",
       "AvatarTextureSlotRegistryPolicy.bakeHashVersionPrefix",
       "AvatarTextureSlotRegistryPolicy.bakedChannel",
-      "AvatarTextureSlotRegistryPolicy.bakedIndexToSlot",
       "AvatarTextureSlotRegistryPolicy.hasValidUniversalTexture",
       "AvatarTextureSlotRegistryPolicy.isValidBakeTexture",
       "AvatarTextureSlotRegistryPolicy.numTextureIndices",

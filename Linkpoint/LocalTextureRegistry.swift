@@ -23,13 +23,24 @@ struct LocalTextureBudget: Equatable, Sendable {
 struct LocalTextureTrimResult: Equatable, Sendable {
     let evictedTextureIds: [UUID]
     let faceRestores: [LocalTextureFaceRestore]
+    let clearedBomSlots: [Int]
+
+    init(
+        evictedTextureIds: [UUID],
+        faceRestores: [LocalTextureFaceRestore],
+        clearedBomSlots: [Int] = []
+    ) {
+        self.evictedTextureIds = evictedTextureIds
+        self.faceRestores = faceRestores
+        self.clearedBomSlots = clearedBomSlots
+    }
 }
 
-/// Bounded, session-scoped client-only texture registered for zero-L$ prim face preview.
+/// Bounded, session-scoped client-only texture registered for zero-L$ prim face or BoM preview.
 ///
 /// `id` is a synthetic UUID from `LocalTextureRegistry`'s reserved private namespace
 /// (`LocalTextureRegistry.isLocalTextureId(id) == true`) and MUST NEVER be transmitted
-/// to a simulator in `ObjectImage` or `ModifyMaterialParams`.
+/// to a simulator in `ObjectImage`, `ModifyMaterialParams`, or server appearance packets.
 struct LocalTextureEntry: Equatable, Identifiable {
     let id: UUID
     let displayName: String
@@ -44,6 +55,30 @@ struct LocalTextureEntry: Equatable, Identifiable {
     let textureData: PooledTextureData
     let pngBytes: Data
     let createdAtMs: Int64
+    /// Monotonically increasing revision incremented on every in-place `updatePixels` hot-reload.
+    let contentVersion: Int64
+
+    init(
+        id: UUID,
+        displayName: String,
+        width: Int,
+        height: Int,
+        hasAlpha: Bool,
+        textureData: PooledTextureData,
+        pngBytes: Data,
+        createdAtMs: Int64,
+        contentVersion: Int64 = 1
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.width = width
+        self.height = height
+        self.hasAlpha = hasAlpha
+        self.textureData = textureData
+        self.pngBytes = pngBytes
+        self.createdAtMs = createdAtMs
+        self.contentVersion = contentVersion
+    }
 
     /// Approximate resident pixel memory across all mip levels in bytes.
     var pixelBytes: Int64 {
@@ -54,6 +89,12 @@ struct LocalTextureEntry: Equatable, Identifiable {
     var residentBytes: Int64 {
         pixelBytes + Int64(pngBytes.count)
     }
+}
+
+/// Identifies a single client-only Bakes on Mesh channel bound to a local texture override.
+struct LocalBomChannelBinding: Equatable, Hashable, Sendable {
+    let bakedSlot: Int
+    let localTextureId: UUID
 }
 
 /// Identifies a single prim face bound to a local texture override.
@@ -78,11 +119,24 @@ struct LocalTextureFacePromotion: Equatable, Hashable, Sendable {
     let serverAssetId: UUID
 }
 
-/// Result of registering a new local texture in `LocalTextureRegistry`.
+/// Result of registering or updating a local texture in `LocalTextureRegistry`.
 struct LocalTextureRegistrationResult: Equatable {
     let entry: LocalTextureEntry
     let evictedTextureIds: [UUID]
     let faceRestores: [LocalTextureFaceRestore]
+    let clearedBomSlots: [Int]
+
+    init(
+        entry: LocalTextureEntry,
+        evictedTextureIds: [UUID],
+        faceRestores: [LocalTextureFaceRestore],
+        clearedBomSlots: [Int] = []
+    ) {
+        self.entry = entry
+        self.evictedTextureIds = evictedTextureIds
+        self.faceRestores = faceRestores
+        self.clearedBomSlots = clearedBomSlots
+    }
 }
 
 /// Thread-safe, session-scoped registry of client-only Local Textures.
@@ -109,25 +163,30 @@ final class LocalTextureRegistry {
     private var insertionOrder: [UUID] = []
     private var faceBindings: [FaceKey: LocalTextureFaceBinding] = [:]
     private var faceBindingOrder: [FaceKey] = []
+    private var bomBindings: [Int: LocalBomChannelBinding] = [:]
+    private var bomBindingOrder: [Int] = []
 
     private var _maxDimension: Int
     private var _maxEntries: Int
     private var _maxTotalBytes: Int64
     private let clockMs: () -> Int64
     private let onEvictedFaces: ([LocalTextureFaceRestore]) -> Void
+    private let onClearedBomSlots: ([Int]) -> Void
 
     init(
         maxEntries: Int = LocalTextureRegistry.defaultMaxEntries,
         maxTotalBytes: Int64 = LocalTextureRegistry.defaultMaxTotalBytes,
         maxDimension: Int = LocalTextureRegistry.maxDimensionCeiling,
         clockMs: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000.0) },
-        onEvictedFaces: @escaping ([LocalTextureFaceRestore]) -> Void = { _ in }
+        onEvictedFaces: @escaping ([LocalTextureFaceRestore]) -> Void = { _ in },
+        onClearedBomSlots: @escaping ([Int]) -> Void = { _ in }
     ) {
         self._maxDimension = min(max(maxDimension, 1), Self.maxDimensionCeiling)
         self._maxEntries = max(maxEntries, 1)
         self._maxTotalBytes = max(maxTotalBytes, 1)
         self.clockMs = clockMs
         self.onEvictedFaces = onEvictedFaces
+        self.onClearedBomSlots = onClearedBomSlots
     }
 
     /// Active maximum width/height for registered local textures.
@@ -178,6 +237,12 @@ final class LocalTextureRegistry {
         return faceBindingOrder.compactMap { faceBindings[$0] }
     }
 
+    /// Snapshot of all active client-only Bakes on Mesh channel bindings.
+    var activeBomBindings: [LocalBomChannelBinding] {
+        lock.lock(); defer { lock.unlock() }
+        return bomBindingOrder.compactMap { bomBindings[$0] }
+    }
+
     /// Reconfigure active dimension, entry-count, and resident-byte budgets.
     @discardableResult
     func updateBudget(
@@ -205,18 +270,21 @@ final class LocalTextureRegistry {
         if !result.faceRestores.isEmpty {
             onEvictedFaces(result.faceRestores)
         }
+        if !result.clearedBomSlots.isEmpty {
+            onClearedBomSlots(result.clearedBomSlots)
+        }
         return result
     }
 
     /// Release local texture memory under OS memory pressure.
     /// - `aggressive == false`: halves active entry-count and resident-byte ceilings and evicts oldest entries.
-    /// - `aggressive == true`: clears all local textures and face bindings.
+    /// - `aggressive == true`: clears all local textures, face bindings, and BoM channel overrides.
     @discardableResult
     func trimMemory(aggressive: Bool) -> LocalTextureTrimResult {
         lock.lock()
-        if entriesById.isEmpty && faceBindings.isEmpty {
+        if entriesById.isEmpty && faceBindings.isEmpty && bomBindings.isEmpty {
             lock.unlock()
-            return LocalTextureTrimResult(evictedTextureIds: [], faceRestores: [])
+            return LocalTextureTrimResult(evictedTextureIds: [], faceRestores: [], clearedBomSlots: [])
         }
         let result: LocalTextureTrimResult
         if aggressive {
@@ -229,11 +297,18 @@ final class LocalTextureRegistry {
                     originalServerTextureId: binding.originalServerTextureId
                 )
             }
+            let clearedBom = bomBindingOrder
             entriesById.removeAll()
             insertionOrder.removeAll()
             faceBindings.removeAll()
             faceBindingOrder.removeAll()
-            result = LocalTextureTrimResult(evictedTextureIds: evictedIds, faceRestores: restores)
+            bomBindings.removeAll()
+            bomBindingOrder.removeAll()
+            result = LocalTextureTrimResult(
+                evictedTextureIds: evictedIds,
+                faceRestores: restores,
+                clearedBomSlots: clearedBom
+            )
         } else {
             let targetEntries = max(_maxEntries / 2, 1)
             let targetBytes = max(_maxTotalBytes / 2, 1)
@@ -247,6 +322,9 @@ final class LocalTextureRegistry {
 
         if !result.faceRestores.isEmpty {
             onEvictedFaces(result.faceRestores)
+        }
+        if !result.clearedBomSlots.isEmpty {
+            onClearedBomSlots(result.clearedBomSlots)
         }
         return result
     }
@@ -312,10 +390,88 @@ final class LocalTextureRegistry {
         if !trimResult.faceRestores.isEmpty {
             onEvictedFaces(trimResult.faceRestores)
         }
+        if !trimResult.clearedBomSlots.isEmpty {
+            onClearedBomSlots(trimResult.clearedBomSlots)
+        }
         return LocalTextureRegistrationResult(
             entry: entry,
             evictedTextureIds: trimResult.evictedTextureIds,
-            faceRestores: trimResult.faceRestores
+            faceRestores: trimResult.faceRestores,
+            clearedBomSlots: trimResult.clearedBomSlots
+        )
+    }
+
+    /// Replace the RGBA8 pixel data and PNG export bytes for an existing synthetic `localTextureId`
+    /// in place without minting a new synthetic UUID.
+    ///
+    /// Preserves `id`, `displayName`, `createdAtMs`, prim-face bindings, and BoM channel bindings,
+    /// increments `contentVersion`, and enforces `maxDimensionCeiling`, `maxEntries`, and
+    /// `maxTotalBytes` while protecting `localTextureId` from self-eviction.
+    @discardableResult
+    func updatePixels(
+        localTextureId: UUID,
+        width: Int,
+        height: Int,
+        rgbaBytes: Data,
+        hasAlpha: Bool,
+        pngBytes: Data = Data()
+    ) -> LocalTextureRegistrationResult? {
+        guard Self.isLocalTextureId(localTextureId) else { return nil }
+        guard width >= 1, width <= Self.maxDimensionCeiling, Self.isPowerOfTwo(width),
+              height >= 1, height <= Self.maxDimensionCeiling, Self.isPowerOfTwo(height) else {
+            return nil
+        }
+        let expectedBytes = width * height * 4
+        guard rgbaBytes.count == expectedBytes else {
+            return nil
+        }
+
+        let textureData = PooledTextureData(
+            width: width,
+            height: height,
+            hasAlpha: hasAlpha,
+            levels: [rgbaBytes],
+            isPreviewMip: false,
+            targetMaxDimension: max(width, height),
+            isFullyTransparent: Self.isRgbaFullyTransparent(
+                rgbaBytes, hasAlpha: hasAlpha)
+        )
+
+        lock.lock()
+        guard let existing = entriesById[localTextureId] else {
+            lock.unlock()
+            return nil
+        }
+        let updated = LocalTextureEntry(
+            id: existing.id,
+            displayName: existing.displayName,
+            width: width,
+            height: height,
+            hasAlpha: hasAlpha,
+            textureData: textureData,
+            pngBytes: pngBytes.isEmpty ? existing.pngBytes : pngBytes,
+            createdAtMs: existing.createdAtMs,
+            contentVersion: existing.contentVersion + 1
+        )
+        entriesById[localTextureId] = updated
+        let trimResult = evictToLimitsLocked(
+            targetMaxEntries: _maxEntries,
+            targetMaxBytes: _maxTotalBytes,
+            protectedId: localTextureId
+        )
+        lock.unlock()
+
+        if !trimResult.faceRestores.isEmpty {
+            onEvictedFaces(trimResult.faceRestores)
+        }
+        if !trimResult.clearedBomSlots.isEmpty {
+            onClearedBomSlots(trimResult.clearedBomSlots)
+        }
+        return LocalTextureRegistrationResult(
+            entry: updated,
+            evictedTextureIds: trimResult.evictedTextureIds,
+            faceRestores: trimResult.faceRestores,
+            clearedBomSlots: trimResult.clearedBomSlots
         )
     }
 
@@ -398,26 +554,98 @@ final class LocalTextureRegistry {
         return faceBindings[FaceKey(localId: localId, faceIndex: faceIndex)]?.originalServerTextureId
     }
 
-    /// Remove a registered local texture and unbind all prim faces referencing it.
+    // MARK: - Client-Only Bakes on Mesh Channel Overrides
+
+    /// Record a client-only Bakes on Mesh preview override for `bakedSlot` (restricted to the
+    /// 11 canonical `BakedTextureChannel` TE slots) pointing to `localTextureId`.
+    ///
+    /// Does NOT mutate server-baked UUIDs or `linkpoint_base` appearance state and never
+    /// transmits over simulator packets.
+    @discardableResult
+    func bindBomChannel(
+        bakedSlot: Int,
+        localTextureId: UUID
+    ) -> Bool {
+        guard Self.isLocalTextureId(localTextureId) else { return false }
+        guard AvatarTextureSlotRegistryPolicy.bakedIndexToSlot.contains(bakedSlot) else {
+            return false
+        }
+        lock.lock()
+        defer { lock.unlock() }
+        guard entriesById[localTextureId] != nil else { return false }
+        if bomBindings[bakedSlot] == nil {
+            bomBindingOrder.append(bakedSlot)
+        }
+        bomBindings[bakedSlot] = LocalBomChannelBinding(
+            bakedSlot: bakedSlot,
+            localTextureId: localTextureId
+        )
+        return true
+    }
+
+    /// Remove a client-only BoM channel preview override for `bakedSlot`. Returns true if removed.
+    @discardableResult
+    func unbindBomChannel(bakedSlot: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard bomBindings.removeValue(forKey: bakedSlot) != nil else { return false }
+        bomBindingOrder.removeAll { $0 == bakedSlot }
+        return true
+    }
+
+    /// Return the active client-only BoM override binding for `bakedSlot`, if any.
+    func bomBindingForSlot(_ bakedSlot: Int) -> LocalBomChannelBinding? {
+        lock.lock(); defer { lock.unlock() }
+        return bomBindings[bakedSlot]
+    }
+
+    /// Resolve the client-only synthetic local texture UUID bound to BoM `bakedSlot`, or `nil`
+    /// if no preview override is active or the entry was evicted.
+    func resolveBomOverride(bakedSlot: Int) -> UUID? {
+        lock.lock(); defer { lock.unlock() }
+        guard let id = bomBindings[bakedSlot]?.localTextureId, entriesById[id] != nil else {
+            return nil
+        }
+        return id
+    }
+
+    /// Return all active client-only BoM channel bindings targeting `localTextureId`.
+    func bomBindingsForTexture(_ localTextureId: UUID) -> [LocalBomChannelBinding] {
+        lock.lock(); defer { lock.unlock() }
+        return bomBindingOrder.compactMap { slot in
+            guard let binding = bomBindings[slot], binding.localTextureId == localTextureId else {
+                return nil
+            }
+            return binding
+        }
+    }
+
+    /// Remove a registered local texture and unbind all prim faces and BoM channels referencing it.
     /// Returns the list of faces whose original server texture should be restored locally.
     @discardableResult
     func removeTexture(_ localTextureId: UUID) -> [LocalTextureFaceRestore] {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         entriesById.removeValue(forKey: localTextureId)
         insertionOrder.removeAll { $0 == localTextureId }
-        return removeBindingsLocked(for: localTextureId)
+        let restores = removeBindingsLocked(for: localTextureId)
+        let clearedBom = removeBomBindingsLocked(for: localTextureId)
+        lock.unlock()
+
+        if !clearedBom.isEmpty {
+            onClearedBomSlots(clearedBom)
+        }
+        return restores
     }
 
     /// Promote `localTextureId` to a confirmed `serverAssetId` after grid upload succeeds.
-    /// Removes the local texture entry and all its bindings, returning every bound face so the
-    /// caller can apply `serverAssetId` to the simulator via `ObjectImage`.
+    /// Removes the local texture entry and all its face/BoM bindings, returning every bound face
+    /// so the caller can apply `serverAssetId` to the simulator via `ObjectImage`.
     @discardableResult
     func promoteTexture(
         _ localTextureId: UUID,
         toServerAssetId serverAssetId: UUID
     ) -> [LocalTextureFacePromotion] {
         guard !Self.isLocalTextureId(serverAssetId) else { return [] }
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         entriesById.removeValue(forKey: localTextureId)
         insertionOrder.removeAll { $0 == localTextureId }
         var promotions: [LocalTextureFacePromotion] = []
@@ -439,6 +667,12 @@ final class LocalTextureRegistry {
             }
         }
         faceBindingOrder = remainingOrder
+        let clearedBom = removeBomBindingsLocked(for: localTextureId)
+        lock.unlock()
+
+        if !clearedBom.isEmpty {
+            onClearedBomSlots(clearedBom)
+        }
         return promotions
     }
 
@@ -485,16 +719,25 @@ final class LocalTextureRegistry {
         return TextureEntry(defaultFace: sanitizedDefault, faces: sanitizedFaces)
     }
 
-    /// Clear all session-scoped local textures and face bindings (called on disconnect, logout,
-    /// or region change). Returns all cleared synthetic UUIDs so renderers can evict GPU memory.
+    /// Clear all session-scoped local textures, face bindings, and BoM overrides (called on
+    /// disconnect, logout, or region change). Returns all cleared synthetic UUIDs so renderers
+    /// can evict GPU memory.
     @discardableResult
     func clear() -> Set<UUID> {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         let cleared = Set(entriesById.keys)
+        let clearedBom = bomBindingOrder
         entriesById.removeAll()
         insertionOrder.removeAll()
         faceBindings.removeAll()
         faceBindingOrder.removeAll()
+        bomBindings.removeAll()
+        bomBindingOrder.removeAll()
+        lock.unlock()
+
+        if !clearedBom.isEmpty {
+            onClearedBomSlots(clearedBom)
+        }
         return cleared
     }
 
@@ -607,6 +850,7 @@ final class LocalTextureRegistry {
     ) -> LocalTextureTrimResult {
         var evictedIds: [UUID] = []
         var restores: [LocalTextureFaceRestore] = []
+        var clearedBomSlots: [Int] = []
         var residentBytes = entriesById.values.reduce(Int64(0)) { $0 + $1.residentBytes }
 
         var index = 0
@@ -621,9 +865,31 @@ final class LocalTextureRegistry {
                 residentBytes -= removed.residentBytes
                 evictedIds.append(candidateId)
                 restores.append(contentsOf: removeBindingsLocked(for: candidateId))
+                clearedBomSlots.append(contentsOf: removeBomBindingsLocked(for: candidateId))
             }
         }
-        return LocalTextureTrimResult(evictedTextureIds: evictedIds, faceRestores: restores)
+        return LocalTextureTrimResult(
+            evictedTextureIds: evictedIds,
+            faceRestores: restores,
+            clearedBomSlots: clearedBomSlots
+        )
+    }
+
+    private func removeBomBindingsLocked(for localTextureId: UUID) -> [Int] {
+        var clearedSlots: [Int] = []
+        var remainingOrder: [Int] = []
+        remainingOrder.reserveCapacity(bomBindingOrder.count)
+        for slot in bomBindingOrder {
+            guard let binding = bomBindings[slot] else { continue }
+            if binding.localTextureId == localTextureId {
+                clearedSlots.append(slot)
+                bomBindings.removeValue(forKey: slot)
+            } else {
+                remainingOrder.append(slot)
+            }
+        }
+        bomBindingOrder = remainingOrder
+        return clearedSlots
     }
 
     private func removeBindingsLocked(for localTextureId: UUID) -> [LocalTextureFaceRestore] {
