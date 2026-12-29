@@ -540,11 +540,39 @@ struct SoundSettingsView: View {
             )
             .disabled(!voiceStore.keywordAlertConfig.enabled)
 
+            // Bevel per-field
+            // adoption (s2232): the
+            // sound settings keyword
+            // preview well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled is true:
+            // the preview field has
+            // no disabled gate. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding, prompt
+            // and identifier
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Sound.keywordPreviewMessage.key,
                 text: $keywordPreviewSample,
                 prompt: L10n.Shell.Sound.keywordPreviewPrompt.key,
-                accessibilityIdentifier: "sound_settings_keyword_alerts_preview_input"
+                accessibilityIdentifier: "sound_settings_keyword_alerts_preview_input",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
 
             Text(keywordPreviewText)
