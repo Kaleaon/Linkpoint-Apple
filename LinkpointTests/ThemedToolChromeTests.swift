@@ -3946,3 +3946,54 @@ final class SkeuomorphBevelVectorTripleYC1223Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session s2178: bevel
+/// per-field adoption at the
+/// BuildStudio vector triple Z
+/// well, sixty-first per-field
+/// field and thirty-sixth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true (no
+/// disabled gate on the row),
+/// completing the labeled
+/// fields in
+/// BuildStudioSheetView. Pins
+/// the fractional above-floor
+/// (92.75 passthrough) and
+/// below-floor (4.25 -> 8)
+/// corner arms and the enabled
+/// state resolving a rimless
+/// sunken light plan at
+/// corner 91.
+final class SkeuomorphBevelVectorTripleZS2178Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 92.75),
+            92.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 4.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 91)
+        XCTAssertEqual(plan?.cornerRadiusPt, 91)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

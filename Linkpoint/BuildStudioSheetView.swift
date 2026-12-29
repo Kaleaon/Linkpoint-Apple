@@ -3334,7 +3334,38 @@ struct BuildStudioSheetView: View {
                     bevelIsRectangular: theme.layout.cornerSmall == 0,
                     bevelCornerSmallPt: theme.layout.cornerSmall)
                     .textFieldStyle(.roundedBorder)
-                AccessibleLabeledTextField("Z", text: zText, accessibilityIdentifier: "\(prefix)_z")
+                // Bevel per-field adoption
+                // (session s2178): the
+                // BuildStudio vector triple
+                // Z well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // row carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not
+                // to the card. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // Z binding, identifier,
+                // rounded-border style and
+                // X/Y siblings untouched.
+                // This completes the
+                // labeled fields in
+                // BuildStudioSheetView.
+                AccessibleLabeledTextField(
+                    "Z", text: zText,
+                    accessibilityIdentifier: "\(prefix)_z",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall)
                     .textFieldStyle(.roundedBorder)
             }
         }
