@@ -734,12 +734,38 @@ struct OmnifilterSettingsView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .buttonReply:
+                // Bevel per-field adoption
+                // (mirror c1248): the
+                // omnifilter rule-editor
+                // button-label well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the form body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label and binding
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Omnifilter.buttonLabelEGIgnore.key,
                     text: Binding(
                         get: { ruleDraft?.buttonReply ?? "" },
                         set: { ruleDraft?.buttonReply = $0 }
-                    )
+                    ),
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Text(L10n.Shell.Omnifilter.answersTheDialogButtonWith.key)
                     .linkpointFont(.footnote)
