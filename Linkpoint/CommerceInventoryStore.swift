@@ -958,6 +958,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onCreateInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRenameInventoryFolder: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onRenameInventoryItem: ((UUID, String, @escaping (Error?) -> Void) -> Void)?
+    @ObservationIgnored var onUpdateInventoryItemMetadata: ((UUID, String, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryFolder: ((UUID, UUID, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onMoveInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onCopyInventoryItem: ((UUID, UUID, String, @escaping (Error?) -> Void) -> Void)?
@@ -6065,6 +6066,155 @@ final class CommerceInventoryStore {
 
     var supportsCreateInventoryLink: Bool {
         hasActiveSession && inventoryApiV3CapUrl != nil
+    }
+
+    var supportsAisItemPropertiesPatch: Bool {
+        guard hasActiveSession,
+              let cap = inventoryApiV3CapUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !cap.isEmpty
+        else {
+            return false
+        }
+        return true
+    }
+
+    var supportsBaseItemMetadataUpdate: Bool {
+        hasActiveSession && (onUpdateInventoryItemMetadata != nil || onRenameInventoryItem != nil)
+    }
+
+    /// Errors surfaced when persisting inventory item properties edits.
+    enum InventoryPropertiesError: Error, Equatable {
+        case notConnected
+        case itemNotFound
+        case readOnlyOrLink
+        case invalidUpdate
+        case unsupportedPermissionsMutation
+        case invalidCapabilityUrl
+        case networkFailure(String)
+        case httpStatus(Int)
+        case baseMutationFailed(String)
+    }
+
+    /// Persists a validated `InventoryItemPropertiesUpdate` for `itemId`.
+    /// Uses AISv3 `PATCH /item/{itemId}` when `inventoryApiV3CapUrl` is present
+    /// (including `II_FLAGS_OBJECT_SLAM_PERM` when object permissions change),
+    /// and falls back to base `updateInventoryItem(itemId:name:description:)`
+    /// for name/description edits when AISv3 is unavailable.
+    @discardableResult
+    func updateInventoryItemProperties(
+        itemId: UUID,
+        update: InventoryItemPropertiesUpdate
+    ) async throws -> InventoryItemInfo {
+        guard hasActiveSession else {
+            throw InventoryPropertiesError.notConnected
+        }
+        guard let item = inventorySnapshot.findItem(id: itemId) else {
+            throw InventoryPropertiesError.itemNotFound
+        }
+        guard InventoryPropertiesPolicy.isEditable(hasActiveSession: hasActiveSession, item: item) else {
+            throw InventoryPropertiesError.readOnlyOrLink
+        }
+        guard let sanitized = InventoryPropertiesPolicy.sanitized(item: item, update: update) else {
+            throw InventoryPropertiesError.invalidUpdate
+        }
+
+        let effectiveFlags = InventoryPropertiesPolicy.effectiveFlags(for: item, update: sanitized)
+
+        if let cap = inventoryApiV3CapUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !cap.isEmpty {
+            guard let body = LlsdXmlCodec.encodeInventoryItemPropertiesPatch(
+                item: item,
+                update: sanitized,
+                flags: effectiveFlags
+            ) else {
+                return item
+            }
+
+            let trimmedCap = cap.hasSuffix("/") ? String(cap.dropLast()) : cap
+            let targetUrlString = "\(trimmedCap)/item/\(itemId.uuidString.lowercased())"
+            guard let url = try? endpointSecurityPolicy.validateUrl(targetUrlString) else {
+                throw InventoryPropertiesError.invalidCapabilityUrl
+            }
+
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.httpMethod = "PATCH"
+            request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Content-Type")
+            request.setValue(LlsdXmlCodec.llsdXmlContentType, forHTTPHeaderField: "Accept")
+            request.httpBody = body
+
+            let (_, status): (Data, Int)
+            do {
+                (_, status) = try await performAisHttpRequest(request)
+            } catch {
+                throw InventoryPropertiesError.networkFailure(error.localizedDescription)
+            }
+            guard (200 ... 299).contains(status) else {
+                throw InventoryPropertiesError.httpStatus(status)
+            }
+
+            let applied = inventorySnapshot.applyingItemPropertiesUpdate(
+                itemId: itemId,
+                update: sanitized,
+                flags: effectiveFlags
+            )
+            if applied.changed {
+                commitInventorySnapshot(applied.snapshot)
+            }
+            return inventorySnapshot.findItem(id: itemId)
+                ?? InventoryPropertiesPolicy.applying(sanitized, flags: effectiveFlags, to: item)
+        }
+
+        // Fallback when AISv3 is unavailable: only name/description updates are supported.
+        if InventoryPropertiesPolicy.hasPermissionOrSaleChanges(in: sanitized, relativeTo: item) {
+            throw InventoryPropertiesError.unsupportedPermissionsMutation
+        }
+        let targetName = sanitized.name ?? item.name
+        let targetDescription = sanitized.description ?? item.description
+        if targetName == item.name && targetDescription == item.description {
+            return item
+        }
+
+        if let handler = onUpdateInventoryItemMetadata {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                handler(itemId, targetName, targetDescription) { error in
+                    if let error {
+                        continuation.resume(
+                            throwing: InventoryPropertiesError.baseMutationFailed(error.localizedDescription)
+                        )
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            }
+        } else if targetDescription == item.description, let renameHandler = onRenameInventoryItem {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                renameHandler(itemId, targetName) { error in
+                    if let error {
+                        continuation.resume(
+                            throwing: InventoryPropertiesError.baseMutationFailed(error.localizedDescription)
+                        )
+                    } else {
+                        continuation.resume()
+                    }
+                }
+            }
+        } else {
+            throw InventoryPropertiesError.unsupportedPermissionsMutation
+        }
+
+        let fallbackUpdate = InventoryItemPropertiesUpdate(
+            name: targetName,
+            description: targetDescription
+        )
+        let applied = inventorySnapshot.applyingItemPropertiesUpdate(
+            itemId: itemId,
+            update: fallbackUpdate
+        )
+        if applied.changed {
+            commitInventorySnapshot(applied.snapshot)
+        }
+        return inventorySnapshot.findItem(id: itemId)
+            ?? InventoryPropertiesPolicy.applying(fallbackUpdate, to: item)
     }
 
     func copyToInventoryClipboard(_ item: InventoryItemInfo) {
