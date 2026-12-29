@@ -57,6 +57,7 @@ enum GestureWaitSecondsFormatter {
 /// Native SwiftUI Gesture Editor for creating and editing Second Life v2 gestures.
 struct GestureEditorSheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -399,9 +400,36 @@ struct GestureEditorSheetView: View {
 
     private var detailsSection: some View {
         Section {
+            // Bevel per-field adoption
+            // (mirror cycle 1230): the
+            // gesture-editor description
+            // well takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control inside the
+            // min-height frame, caption
+            // label outside the
+            // overlay, per field not to
+            // the section. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, description
+            // binding, disabled gate
+            // and onChange untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorDescriptionLabel.key,
-                text: $descriptionText
+                text: $descriptionText,
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: descriptionText) { hasUnsavedChanges = true }
