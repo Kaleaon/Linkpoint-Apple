@@ -2348,11 +2348,36 @@ private struct ResidentProfileClassifiedEditorSheet: View {
             }
 
             Section(L10n.Profile.price.key) {
+                // Bevel per-field adoption
+                // (s2167): the classified
+                // editor price well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled forwarded -- this
+                // field is never disabled),
+                // host on the field control
+                // inside the min-height frame,
+                // caption label outside the
+                // overlay, per field not to
+                // the form. The s2063 gate
+                // keeps non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // number-pad keyboard,
+                // auto-renew toggle,
+                // snapshot and save action
+                // untouched.
                 AccessibleLabeledTextField(
                     "Listing Price (L$)",
                     text: $priceText,
                     prompt: "50",
-                    accessibilityIdentifier: "classified_editor_price_field"
+                    accessibilityIdentifier: "classified_editor_price_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 #if canImport(UIKit)
                 .keyboardType(.numberPad)
