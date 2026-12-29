@@ -97,6 +97,8 @@ enum ConfirmDestructiveAction: String, CaseIterable, Equatable {
     case returnParcelSelectedOwners
     case deedParcelToGroup
     case abandonParcel
+    case divideParcel
+    case joinParcel
     case switchCacheRootWipe
     case clearCurrentGridCache
     case clearAllGridCaches
@@ -233,6 +235,32 @@ enum ConfirmDestructiveUndoPolicy {
                 message: "Releases ownership of \"\(name)\" back to the estate owner or Governor Linden without refund. This cannot be undone.",
                 confirmLabel: "Abandon Land",
                 confirmAccessibilityId: "parcel_confirm_abandon"
+            )
+        case .divideParcel:
+            let parcelLabel = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "this parcel"
+                : "\"\(name)\""
+            let boundsSuffix = secondary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "the selected area"
+                : secondary
+            return ConfirmDestructiveSpec(
+                title: "Subdivide Land?",
+                message: "Splits \(boundsSuffix) out of \(parcelLabel) into a separate parcel on the simulator. This cannot be undone.",
+                confirmLabel: "Subdivide Land",
+                confirmAccessibilityId: "parcel_confirm_divide"
+            )
+        case .joinParcel:
+            let parcelLabel = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "the selected parcels"
+                : "\"\(name)\""
+            let boundsSuffix = secondary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "the selected area"
+                : secondary
+            return ConfirmDestructiveSpec(
+                title: "Join Land?",
+                message: "Merges adjacent owned parcels inside \(boundsSuffix) with \(parcelLabel) on the simulator. This cannot be undone.",
+                confirmLabel: "Join Land",
+                confirmAccessibilityId: "parcel_confirm_join"
             )
         case .switchCacheRootWipe:
             return ConfirmDestructiveSpec(
