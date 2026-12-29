@@ -2281,6 +2281,7 @@ private struct GroupBatchInviteSheet: View {
 
 private struct GroupRoleEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
 
     let groupId: UUID
@@ -2337,7 +2338,40 @@ private struct GroupRoleEditorSheet: View {
                     )
                 }
 
-                AccessibleLabeledTextField(L10n.Shell.Groups.roleNamePlaceholder.key, text: $draft.name)
+                // Bevel per-field adoption
+                // (session 2200): the
+                // group role name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from canEditProperties
+                // && isConnected, matching
+                // .disabled(!canEditProperties
+                // || !isConnected)), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the role-editor
+                // sheet. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // disabled gate,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.roleNamePlaceholder.key,
+                    text: $draft.name,
+                    bevelEnabled: canEditProperties && isConnected,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
