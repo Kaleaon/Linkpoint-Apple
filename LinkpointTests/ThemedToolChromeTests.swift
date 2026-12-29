@@ -6164,3 +6164,49 @@ final class SkeuomorphBevelPaymentCustomAmountC1240Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// s2207: bevel per-field
+/// adoption at the Linden
+/// payment note well, one
+/// hundred seventh per-field
+/// field and eighty-fourth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true with no
+/// disabled gate. Pins the
+/// fractional above-floor and
+/// below-floor corner arms
+/// and the enabled state
+/// resolving a rimless sunken
+/// dark plan at corner 184.
+final class SkeuomorphBevelPaymentNoteS2207Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 184.75),
+            184.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 1.5),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 184)
+        XCTAssertEqual(plan?.cornerRadiusPt, 184)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

@@ -1329,10 +1329,38 @@ private extension Array {
                     }
                 }
                 if target.isResident {
+                    // Bevel per-field adoption
+                    // (s2207): the Linden
+                    // payment note well takes
+                    // the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself), host on
+                    // the field control,
+                    // caption label outside
+                    // the overlay, per field
+                    // not to the entry body.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, binding,
+                    // identifier,
+                    // rounded-border style,
+                    // focus and sanitising
+                    // onChange untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Payment.paymentNoteOptional.key,
                         text: $paymentNote,
-                        accessibilityIdentifier: "payment_description_input"
+                        accessibilityIdentifier: "payment_description_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
