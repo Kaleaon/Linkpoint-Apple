@@ -500,12 +500,38 @@ struct OmnifilterSettingsView: View {
             // checked (K-U65-3): the stored flag is case_insensitive,
             // so the checkbox is its negation. Sender regex is a FULL
             // match (K-U65-4).
+            // Bevel per-field adoption
+            // (mirror c1246): the
+            // omnifilter rule-editor
+            // sender well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.sender.key,
                 text: Binding(
                     get: { ruleDraft?.sender ?? "" },
                     set: { ruleDraft?.sender = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             Picker(L10n.Shell.Omnifilter.senderMatch.key, selection: Binding(
                 get: { ruleDraft?.senderMatch ?? .substring },
