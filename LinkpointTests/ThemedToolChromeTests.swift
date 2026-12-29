@@ -4097,3 +4097,53 @@ final class SkeuomorphBevelAutoReplaceKeywordS2180Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session s2181: bevel
+/// per-field adoption at the
+/// auto-replace entry
+/// replacement well,
+/// sixty-fourth per-field
+/// field and thirty-ninth
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true (no
+/// disabled gate on the
+/// field). Pins the fractional
+/// above-floor (98.75
+/// passthrough) and
+/// below-floor (7.75 -> 8)
+/// corner arms and the enabled
+/// state resolving a rimless
+/// sunken dark plan at
+/// corner 97.
+final class SkeuomorphBevelAutoReplaceReplacementS2181Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 98.75),
+            98.75)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 7.75),
+            8)
+    }
+
+    func testEnabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 97)
+        XCTAssertEqual(plan?.cornerRadiusPt, 97)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}
