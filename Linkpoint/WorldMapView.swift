@@ -1298,6 +1298,7 @@ struct TeleportRegionHealthBadge: View {
 /// grids (`agni`/`aditi`); OpenSim, Local Region, and custom grids load live grid-scoped
 /// directory places or configured grid feeds and never emit hardcoded Second Life URLs.
 struct MapDestinationGuideSectionView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(NavigationCoordinator.self) private var navigation
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
@@ -1354,11 +1355,41 @@ struct MapDestinationGuideSectionView: View {
     private func searchAndFilterHeader(searchQuery: Binding<String>) -> some View {
         VStack(spacing: 8) {
             HStack(alignment: .bottom, spacing: 8) {
+                // Bevel per-field
+                // adoption (s2242): the
+                // destination guide
+                // search well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the header row.
+                // bevelEnabled is true:
+                // the destination guide
+                // search field has no
+                // disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil
+                // on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // prompt, accessibility
+                // label and the search
+                // modifiers untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.WorldMap.destinationGuideSearchLabel.key,
                     text: searchQuery,
                     prompt: L10n.Shell.WorldMap.destinationGuideSearchPlaceholder.key,
-                    accessibilityLabel: L10n.Shell.WorldMap.destinationGuideSearchLabel.key
+                    accessibilityLabel: L10n.Shell.WorldMap.destinationGuideSearchLabel.key,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
