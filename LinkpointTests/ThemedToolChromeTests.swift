@@ -9257,3 +9257,53 @@ final class SkeuomorphBevelLocalChatCustomChannelS2244Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2245: bevel
+/// per-field adoption at the
+/// crash-report notes field,
+/// one hundred seventy-second
+/// per-field adoption site and
+/// fifth plain-TextField
+/// census gap after the
+/// labeled census completed
+/// at 144 opt-in call sites.
+/// Enabled forwarded from the
+/// disabled gate
+/// (sendNotice == nil). Pins
+/// the fractional above-floor
+/// and below-floor corner
+/// arms and the disabled
+/// state resolving a rimless
+/// sunken light plan at
+/// corner 259.
+final class SkeuomorphBevelCrashNotesS2245Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 259.5),
+            259.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 3.5),
+            8)
+    }
+
+    func testDisabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 259)
+        XCTAssertEqual(plan?.cornerRadiusPt, 259)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

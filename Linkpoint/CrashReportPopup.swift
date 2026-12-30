@@ -566,6 +566,51 @@ extension GitHubIssuePayload: Identifiable {
                             .padding(.horizontal, 12)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                            // Bevel per-field
+                            // adoption (s2245): the
+                            // crash-report notes
+                            // field takes the
+                            // s2066 text-field
+                            // bevel host (sunken,
+                            // rimless), applied on
+                            // the field control.
+                            // Fifth plain-TextField
+                            // census gap after the
+                            // labeled census
+                            // completed at 144
+                            // opt-in call sites
+                            // (c1266 abuse
+                            // coordinate, s2243
+                            // radar IM, c1267 local
+                            // chat input, s2244
+                            // custom channel
+                            // first; the AO rename
+                            // alert field is
+                            // deferred, system
+                            // alert chrome).
+                            // Enabled forwarded
+                            // from the field's own
+                            // disabled gate
+                            // (sendNotice == nil);
+                            // theme env already
+                            // present. The s2063
+                            // gate keeps
+                            // non-skeuomorph packs
+                            // unchanged (host nil
+                            // on shipped packs,
+                            // G-544-1); the overlay
+                            // is decorative and
+                            // hit-test-transparent,
+                            // label, binding, axis,
+                            // line limit, disabled
+                            // gate, padding, frame,
+                            // background and
+                            // accessibility
+                            // untouched.
+                            .textFieldWellBevelHost(
+                                enabled: sendNotice == nil,
+                                isRectangular: theme.layout.cornerSmall == 0,
+                                cornerSmallPt: theme.layout.cornerSmall)
                     }
                     Button(showTrace ? "Hide Sanitized Stack Trace" : "Inspect Sanitized Stack Trace") {
                         showTrace.toggle()
