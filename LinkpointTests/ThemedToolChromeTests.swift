@@ -9841,3 +9841,52 @@ final class SkeuomorphBevelSpendSingleLimitS2251Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1273: bevel
+/// per-field adoption at the
+/// spend guardrails duplicate-
+/// window field, one hundred
+/// eighty-fourth per-field
+/// adoption site and seventeenth
+/// plain-field census gap after
+/// the labeled census completed
+/// at 144 opt-in call sites.
+/// Enabled forwarded from
+/// accountScope != nil, matching
+/// the disabled gate. Pins the
+/// fractional above-floor and
+/// below-floor corner arms and
+/// the enabled state resolving
+/// a rimless sunken light plan
+/// at corner 271.
+final class SkeuomorphBevelSpendDuplicateWindowC1273Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 271.5),
+            271.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 4.75),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 271)
+        XCTAssertEqual(plan?.cornerRadiusPt, 271)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

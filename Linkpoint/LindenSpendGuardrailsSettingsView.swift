@@ -311,6 +311,48 @@ struct LindenSpendGuardrailsSettingsView: View {
                 .frame(minHeight: 44)
                 .accessibilityLabel(L10n.Shell.Payment.duplicateWindowA11y.key)
                 .accessibilityIdentifier("spend_guardrails_duplicate_window_field")
+                // Bevel per-field adoption
+                // (mirror cycle 1273): the
+                // spend guardrails
+                // duplicate-window field
+                // takes the s2066 text-
+                // field bevel host
+                // (sunken, rimless),
+                // applied on the field
+                // control, caption and
+                // sibling limit fields
+                // outside. One hundred
+                // eighty-fourth per-field
+                // adoption site,
+                // seventeenth plain-field
+                // census gap after the
+                // labeled census completed
+                // at 144 opt-in call sites
+                // (session 2251 single
+                // limit sixteenth; AO
+                // rename and Graphics
+                // preset-name alert fields
+                // deferred, system alert
+                // chrome). Enabled
+                // forwarded from
+                // accountScope != nil,
+                // matching the disabled
+                // gate above; theme env
+                // already present. The
+                // s2063 gate keeps non-
+                // skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // overlay decorative and
+                // hit-test-transparent,
+                // caption, binding,
+                // keyboard, disabled gate,
+                // frame and accessibility
+                // untouched.
+                .textFieldWellBevelHost(
+                    enabled: accountScope != nil,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
             }
         } header: {
             Text(L10n.Shell.Payment.spendLimitsHeader.key)
