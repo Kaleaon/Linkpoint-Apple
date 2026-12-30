@@ -5648,6 +5648,49 @@ private struct InventoryFilterSheetView: View {
                     .multilineTextAlignment(.trailing)
                     .frame(width: 90, minHeight: minTouch)
                     .accessibilityIdentifier("inventory_filter_date_days_field")
+                    // Bevel per-field adoption
+                    // (session 2253): the
+                    // inventory filter date
+                    // days field takes the
+                    // s2066 text-field bevel
+                    // host (sunken, rimless),
+                    // applied on the field
+                    // control, caption and
+                    // hours sibling outside.
+                    // One hundred eighty-
+                    // sixth per-field adoption
+                    // site, nineteenth plain-
+                    // field census gap after
+                    // the labeled census
+                    // completed at 144 opt-in
+                    // call sites (session
+                    // 2252 filter date hours
+                    // eighteenth; AO rename,
+                    // Graphics preset-name and
+                    // inventory folder/rename
+                    // alert fields deferred,
+                    // system alert chrome).
+                    // Enabled forwarded from
+                    // !filterState.dateFilter
+                    // .sinceLogoff, matching
+                    // the row disabled gate;
+                    // theme env already
+                    // present on the filter
+                    // sheet. The s2063 gate
+                    // keeps non-skeuomorph
+                    // packs unchanged (host
+                    // nil on shipped packs,
+                    // G-544-1); overlay
+                    // decorative and hit-test-
+                    // transparent, caption,
+                    // binding, keyboard,
+                    // alignment, frame,
+                    // disabled gate and
+                    // accessibility untouched.
+                    .textFieldWellBevelHost(
+                        enabled: !filterState.dateFilter.sinceLogoff,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                 }
                 .disabled(filterState.dateFilter.sinceLogoff)
             }
