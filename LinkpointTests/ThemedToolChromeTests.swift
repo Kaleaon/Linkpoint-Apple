@@ -8394,3 +8394,52 @@ final class SkeuomorphBevelSoundSettingsSharedMediaAllowedDomainC1260Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2234: bevel
+/// per-field adoption at the
+/// sound settings shared
+/// media blocked-domain
+/// well, one hundred
+/// fifty-fourth per-field
+/// field and one hundred
+/// thirty-first
+/// AccessibleLabeledTextField
+/// bevel opt-in call site,
+/// bevelEnabled true (no
+/// disabled gate). Pins the
+/// fractional above-floor and
+/// below-floor corner arms
+/// and the enabled state
+/// resolving a rimless sunken
+/// light plan at corner 241.
+final class SkeuomorphBevelSoundSettingsSharedMediaBlockedDomainS2234Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 241.5),
+            241.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 2.75),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 241)
+        XCTAssertEqual(plan?.cornerRadiusPt, 241)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

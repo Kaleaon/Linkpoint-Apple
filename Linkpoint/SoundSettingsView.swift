@@ -922,11 +922,39 @@ struct SoundSettingsView: View {
             .padding(.vertical, 4)
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (s2234): the
+                // sound settings shared
+                // media blocked-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the blocked-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     "Blocked domain pattern",
                     text: $newBlockedDomainInput,
                     prompt: "e.g. tracker.example",
-                    accessibilityIdentifier: "sound_settings_shared_media_block_input"
+                    accessibilityIdentifier: "sound_settings_shared_media_block_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.SharedMedia.addBlockedDomain.key) {
                     if sharedMediaStore.addBlockedDomain(newBlockedDomainInput) {
