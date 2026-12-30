@@ -202,6 +202,7 @@ private struct LocalChatPaneView: View {
     @Environment(ContactSetsStore.self) private var contactSetsStore
     @Environment(ChatAutoReplaceStore.self) private var injectedAutoReplaceStore: ChatAutoReplaceStore?
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var draft = ""
     @State private var recalledText: String?
     @State private var chatMode: LocalChatMode = .say
@@ -543,6 +544,39 @@ private struct LocalChatPaneView: View {
                     .accessibilityIdentifier("local_chat_input_field")
                     .accessibilityLabel(L10n.Shell.Chat.localMessageA11y.key)
                     .accessibilityHint(L10n.Shell.Chat.localMessageHint.key)
+                    // Bevel per-field
+                    // adoption (c1267): the
+                    // local chat input field
+                    // takes the s2066
+                    // text-field bevel host
+                    // (sunken, rimless),
+                    // applied on the field
+                    // control. Third
+                    // plain-TextField census
+                    // gap after the labeled
+                    // census completed at
+                    // 144 opt-in call sites
+                    // (c1266 abuse
+                    // coordinate, s2243 radar
+                    // IM first). No disabled
+                    // gate on this field, so
+                    // enabled is true. The
+                    // s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil
+                    // on shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding, style,
+                    // focus, submit, history
+                    // keys, change handlers
+                    // and accessibility
+                    // untouched.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
 
                 Button(L10n.Common.send.key) { submit() }
                     .buttonStyle(.borderedProminent)
