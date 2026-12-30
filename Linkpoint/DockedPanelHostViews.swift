@@ -1772,11 +1772,40 @@ struct DockedAreaSearchPanelHost: View {
     private var boundsFilterRows: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
+                // Bevel per-field
+                // adoption (c1262): the
+                // area search min-price
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // min-price field has no
+                // disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMinPrice.localized(in: locale),
                     text: $minPriceText,
                     prompt: "0",
-                    accessibilityIdentifier: "area_search_min_price_field"
+                    accessibilityIdentifier: "area_search_min_price_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.numberPad)
                 AccessibleLabeledTextField(
