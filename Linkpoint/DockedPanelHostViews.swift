@@ -2745,9 +2745,35 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
+                // Bevel per-field
+                // adoption (c1264): the
+                // poser pose name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the poser pose name
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // identifier untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.poserPoseNamePlaceholder.localized(in: locale),
-                    text: $poseName
+                    text: $poseName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .linkpointFont(.body)
                 .frame(minHeight: minTouchTarget)
