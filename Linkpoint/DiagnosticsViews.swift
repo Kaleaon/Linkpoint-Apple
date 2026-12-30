@@ -340,6 +340,53 @@ struct BugReportsView: View {
                 )
                 TextEditor(text: $manualDetail)
                     .frame(minHeight: 120)
+                    // Bevel per-field adoption
+                    // (mirror cycle 1271): the
+                    // manual report detail
+                    // editor takes the s2066
+                    // text-field bevel host
+                    // (sunken, rimless),
+                    // applied on the editor
+                    // control, section caption
+                    // outside. One hundred
+                    // eightieth per-field
+                    // adoption site, thirteenth
+                    // plain-field census gap
+                    // after the labeled census
+                    // completed at 144 opt-in
+                    // call sites (c1266 abuse
+                    // coordinate, s2243 radar
+                    // IM, c1267 local chat
+                    // input, s2244 custom
+                    // channel, s2245 crash
+                    // notes, c1268 EEP preset
+                    // name, s2246 inventory
+                    // picker search, c1269
+                    // Director focus-distance,
+                    // s2247 inventory properties
+                    // name, c1270 inventory
+                    // properties description,
+                    // s2248 inventory properties
+                    // sale price, s2249 abuse
+                    // report details first; AO
+                    // rename and Graphics
+                    // preset-name alert fields
+                    // deferred, system alert
+                    // chrome). Enabled true:
+                    // no disabled gate on the
+                    // editor; theme env already
+                    // present. The s2063 gate
+                    // keeps non-skeuomorph
+                    // packs unchanged (host nil
+                    // on shipped packs, G-544-1);
+                    // overlay decorative and
+                    // hit-test-transparent,
+                    // binding, frame and send
+                    // actions untouched.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                 if let message = manualSentMessage {
                     Text(message)
                         .linkpointFont(.footnote)
