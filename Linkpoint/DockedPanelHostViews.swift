@@ -2391,6 +2391,7 @@ struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var selectedGroup: SelfPoserJointGroup = .headSpine
     @State private var selectedJoint: SelfPoserJoint = .mHead
     @State private var poseName: String = ""
@@ -2542,9 +2543,37 @@ struct DockedPoserPanelHost: View {
 
             Section {
                 HStack(spacing: 8) {
+                    // Bevel per-field
+                    // adoption (s2239): the
+                    // poser custom preset
+                    // name well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken,
+                    // rimless), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not
+                    // to the form body.
+                    // bevelEnabled is true:
+                    // the poser custom
+                    // preset name field has
+                    // no disabled gate. The
+                    // s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Docked.poserCustomPresetNamePlaceholder.localized(in: locale),
-                        text: $customPresetName
+                        text: $customPresetName,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .linkpointFont(.body)
                     .frame(minHeight: minTouchTarget)
