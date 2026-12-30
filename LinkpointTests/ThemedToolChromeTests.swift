@@ -9062,3 +9062,52 @@ final class SkeuomorphBevelDestinationGuideSearchS2242Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Mirror cycle 1266: bevel
+/// per-field adoption at the
+/// abuse report coordinate
+/// wells, one hundred
+/// sixty-eighth per-field
+/// adoption site and first
+/// plain-TextField census
+/// gap after the labeled
+/// census completed at 144
+/// opt-in call sites.
+/// Enabled true (no disabled
+/// gate). Pins the fractional
+/// above-floor and
+/// below-floor corner arms
+/// and the enabled state
+/// resolving a rimless sunken
+/// light plan at corner 255.
+final class SkeuomorphBevelAbuseReportCoordinateC1266Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 255.5),
+            255.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 5.25),
+            8)
+    }
+
+    func testEnabledStateLightPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: true)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: true, cornerRadiusPt: 255)
+        XCTAssertEqual(plan?.cornerRadiusPt, 255)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

@@ -357,11 +357,45 @@ struct AbuseReportSheetView: View {
             Text(label)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
+            // Bevel per-field
+            // adoption (c1266): the
+            // abuse report coordinate
+            // wells (X/Y/Z, via the
+            // coordinateField helper)
+            // take the s2066
+            // text-field bevel host
+            // (sunken, rimless),
+            // applied on the field
+            // control, caption label
+            // outside the overlay.
+            // Labeled-field census is
+            // complete (144 opt-in +
+            // external-host labeled
+            // wells), so this is the
+            // first plain-TextField
+            // census gap. Enabled is
+            // true: the coordinate
+            // fields have no disabled
+            // gate. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host
+            // nil on shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding,
+            // keyboard type and
+            // accessibility identifier
+            // untouched.
             TextField(label, text: text)
             #if os(iOS)
                 .keyboardType(.numberPad)
             #endif
                 .accessibilityIdentifier(id)
+                .textFieldWellBevelHost(
+                    enabled: true,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
