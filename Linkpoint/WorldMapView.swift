@@ -1140,10 +1140,37 @@ struct MapLandmarksSectionView: View {
                     bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
+                // Bevel per-field
+                // adoption (c1265): the
+                // landmark description
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the list body.
+                // bevelEnabled is true:
+                // the landmark
+                // description field has
+                // no disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil
+                // on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // prompt untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.WorldMap.landmarkDescriptionA11y.key,
                     text: $landmarkDescription,
-                    prompt: L10n.Shell.WorldMap.descriptionOptional.key
+                    prompt: L10n.Shell.WorldMap.descriptionOptional.key,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 Button {
