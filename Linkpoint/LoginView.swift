@@ -1967,6 +1967,47 @@ struct LoginView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        // Bevel per-field adoption
+                        // (session 2257): the login
+                        // custom-start field takes
+                        // the s2066 text-field bevel
+                        // host (sunken, rimless),
+                        // applied on the field
+                        // control, label wrapper
+                        // outside. One hundred
+                        // ninety-second per-field
+                        // adoption site, twenty-
+                        // fifth plain-field census
+                        // gap after the labeled
+                        // census completed at 144
+                        // opt-in call sites (session
+                        // 2256 login MFA twenty-
+                        // fourth; AO rename,
+                        // Graphics preset-name and
+                        // inventory alert fields
+                        // deferred, system alert
+                        // chrome; crash share editor
+                        // is macOS fallback).
+                        // Enabled forwarded from
+                        // !working, matching the
+                        // disabled gate; theme env
+                        // already present on
+                        // LoginView. The s2063 gate
+                        // keeps non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // overlay decorative and
+                        // hit-test-transparent,
+                        // label, binding,
+                        // capitalization,
+                        // autocorrection, disabled
+                        // gate, padding, frame,
+                        // background and change
+                        // handler untouched.
+                        .textFieldWellBevelHost(
+                            enabled: !working,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                         .onChange(of: customStartInput) { _, raw in
                             if let parsed = SlurlParser.parse(raw) {
                                 applySlurlDestination(parsed, fromExternalLink: false)
