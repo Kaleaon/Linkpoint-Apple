@@ -5457,6 +5457,7 @@ private struct InventoryBulkSharePickerSheet: View {
 
 private struct InventoryFilterSheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Binding var filterState: InventoryFilterState
     let hasLastLogoff: Bool
@@ -5591,6 +5592,49 @@ private struct InventoryFilterSheetView: View {
                     .multilineTextAlignment(.trailing)
                     .frame(width: 90, minHeight: minTouch)
                     .accessibilityIdentifier("inventory_filter_date_hours_field")
+                    // Bevel per-field adoption
+                    // (session 2252): the
+                    // inventory filter date
+                    // hours field takes the
+                    // s2066 text-field bevel
+                    // host (sunken, rimless),
+                    // applied on the field
+                    // control, caption and
+                    // days sibling outside.
+                    // One hundred eighty-
+                    // fifth per-field adoption
+                    // site, eighteenth plain-
+                    // field census gap after
+                    // the labeled census
+                    // completed at 144 opt-in
+                    // call sites (mirror cycle
+                    // 1273 spend guardrails
+                    // duplicate window
+                    // seventeenth; AO rename,
+                    // Graphics preset-name and
+                    // inventory folder/rename
+                    // alert fields deferred,
+                    // system alert chrome).
+                    // Enabled forwarded from
+                    // !filterState.dateFilter
+                    // .sinceLogoff, matching
+                    // the row disabled gate;
+                    // theme env added to the
+                    // filter sheet. The s2063
+                    // gate keeps non-
+                    // skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // overlay decorative and
+                    // hit-test-transparent,
+                    // caption, binding,
+                    // keyboard, alignment,
+                    // frame, disabled gate and
+                    // accessibility untouched.
+                    .textFieldWellBevelHost(
+                        enabled: !filterState.dateFilter.sinceLogoff,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                 }
                 .disabled(filterState.dateFilter.sinceLogoff)
                 HStack {
