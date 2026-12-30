@@ -1068,6 +1068,7 @@ private struct WorldMapLegendSheet: View {
 /// backed by `CommerceInventoryStore` without altering `TextModeView` or
 /// `InventoryView` landmark workflows.
 struct MapLandmarksSectionView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(NavigationCoordinator.self) private var navigation
@@ -1104,13 +1105,39 @@ struct MapLandmarksSectionView: View {
     var body: some View {
         List {
             Section(L10n.Shell.WorldMap.createLandmarkHere.key) {
+                // Bevel per-field
+                // adoption (s2241): the
+                // landmark name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the list body.
+                // bevelEnabled is true:
+                // the landmark name
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // prompt untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.WorldMap.landmarkNameA11y.localized(in: locale),
                     text: $landmarkName,
                     prompt: L10n.Shell.WorldMap.landmarkNamePlaceholder.formatted(
                         in: locale,
                         values: ["name": defaultLandmarkName]
-                    )
+                    ),
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 AccessibleLabeledTextField(
