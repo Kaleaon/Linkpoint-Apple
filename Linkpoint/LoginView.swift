@@ -1732,6 +1732,49 @@ struct LoginView: View {
                     .autocorrectionDisabled()
                     .textContentType(.oneTimeCode)
                     .focusEffectDisabled()
+                    // Bevel per-field adoption
+                    // (session 2256): the login
+                    // MFA authenticator-code
+                    // field takes the s2066
+                    // text-field bevel host
+                    // (sunken, rimless), applied
+                    // on the field control, label
+                    // wrapper outside. One
+                    // hundred ninety-first
+                    // per-field adoption site,
+                    // twenty-fourth plain-field
+                    // census gap after the
+                    // labeled census completed
+                    // at 144 opt-in call sites
+                    // (mirror cycle 1275 login
+                    // password twenty-third; AO
+                    // rename, Graphics preset-
+                    // name and inventory alert
+                    // fields deferred, system
+                    // alert chrome; crash share
+                    // editor is macOS fallback).
+                    // Enabled forwarded from
+                    // !working, matching the
+                    // disabled gate; theme env
+                    // already present on
+                    // LoginView. The s2063 gate
+                    // keeps non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // overlay decorative and
+                    // hit-test-transparent,
+                    // label, binding, keyboard,
+                    // capitalization,
+                    // autocorrection, content
+                    // type, focus, disabled
+                    // gate, padding, frame,
+                    // background, focus ring,
+                    // submit and change handler
+                    // untouched.
+                    .textFieldWellBevelHost(
+                        enabled: !working,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                     .focused($focusedField, equals: .mfa)
                     .disabled(working)
                     .padding(.horizontal, 12)
