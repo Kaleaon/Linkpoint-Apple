@@ -1446,6 +1446,7 @@ struct DockedAreaSearchPanelHost: View {
     var showCloseButton: Bool = false
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -1640,11 +1641,38 @@ struct DockedAreaSearchPanelHost: View {
 
     private var filterSection: some View {
         Section {
+            // Bevel per-field
+            // adoption (s2236): the
+            // area search query well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled is true:
+            // the area search query
+            // field has no disabled
+            // gate. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host
+            // nil on shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding, prompt
+            // and identifier
+            // untouched.
             AccessibleLabeledTextField(
                 "Search",
                 text: $queryText,
                 prompt: "Search name, creator, owner, ID, or UUID",
-                accessibilityIdentifier: "area_search_query_field"
+                accessibilityIdentifier: "area_search_query_field",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
