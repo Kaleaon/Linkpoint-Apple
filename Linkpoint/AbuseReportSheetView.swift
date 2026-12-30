@@ -452,6 +452,52 @@ struct AbuseReportSheetView: View {
                 TextEditor(text: $draft.details)
                     .frame(minHeight: 110)
                     .accessibilityIdentifier("abuse_report_details_editor")
+                    // Bevel per-field adoption
+                    // (session 2249): the abuse
+                    // report details editor
+                    // takes the s2066 text-field
+                    // bevel host (sunken,
+                    // rimless), applied on the
+                    // editor control, caption
+                    // outside. One hundred
+                    // seventy-ninth per-field
+                    // adoption site, twelfth
+                    // plain-field census gap
+                    // after the labeled census
+                    // completed at 144 opt-in
+                    // call sites (c1266 abuse
+                    // coordinate, s2243 radar
+                    // IM, c1267 local chat
+                    // input, s2244 custom
+                    // channel, s2245 crash
+                    // notes, c1268 EEP preset
+                    // name, s2246 inventory
+                    // picker search, c1269
+                    // Director focus-distance,
+                    // s2247 inventory properties
+                    // name, c1270 inventory
+                    // properties description,
+                    // s2248 inventory properties
+                    // sale price first; AO
+                    // rename and Graphics
+                    // preset-name alert fields
+                    // deferred, system alert
+                    // chrome). Enabled true:
+                    // no disabled gate on the
+                    // editor; theme env already
+                    // present. The s2063 gate
+                    // keeps non-skeuomorph
+                    // packs unchanged (host nil
+                    // on shipped packs, G-544-1);
+                    // overlay decorative and
+                    // hit-test-transparent,
+                    // caption, binding, frame
+                    // and accessibility
+                    // untouched.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
             }
         } header: {
             Text(L10n.Shell.AbuseReport.incidentDescriptionHeader.key)
