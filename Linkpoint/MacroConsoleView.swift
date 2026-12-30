@@ -98,6 +98,47 @@ struct MacroConsoleView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityLabel(L10n.Shell.Macro.automationScriptEditorA11y.key)
+                    // Bevel per-field adoption
+                    // (mirror c1276): the macro
+                    // console script editor
+                    // takes the s2066 text-field
+                    // bevel host (sunken,
+                    // rimless), applied on the
+                    // editor control, section
+                    // header outside. One
+                    // hundred ninety-third
+                    // per-field adoption site,
+                    // twenty-sixth plain-field
+                    // census gap after the
+                    // labeled census completed
+                    // at 144 opt-in call sites
+                    // (s2257 login custom-start
+                    // twenty-fifth; AO rename,
+                    // Graphics preset-name and
+                    // inventory alert fields
+                    // deferred, system alert
+                    // chrome; crash share editor
+                    // is macOS fallback; chat
+                    // local input already
+                    // adopted past census
+                    // window). No disabled gate
+                    // on this editor, so enabled
+                    // is true; theme env already
+                    // present on MacroConsole-
+                    // View. The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // overlay decorative and
+                    // hit-test-transparent,
+                    // binding, font, frame,
+                    // capitalization,
+                    // autocorrection and
+                    // accessibility untouched.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                 HStack {
                     Button(L10n.Shell.Macro.saveScript.key) {
                         saveScript()
