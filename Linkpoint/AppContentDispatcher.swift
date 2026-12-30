@@ -1686,6 +1686,7 @@ struct RadarScreenView: View {
     /// Action sheet presented when tapping a radar avatar dot or resident row.
     private struct RadarResidentActionSheet: View {
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
         let resident: RadarResident
         let availability: RadarActionAvailability
         let isSelfAvatar: Bool
@@ -1798,6 +1799,41 @@ struct RadarScreenView: View {
                     .frame(minHeight: 44)
                     .disabled(disabledReason != nil)
                     .accessibilityIdentifier("radar_im_field")
+                    // Bevel per-field
+                    // adoption (s2243): the
+                    // radar IM field takes
+                    // the s2066 text-field
+                    // bevel host (sunken,
+                    // rimless), applied on
+                    // the field control,
+                    // caption label outside
+                    // the overlay. Second
+                    // plain-TextField census
+                    // gap after the labeled
+                    // census completed at
+                    // 144 opt-in call sites
+                    // (c1266 abuse
+                    // coordinate was first).
+                    // Enabled forwards the
+                    // field's own disabled
+                    // gate (disabledReason
+                    // == nil), matching
+                    // .disabled above. The
+                    // s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil
+                    // on shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding, style,
+                    // frame, disabled gate
+                    // and accessibility
+                    // identifier untouched.
+                    .textFieldWellBevelHost(
+                        enabled: disabledReason == nil,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                     Button(L10n.Shell.Radar.sendIm.key) {
                         let result = onSendIM(imText)
                         switch result {
