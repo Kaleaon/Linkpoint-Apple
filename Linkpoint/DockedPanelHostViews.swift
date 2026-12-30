@@ -1808,11 +1808,40 @@ struct DockedAreaSearchPanelHost: View {
                     bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.numberPad)
+                // Bevel per-field
+                // adoption (s2237): the
+                // area search max-price
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // max-price field has no
+                // disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMaxPrice.localized(in: locale),
                     text: $maxPriceText,
                     prompt: "1000",
-                    accessibilityIdentifier: "area_search_max_price_field"
+                    accessibilityIdentifier: "area_search_max_price_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.numberPad)
             }
