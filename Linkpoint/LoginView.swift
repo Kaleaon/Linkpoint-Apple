@@ -1620,6 +1620,53 @@ struct LoginView: View {
                     }
                 }
                 .focusEffectDisabled()
+                // Bevel per-field adoption
+                // (mirror cycle 1275): the
+                // login password field
+                // (visible TextField /
+                // SecureField group) takes
+                // the s2066 text-field bevel
+                // host (sunken, rimless),
+                // applied on the field
+                // control, label wrapper
+                // and visibility toggle
+                // outside. One hundred
+                // ninetieth per-field
+                // adoption site, twenty-
+                // third plain-field census
+                // gap after the labeled
+                // census completed at 144
+                // opt-in call sites
+                // (session 2255 avatar name
+                // twenty-second; AO rename,
+                // Graphics preset-name and
+                // inventory alert fields
+                // deferred, system alert
+                // chrome; crash share
+                // editor is macOS
+                // fallback). Enabled
+                // forwarded from !working,
+                // matching the disabled
+                // gate; theme env already
+                // present on LoginView.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // overlay decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // capitalization,
+                // autocorrection, content
+                // type, focus, disabled
+                // gate, hint, submit,
+                // toggle, padding, frame,
+                // background and focus
+                // ring untouched.
+                .textFieldWellBevelHost(
+                    enabled: !working,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
 
                 passwordVisibilityToggleButton
             }
