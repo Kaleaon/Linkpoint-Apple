@@ -9990,3 +9990,53 @@ final class SkeuomorphBevelInventoryFilterDaysS2253Tests:
         XCTAssertEqual(plan?.drawsRim, false)
     }
 }
+
+/// Session 2254: bevel
+/// per-field adoption at the
+/// login custom-grid name
+/// field, one hundred eighty-
+/// seventh per-field adoption
+/// site and twentieth plain-
+/// field census gap after the
+/// labeled census completed at
+/// 144 opt-in call sites.
+/// Enabled forwarded from
+/// !working &&
+/// !fetchingGridInfo, matching
+/// the disabled gate. Pins the
+/// fractional above-floor and
+/// below-floor corner arms and
+/// the disabled state resolving
+/// a rimless sunken dark plan
+/// at corner 274.
+final class SkeuomorphBevelLoginCustomGridNameS2254Tests:
+    XCTestCase {
+    func testFractionalCornerArms() {
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 274.5),
+            274.5)
+        XCTAssertEqual(
+            SkeuomorphBevelEnabledPolicy
+                .textFieldWellCornerRadiusPt(
+                    isRectangular: false,
+                    cornerSmallPt: 1.75),
+            8)
+    }
+
+    func testDisabledStateDarkPlan() {
+        let state = SkeuomorphBevelEnabledPolicy
+            .textFieldWellState(enabled: false)
+        XCTAssertEqual(state.surface, .textFieldWell)
+        XCTAssertEqual(state.raised, false)
+        XCTAssertEqual(state.drawRim, false)
+        let plan = SkeuomorphBevelEnabledPolicy
+            .hostPlan(
+                layoutKey: "skeuomorph", state: state,
+                isLight: false, cornerRadiusPt: 274)
+        XCTAssertEqual(plan?.cornerRadiusPt, 274)
+        XCTAssertEqual(plan?.drawsRim, false)
+    }
+}

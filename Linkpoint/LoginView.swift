@@ -1168,6 +1168,55 @@ struct LoginView: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        // Bevel per-field adoption
+                        // (session 2254): the
+                        // login custom-grid name
+                        // field takes the s2066
+                        // text-field bevel host
+                        // (sunken, rimless),
+                        // applied on the field
+                        // control, label wrapper
+                        // and URI sibling
+                        // outside. One hundred
+                        // eighty-seventh per-
+                        // field adoption site,
+                        // twentieth plain-field
+                        // census gap after the
+                        // labeled census
+                        // completed at 144 opt-in
+                        // call sites (session
+                        // 2253 filter date days
+                        // nineteenth; AO rename,
+                        // Graphics preset-name
+                        // and inventory alert
+                        // fields deferred,
+                        // system alert chrome;
+                        // crash share editor is
+                        // macOS fallback).
+                        // Enabled forwarded from
+                        // !working &&
+                        // !fetchingGridInfo,
+                        // matching the disabled
+                        // gate; theme env
+                        // already present on
+                        // LoginView. The s2063
+                        // gate keeps non-
+                        // skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs,
+                        // G-544-1); overlay
+                        // decorative and hit-
+                        // test-transparent,
+                        // label, binding,
+                        // capitalization,
+                        // autocorrection,
+                        // disabled gate, padding,
+                        // frame and background
+                        // untouched.
+                        .textFieldWellBevelHost(
+                            enabled: !working && !fetchingGridInfo,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                     }
                     AccessibleLabeledField(
                         LocalizedStringKey("login.login_uri"),
