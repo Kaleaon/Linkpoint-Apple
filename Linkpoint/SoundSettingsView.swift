@@ -738,11 +738,39 @@ struct SoundSettingsView: View {
             .padding(.vertical, 4)
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (s2233): the
+                // sound settings media
+                // filter blocked-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the blocked-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.MediaFilter.blockedDomainLabel.key,
                     text: $newMediaFilterBlockedDomainInput,
                     prompt: L10n.Shell.MediaFilter.blockedDomainPrompt.key,
-                    accessibilityIdentifier: "sound_settings_media_filter_block_input"
+                    accessibilityIdentifier: "sound_settings_media_filter_block_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.MediaFilter.addBlocked.key) {
                     if parcelMediaFilterStore.addBlockedDomain(newMediaFilterBlockedDomainInput) {
