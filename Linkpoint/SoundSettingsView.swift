@@ -860,11 +860,39 @@ struct SoundSettingsView: View {
             .accessibilityIdentifier("sound_settings_shared_media_autoplay_toggle")
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (c1260): the
+                // sound settings shared
+                // media allowed-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the allowed-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     "Allowed domain pattern",
                     text: $newAllowedDomainInput,
                     prompt: "e.g. *.example.com",
-                    accessibilityIdentifier: "sound_settings_shared_media_allow_input"
+                    accessibilityIdentifier: "sound_settings_shared_media_allow_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.SharedMedia.addAllowedDomain.key) {
                     if sharedMediaStore.addAllowedDomain(newAllowedDomainInput) {
