@@ -1883,11 +1883,41 @@ struct DockedAreaSearchPanelHost: View {
                     bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.decimalPad)
+                // Bevel per-field
+                // adoption (c1263): the
+                // area search
+                // max-distance well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // max-distance field has
+                // no disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMaxDistance.localized(in: locale),
                     text: $maxDistanceText,
                     prompt: "256",
-                    accessibilityIdentifier: "area_search_max_distance_field"
+                    accessibilityIdentifier: "area_search_max_distance_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.decimalPad)
             }
