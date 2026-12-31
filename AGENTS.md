@@ -15,7 +15,7 @@ sh scripts/install-hooks.sh
 This sets `git config core.hooksPath .githooks` and marks `.githooks/*` and `scripts/*.sh` executable. Because files landed via the GitHub API can lose their `+x` bit (see `.github/workflows/appetize.yml`), always invoke helper scripts with `sh scripts/...` or re-run `sh scripts/install-hooks.sh`.
 
 - **`.githooks/pre-commit`**: validates staged whitespace and merge-conflict markers (`git diff --cached --check`), runs shebang-aware shell syntax checks (`bash -n` for bash scripts, `sh -n` for POSIX scripts) on staged `*.sh` and `.githooks/*` files, runs `python3 scripts/check-theme-typography.py` whenever `Linkpoint/*.swift` or `scripts/check-theme-typography.py` is staged, runs `python3 scripts/lint_localization.py` whenever localization files or `Linkpoint/*.swift` are staged, runs `python3 scripts/check-policy-reachability.py` whenever `Linkpoint/*.swift` or policy reachability files are staged, runs `python3 tools/ci/check_source_scraping_tests.py` whenever `*.swift` or `tools/ci/*` files are staged, runs `swiftformat --lint` and `swiftlint lint --strict --` on staged Swift files (excluding generated/vendored directories), and runs `swift build` whenever `*.swift` or `Package.swift` files are staged.
-- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, all 22 static guardrails via `sh scripts/run-static-guardrails.sh`, `swiftformat --lint .`, `swiftlint lint --strict`, `swift build`, and `swift test`).
+- **`.githooks/pre-push`**: runs `sh scripts/local-ci-check.sh` in strict mode (shebang-aware `bash -n` / `sh -n` syntax checks, whitespace/conflict-marker checks, all 24 static guardrails via `sh scripts/run-static-guardrails.sh`, `swiftformat --lint .`, `swiftlint lint --strict`, `swift build`, and `swift test`).
 
 ### Optional Manual `pre-commit` Runs (SwiftFormat & SwiftLint)
 
@@ -68,7 +68,7 @@ shellcheck -S warning scripts/*.sh .githooks/*
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
 actionlint -shellcheck shellcheck
 
-# 4. All 22 static guardrails (also runs with merge-base ratchet diffing on PRs in CI)
+# 4. All 24 static guardrails (also runs with merge-base ratchet diffing on PRs in CI)
 sh scripts/run-static-guardrails.sh
 ```
 
@@ -80,7 +80,7 @@ Mirrors `.github/workflows/lint.yml` (`Run static guardrails`), `.github/workflo
 sh scripts/local-ci-check.sh
 ```
 
-To run all 22 static guardrails quickly without compiling Swift:
+To run all 24 static guardrails quickly without compiling Swift:
 
 ```sh
 sh scripts/run-static-guardrails.sh
@@ -111,6 +111,8 @@ python3 scripts/check-raw-system-images.py
 python3 -m unittest scripts/test_check_raw_system_images.py
 python3 scripts/check-sf-symbol-ratchet.py
 python3 -m unittest scripts/test_sf_symbol_ratchet.py
+python3 tools/ci/check_form_factor_tokens_parity.py
+python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py
 swiftformat --lint .
 swiftlint lint --strict
 swift build

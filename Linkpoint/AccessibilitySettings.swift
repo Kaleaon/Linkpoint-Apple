@@ -373,11 +373,83 @@ enum AccessibilityMotion {
         }
     }
 
-    /// Crossfade duration used for overlays when Reduce Motion is active.
-    static let reducedCrossfadeDuration: Double = 0.15
+    /// Motion contract schema version mirrored from `docs/motion-contracts.v1.json`.
+    static let contractVersion: Int = MotionTokenPolicy.contractVersion
 
-    /// Standard overlay transition duration when Reduce Motion is off.
-    static let standardOverlayDuration: Double = 0.2
+    /// Crossfade duration used for overlays when Reduce Motion is active
+    /// (`docs/motion-contracts.v1.json#reducedMotionPolicy.overlay`).
+    static let reducedCrossfadeDuration: Double = MotionTokenPolicy.reducedOverlayDuration
+
+    /// Standard overlay transition duration when Reduce Motion is off
+    /// (`docs/motion-contracts.v1.json#profiles.STANDARD.durations.overlayMs`).
+    static let standardOverlayDuration: Double = MotionTokenPolicy.tokens(for: .standard).overlayDuration
+
+    /// Resolves the effective motion profile for a layout pack, collapsing to
+    /// `.reduced` whenever in-app or system Reduce Motion is active.
+    static func effectiveProfile(
+        for pack: LayoutPack,
+        inApp: Bool,
+        system: Bool
+    ) -> MotionProfile {
+        shouldReduceMotion(inApp: inApp, system: system) ? .reduced : pack.motionProfile
+    }
+
+    /// Resolves canonical timing and spring parameters for `profile`, collapsing
+    /// to `.reduced` whenever in-app or system Reduce Motion is active.
+    static func tokens(
+        for profile: MotionProfile,
+        inApp: Bool,
+        system: Bool
+    ) -> MotionProfileTokens {
+        let effective: MotionProfile = shouldReduceMotion(inApp: inApp, system: system)
+            ? .reduced
+            : profile
+        return MotionTokenPolicy.tokens(for: effective)
+    }
+
+    /// Resolves the settle animation for a layout motion profile: `nil` when
+    /// Reduce Motion is active or `profile == .reduced` (`INSTANT`), a bounded
+    /// spring when `EXPRESSIVE`, or an ease-out duration curve for `STANDARD`.
+    static func settleAnimation(
+        profile: MotionProfile,
+        inApp: Bool,
+        system: Bool
+    ) -> Animation? {
+        if shouldReduceMotion(inApp: inApp, system: system) || profile == .reduced {
+            return MotionTokenPolicy.reducedSpatialMode == .instant ? nil : .easeInOut(duration: reducedCrossfadeDuration)
+        }
+        let resolved = MotionTokenPolicy.tokens(for: profile)
+        if resolved.springEnabled {
+            return .spring(
+                response: resolved.springResponse,
+                dampingFraction: resolved.springDampingFraction
+            )
+        }
+        return .easeOut(duration: resolved.settleDuration)
+    }
+
+    /// Resolves the press feedback animation for a layout motion profile: `nil`
+    /// when Reduce Motion is active or `profile == .reduced`, or an ease-in-out
+    /// curve at `pressDuration` otherwise.
+    static func pressAnimation(
+        profile: MotionProfile,
+        inApp: Bool,
+        system: Bool
+    ) -> Animation? {
+        if shouldReduceMotion(inApp: inApp, system: system) || profile == .reduced {
+            return MotionTokenPolicy.reducedImperativeMode == .instant ? nil : .easeInOut(duration: reducedCrossfadeDuration)
+        }
+        return .easeInOut(duration: MotionTokenPolicy.tokens(for: profile).pressDuration)
+    }
+
+    /// Whether infinite/ambient animations are allowed under the current
+    /// Reduce Motion state (`reducedMotionPolicy.infinite == DISABLED`).
+    static func allowsInfiniteMotion(inApp: Bool, system: Bool) -> Bool {
+        if shouldReduceMotion(inApp: inApp, system: system) {
+            return MotionTokenPolicy.reducedInfiniteMode != .disabled
+        }
+        return true
+    }
 
     /// Shared UI motion gate: returns true when either the
     /// in-app reduce-motion toggle or the iOS system Reduce
@@ -474,6 +546,30 @@ enum AccessibilityMotion {
         shouldReduceMotion(inApp: inApp, system: system)
             ? .easeInOut(duration: reducedCrossfadeDuration)
             : standard
+    }
+
+    /// Profile-aware overlay timing curve from `MotionTokenPolicy`: resolves to
+    /// the 150 ms crossfade when Reduce Motion is active (`CROSSFADE`), a bounded
+    /// spring when `EXPRESSIVE`, or the profile overlay duration for `STANDARD`.
+    static func overlayAnimation(
+        for profile: MotionProfile,
+        inApp: Bool,
+        system: Bool
+    ) -> Animation {
+        if shouldReduceMotion(inApp: inApp, system: system) || profile == .reduced {
+            let duration = MotionTokenPolicy.reducedOverlayMode == .crossfade
+                ? reducedCrossfadeDuration
+                : 0.0
+            return .easeInOut(duration: duration)
+        }
+        let resolved = MotionTokenPolicy.tokens(for: profile)
+        if resolved.springEnabled {
+            return .spring(
+                response: resolved.springResponse,
+                dampingFraction: resolved.springDampingFraction
+            )
+        }
+        return .easeInOut(duration: resolved.overlayDuration)
     }
 }
 
