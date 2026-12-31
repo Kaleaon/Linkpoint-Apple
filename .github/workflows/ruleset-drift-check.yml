@@ -1,0 +1,180 @@
+name: Ruleset Drift Check
+
+# Tiered server-side drift detection for refs/heads/main branch protection.
+# Validates `.github/rulesets/main-protection.json` offline, then queries
+# `GET /repos/<owner>/<repo>/rules/branches/main` using the default read-only
+# `GITHUB_TOKEN` (`permissions: contents: read`) and compares effective rules
+# against `.github/rulesets/main-protection.json` for the active rollout phase.
+# When optional `secrets.RULESET_AUDIT_TOKEN` is configured, also runs
+# `--verify` for full admin verification (including `bypass_actors`) without
+# falling back to `github.token`.
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/rulesets/**'
+      - 'tools/ci/apply_main_ruleset.sh'
+      - '.github/workflows/ruleset-drift-check.yml'
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'Rollout phase to verify (overrides vars.RULESET_ROLLOUT_PHASE; defaults to phase2 when both are unset)'
+        type: choice
+        required: false
+        options:
+          - phase1
+          - phase2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruleset-drift-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  verify-main-ruleset:
+    name: Verify Effective Branch Ruleset
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify declarative ruleset definition
+        env:
+          RULESET_PHASE: ${{ inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2' }}
+        run: |
+          set -euo pipefail
+          PHASE="${RULESET_PHASE:-phase2}"
+          case "${PHASE}" in
+            phase1|phase2) ;;
+            *)
+              echo "::error title=Invalid rollout phase::Unsupported RULESET_ROLLOUT_PHASE/phase '${PHASE}' (expected 'phase1' or 'phase2')."
+              exit 1
+              ;;
+          esac
+          bash tools/ci/apply_main_ruleset.sh --phase "${PHASE}" --dry-run
+
+      - name: Verify effective branch rules on main
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RULESET_PHASE: ${{ inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2' }}
+        run: |
+          set -euo pipefail
+          PHASE="${RULESET_PHASE:-phase2}"
+          case "${PHASE}" in
+            phase1|phase2) ;;
+            *)
+              echo "::error title=Invalid rollout phase::Unsupported RULESET_ROLLOUT_PHASE/phase '${PHASE}' (expected 'phase1' or 'phase2')."
+              exit 1
+              ;;
+          esac
+          LOG_FILE="${RUNNER_TEMP}/ruleset-drift-check.log"
+          if bash tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify-effective 2>&1 | tee "${LOG_FILE}"; then
+            {
+              echo "### Ruleset Drift Check Passed (${PHASE})"
+              echo ""
+              echo "Active rollout phase: \`${PHASE}\`"
+              echo ""
+              echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`) are aligned with \`.github/rulesets/main-protection.json\`."
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          echo "::error title=Branch ruleset drift detected::Effective branch rules on ${GITHUB_REPOSITORY} (main) do not match .github/rulesets/main-protection.json (phase=${PHASE}). Dispatch .github/workflows/ruleset-sync.yml (dry_run=false, phase=${PHASE}) or run bash tools/ci/apply_main_ruleset.sh --phase ${PHASE} with repository admin credentials to restore enforcement."
+          {
+            echo "### Ruleset Drift Check Failed (${PHASE})"
+            echo ""
+            echo "Active rollout phase: \`${PHASE}\`"
+            echo ""
+            echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`) are missing or out of sync with \`.github/rulesets/main-protection.json\` (phase=\`${PHASE}\`)."
+            echo ""
+            echo "#### Verification output"
+            echo '```text'
+            cat "${LOG_FILE}"
+            echo '```'
+            echo ""
+            echo "#### Remediation"
+            echo "Dispatch \`.github/workflows/ruleset-sync.yml\` on \`refs/heads/main\` with \`dry_run=false\` and \`phase=${PHASE}\` (requires \`ruleset-admin\` environment approval), or run the following commands locally with repository administrator credentials:"
+            echo '```sh'
+            echo "bash tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}"
+            echo "bash tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE} --verify"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit 1
+
+      - name: Verify full live ruleset (optional admin check)
+        env:
+          RULESET_AUDIT_TOKEN: ${{ secrets.RULESET_AUDIT_TOKEN }}
+          RULESET_PHASE: ${{ inputs.phase || vars.RULESET_ROLLOUT_PHASE || 'phase2' }}
+        run: |
+          set -euo pipefail
+          PHASE="${RULESET_PHASE:-phase2}"
+          case "${PHASE}" in
+            phase1|phase2) ;;
+            *)
+              echo "::error title=Invalid rollout phase::Unsupported RULESET_ROLLOUT_PHASE/phase '${PHASE}' (expected 'phase1' or 'phase2')."
+              exit 1
+              ;;
+          esac
+          if [ -z "${RULESET_AUDIT_TOKEN:-}" ]; then
+            echo "[ruleset-drift-check] RULESET_AUDIT_TOKEN is not configured; skipping optional full admin verification (--phase ${PHASE} --verify)."
+            {
+              echo "### Optional Admin Ruleset Verification Skipped (${PHASE})"
+              echo ""
+              echo "Active rollout phase: \`${PHASE}\`"
+              echo ""
+              echo "\`RULESET_AUDIT_TOKEN\` is not configured, so full admin verification (\`--verify\`) was skipped. \`bypass_actors\` was not checked."
+              echo ""
+              echo "To enable full admin verification in CI, configure \`RULESET_AUDIT_TOKEN\` (Administration: Read-only), or run locally with repository administrator credentials:"
+              echo '```sh'
+              echo "bash tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE} --verify"
+              echo '```'
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          LOG_FILE="${RUNNER_TEMP}/ruleset-admin-verify.log"
+          if env -u GITHUB_TOKEN GH_TOKEN="${RULESET_AUDIT_TOKEN}" bash tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --phase "${PHASE}" --verify 2>&1 | tee "${LOG_FILE}"; then
+            {
+              echo "### Full Admin Ruleset Verification Passed (${PHASE})"
+              echo ""
+              echo "Active rollout phase: \`${PHASE}\`"
+              echo ""
+              echo "Live ruleset (including \`bypass_actors\`) on \`${GITHUB_REPOSITORY}\` is aligned with \`.github/rulesets/main-protection.json\` (phase=\`${PHASE}\`)."
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          echo "::error title=Full ruleset verification failed::Live ruleset on ${GITHUB_REPOSITORY} does not match .github/rulesets/main-protection.json (phase=${PHASE}). Run bash tools/ci/apply_main_ruleset.sh --phase ${PHASE} with repository admin credentials to restore enforcement."
+          {
+            echo "### Full Admin Ruleset Verification Failed (${PHASE})"
+            echo ""
+            echo "Active rollout phase: \`${PHASE}\`"
+            echo ""
+            echo "Live ruleset on \`${GITHUB_REPOSITORY}\` is missing or out of sync with \`.github/rulesets/main-protection.json\` (phase=\`${PHASE}\`)."
+            echo ""
+            echo "#### Verification output"
+            echo '```text'
+            cat "${LOG_FILE}"
+            echo '```'
+            echo ""
+            echo "#### Remediation"
+            echo "Run the following commands with repository administrator credentials:"
+            echo '```sh'
+            echo "bash tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE}"
+            echo "bash tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --phase ${PHASE} --verify"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit 1

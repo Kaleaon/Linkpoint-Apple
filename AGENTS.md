@@ -50,11 +50,11 @@ swiftlint lint --strict
 
 ### Shell & Workflow Lint Checks (Linux & macOS)
 
-Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh`, `.githooks/*`, or `.github/workflows/*.yml`:
+Mirrors `.github/workflows/lint.yml` (`ShellCheck and actionlint`). Run these before committing changes to `scripts/*.sh`, `tools/ci/*.sh`, `.githooks/*`, or `.github/workflows/*.yml`:
 
 ```sh
 # 1. Shell syntax check (respecting each script's shebang)
-for script in scripts/*.sh .githooks/*; do
+for script in scripts/*.sh tools/ci/*.sh .githooks/*; do
   [ -f "$script" ] || continue
   case "$(head -n 1 "$script")" in
     *bash*) bash -n "$script" ;;
@@ -63,14 +63,34 @@ for script in scripts/*.sh .githooks/*; do
 done
 
 # 2. ShellCheck (strict warning threshold, respecting each script's shebang)
-shellcheck -S warning scripts/*.sh .githooks/*
+shellcheck -S warning scripts/*.sh tools/ci/*.sh .githooks/*
 
 # 3. GitHub Actions workflow linter (runs ShellCheck on inline run: blocks too)
-actionlint -shellcheck shellcheck
+actionlint -color -shellcheck shellcheck
 
 # 4. All 15 static guardrails (also runs with merge-base ratchet diffing on PRs in CI)
 sh scripts/run-static-guardrails.sh
 ```
+
+### Main Branch Ruleset Validation & Drift Verification
+
+`refs/heads/main` branch protection is managed declaratively in `.github/rulesets/main-protection.json` (requiring `CI gate`, `Swift Lint gate`, `ShellCheck and actionlint`, and the GitHub merge queue). All changes to `main` — including automated mirror and session commits — must land through pull requests rather than direct pushes (unless an explicit `bypass_actors` entry is approved by repository administrators prior to Phase 1 activation).
+
+Run these commands locally to validate the declarative ruleset or verify live GitHub enforcement:
+
+```sh
+# Offline dry-run validation (no GitHub credentials or live changes required)
+bash tools/ci/apply_main_ruleset.sh --dry-run --phase phase1
+bash tools/ci/apply_main_ruleset.sh --dry-run --phase phase2
+
+# Read-only effective branch rule check (mirrors .github/workflows/ruleset-drift-check.yml)
+bash tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Apple --phase phase2 --verify-effective
+
+# Full admin verification (requires repository Administration: Read-only or admin gh auth)
+bash tools/ci/apply_main_ruleset.sh --repo Kaleaon/Linkpoint-Apple --phase phase2 --verify
+```
+
+Live Phase 1 (`deletion`, `non_fast_forward`, `pull_request`) and Phase 2 (full required status checks and `merge_queue`) activation is administrator-gated via `.github/workflows/ruleset-sync.yml` (`workflow_dispatch`, default `dry_run: true`, `ruleset-admin` environment with `RULESET_ADMIN_TOKEN`).
 
 ### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
 
