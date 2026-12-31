@@ -5455,7 +5455,10 @@ struct UnavailableFeatureSheetView: View {
                     SettingsBackupView(embeddedInNavigationStack: true, preLoginMode: true)
                 }
                 .tabItem {
-                    Label(L10n.Shell.Backup.screenTitle.key, systemImage: "externaldrive.badge.timemachine")
+                    Label(
+                        L10n.Shell.Backup.screenTitle.key,
+                        systemImage: LinkpointIcons.System.storageCache.systemName
+                    )
                 }
             }
             .padding(12)

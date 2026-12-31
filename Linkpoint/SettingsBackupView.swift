@@ -363,7 +363,10 @@ struct SettingsBackupView: View {
                 pendingResetGroups = resetSelectedGroups
                 showResetConfirmation = true
             } label: {
-                Label(L10n.Shell.Backup.resetSelectedAction.key, systemImage: "arrow.counterclockwise")
+                Label(
+                    L10n.Shell.Backup.resetSelectedAction.key,
+                    systemImage: LinkpointIcons.Action.resetUndo.systemName
+                )
                     .linkpointFont(.subheadline)
                     .fontWeight(.medium)
                     .frame(
@@ -379,7 +382,10 @@ struct SettingsBackupView: View {
                 pendingResetGroups = Set(SettingsBackupGroup.allCases)
                 showResetConfirmation = true
             } label: {
-                Label(L10n.Shell.Backup.resetAllAction.key, systemImage: "trash")
+                Label(
+                    L10n.Shell.Backup.resetAllAction.key,
+                    systemImage: LinkpointIcons.Action.deleteOutline.systemName
+                )
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
                     .frame(
@@ -423,7 +429,11 @@ struct SettingsBackupView: View {
                     Button {
                         undoLastReset()
                     } label: {
-                        Label(L10n.Shell.Backup.undoResetAction.key, systemImage: "arrow.uturn.backward")
+                        Label {
+                            Text(L10n.Shell.Backup.undoResetAction.key)
+                        } icon: {
+                            LinkpointIconImage(LinkpointIcons.Action.undo)
+                        }
                             .linkpointFont(.footnote)
                             .fontWeight(.semibold)
                             .frame(
