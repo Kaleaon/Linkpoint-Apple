@@ -7,13 +7,28 @@ set -eu
 REPO_ROOT="${1:-.}"
 
 python3 - "$REPO_ROOT" <<'PY'
+import json
 import pathlib
 import re
 import sys
 
 root = pathlib.Path(sys.argv[1]).resolve()
 src_dir = root / "Linkpoint"
+contract_path = root / "tools" / "ci" / "contracts" / "guardrail-contracts.v1.json"
+
+raw_controls = ["Toggle", "Slider"]
+required_wrappers = ["AccessibleSwitchRow", "AccessibleInlineToggle", "AccessibleLabeledSlider"]
 allowed_rel = pathlib.Path("Linkpoint/AccessibleControls.swift")
+
+if contract_path.is_file():
+    contract = json.loads(contract_path.read_text(encoding="utf-8"))
+    apple_ctrl = contract.get("accessibleControlWrappers", {}).get("apple", {})
+    if apple_ctrl.get("bannedRawControls"):
+        raw_controls = list(apple_ctrl["bannedRawControls"])
+    if apple_ctrl.get("requiredWrappers"):
+        required_wrappers = list(apple_ctrl["requiredWrappers"])
+    if apple_ctrl.get("allowedWrapperDefinitionFile"):
+        allowed_rel = pathlib.Path(apple_ctrl["allowedWrapperDefinitionFile"])
 
 if not src_dir.is_dir():
     print(f"ERROR: Linkpoint directory not found at {src_dir}", file=sys.stderr)
@@ -89,11 +104,11 @@ def strip_comments_and_strings(source: str) -> str:
     return "".join(out)
 
 
-raw_pattern = re.compile(r"\b(Toggle|Slider)\s*\(")
-wrapper_pattern = re.compile(r"\b(AccessibleSwitchRow|AccessibleInlineToggle|AccessibleLabeledSlider)\s*\(")
+raw_pattern = re.compile(r"\b(" + "|".join(re.escape(c) for c in raw_controls) + r")\s*\(")
+wrapper_pattern = re.compile(r"\b(" + "|".join(re.escape(w) for w in required_wrappers) + r")\s*\(")
 
 violations = []
-wrapper_counts = {"AccessibleSwitchRow": 0, "AccessibleInlineToggle": 0, "AccessibleLabeledSlider": 0}
+wrapper_counts = {w: 0 for w in required_wrappers}
 migrated_files = set()
 
 for swift_file in sorted(src_dir.rglob("*.swift")):
