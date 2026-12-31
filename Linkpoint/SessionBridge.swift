@@ -2882,17 +2882,11 @@ final class SessionBridge {
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
             session.stopAnimation(animId: uuid)
         }
-        // Session 1895: wire the s1891 gesture step sinks
-        // that were nil-dropped. Live chat resolves through
-        // GestureChatStepPolicy + RLVA canSendChat before
-        // the core sendChatLine (Android chat site). Sound
-        // steps play locally on the gesture channel at the
-        // avatar position, the same audible path
-        // onPlayGesture uses; the base exposes no public
-        // SoundTrigger send, so the wire half stays owed
-        // to a base API - not invented here. Local-preview
-        // sound shares that path; local-preview chat has
-        // no system-line UI seam yet and stays unwired.
+        // Wire gesture step sinks: live chat resolves through
+        // GestureChatStepPolicy + RLVA canSendChat before core sendChatLine.
+        // Live sound steps send an outbound SoundTrigger via linkpoint-base
+        // and play locally on the gesture channel; local-preview sound plays
+        // locally without broadcasting a simulator SoundTrigger packet.
         commerceInventoryStore.onGestureChat = { [weak self] text in
             guard let self, let session = self.session else {
                 return
@@ -2912,6 +2906,16 @@ final class SessionBridge {
         commerceInventoryStore.onGestureSoundTrigger = {
             [weak self] soundId in
             guard let self else { return }
+            if let session = self.session,
+               let soundUuid = Uuid.companion.parse(text: soundId.uuidString) {
+                _ = session.sendSoundTrigger(
+                    soundId: soundUuid,
+                    gain: 1.0,
+                    position: nil,
+                    objectId: nil,
+                    parentId: Uuid.companion.ZERO
+                )
+            }
             self.inWorldAudioEngine.handleEvent(
                 .trigger(
                     soundId: soundId,
@@ -2924,8 +2928,21 @@ final class SessionBridge {
                 )
             )
         }
-        commerceInventoryStore.onGestureLocalSound =
-            commerceInventoryStore.onGestureSoundTrigger
+        commerceInventoryStore.onGestureLocalSound = {
+            [weak self] soundId in
+            guard let self else { return }
+            self.inWorldAudioEngine.handleEvent(
+                .trigger(
+                    soundId: soundId,
+                    objectId: soundId,
+                    ownerId: soundId,
+                    position: self
+                        .currentInWorldAvatarPositionBinaural(),
+                    gain: 1.0,
+                    channel: .gesture
+                )
+            )
+        }
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }
@@ -3472,6 +3489,63 @@ final class SessionBridge {
             }
             let newAsset = try await session.saveNotecardText(itemId: itemUuid, bodyText: body)
             return UUID(uuidString: "\(newAsset)")
+        }
+        commerceInventoryStore.onSaveGesture = { [weak self] itemId, encodedData in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let payload = KotlinByteArrayBridge.kotlinByteArray(from: encodedData)
+            let newAsset = try await session.saveGestureData(itemId: itemUuid, encoded: payload)
+            return UUID(uuidString: "\(newAsset)")
+        }
+        commerceInventoryStore.onCreateGesture = { [weak self] folderId, name, description, document in
+            guard let session = self?.session,
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let encodedData = GestureAssetCodec.serialize(document)
+            let parsed = Gesture.companion.parse(
+                bytes: KotlinByteArrayBridge.kotlinByteArray(from: encodedData)
+            ) ?? Gesture(
+                triggerKey: 0,
+                triggerKeyMask: 0,
+                trigger: "",
+                replaceWith: "",
+                steps: []
+            )
+            let created = try await session.createGestureAsync(
+                folderId: folderUuid,
+                name: name,
+                gesture: parsed,
+                description: description
+            )
+            guard let createdId = UUID(uuidString: "\(created.id)") else { return nil }
+            let createdParentId = UUID(uuidString: "\(created.parentId)") ?? folderId
+            return InventoryItemInfo(
+                id: createdId,
+                parentId: createdParentId,
+                name: created.name,
+                assetType: Int(created.assetType),
+                description: created.description_,
+                assetId: created.assetId.flatMap { UUID(uuidString: "\($0)") },
+                invType: Int(created.invType),
+                flags: Int(created.flags),
+                creatorId: UUID(uuidString: "\(created.creatorId)") ?? InventoryStreaming.nullUuid,
+                ownerId: UUID(uuidString: "\(created.ownerId)") ?? InventoryStreaming.nullUuid,
+                groupId: UUID(uuidString: "\(created.groupId)") ?? InventoryStreaming.nullUuid,
+                groupOwned: created.groupOwned,
+                baseMask: UInt32(bitPattern: created.baseMask),
+                ownerMask: UInt32(bitPattern: created.ownerMask),
+                groupMask: UInt32(bitPattern: created.groupMask),
+                everyoneMask: UInt32(bitPattern: created.everyoneMask),
+                nextOwnerMask: UInt32(bitPattern: created.nextOwnerMask),
+                saleType: Int(created.saleType),
+                salePrice: Int(created.salePrice),
+                creationDate: created.creationDate
+            )
         }
         commerceInventoryStore.onGiveInventoryItem = { [weak self] itemId, recipientId in
             guard let session = self?.session,
