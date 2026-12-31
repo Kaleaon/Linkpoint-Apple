@@ -649,6 +649,8 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "requestEstateCovenantTimeoutMs:completionHandler:"
     static let buyParcelSelector =
         "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:"
+    static let buyParcelPassSelector =
+        "buyParcelPassLocalId:"
     static let deedParcelSelector =
         "deedParcelToGroupLocalId:groupId:contributeWithDeed:"
     static let abandonParcelSelector =
@@ -750,6 +752,12 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         Float
     ) -> ObjCBool
 
+    private typealias BuyParcelPassIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32
+    ) -> ObjCBool
+
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -767,6 +775,7 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             || session.responds(to: NSSelectorFromString(Self.requestParcelObjectOwnersSelector))
             || session.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
+            || session.responds(to: NSSelectorFromString(Self.buyParcelPassSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector))
             || LinkpointBaseCapabilities.divideParcelSelectors.contains(where: {
@@ -1225,6 +1234,29 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             parcelPrice: Int32(truncatingIfNeeded: request.parcelPrice)
         )
         return sent ? .sent : .failed("Failed to send parcel purchase request to simulator.")
+    }
+
+    func buyParcelPass(
+        _ request: ParcelBuyPassRequest,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        let selector = NSSelectorFromString(Self.buyParcelPassSelector)
+        guard session.responds(to: selector),
+              let imp = session.method(for: selector) else {
+            return .unsupported(
+                "Parcel pass purchase verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoke = unsafeBitCast(imp, to: BuyParcelPassIMP.self)
+        let sent = invoke(
+            session,
+            selector,
+            Int32(truncatingIfNeeded: request.parcelLocalId)
+        ).boolValue
+        return sent ? .sent : .failed("Failed to send parcel pass purchase request to simulator.")
     }
 
     func deedParcel(
