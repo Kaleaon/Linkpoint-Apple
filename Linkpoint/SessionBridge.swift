@@ -2572,7 +2572,9 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            completion(InventoryBridgeError.unsupportedVerb)
+            session.purgeInventoryFolder(folderId: folder) { error in
+                Task { @MainActor in completion(error) }
+            }
         }
         commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
