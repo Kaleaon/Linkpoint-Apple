@@ -136,6 +136,13 @@ struct PresenceConfig: Codable, Equatable {
     var busyAutoDeclineFriend: Bool = false
     var busyAutoDeclineGroupInvite: Bool = false
     var autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds
+    var autoAwayOnBackground: Bool = false
+    var onlineAutoResponseEnabled: Bool = false
+    var onlineAutoResponseMessage: String = PresenceConfig.defaultOnlineAutoResponseMessage
+    var nonFriendAutoResponseEnabled: Bool = false
+    var nonFriendAutoResponseMessage: String = PresenceConfig.defaultNonFriendAutoResponseMessage
+    var mutedAutoResponseEnabled: Bool = false
+    var mutedAutoResponseMessage: String = PresenceConfig.defaultMutedAutoResponseMessage
     var sendTyping: Bool = true
 
     private enum CodingKeys: String, CodingKey {
@@ -147,6 +154,13 @@ struct PresenceConfig: Codable, Equatable {
         case busyAutoDeclineFriend
         case busyAutoDeclineGroupInvite
         case autoAwayTimeoutSeconds
+        case autoAwayOnBackground
+        case onlineAutoResponseEnabled
+        case onlineAutoResponseMessage
+        case nonFriendAutoResponseEnabled
+        case nonFriendAutoResponseMessage
+        case mutedAutoResponseEnabled
+        case mutedAutoResponseMessage
         case sendTyping
     }
 
@@ -154,6 +168,12 @@ struct PresenceConfig: Codable, Equatable {
         "I am currently away from my device and will reply when I return."
     static let defaultBusyMessage =
         "I am in Busy mode right now and cannot respond to messages."
+    static let defaultOnlineAutoResponseMessage =
+        "I am currently online, but using auto-response and will reply when available."
+    static let defaultNonFriendAutoResponseMessage =
+        "I am currently only responding to friends and will reply when available."
+    static let defaultMutedAutoResponseMessage =
+        "You have been muted and your messages are not being received."
 
     init(
         status: PresenceStatus = .online,
@@ -164,6 +184,13 @@ struct PresenceConfig: Codable, Equatable {
         busyAutoDeclineFriend: Bool = false,
         busyAutoDeclineGroupInvite: Bool = false,
         autoAwayTimeoutSeconds: Int = PresenceConfig.defaultAutoAwayTimeoutSeconds,
+        autoAwayOnBackground: Bool = false,
+        onlineAutoResponseEnabled: Bool = false,
+        onlineAutoResponseMessage: String = PresenceConfig.defaultOnlineAutoResponseMessage,
+        nonFriendAutoResponseEnabled: Bool = false,
+        nonFriendAutoResponseMessage: String = PresenceConfig.defaultNonFriendAutoResponseMessage,
+        mutedAutoResponseEnabled: Bool = false,
+        mutedAutoResponseMessage: String = PresenceConfig.defaultMutedAutoResponseMessage,
         sendTyping: Bool = true
     ) {
         self.status = status
@@ -174,6 +201,13 @@ struct PresenceConfig: Codable, Equatable {
         self.busyAutoDeclineFriend = busyAutoDeclineFriend
         self.busyAutoDeclineGroupInvite = busyAutoDeclineGroupInvite
         self.autoAwayTimeoutSeconds = max(0, autoAwayTimeoutSeconds)
+        self.autoAwayOnBackground = autoAwayOnBackground
+        self.onlineAutoResponseEnabled = onlineAutoResponseEnabled
+        self.onlineAutoResponseMessage = onlineAutoResponseMessage
+        self.nonFriendAutoResponseEnabled = nonFriendAutoResponseEnabled
+        self.nonFriendAutoResponseMessage = nonFriendAutoResponseMessage
+        self.mutedAutoResponseEnabled = mutedAutoResponseEnabled
+        self.mutedAutoResponseMessage = mutedAutoResponseMessage
         self.sendTyping = sendTyping
     }
 
@@ -192,14 +226,26 @@ struct PresenceConfig: Codable, Equatable {
         let decodedTimeout = try container.decodeIfPresent(Int.self, forKey: .autoAwayTimeoutSeconds)
             ?? Self.defaultAutoAwayTimeoutSeconds
         self.autoAwayTimeoutSeconds = max(0, decodedTimeout)
+        self.autoAwayOnBackground = try container.decodeIfPresent(Bool.self, forKey: .autoAwayOnBackground) ?? false
+        self.onlineAutoResponseEnabled = try container.decodeIfPresent(Bool.self, forKey: .onlineAutoResponseEnabled) ?? false
+        self.onlineAutoResponseMessage = try container.decodeIfPresent(String.self, forKey: .onlineAutoResponseMessage)
+            ?? Self.defaultOnlineAutoResponseMessage
+        self.nonFriendAutoResponseEnabled = try container.decodeIfPresent(Bool.self, forKey: .nonFriendAutoResponseEnabled) ?? false
+        self.nonFriendAutoResponseMessage = try container.decodeIfPresent(String.self, forKey: .nonFriendAutoResponseMessage)
+            ?? Self.defaultNonFriendAutoResponseMessage
+        self.mutedAutoResponseEnabled = try container.decodeIfPresent(Bool.self, forKey: .mutedAutoResponseEnabled) ?? false
+        self.mutedAutoResponseMessage = try container.decodeIfPresent(String.self, forKey: .mutedAutoResponseMessage)
+            ?? Self.defaultMutedAutoResponseMessage
         self.sendTyping = try container.decodeIfPresent(Bool.self, forKey: .sendTyping) ?? true
     }
 
-    /// Android `activeAutoReplyText()`: nil when Online, else
-    /// the message with a blank falling back to the default.
+    /// Active auto-reply text for the current status (including standalone Online mode).
     func activeAutoReplyText() -> String? {
         switch status {
-        case .online: return nil
+        case .online:
+            guard onlineAutoResponseEnabled else { return nil }
+            let text = onlineAutoResponseMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? Self.defaultOnlineAutoResponseMessage : text
         case .away:
             let text = awayMessage.trimmingCharacters(in: .whitespacesAndNewlines)
             return text.isEmpty ? Self.defaultAwayMessage : text
@@ -383,11 +429,18 @@ struct PresenceSettingsView: View {
 
     @State private var awayDraft: String
     @State private var busyDraft: String
+    @State private var onlineAutoResponseEnabled: Bool
+    @State private var onlineAutoResponseDraft: String
+    @State private var nonFriendAutoResponseEnabled: Bool
+    @State private var nonFriendAutoResponseDraft: String
+    @State private var mutedAutoResponseEnabled: Bool
+    @State private var mutedAutoResponseDraft: String
     @State private var autoDeclineTp: Bool
     @State private var autoDeclineInventory: Bool
     @State private var autoDeclineFriend: Bool
     @State private var autoDeclineGroupInvite: Bool
     @State private var autoAwayTimeout: PresenceAutoAwayTimeoutPreset
+    @State private var autoAwayOnBackground: Bool
     @State private var sendTyping: Bool
     @State private var playTypingAnimation: Bool
     @State private var sendLocalTyping: Bool
@@ -403,6 +456,12 @@ struct PresenceSettingsView: View {
         self.embeddedInNavigationStack = embeddedInNavigationStack
         _awayDraft = State(initialValue: config.awayMessage)
         _busyDraft = State(initialValue: config.busyMessage)
+        _onlineAutoResponseEnabled = State(initialValue: config.onlineAutoResponseEnabled)
+        _onlineAutoResponseDraft = State(initialValue: config.onlineAutoResponseMessage)
+        _nonFriendAutoResponseEnabled = State(initialValue: config.nonFriendAutoResponseEnabled)
+        _nonFriendAutoResponseDraft = State(initialValue: config.nonFriendAutoResponseMessage)
+        _mutedAutoResponseEnabled = State(initialValue: config.mutedAutoResponseEnabled)
+        _mutedAutoResponseDraft = State(initialValue: config.mutedAutoResponseMessage)
         _autoDeclineTp = State(initialValue: config.busyAutoDeclineTp)
         _autoDeclineInventory = State(initialValue: config.busyAutoDeclineInventory)
         _autoDeclineFriend = State(initialValue: config.busyAutoDeclineFriend)
@@ -410,6 +469,7 @@ struct PresenceSettingsView: View {
         _autoAwayTimeout = State(
             initialValue: PresenceAutoAwayTimeoutPreset.nearest(to: config.autoAwayTimeoutSeconds)
         )
+        _autoAwayOnBackground = State(initialValue: config.autoAwayOnBackground)
         _sendTyping = State(initialValue: config.sendTyping)
         _playTypingAnimation = State(
             initialValue: chatTypingPreferences.playAnimation
@@ -602,6 +662,60 @@ struct PresenceSettingsView: View {
                     bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(3)
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.onlineAutoResponseToggle.localized(in: locale),
+                    isOn: $onlineAutoResponseEnabled,
+                    summary: L10n.Shell.Presence.onlineAutoResponseSummary.localized(in: locale),
+                    accessibilityIdentifier: "presence_online_autoresponse_switch"
+                )
+                if onlineAutoResponseEnabled {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Presence.onlineAutoResponseMessage.key,
+                        text: $onlineAutoResponseDraft,
+                        axis: .vertical,
+                        accessibilityIdentifier: "presence_online_message_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
+                    .lineLimit(3)
+                }
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.nonFriendAutoResponseToggle.localized(in: locale),
+                    isOn: $nonFriendAutoResponseEnabled,
+                    summary: L10n.Shell.Presence.nonFriendAutoResponseSummary.localized(in: locale),
+                    accessibilityIdentifier: "presence_non_friend_autoresponse_switch"
+                )
+                if nonFriendAutoResponseEnabled {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Presence.nonFriendAutoResponseMessage.key,
+                        text: $nonFriendAutoResponseDraft,
+                        axis: .vertical,
+                        accessibilityIdentifier: "presence_non_friend_message_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
+                    .lineLimit(3)
+                }
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.mutedAutoResponseToggle.localized(in: locale),
+                    isOn: $mutedAutoResponseEnabled,
+                    summary: L10n.Shell.Presence.mutedAutoResponseSummary.localized(in: locale),
+                    accessibilityIdentifier: "presence_muted_autoresponse_switch"
+                )
+                if mutedAutoResponseEnabled {
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Presence.mutedAutoResponseMessage.key,
+                        text: $mutedAutoResponseDraft,
+                        axis: .vertical,
+                        accessibilityIdentifier: "presence_muted_message_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
+                    .lineLimit(3)
+                }
             }
             Section(L10n.Shell.Presence.idleAutoAwaySection.key) {
                 Picker(L10n.Shell.Presence.autoAwayTimeout.key, selection: $autoAwayTimeout) {
@@ -610,6 +724,12 @@ struct PresenceSettingsView: View {
                     }
                 }
                 .accessibilityIdentifier("presence_auto_away_timeout_picker")
+                AccessibleSwitchRow(
+                    title: L10n.Shell.Presence.autoAwayOnBackground.localized(in: locale),
+                    isOn: $autoAwayOnBackground,
+                    summary: L10n.Shell.Presence.autoAwayOnBackgroundSummary.localized(in: locale),
+                    accessibilityIdentifier: "presence_auto_away_background_switch"
+                )
                 Text(L10n.Shell.Presence.autoAwayFooter.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
@@ -701,6 +821,13 @@ struct PresenceSettingsView: View {
                         busyAutoDeclineFriend: autoDeclineFriend,
                         busyAutoDeclineGroupInvite: autoDeclineGroupInvite,
                         autoAwayTimeoutSeconds: autoAwayTimeout.rawValue,
+                        autoAwayOnBackground: autoAwayOnBackground,
+                        onlineAutoResponseEnabled: onlineAutoResponseEnabled,
+                        onlineAutoResponseMessage: onlineAutoResponseDraft,
+                        nonFriendAutoResponseEnabled: nonFriendAutoResponseEnabled,
+                        nonFriendAutoResponseMessage: nonFriendAutoResponseDraft,
+                        mutedAutoResponseEnabled: mutedAutoResponseEnabled,
+                        mutedAutoResponseMessage: mutedAutoResponseDraft,
                         sendTyping: sendTyping
                     )
                     _ = OfflinePresenceOrderingPolicy.apply(

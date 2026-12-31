@@ -56,12 +56,12 @@ import SwiftUI
 /// Shared SF Symbol assignments across 3D HUD controls and map views so zoom,
 /// search, camera, and movement-style toggles stay distinct and consistent.
 enum WorldHudSymbols {
-    static let zoomOut = "minus.magnifyingglass"
-    static let zoomIn = "plus.magnifyingglass"
-    static let search = "magnifyingglass"
-    static let camera = "video.fill"
-    static let switchToDPad = "dpad.fill"
-    static let switchToJoystick = "gamecontroller.fill"
+    static let zoomOut = LinkpointIcons.Action.zoomOut.systemName
+    static let zoomIn = LinkpointIcons.Action.zoomIn.systemName
+    static let search = LinkpointIcons.Action.search.systemName
+    static let camera = LinkpointIcons.Media.video.systemName
+    static let switchToDPad = LinkpointIcons.World.controlCamera.systemName
+    static let switchToJoystick = LinkpointIcons.System.gamepad.systemName
 
     /// Core HUD action symbols that must remain mutually distinct.
     static let distinctCoreSymbols: [String] = [
@@ -371,7 +371,7 @@ struct WorldEssentialsCockpit: View {
             HStack(spacing: 6) {
                 WorldCockpitChip(
                     label: "Voice",
-                    systemImage: "mic.fill",
+                    systemImage: LinkpointIcons.Media.voiceMic.systemName,
                     active: state.voiceActive,
                     accessibilityId: "world_voice_chip",
                     onTap: {
@@ -386,7 +386,7 @@ struct WorldEssentialsCockpit: View {
                 )
                 WorldCockpitChip(
                     label: "Quick",
-                    systemImage: "slider.horizontal.3",
+                    systemImage: LinkpointIcons.System.slidersHorizontal.systemName,
                     active: state.activeTool == .quickPrefs,
                     accessibilityId: "world_quick_prefs_chip",
                     onTap: { state.toggleTool(.quickPrefs) }
@@ -394,7 +394,7 @@ struct WorldEssentialsCockpit: View {
                 .optionalAccessibilityFocused(focusedTriggerId, equals: "world_quick_prefs_chip")
                 WorldCockpitChip(
                     label: state.aoChipLabel,
-                    systemImage: "figure.run",
+                    systemImage: LinkpointIcons.Avatar.walk.systemName,
                     active: state.aoEnabled || state.activeTool == .ao,
                     accessibilityId: "world_ao_chip",
                     onTap: { state.toggleTool(.ao) }
@@ -402,7 +402,7 @@ struct WorldEssentialsCockpit: View {
                 .optionalAccessibilityFocused(focusedTriggerId, equals: "world_ao_chip")
                 WorldCockpitChip(
                     label: "Places",
-                    systemImage: "mappin.and.ellipse",
+                    systemImage: LinkpointIcons.World.landmarkPin.systemName,
                     active: state.activeTool == .places,
                     accessibilityId: "world_places_chip",
                     onTap: { state.toggleTool(.places) }
@@ -410,7 +410,7 @@ struct WorldEssentialsCockpit: View {
                 .optionalAccessibilityFocused(focusedTriggerId, equals: "world_places_chip")
                 WorldCockpitChip(
                     label: "Tools",
-                    systemImage: "square.grid.2x2.fill",
+                    systemImage: LinkpointIcons.Nav.tilesGrid.systemName,
                     active: state.toolsChipActive,
                     accessibilityId: "world_tools_menu_chip",
                     onTap: { state.toggleTool(.toolsMenu) }
@@ -419,14 +419,14 @@ struct WorldEssentialsCockpit: View {
                 if state.xrPillsVisible {
                     WorldCockpitChip(
                         label: "Recenter XR",
-                        systemImage: "arrow.triangle.2.circlepath",
+                        systemImage: LinkpointIcons.Status.loading.systemName,
                         active: true,
                         accessibilityId: "world_xr_recenter_chip",
                         onTap: onRecenterXR
                     )
                     WorldCockpitChip(
                         label: "Exit Stereo",
-                        systemImage: "xmark",
+                        systemImage: LinkpointIcons.Action.close.systemName,
                         active: false,
                         accessibilityId: "world_xr_exit_chip",
                         onTap: onExitStereo
@@ -435,7 +435,7 @@ struct WorldEssentialsCockpit: View {
                 if state.standPillVisible {
                     WorldCockpitChip(
                         label: "Stand",
-                        systemImage: "chair",
+                        systemImage: LinkpointIcons.Avatar.sitTarget.systemName,
                         active: true,
                         accessibilityId: "world_stand_up_chip",
                         onTap: onStandUp
@@ -444,7 +444,7 @@ struct WorldEssentialsCockpit: View {
                 if state.beaconPillVisible {
                     WorldCockpitChip(
                         label: "Beacon",
-                        systemImage: "mappin.slash",
+                        systemImage: LinkpointIcons.World.landmarkUnavailable.systemName,
                         active: true,
                         accessibilityId: "world_clear_beacon_chip",
                         onTap: onClearBeacon
@@ -470,8 +470,8 @@ struct WorldZenToggle: View {
     var body: some View {
         ThemedHudIconButton(
             systemImage: zenMode
-                ? "arrow.down.right.and.arrow.up.left"
-                : "arrow.up.left.and.arrow.down.right",
+                ? LinkpointIcons.Layout.fullscreenExit.systemName
+                : LinkpointIcons.Layout.fullscreen.systemName,
             accessibilityLabel: zenMode ? "Exit Zen 3D mode" : "Enter Zen 3D mode",
             accessibilityId: "world_zen_toggle",
             active: zenMode,

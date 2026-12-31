@@ -38,7 +38,7 @@ final class DesignPackShellsTests: XCTestCase {
     func testTabLabelsAreVerbatim() {
         XCTAssertEqual(
             DesignPackTab.allCases.map(\.label),
-            ["Chat", "People", "Radar", "Map", "World",
+            ["Chat", "Friends", "Radar", "Map", "3D View",
              "Inventory", "Outfits", "Objects", "Parcel",
              "Transactions", "Mute List", "More"]
         )
