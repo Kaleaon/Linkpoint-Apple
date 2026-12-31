@@ -835,6 +835,12 @@ struct GroupSessionView: View {
                                 socialChatStore.unsnoozeGroup(groupId: groupId)
                             }
                         } else {
+                            Button(L10n.Shell.Groups.snoozeFor15Minutes.key) {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.fifteenMinutesMs)
+                            }
+                            Button(L10n.Shell.Groups.snoozeFor30Minutes.key) {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.thirtyMinutesMs)
+                            }
                             Button(L10n.Shell.Groups.snoozeFor1Hour.key) {
                                 socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
                             }
