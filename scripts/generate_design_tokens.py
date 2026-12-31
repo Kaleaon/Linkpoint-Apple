@@ -170,6 +170,12 @@ SEG_STYLE_TO_SWIFT = {
     "TEXT": ".text",
 }
 
+MOTION_PROFILE_TO_SWIFT = {
+    "REDUCED": ".reduced",
+    "STANDARD": ".standard",
+    "EXPRESSIVE": ".expressive",
+}
+
 SHADOW_POLICY_TO_SWIFT = {
     "BEVEL": ".bevel",
     "ELEVATED": ".elevated",
@@ -747,7 +753,9 @@ def generate_layout_packs_swift(bundle: dict[str, Any]) -> str:
         lines.append(f"        bodyFontToken: {swift_string(lay['bodyFontToken'])},")
         lines.append(f"        cornerProfile: {swift_string(lay['cornerProfile'])},")
         lines.append(f"        densityProfile: {swift_string(lay['densityProfile'])},")
-        lines.append(f"        motionProfile: {swift_string(lay['motionProfile'])},")
+        lines.append(
+            f"        motionProfile: {MOTION_PROFILE_TO_SWIFT[lay['motionProfile']]},"
+        )
         lines.append(
             f"        canonicalShadowPolicy: {SHADOW_POLICY_TO_SWIFT[lay['shadowPolicy']]},"
         )

@@ -482,6 +482,7 @@
 		A1B2C3D4E5F6E003 /* LocalizedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */; };
 		D113100000000014 /* AgentPositionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000015 /* AgentPositionPolicyTests.swift */; };
 		A1B2C3D4E5F69F00 /* ThemeContrastAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69F01 /* ThemeContrastAuditTests.swift */; };
+		D9102030405060708090AA01 /* SkinContractsV2PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9102030405060708090AA02 /* SkinContractsV2PolicyTests.swift */; };
 		C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C466466466466463 /* MaterialBundlePolicyTests.swift */; };
 		C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467463 /* GltfPbrShadowPolicyTests.swift */; };
 		C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468463 /* ShellChromePanelPolicyTests.swift */; };
@@ -574,6 +575,7 @@
 		A51E00000000000000000007 /* LSLCodeTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000008 /* LSLCodeTextView.swift */; };
 		C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */; };
 		C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544461 /* SemanticLookPrimitivesPolicy.swift */; };
+		D101010101010460 /* MotionTokenPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D101010101010461 /* MotionTokenPolicy.swift */; };
 		C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */; };
 		C546546546546460 /* IceRestartReconnectPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546461 /* IceRestartReconnectPolicy.swift */; };
 		C547547547547460 /* InventoryMultiSelectBulkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */; };
@@ -1152,6 +1154,10 @@
 		C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */; };
 		C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */; };
 		C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */; };
+		A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */; };
+		A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */; };
+		A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */; };
+		A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -1656,6 +1662,7 @@
 		A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStringsTests.swift; sourceTree = "<group>"; };
 		D113100000000015 /* AgentPositionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPositionPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69F01 /* ThemeContrastAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeContrastAuditTests.swift; sourceTree = "<group>"; };
+		D9102030405060708090AA02 /* SkinContractsV2PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkinContractsV2PolicyTests.swift; sourceTree = "<group>"; };
 		C466466466466463 /* MaterialBundlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialBundlePolicyTests.swift; sourceTree = "<group>"; };
 		C467467467467463 /* GltfPbrShadowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicyTests.swift; sourceTree = "<group>"; };
 		C468468468468463 /* ShellChromePanelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicyTests.swift; sourceTree = "<group>"; };
@@ -1748,6 +1755,7 @@
 		A51E00000000000000000008 /* LSLCodeTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLCodeTextView.swift; sourceTree = "<group>"; };
 		C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicy.swift; sourceTree = "<group>"; };
 		C544544544544461 /* SemanticLookPrimitivesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicy.swift; sourceTree = "<group>"; };
+		D101010101010461 /* MotionTokenPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTokenPolicy.swift; sourceTree = "<group>"; };
 		C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicy.swift; sourceTree = "<group>"; };
 		C546546546546461 /* IceRestartReconnectPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicy.swift; sourceTree = "<group>"; };
 		C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryMultiSelectBulkPolicy.swift; sourceTree = "<group>"; };
@@ -2331,6 +2339,10 @@
 		C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalIcon.swift; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconRegistryContractTests.swift; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCatalogContractTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpArchiveCodec.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupSheetViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2627,6 +2639,7 @@
 				A51E00000000000000000008 /* LSLCodeTextView.swift */,
 				C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */,
 				C544544544544461 /* SemanticLookPrimitivesPolicy.swift */,
+				D101010101010461 /* MotionTokenPolicy.swift */,
 				C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */,
 				C546546546546461 /* IceRestartReconnectPolicy.swift */,
 				C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */,
@@ -3075,6 +3088,9 @@
 				D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */,
 				D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */,
 				C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */,
+				A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */,
+				A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */,
+				A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3200,6 +3216,7 @@
 				A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */,
 				D113100000000015 /* AgentPositionPolicyTests.swift */,
 				A1B2C3D4E5F69F01 /* ThemeContrastAuditTests.swift */,
+				D9102030405060708090AA02 /* SkinContractsV2PolicyTests.swift */,
 				C466466466466463 /* MaterialBundlePolicyTests.swift */,
 				C467467467467463 /* GltfPbrShadowPolicyTests.swift */,
 				C468468468468463 /* ShellChromePanelPolicyTests.swift */,
@@ -3526,6 +3543,7 @@
 				D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */,
 				C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */,
 				C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */,
+				A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -3901,6 +3919,7 @@
 				A51E00000000000000000007 /* LSLCodeTextView.swift in Sources */,
 				C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */,
 				C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */,
+				D101010101010460 /* MotionTokenPolicy.swift in Sources */,
 				C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */,
 				C546546546546460 /* IceRestartReconnectPolicy.swift in Sources */,
 				C547547547547460 /* InventoryMultiSelectBulkPolicy.swift in Sources */,
@@ -4333,6 +4352,9 @@
 				D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */,
 				D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */,
 				C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */,
+				A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */,
+				A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */,
+				A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4448,6 +4470,7 @@
 				A1B2C3D4E5F6E003 /* LocalizedStringsTests.swift in Sources */,
 				D113100000000014 /* AgentPositionPolicyTests.swift in Sources */,
 				A1B2C3D4E5F69F00 /* ThemeContrastAuditTests.swift in Sources */,
+				D9102030405060708090AA01 /* SkinContractsV2PolicyTests.swift in Sources */,
 				C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */,
 				C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */,
 				C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */,
@@ -4775,6 +4798,7 @@
 				D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */,
 				C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */,
 				C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */,
+				A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

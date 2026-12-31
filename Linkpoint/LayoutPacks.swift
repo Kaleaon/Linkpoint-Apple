@@ -90,7 +90,7 @@ enum LayoutPacks {
         bodyFontToken: "JETBRAINS_MONO",
         cornerProfile: "SHARP",
         densityProfile: "STANDARD",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .box, seg: .fill, chips: true, gap: 9),
         desktopAdaptation: defaultDesktopAdaptation
@@ -115,7 +115,7 @@ enum LayoutPacks {
         bodyFontToken: "SHARE_TECH_MONO",
         cornerProfile: "SHARP",
         densityProfile: "STANDARD",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .none,
         canonicalLook: LayoutLook(head: .stack, card: .crt, seg: .fill, chips: true, gap: 10),
         desktopAdaptation: defaultDesktopAdaptation
@@ -140,7 +140,7 @@ enum LayoutPacks {
         bodyFontToken: "SANS_SERIF",
         cornerProfile: "SHARP",
         densityProfile: "STANDARD",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .bevel,
         canonicalLook: LayoutLook(head: .titlebar, card: .bevel, seg: .fill, chips: true, gap: 8),
         desktopAdaptation: defaultDesktopAdaptation
@@ -165,7 +165,7 @@ enum LayoutPacks {
         bodyFontToken: "INTER",
         cornerProfile: "SHARP",
         densityProfile: "COMFORTABLE",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .rule, seg: .text, chips: false, gap: 16),
         desktopAdaptation: defaultDesktopAdaptation
@@ -190,7 +190,7 @@ enum LayoutPacks {
         bodyFontToken: "SANS_SERIF",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .none,
         canonicalLook: LayoutLook(head: .stack, card: .box, seg: .text, chips: false, gap: 4),
         desktopAdaptation: defaultDesktopAdaptation
@@ -215,7 +215,7 @@ enum LayoutPacks {
         bodyFontToken: "SANS_SERIF",
         cornerProfile: "ROUNDED",
         densityProfile: "STANDARD",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .bevel, seg: .fill, chips: true, gap: 8),
         desktopAdaptation: defaultDesktopAdaptation
@@ -240,7 +240,7 @@ enum LayoutPacks {
         bodyFontToken: "NUNITO_SANS",
         cornerProfile: "PILLED",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .none,
         canonicalLook: LayoutLook(head: .sweep, card: .cap, seg: .fill, chips: true, gap: 6),
         desktopAdaptation: defaultDesktopAdaptation
@@ -265,7 +265,7 @@ enum LayoutPacks {
         bodyFontToken: "OPEN_SANS",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .none,
         canonicalLook: LayoutLook(head: .pivot, card: .flat, seg: .pivot, chips: false, gap: 2),
         desktopAdaptation: defaultDesktopAdaptation
@@ -290,7 +290,7 @@ enum LayoutPacks {
         bodyFontToken: "NUNITO_SANS",
         cornerProfile: "ROUNDED",
         densityProfile: "COMFORTABLE",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .gloss, seg: .fill, chips: true, gap: 11),
         desktopAdaptation: defaultDesktopAdaptation
@@ -315,7 +315,7 @@ enum LayoutPacks {
         bodyFontToken: "JOST",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .rule, card: .rule, seg: .text, chips: false, gap: 0),
         desktopAdaptation: defaultDesktopAdaptation
@@ -340,7 +340,7 @@ enum LayoutPacks {
         bodyFontToken: "SOURCE_SERIF_4",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .editorial, card: .quiet, seg: .text, chips: false, gap: 0, measure: 520),
         desktopAdaptation: defaultDesktopAdaptation
@@ -365,7 +365,7 @@ enum LayoutPacks {
         bodyFontToken: "SANS_SERIF",
         cornerProfile: "ROUNDED",
         densityProfile: "COMFORTABLE",
-        motionProfile: "EXPRESSIVE",
+        motionProfile: .expressive,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .frosted, seg: .fill, chips: true, gap: 12),
         desktopAdaptation: defaultDesktopAdaptation
@@ -390,7 +390,7 @@ enum LayoutPacks {
         bodyFontToken: "ROBOTO",
         cornerProfile: "ROUNDED",
         densityProfile: "COMFORTABLE",
-        motionProfile: "EXPRESSIVE",
+        motionProfile: .expressive,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .tonal, seg: .fill, chips: true, gap: 10),
         desktopAdaptation: defaultDesktopAdaptation
@@ -415,7 +415,7 @@ enum LayoutPacks {
         bodyFontToken: "JETBRAINS_MONO",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "EXPRESSIVE",
+        motionProfile: .expressive,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .sweep, card: .chamfer, seg: .fill, chips: true, gap: 4),
         desktopAdaptation: defaultDesktopAdaptation
@@ -440,7 +440,7 @@ enum LayoutPacks {
         bodyFontToken: "INTER",
         cornerProfile: "ROUNDED",
         densityProfile: "COMFORTABLE",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 12),
         desktopAdaptation: defaultDesktopAdaptation
@@ -465,7 +465,7 @@ enum LayoutPacks {
         bodyFontToken: "INTER",
         cornerProfile: "PILLED",
         densityProfile: "STANDARD",
-        motionProfile: "EXPRESSIVE",
+        motionProfile: .expressive,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 10),
         desktopAdaptation: defaultDesktopAdaptation
@@ -490,7 +490,7 @@ enum LayoutPacks {
         bodyFontToken: "INTER",
         cornerProfile: "ROUNDED",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .box, seg: .fill, chips: true, gap: 8),
         desktopAdaptation: defaultDesktopAdaptation
@@ -515,7 +515,7 @@ enum LayoutPacks {
         bodyFontToken: "INTER",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "EXPRESSIVE",
+        motionProfile: .expressive,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .sweep, card: .chamfer, seg: .fill, chips: true, gap: 8),
         desktopAdaptation: defaultDesktopAdaptation
@@ -540,7 +540,7 @@ enum LayoutPacks {
         bodyFontToken: "JETBRAINS_MONO",
         cornerProfile: "SHARP",
         densityProfile: "COMPACT",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .bevel,
         canonicalLook: LayoutLook(head: .stack, card: .bevel, seg: .fill, chips: true, gap: 8),
         desktopAdaptation: defaultDesktopAdaptation
@@ -565,7 +565,7 @@ enum LayoutPacks {
         bodyFontToken: "INTER",
         cornerProfile: "ROUNDED",
         densityProfile: "STANDARD",
-        motionProfile: "EXPRESSIVE",
+        motionProfile: .expressive,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .pivot, card: .soft, seg: .text, chips: false, gap: 10),
         desktopAdaptation: defaultDesktopAdaptation
@@ -590,7 +590,7 @@ enum LayoutPacks {
         bodyFontToken: "SANS_SERIF",
         cornerProfile: "ROUNDED",
         densityProfile: "STANDARD",
-        motionProfile: "STANDARD",
+        motionProfile: .standard,
         canonicalShadowPolicy: .elevated,
         canonicalLook: LayoutLook(head: .stack, card: .soft, seg: .fill, chips: true, gap: 10),
         desktopAdaptation: defaultDesktopAdaptation

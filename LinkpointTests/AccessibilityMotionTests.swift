@@ -298,4 +298,132 @@ final class AccessibilityMotionTests: XCTestCase {
         XCTAssertFalse(AccessibilitySettingsValue.parse("# comment only\n").reduceMotion)
         XCTAssertFalse(AccessibilitySettingsValue.parse(nil).reduceMotion)
     }
+
+    // MARK: - MotionTokenPolicy & LayoutPack.motionProfile (motion-contracts.v1)
+
+    func testMotionTokenPolicyCanonicalProfileValues() {
+        XCTAssertEqual(MotionTokenPolicy.contractVersion, 1)
+        XCTAssertEqual(MotionTokenPolicy.reducedOverlayDuration, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(AccessibilityMotion.reducedCrossfadeDuration, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(AccessibilityMotion.standardOverlayDuration, 0.20, accuracy: 0.0001)
+        XCTAssertEqual(MotionTokenPolicy.reducedImperativeMode, .instant)
+        XCTAssertEqual(MotionTokenPolicy.reducedSpatialMode, .instant)
+        XCTAssertEqual(MotionTokenPolicy.reducedInfiniteMode, .disabled)
+        XCTAssertEqual(MotionTokenPolicy.reducedOverlayMode, .crossfade)
+
+        let standard = MotionTokenPolicy.tokens(for: .standard)
+        XCTAssertEqual(standard.settleDuration, 0.28, accuracy: 0.0001)
+        XCTAssertEqual(standard.pressDuration, 0.12, accuracy: 0.0001)
+        XCTAssertEqual(standard.reflowDuration, 0.20, accuracy: 0.0001)
+        XCTAssertEqual(standard.toggleSlideDuration, 0.18, accuracy: 0.0001)
+        XCTAssertEqual(standard.overlayDuration, 0.20, accuracy: 0.0001)
+        XCTAssertFalse(standard.springEnabled)
+
+        let expressive = MotionTokenPolicy.tokens(for: .expressive)
+        XCTAssertEqual(expressive.settleDuration, 0.34, accuracy: 0.0001)
+        XCTAssertEqual(expressive.pressDuration, 0.10, accuracy: 0.0001)
+        XCTAssertEqual(expressive.reflowDuration, 0.24, accuracy: 0.0001)
+        XCTAssertEqual(expressive.toggleSlideDuration, 0.22, accuracy: 0.0001)
+        XCTAssertEqual(expressive.overlayDuration, 0.24, accuracy: 0.0001)
+        XCTAssertTrue(expressive.springEnabled)
+        XCTAssertEqual(expressive.springResponse, 0.32, accuracy: 0.0001)
+        XCTAssertEqual(expressive.springDampingFraction, 0.75, accuracy: 0.0001)
+
+        let reduced = MotionTokenPolicy.tokens(for: .reduced)
+        XCTAssertEqual(reduced.settleDuration, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(reduced.pressDuration, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(reduced.reflowDuration, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(reduced.toggleSlideDuration, 0.0, accuracy: 0.0001)
+        XCTAssertEqual(reduced.overlayDuration, 0.0, accuracy: 0.0001)
+        XCTAssertFalse(reduced.springEnabled)
+    }
+
+    func testLayoutPackMotionProfileAssignmentsMatchCanonicalContracts() {
+        for pack in LayoutPacks.all {
+            let expected: MotionProfile
+            switch pack.key {
+            case "liquid_glass", "m3_expressive", "cyberpunk", "orbital", "stargate", "psp_xmb":
+                expected = .expressive
+            default:
+                expected = .standard
+            }
+            XCTAssertEqual(pack.motionProfile, expected, "Unexpected motionProfile for \(pack.key)")
+        }
+
+        // Canonical aliases and web-only canonical layouts resolve consistently via MotionTokenPolicy.
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "modern_glass"), .expressive)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "material3"), .expressive)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "m3_expressive"), .expressive)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "cyberpunk"), .expressive)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "psp-xmb"), .expressive)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "art_deco"), .standard)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "retro_os"), .standard)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "swiss"), .standard)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "brutalist"), .standard)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "skeuomorph"), .standard)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "unknown_future_pack"), .standard)
+    }
+
+    func testAccessibilityMotionProfileAwareHelpersRespectReduceMotion() {
+        XCTAssertEqual(
+            AccessibilityMotion.effectiveProfile(for: LayoutPacks.liquidGlass, inApp: false, system: false),
+            .expressive
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.effectiveProfile(for: LayoutPacks.liquidGlass, inApp: true, system: false),
+            .reduced
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.effectiveProfile(for: LayoutPacks.terminal, inApp: false, system: false),
+            .standard
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.tokens(for: .expressive, inApp: false, system: true),
+            MotionTokenPolicy.tokens(for: .reduced)
+        )
+
+        XCTAssertEqual(
+            AccessibilityMotion.settleAnimation(profile: .standard, inApp: false, system: false),
+            .easeOut(duration: 0.28)
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.settleAnimation(profile: .expressive, inApp: false, system: false),
+            .spring(response: 0.32, dampingFraction: 0.75)
+        )
+        XCTAssertNil(
+            AccessibilityMotion.settleAnimation(profile: .expressive, inApp: true, system: false)
+        )
+        XCTAssertNil(
+            AccessibilityMotion.settleAnimation(profile: .reduced, inApp: false, system: false)
+        )
+
+        XCTAssertEqual(
+            AccessibilityMotion.pressAnimation(profile: .standard, inApp: false, system: false),
+            .easeInOut(duration: 0.12)
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.pressAnimation(profile: .expressive, inApp: false, system: false),
+            .easeInOut(duration: 0.10)
+        )
+        XCTAssertNil(
+            AccessibilityMotion.pressAnimation(profile: .expressive, inApp: false, system: true)
+        )
+
+        XCTAssertTrue(AccessibilityMotion.allowsInfiniteMotion(inApp: false, system: false))
+        XCTAssertFalse(AccessibilityMotion.allowsInfiniteMotion(inApp: true, system: false))
+        XCTAssertFalse(AccessibilityMotion.allowsInfiniteMotion(inApp: false, system: true))
+
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(for: .standard, inApp: false, system: false),
+            .easeInOut(duration: 0.20)
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(for: .expressive, inApp: false, system: false),
+            .spring(response: 0.32, dampingFraction: 0.75)
+        )
+        XCTAssertEqual(
+            AccessibilityMotion.overlayAnimation(for: .expressive, inApp: true, system: false),
+            .easeInOut(duration: 0.15)
+        )
+    }
 }

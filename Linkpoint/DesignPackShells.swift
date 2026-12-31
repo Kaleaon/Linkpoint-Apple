@@ -2887,7 +2887,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                 }
-                .padding(.horizontal, max(layout.spacingUnit, 12))
+                .padding(.horizontal, layout.spacingUnit)
                 .padding(.vertical, 6)
                 .background(scheme.surfaceContainerLow.color)
                 .overlay(alignment: .bottom) {
@@ -3360,7 +3360,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
                     .fixedSize(horizontal: true, vertical: false)
                     .layoutPriority(1)
             }
-            .padding(.horizontal, max(layout.spacingUnit, 12))
+            .padding(.horizontal, layout.spacingUnit)
             .padding(.vertical, 6)
             .background(
                 spec.headerDecoration == .win95Titlebar

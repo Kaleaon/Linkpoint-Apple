@@ -17,12 +17,14 @@ set -eu
 
 python3 - "$@" <<'PY'
 import argparse
+import json
 import pathlib
 import re
 import sys
 
 CEILINGS_REL_PATH = pathlib.Path("scripts/plain-button-ceilings.txt")
 ALLOWED_REL_PATH = pathlib.Path("Linkpoint/FocusRingPolicy.swift")
+CONTRACT_REL_PATH = pathlib.Path("tools/ci/contracts/guardrail-contracts.v1.json")
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -211,37 +213,62 @@ def main(argv: list[str]) -> int:
                 print(f"  {err}", file=sys.stderr)
             return 1
 
-    ceilings_path = root / CEILINGS_REL_PATH
-    ceilings, ceiling_errors = parse_ceilings_file(ceilings_path, CEILINGS_REL_PATH.as_posix())
+    ceilings_rel_path = CEILINGS_REL_PATH
+    allowed_rel_path = ALLOWED_REL_PATH
+    window_radius = 12
+    paired_helpers = ["linkpointFocusRing", "linkpointFocusableHeader"]
+    adoption_helpers = [
+        "linkpointFocusRing",
+        "linkpointFocusableHeader",
+        "linkpointFocusableSurface",
+        "LinkpointFocusableButtonStyle",
+    ]
+    contract_path = root / CONTRACT_REL_PATH
+    if contract_path.is_file():
+        contract = json.loads(contract_path.read_text(encoding="utf-8"))
+        focus_apple = contract.get("focusRingPairing", {}).get("apple", {})
+        ratchet_apple = contract.get("plainButtonRatchet", {}).get("apple", {})
+        if ratchet_apple.get("ceilingsFile"):
+            ceilings_rel_path = pathlib.Path(ratchet_apple["ceilingsFile"])
+        if focus_apple.get("allowedPolicyFile"):
+            allowed_rel_path = pathlib.Path(focus_apple["allowedPolicyFile"])
+        if isinstance(focus_apple.get("windowRadiusLines"), int):
+            window_radius = int(focus_apple["windowRadiusLines"])
+        if focus_apple.get("pairedCompanionHelpers"):
+            paired_helpers = list(focus_apple["pairedCompanionHelpers"])
+        if focus_apple.get("adoptionHelpers"):
+            adoption_helpers = list(focus_apple["adoptionHelpers"])
+
+    ceilings_path = root / ceilings_rel_path
+    ceilings, ceiling_errors = parse_ceilings_file(ceilings_path, ceilings_rel_path.as_posix())
 
     focusable_pattern = re.compile(r"\.\s*focusable\s*\(")
     disabled_effect_pattern = re.compile(r"\.\s*focusEffectDisabled\s*\(")
-    ring_companion_pattern = re.compile(r"\b(linkpointFocusRing|linkpointFocusableHeader)\s*\(")
+    ring_companion_pattern = re.compile(
+        r"\b(" + "|".join(re.escape(h) for h in paired_helpers) + r")\s*\("
+    )
     adoption_pattern = re.compile(
-        r"\b(linkpointFocusRing|linkpointFocusableHeader|linkpointFocusableSurface|LinkpointFocusableButtonStyle)\s*\("
+        r"\b("
+        + "|".join(re.escape(h) for h in adoption_helpers)
+        + r")\s*\("
         r"|\.\s*buttonStyle\s*\(\s*\.\s*(linkpointFocusable(?:Capsule|Circle|Rectangle)?)\b"
     )
     plain_button_pattern = re.compile(
         r"\.\s*buttonStyle\s*\(\s*\.\s*plain\s*\)|\bPlainButtonStyle\s*\(\s*\)"
     )
 
-    WINDOW_RADIUS = 12
+    WINDOW_RADIUS = window_radius
 
     violations: list[tuple[str, int, str, str]] = []
     ratchet_errors: list[str] = list(ceiling_errors)
-    adoption_counts = {
-        "linkpointFocusRing": 0,
-        "linkpointFocusableHeader": 0,
-        "linkpointFocusableSurface": 0,
-        "LinkpointFocusableButtonStyle": 0,
-    }
+    adoption_counts = {helper: 0 for helper in adoption_helpers}
     adopted_files: set[str] = set()
     scanned_files: set[str] = set()
     plain_button_hits_by_file: dict[str, list[tuple[int, str]]] = {}
 
     for swift_file in sorted(src_dir.rglob("*.swift")):
         rel = swift_file.relative_to(root)
-        if rel == ALLOWED_REL_PATH:
+        if rel == allowed_rel_path:
             continue
 
         rel_posix = rel.as_posix()

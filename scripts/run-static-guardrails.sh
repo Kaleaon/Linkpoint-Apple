@@ -26,8 +26,10 @@
 #  20. Raw SF Symbol ratchet unit tests (python3 -m unittest scripts/test_check_raw_system_images.py)
 #  21. SF Symbol ad-hoc literal baseline ratchet (python3 scripts/check-sf-symbol-ratchet.py)
 #  22. SF Symbol ratchet unit tests (python3 -m unittest scripts/test_sf_symbol_ratchet.py)
-#  23. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
-#  24. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
+#  23. macOS/visionOS form-factor token parity (python3 tools/ci/check_form_factor_tokens_parity.py)
+#  24. Form-factor & guardrail contract adapter unit tests (python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py)
+#  25. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
+#  26. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -185,10 +187,16 @@ run_guardrail "Enforce SF Symbol ad-hoc literal baseline ratchet" \
 run_guardrail "Run SF Symbol ratchet unit tests" \
   python3 -m unittest scripts/test_sf_symbol_ratchet.py
 
+run_guardrail "Verify macOS/visionOS form-factor token parity" \
+  python3 tools/ci/check_form_factor_tokens_parity.py
+
+run_guardrail "Run form-factor and guardrail contract adapter unit tests" \
+  python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py
+
 run_guardrail "Verify canonical schema v6 design-token codegen parity" \
   python3 scripts/generate_design_tokens.py --check
 
 run_guardrail "Run design-token codegen unit tests" \
   python3 -m unittest scripts/test_generate_design_tokens.py
 
-echo "OK: all 24 static guardrails passed."
+echo "OK: all 26 static guardrails passed."

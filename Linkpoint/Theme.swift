@@ -560,10 +560,64 @@ struct LayoutPack: Equatable {
     var bodyFontToken: String = "SANS_SERIF"
     var cornerProfile: String = "ROUNDED"
     var densityProfile: String = "STANDARD"
-    var motionProfile: String = "STANDARD"
+    var motionProfile: MotionProfile
     var canonicalShadowPolicy: ShadowPolicy? = nil
     var canonicalLook: LayoutLook? = nil
     var desktopAdaptation: DesktopAdaptation? = nil
+
+    init(
+        key: String,
+        name: String,
+        subtitle: String,
+        navChrome: NavChrome,
+        cornerSmall: CGFloat,
+        cornerMedium: CGFloat,
+        cornerLarge: CGFloat,
+        borderWidth: CGFloat,
+        useVoidBackground: Bool,
+        uppercaseHeaders: Bool,
+        displayDesign: Font.Design,
+        bodyDesign: Font.Design,
+        spacingUnit: CGFloat,
+        headerLetterSpacing: CGFloat,
+        headlineWeight: Font.Weight,
+        canonicalId: String = "",
+        navIndicatorRadius: CornerRadiiPt = .uniform(0),
+        displayFontToken: String = "SANS_SERIF",
+        bodyFontToken: String = "SANS_SERIF",
+        cornerProfile: String = "ROUNDED",
+        densityProfile: String = "STANDARD",
+        motionProfile: MotionProfile? = nil,
+        canonicalShadowPolicy: ShadowPolicy? = nil,
+        canonicalLook: LayoutLook? = nil,
+        desktopAdaptation: DesktopAdaptation? = nil
+    ) {
+        self.key = key
+        self.name = name
+        self.subtitle = subtitle
+        self.navChrome = navChrome
+        self.cornerSmall = cornerSmall
+        self.cornerMedium = cornerMedium
+        self.cornerLarge = cornerLarge
+        self.borderWidth = borderWidth
+        self.useVoidBackground = useVoidBackground
+        self.uppercaseHeaders = uppercaseHeaders
+        self.displayDesign = displayDesign
+        self.bodyDesign = bodyDesign
+        self.spacingUnit = spacingUnit
+        self.headerLetterSpacing = headerLetterSpacing
+        self.headlineWeight = headlineWeight
+        self.canonicalId = canonicalId
+        self.navIndicatorRadius = navIndicatorRadius
+        self.displayFontToken = displayFontToken
+        self.bodyFontToken = bodyFontToken
+        self.cornerProfile = cornerProfile
+        self.densityProfile = densityProfile
+        self.motionProfile = motionProfile ?? MotionTokenPolicy.motionProfile(forLayoutKey: key)
+        self.canonicalShadowPolicy = canonicalShadowPolicy
+        self.canonicalLook = canonicalLook
+        self.desktopAdaptation = desktopAdaptation
+    }
 
     /// Semantic look tokens for this layout pack (schema v6 canonical
     /// look when present, falling back to SemanticLookPrimitivesPolicy).
@@ -602,6 +656,96 @@ struct LayoutPack: Equatable {
             card: semanticLook.card,
             cornerSmall: Double(cornerSmall)
         )
+    }
+
+    /// Typed chamfer geometry policy for this layout pack (`skin-contracts.v2.json`).
+    var chamferMode: ChamferMode {
+        ChamferMode.forLayoutKey(key, card: semanticLook.card)
+    }
+
+    /// Resolved interactive control profile for this layout pack (`skin-contracts.v2.json`).
+    var controlProfile: SkinControlProfile {
+        controlProfile(highContrast: false)
+    }
+
+    /// Resolved interactive control profile for this layout pack with high-contrast downgrade support.
+    func controlProfile(highContrast: Bool) -> SkinControlProfile {
+        SkinControlProfile.resolve(for: navChrome, highContrast: highContrast)
+    }
+
+    /// Resolves a semantic spacing role against this pack's `spacingUnit`.
+    func spacing(_ role: LinkpointSpacingRole) -> CGFloat {
+        role.value(in: self)
+    }
+
+    /// Resolves a semantic corner role against this pack's corner tokens.
+    func cornerRadius(_ role: LinkpointCornerRole) -> CGFloat {
+        role.radius(in: self)
+    }
+
+    /// Returns a `RoundedRectangle` sized to the pack's corner radius for `role`.
+    func roundedRectangle(
+        _ role: LinkpointCornerRole,
+        style: RoundedCornerStyle = .continuous
+    ) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: role.radius(in: self), style: style)
+    }
+}
+
+/// Semantic corner-radius roles backed by `LayoutPack.cornerSmall`,
+/// `cornerMedium`, and `cornerLarge`.
+enum LinkpointCornerRole: Equatable, Hashable, CaseIterable {
+    /// Small containers: chips, badges, inline tags, compact controls (`layout.cornerSmall`).
+    case small
+    /// Standard containers: cards, input wells, panels (`layout.cornerMedium`).
+    case medium
+    /// Prominent containers: sheets, hero cards, floating overlays (`layout.cornerLarge`).
+    case large
+
+    func radius(in layout: LayoutPack) -> CGFloat {
+        switch self {
+        case .small: return layout.cornerSmall
+        case .medium: return layout.cornerMedium
+        case .large: return layout.cornerLarge
+        }
+    }
+}
+
+/// Semantic spacing and padding roles backed by `LayoutPack.spacingUnit`.
+enum LinkpointSpacingRole: Equatable, Hashable, CaseIterable {
+    /// Zero gap (`0`).
+    case none
+    /// Tight micro gap (`spacingUnit * 0.25`: 3pt @ 12, 2.5pt @ 10, 2pt @ 8).
+    case micro
+    /// Compact gap between tightly paired elements (`spacingUnit * 0.5`: 6pt @ 12, 5pt @ 10, 4pt @ 8).
+    case compact
+    /// Cozy gap for chips, badges, and dense controls (`spacingUnit * 0.75`: 9pt @ 12, 7.5pt @ 10, 6pt @ 8).
+    case cozy
+    /// Base layout unit (`spacingUnit`: 12pt @ 12, 10pt @ 10, 8pt @ 8).
+    case regular
+    /// Comfortable card/section padding (`spacingUnit * 1.25`: 15pt @ 12, 12.5pt @ 10, 10pt @ 8).
+    case comfortable
+    /// Generous section separation (`spacingUnit * 1.5`: 18pt @ 12, 15pt @ 10, 12pt @ 8).
+    case relaxed
+    /// Spacious container/empty-state inset (`spacingUnit * 2.0`: 24pt @ 12, 20pt @ 10, 16pt @ 8).
+    case spacious
+
+    var multiplier: CGFloat {
+        switch self {
+        case .none: return 0
+        case .micro: return 0.25
+        case .compact: return 0.5
+        case .cozy: return 0.75
+        case .regular: return 1.0
+        case .comfortable: return 1.25
+        case .relaxed: return 1.5
+        case .spacious: return 2.0
+        }
+    }
+
+    func value(in layout: LayoutPack) -> CGFloat {
+        let unit = layout.spacingUnit.isFinite ? max(layout.spacingUnit, 0) : 0
+        return unit * multiplier
     }
 }
 
@@ -1267,6 +1411,24 @@ struct LinkpointTheme: Equatable {
         highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
     }
 
+    /// Resolves a semantic spacing role against the active layout pack's `spacingUnit`.
+    func spacing(_ role: LinkpointSpacingRole) -> CGFloat {
+        layout.spacing(role)
+    }
+
+    /// Resolves a semantic corner role against the active layout pack.
+    func cornerRadius(_ role: LinkpointCornerRole) -> CGFloat {
+        layout.cornerRadius(role)
+    }
+
+    /// Returns a `RoundedRectangle` sized to the active layout pack's corner radius for `role`.
+    func roundedRectangle(
+        _ role: LinkpointCornerRole,
+        style: RoundedCornerStyle = .continuous
+    ) -> RoundedRectangle {
+        layout.roundedRectangle(role, style: style)
+    }
+
     /// Interactive-control border floor (Android 2248411f:
     /// `controlBorderWidth = layout.borderWidth.coerceAtLeast(
     /// if (highContrast) 2.dp else 1.dp)`). Borderless packs
@@ -1863,7 +2025,132 @@ extension View {
     /// themed surface fill, contrasting foreground, layout-pack
     /// corner radius and hairline outline, and primary tint.
     func linkpointCardSurface(cornerRadius: CGFloat? = nil) -> some View {
-        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius))
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius, cornerRole: .medium))
+    }
+
+    /// Applies the active `LinkpointTheme` card container style using a semantic
+    /// `LinkpointCornerRole` (`small`, `medium`, or `large`) instead of a raw radius.
+    func linkpointCardSurface(cornerRole: LinkpointCornerRole) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: nil, cornerRole: cornerRole))
+    }
+
+    /// Applies themed padding on `edges` using a semantic `LinkpointSpacingRole`
+    /// resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(
+        _ edges: Edge.Set = .all,
+        _ role: LinkpointSpacingRole = .regular
+    ) -> some View {
+        modifier(LinkpointPaddingModifier(edges: edges, role: role))
+    }
+
+    /// Applies themed uniform padding on all edges using a semantic
+    /// `LinkpointSpacingRole` resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(_ role: LinkpointSpacingRole) -> some View {
+        modifier(LinkpointPaddingModifier(edges: .all, role: role))
+    }
+
+    /// Applies asymmetric horizontal and vertical themed padding using semantic
+    /// `LinkpointSpacingRole` tokens resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(
+        horizontal: LinkpointSpacingRole,
+        vertical: LinkpointSpacingRole
+    ) -> some View {
+        modifier(LinkpointSymmetricPaddingModifier(horizontal: horizontal, vertical: vertical))
+    }
+
+    /// Clips the view to a `RoundedRectangle` whose corner radius is resolved
+    /// from `@Environment(\.linkpointTheme)` for `role`.
+    func linkpointCornerClip(
+        _ role: LinkpointCornerRole = .medium,
+        style: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(LinkpointCornerClipModifier(role: role, style: style))
+    }
+
+    /// Paints a background fill clipped to the active layout pack's corner shape
+    /// for `role`.
+    func linkpointCornerBackground<S: ShapeStyle>(
+        _ style: S,
+        cornerRole role: LinkpointCornerRole = .medium,
+        cornerStyle: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(LinkpointCornerBackgroundModifier(fill: style, role: role, cornerStyle: cornerStyle))
+    }
+
+    /// Draws a rounded border stroke using the active layout pack's corner radius
+    /// for `role`.
+    func linkpointCornerBorder<S: ShapeStyle>(
+        _ style: S,
+        cornerRole role: LinkpointCornerRole = .medium,
+        lineWidth: CGFloat? = nil,
+        cornerStyle: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(
+            LinkpointCornerBorderModifier(
+                stroke: style,
+                role: role,
+                lineWidth: lineWidth,
+                cornerStyle: cornerStyle
+            )
+        )
+    }
+}
+
+private struct LinkpointPaddingModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let edges: Edge.Set
+    let role: LinkpointSpacingRole
+
+    func body(content: Content) -> some View {
+        content.padding(edges, theme.spacing(role))
+    }
+}
+
+private struct LinkpointSymmetricPaddingModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let horizontal: LinkpointSpacingRole
+    let vertical: LinkpointSpacingRole
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, theme.spacing(horizontal))
+            .padding(.vertical, theme.spacing(vertical))
+    }
+}
+
+private struct LinkpointCornerClipModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let role: LinkpointCornerRole
+    let style: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.clipShape(theme.roundedRectangle(role, style: style))
+    }
+}
+
+private struct LinkpointCornerBackgroundModifier<S: ShapeStyle>: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let fill: S
+    let role: LinkpointCornerRole
+    let cornerStyle: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.background(fill, in: theme.roundedRectangle(role, style: cornerStyle))
+    }
+}
+
+private struct LinkpointCornerBorderModifier<S: ShapeStyle>: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let stroke: S
+    let role: LinkpointCornerRole
+    let lineWidth: CGFloat?
+    let cornerStyle: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            theme.roundedRectangle(role, style: cornerStyle)
+                .strokeBorder(stroke, lineWidth: lineWidth ?? theme.effectiveCardBorderWidth)
+        }
     }
 }
 
@@ -1896,9 +2183,10 @@ private struct LinkpointFormSurfaceModifier: ViewModifier {
 private struct LinkpointCardSurfaceModifier: ViewModifier {
     @Environment(\.linkpointTheme) private var theme
     let cornerRadius: CGFloat?
+    let cornerRole: LinkpointCornerRole
 
     func body(content: Content) -> some View {
-        let radius = cornerRadius ?? theme.layout.cornerMedium
+        let radius = cornerRadius ?? theme.cornerRadius(cornerRole)
         content
             .foregroundStyle(theme.scheme.onSurface.color)
             .background(theme.scheme.surface.color, in: RoundedRectangle(cornerRadius: radius))
@@ -3512,6 +3800,100 @@ extension View {
 // seam a custom compact indicator host consumes;
 // touch targets stay 44 pt regardless of stroke.
 // UNVERIFIED-ON-APPLE.
+/// Shared control border width floor policy (`skin-contracts.v2.json`),
+/// subsuming `CompactDockControlBorderPolicy` and mirroring Android's
+/// `resolveSkinControlBorderWidth`, `resolveEditorialRadioBorderWidth`,
+/// and `resolveSegmentedBlock*` helpers. Pure Swift with no UIKit dependency.
+enum ControlBorderWidthPolicy {
+    static let baseMinWidthPt: Double = 1
+    static let highContrastMinWidthPt: Double = 2
+    static let editorialRadioSelectedMinWidthPt: Double = 1.5
+    static let chamferFloaterMinWidthPt: Double = 1.25
+    static let segmentedBlockTerminalCornerRadiusPt: Double = 2
+    static let segmentedBlockDefaultCornerRadiusPt: Double = 0
+
+    struct CompactDockWidths: Equatable {
+        let switchPt: Double
+        let checkboxPt: Double
+        let radioPt: Double
+        let sliderThumbPt: Double
+    }
+
+    static func sanitisedControlBorderWidthPt(
+        _ controlBorderWidthPt: Double,
+        highContrast: Bool = false
+    ) -> Double {
+        let floor = highContrast ? highContrastMinWidthPt : baseMinWidthPt
+        guard controlBorderWidthPt.isFinite else { return floor }
+        return max(controlBorderWidthPt, floor)
+    }
+
+    /// Mirrors Android `resolveSkinControlBorderWidth(resolved, baseWidth)`.
+    static func resolve(
+        controlBorderWidthPt: Double,
+        baseWidthPt: Double = baseMinWidthPt,
+        highContrast: Bool = false
+    ) -> Double {
+        let resolved = sanitisedControlBorderWidthPt(
+            controlBorderWidthPt,
+            highContrast: highContrast
+        )
+        let safeBase = baseWidthPt.isFinite ? max(baseWidthPt, 0) : baseMinWidthPt
+        return max(resolved, safeBase)
+    }
+
+    /// Mirrors Android `resolveEditorialRadioBorderWidth(resolved, selected)`.
+    static func editorialRadioBorderWidthPt(
+        controlBorderWidthPt: Double,
+        selected: Bool,
+        highContrast: Bool = false
+    ) -> Double {
+        let resolved = sanitisedControlBorderWidthPt(
+            controlBorderWidthPt,
+            highContrast: highContrast
+        )
+        return selected
+            ? max(resolved, editorialRadioSelectedMinWidthPt)
+            : resolved
+    }
+
+    /// Mirrors Android `resolveSegmentedBlockCornerRadius(resolved)`.
+    static func segmentedBlockCornerRadiusPt(for navChrome: NavChrome) -> Double {
+        navChrome == .bottomTerminal
+            ? segmentedBlockTerminalCornerRadiusPt
+            : segmentedBlockDefaultCornerRadiusPt
+    }
+
+    /// Mirrors Android `resolveSegmentedBlockStrokeWidth(resolved)`.
+    static func segmentedBlockStrokeWidthPt(
+        controlBorderWidthPt: Double,
+        highContrast: Bool = false
+    ) -> Double {
+        sanitisedControlBorderWidthPt(
+            controlBorderWidthPt,
+            highContrast: highContrast
+        )
+    }
+
+    /// Subsumed compact-dock control border width floors (1 / 1.25 / 1.75 selected radio).
+    static func compactDockWidths(
+        controlBorderWidthPt: Double,
+        radioSelected: Bool,
+        highContrast: Bool = false
+    ) -> CompactDockWidths {
+        let resolved = sanitisedControlBorderWidthPt(
+            controlBorderWidthPt,
+            highContrast: highContrast
+        )
+        return CompactDockWidths(
+            switchPt: resolved,
+            checkboxPt: max(resolved, 1.25),
+            radioPt: max(resolved, radioSelected ? 1.75 : 1.25),
+            sliderThumbPt: max(resolved, 1.25)
+        )
+    }
+}
+
 enum CompactDockControlBorderPolicy {
     struct Widths: Equatable {
         let switchPt: Double
@@ -3524,14 +3906,16 @@ enum CompactDockControlBorderPolicy {
         controlBorderWidthPt: Double,
         radioSelected: Bool
     ) -> Widths {
-        let resolved = controlBorderWidthPt.isFinite
-            ? max(controlBorderWidthPt, 1) : 1
+        let w = ControlBorderWidthPolicy.compactDockWidths(
+            controlBorderWidthPt: controlBorderWidthPt,
+            radioSelected: radioSelected
+        )
         return Widths(
-            switchPt: resolved,
-            checkboxPt: max(resolved, 1.25),
-            radioPt: max(
-                resolved, radioSelected ? 1.75 : 1.25),
-            sliderThumbPt: max(resolved, 1.25))
+            switchPt: w.switchPt,
+            checkboxPt: w.checkboxPt,
+            radioPt: w.radioPt,
+            sliderThumbPt: w.sliderThumbPt
+        )
     }
 }
 
@@ -4778,14 +5162,28 @@ enum HighContrastOverlayBorderPolicy {
         return card == .tonal ? 0 : 1
     }
 
-    /// Android resolveFloaterChromeInternal borderWidth:
-    /// sweep-desk keeps its window-chrome width floored
-    /// at 0, chamfer frames floor at 1.25, borderless
-    /// tonal is 0, high contrast floors at 2 (the
-    /// 375c8595 change: previously tonal-only), and the
-    /// standard arm floors at 1. Arm order is Android's:
-    /// sweep/chamfer/borderless-tonal outrank the
-    /// high-contrast floor.
+    /// Android resolveFloaterChromeInternal borderWidth (`ChamferMode`-aware):
+    /// sweep-desk keeps its window-chrome width floored at 0,
+    /// chamfer frames floor at 1.25, borderless tonal is 0,
+    /// high contrast floors at 2, and the standard arm floors at 1.
+    static func floaterBorderWidthPt(
+        windowChromeBorderWidthPt: Double,
+        isSweepDesk: Bool,
+        chamferMode: ChamferMode,
+        isBorderlessTonal: Bool,
+        highContrast: Bool
+    ) -> Double {
+        let width = sanitised(windowChromeBorderWidthPt)
+        if isSweepDesk { return width }
+        if chamferMode.isChamfered {
+            return max(width, ControlBorderWidthPolicy.chamferFloaterMinWidthPt)
+        }
+        if isBorderlessTonal { return 0 }
+        if highContrast { return max(width, 2) }
+        return max(width, 1)
+    }
+
+    /// Backward-compatible boolean overload delegating to the `ChamferMode` resolver.
     static func floaterBorderWidthPt(
         windowChromeBorderWidthPt: Double,
         isSweepDesk: Bool,
@@ -4793,12 +5191,13 @@ enum HighContrastOverlayBorderPolicy {
         isBorderlessTonal: Bool,
         highContrast: Bool
     ) -> Double {
-        let width = sanitised(windowChromeBorderWidthPt)
-        if isSweepDesk { return width }
-        if isChamferFrame { return max(width, 1.25) }
-        if isBorderlessTonal { return 0 }
-        if highContrast { return max(width, 2) }
-        return max(width, 1)
+        floaterBorderWidthPt(
+            windowChromeBorderWidthPt: windowChromeBorderWidthPt,
+            isSweepDesk: isSweepDesk,
+            chamferMode: isChamferFrame ? .symmetricFourCorner : .none,
+            isBorderlessTonal: isBorderlessTonal,
+            highContrast: highContrast
+        )
     }
 
     /// Android resolveRoundedSliderTrackStrokeWidth:
@@ -5385,5 +5784,498 @@ extension View {
                 explicitWidthPt: explicitBorderWidthPt
                     .map(Double.init)),
             cornerRadius: cornerRadius))
+    }
+}
+
+// MARK: - skin-contracts.v2 Policy Mirrors (ChamferMode, SkinControlProfile, ThemedSearchTextField)
+
+/// Typed chamfer geometry policy mirroring `docs/skin-contracts.v2.json`
+/// and Android `LookTokenModels.ChamferMode`.
+enum ChamferMode: String, Equatable, Hashable, CaseIterable {
+    case none = "NONE"
+    case symmetricFourCorner = "SYMMETRIC_FOUR_CORNER"
+    case asymmetricTwoCorner = "ASYMMETRIC_TWO_CORNER"
+
+    var isChamfered: Bool {
+        self != .none
+    }
+
+    enum SurfaceRole: String, Equatable, Hashable, CaseIterable {
+        case card = "CARD"
+        case tile = "TILE"
+        case feed = "FEED"
+        case panel = "PANEL"
+        case badge = "BADGE"
+    }
+
+    /// Canonical chamfer cut size in points matching `skin-contracts.v2.json#chamferGeometry.cutBoundsDp`.
+    func cutSizePt(for role: SurfaceRole) -> Double {
+        switch self {
+        case .none:
+            return 0
+        case .asymmetricTwoCorner:
+            switch role {
+            case .card, .tile, .feed, .panel:
+                return 8
+            case .badge:
+                return 4
+            }
+        case .symmetricFourCorner:
+            switch role {
+            case .card, .feed:
+                return 6
+            case .tile:
+                return 5
+            case .panel:
+                return 8
+            case .badge:
+                return 4
+            }
+        }
+    }
+
+    /// Resolves chamfer corner-tick stroke floor (`1.0` base, `2.0` high-contrast).
+    static func cornerTickStrokeWidthPt(
+        baseWidthPt: Double,
+        controlBorderWidthPt: Double,
+        highContrast: Bool
+    ) -> Double {
+        let resolvedBorder = ControlBorderWidthPolicy.sanitisedControlBorderWidthPt(
+            controlBorderWidthPt,
+            highContrast: highContrast
+        )
+        let safeBase = baseWidthPt.isFinite ? max(baseWidthPt, 0) : resolvedBorder
+        return max(safeBase, resolvedBorder)
+    }
+
+    /// Resolves `ChamferMode` for any of the 21 canonical layout pack keys or aliases.
+    static func forLayoutKey(_ key: String, card: CardStyle? = nil) -> ChamferMode {
+        let trimmed = key.trimmingCharacters(in: .whitespaces)
+        let canonical = SemanticLookPrimitivesPolicy.canonicalAliases[trimmed] ?? trimmed
+        if canonical == "cyberpunk" {
+            return .asymmetricTwoCorner
+        }
+        if canonical == "stargate" {
+            return .symmetricFourCorner
+        }
+        if let card, card == .chamfer {
+            return .symmetricFourCorner
+        }
+        return .none
+    }
+}
+
+/// Semantic slider track geometry (`skin-contracts.v2.json`, 7 variants).
+enum SliderTrackStyle: String, Equatable, Hashable, CaseIterable {
+    case rounded = "ROUNDED"
+    case sharp = "SHARP"
+    case hairline = "HAIRLINE"
+    case tactileGroove = "TACTILE_GROOVE"
+    case chamfered = "CHAMFERED"
+    case segmentedBlocks = "SEGMENTED_BLOCKS"
+    case segmentedPills = "SEGMENTED_PILLS"
+}
+
+/// Semantic switch indicator style (`skin-contracts.v2.json`, 20 variants).
+enum SwitchControlStyle: String, Equatable, Hashable, CaseIterable {
+    case terminalBracket = "TERMINAL_BRACKET"
+    case metroBlock = "METRO_BLOCK"
+    case lcarsPill = "LCARS_PILL"
+    case stargateChamfer = "STARGATE_CHAMFER"
+    case winampLed = "WINAMP_LED"
+    case win95Bevel = "WIN95_BEVEL"
+    case aquaGel = "AQUA_GEL"
+    case frostedGlass = "FROSTED_GLASS"
+    case aeroGloss = "AERO_GLOSS"
+    case xmbLine = "XMB_LINE"
+    case swissHairline = "SWISS_HAIRLINE"
+    case brutalistBlock = "BRUTALIST_BLOCK"
+    case skeuomorphGroove = "SKEUOMORPH_GROOVE"
+    case cyberpunkHud = "CYBERPUNK_HUD"
+    case artDecoDiamond = "ART_DECO_DIAMOND"
+    case editorialRule = "EDITORIAL_RULE"
+    case orbitalBeacon = "ORBITAL_BEACON"
+    case compactCapsule = "COMPACT_CAPSULE"
+    case m3ExpressivePill = "M3_EXPRESSIVE_PILL"
+    case dockPill = "DOCK_PILL"
+}
+
+/// Semantic checkbox indicator style (`skin-contracts.v2.json`, 20 variants).
+enum CheckboxControlStyle: String, Equatable, Hashable, CaseIterable {
+    case terminalBox = "TERMINAL_BOX"
+    case metroSquare = "METRO_SQUARE"
+    case lcarsPill = "LCARS_PILL"
+    case stargateChamfer = "STARGATE_CHAMFER"
+    case win95Inset = "WIN95_INSET"
+    case winampLed = "WINAMP_LED"
+    case aquaGel = "AQUA_GEL"
+    case frostedGlass = "FROSTED_GLASS"
+    case aeroGloss = "AERO_GLOSS"
+    case artDecoDiamond = "ART_DECO_DIAMOND"
+    case xmbGlow = "XMB_GLOW"
+    case swissHairline = "SWISS_HAIRLINE"
+    case brutalistBlock = "BRUTALIST_BLOCK"
+    case skeuomorphWell = "SKEUOMORPH_WELL"
+    case cyberpunkHud = "CYBERPUNK_HUD"
+    case editorialRule = "EDITORIAL_RULE"
+    case orbitalBeacon = "ORBITAL_BEACON"
+    case compactRounded = "COMPACT_ROUNDED"
+    case m3ExpressiveBox = "M3_EXPRESSIVE_BOX"
+    case dockRounded = "DOCK_ROUNDED"
+}
+
+/// Semantic radio indicator style (`skin-contracts.v2.json`, 20 variants).
+enum RadioControlStyle: String, Equatable, Hashable, CaseIterable {
+    case terminalRing = "TERMINAL_RING"
+    case metroRing = "METRO_RING"
+    case lcarsPill = "LCARS_PILL"
+    case stargateChamfer = "STARGATE_CHAMFER"
+    case win95Inset = "WIN95_INSET"
+    case winampLed = "WINAMP_LED"
+    case aquaGel = "AQUA_GEL"
+    case frostedGlass = "FROSTED_GLASS"
+    case aeroGloss = "AERO_GLOSS"
+    case artDecoDiamond = "ART_DECO_DIAMOND"
+    case xmbRing = "XMB_RING"
+    case swissSquare = "SWISS_SQUARE"
+    case brutalistSquare = "BRUTALIST_SQUARE"
+    case skeuomorphWell = "SKEUOMORPH_WELL"
+    case cyberpunkHud = "CYBERPUNK_HUD"
+    case editorialSquare = "EDITORIAL_SQUARE"
+    case orbitalBeacon = "ORBITAL_BEACON"
+    case compactRing = "COMPACT_RING"
+    case m3ExpressiveRing = "M3_EXPRESSIVE_RING"
+    case dockRing = "DOCK_RING"
+}
+
+/// Semantic slider thumb style (`skin-contracts.v2.json`, 19 variants).
+enum SliderThumbStyle: String, Equatable, Hashable, CaseIterable {
+    case terminalBlock = "TERMINAL_BLOCK"
+    case metroBar = "METRO_BAR"
+    case lcarsPill = "LCARS_PILL"
+    case stargateChamfer = "STARGATE_CHAMFER"
+    case winampFader = "WINAMP_FADER"
+    case win95Bevel = "WIN95_BEVEL"
+    case aquaOrb = "AQUA_ORB"
+    case frostedGlass = "FROSTED_GLASS"
+    case xmbOrb = "XMB_ORB"
+    case artDecoDiamond = "ART_DECO_DIAMOND"
+    case editorialMarker = "EDITORIAL_MARKER"
+    case m3ExpressiveBar = "M3_EXPRESSIVE_BAR"
+    case swissBar = "SWISS_BAR"
+    case brutalistBlock = "BRUTALIST_BLOCK"
+    case skeuomorphKnob = "SKEUOMORPH_KNOB"
+    case cyberpunkHud = "CYBERPUNK_HUD"
+    case orbitalBeacon = "ORBITAL_BEACON"
+    case compactDot = "COMPACT_DOT"
+    case dockOrb = "DOCK_ORB"
+}
+
+/// Semantic progress indicator style (`skin-contracts.v2.json`, 10 variants).
+enum SkinProgressStyle: String, Equatable, Hashable, CaseIterable {
+    case retroBevel = "RETRO_BEVEL"
+    case macAquaGel = "MAC_AQUA_GEL"
+    case skeuomorphGroove = "SKEUOMORPH_GROOVE"
+    case segmentedBlocks = "SEGMENTED_BLOCKS"
+    case segmentedPills = "SEGMENTED_PILLS"
+    case chamferedHud = "CHAMFERED_HUD"
+    case hairlineRule = "HAIRLINE_RULE"
+    case sharpBlock = "SHARP_BLOCK"
+    case glassSpecular = "GLASS_SPECULAR"
+    case softRounded = "SOFT_ROUNDED"
+}
+
+/// Exhaustive 6-axis interactive control profile mirroring `docs/skin-contracts.v2.json`
+/// and Android `LookControlAndSegmentResolver.resolveControlProfile`.
+struct SkinControlProfile: Equatable, Hashable {
+    let switchStyle: SwitchControlStyle
+    let checkboxStyle: CheckboxControlStyle
+    let radioStyle: RadioControlStyle
+    let sliderThumbStyle: SliderThumbStyle
+    let sliderTrackStyle: SliderTrackStyle
+    let progressStyle: SkinProgressStyle
+
+    static let dockDefault = SkinControlProfile(
+        switchStyle: .dockPill,
+        checkboxStyle: .dockRounded,
+        radioStyle: .dockRing,
+        sliderThumbStyle: .dockOrb,
+        sliderTrackStyle: .rounded,
+        progressStyle: .softRounded
+    )
+
+    static let swissGrid = SkinControlProfile(
+        switchStyle: .swissHairline,
+        checkboxStyle: .swissHairline,
+        radioStyle: .swissSquare,
+        sliderThumbStyle: .swissBar,
+        sliderTrackStyle: .hairline,
+        progressStyle: .hairlineRule
+    )
+
+    static let brutalist = SkinControlProfile(
+        switchStyle: .brutalistBlock,
+        checkboxStyle: .brutalistBlock,
+        radioStyle: .brutalistSquare,
+        sliderThumbStyle: .brutalistBlock,
+        sliderTrackStyle: .sharp,
+        progressStyle: .sharpBlock
+    )
+
+    static let skeuomorph = SkinControlProfile(
+        switchStyle: .skeuomorphGroove,
+        checkboxStyle: .skeuomorphWell,
+        radioStyle: .skeuomorphWell,
+        sliderThumbStyle: .skeuomorphKnob,
+        sliderTrackStyle: .tactileGroove,
+        progressStyle: .skeuomorphGroove
+    )
+
+    static let cyberpunk = SkinControlProfile(
+        switchStyle: .cyberpunkHud,
+        checkboxStyle: .cyberpunkHud,
+        radioStyle: .cyberpunkHud,
+        sliderThumbStyle: .cyberpunkHud,
+        sliderTrackStyle: .chamfered,
+        progressStyle: .chamferedHud
+    )
+
+    /// Exhaustive resolver for every shipped Apple `NavChrome` case, including the
+    /// `LIQUID_GLASS` high-contrast frosted downgrade to opaque dock controls.
+    static func resolve(
+        for navChrome: NavChrome,
+        highContrast: Bool = false
+    ) -> SkinControlProfile {
+        switch navChrome {
+        case .pipBoy, .bottomTerminal:
+            return SkinControlProfile(
+                switchStyle: .terminalBracket,
+                checkboxStyle: .terminalBox,
+                radioStyle: .terminalRing,
+                sliderThumbStyle: .terminalBlock,
+                sliderTrackStyle: .segmentedBlocks,
+                progressStyle: .segmentedBlocks
+            )
+        case .topPivot:
+            return SkinControlProfile(
+                switchStyle: .metroBlock,
+                checkboxStyle: .metroSquare,
+                radioStyle: .metroRing,
+                sliderThumbStyle: .metroBar,
+                sliderTrackStyle: .sharp,
+                progressStyle: .sharpBlock
+            )
+        case .lcarsSplitFrame:
+            return SkinControlProfile(
+                switchStyle: .lcarsPill,
+                checkboxStyle: .lcarsPill,
+                radioStyle: .lcarsPill,
+                sliderThumbStyle: .lcarsPill,
+                sliderTrackStyle: .segmentedPills,
+                progressStyle: .segmentedPills
+            )
+        case .stargateCommand:
+            return SkinControlProfile(
+                switchStyle: .stargateChamfer,
+                checkboxStyle: .stargateChamfer,
+                radioStyle: .stargateChamfer,
+                sliderThumbStyle: .stargateChamfer,
+                sliderTrackStyle: .chamfered,
+                progressStyle: .chamferedHud
+            )
+        case .winampClassic:
+            return SkinControlProfile(
+                switchStyle: .winampLed,
+                checkboxStyle: .winampLed,
+                radioStyle: .winampLed,
+                sliderThumbStyle: .winampFader,
+                sliderTrackStyle: .sharp,
+                progressStyle: .retroBevel
+            )
+        case .win95Classic:
+            return SkinControlProfile(
+                switchStyle: .win95Bevel,
+                checkboxStyle: .win95Inset,
+                radioStyle: .win95Inset,
+                sliderThumbStyle: .win95Bevel,
+                sliderTrackStyle: .sharp,
+                progressStyle: .retroBevel
+            )
+        case .frutigerAero:
+            return SkinControlProfile(
+                switchStyle: .aeroGloss,
+                checkboxStyle: .aeroGloss,
+                radioStyle: .aeroGloss,
+                sliderThumbStyle: .aquaOrb,
+                sliderTrackStyle: .rounded,
+                progressStyle: .glassSpecular
+            )
+        case .macAqua:
+            return SkinControlProfile(
+                switchStyle: .aquaGel,
+                checkboxStyle: .aquaGel,
+                radioStyle: .aquaGel,
+                sliderThumbStyle: .aquaOrb,
+                sliderTrackStyle: .rounded,
+                progressStyle: .macAquaGel
+            )
+        case .liquidGlass:
+            if highContrast {
+                return .dockDefault
+            }
+            return SkinControlProfile(
+                switchStyle: .frostedGlass,
+                checkboxStyle: .frostedGlass,
+                radioStyle: .frostedGlass,
+                sliderThumbStyle: .frostedGlass,
+                sliderTrackStyle: .rounded,
+                progressStyle: .glassSpecular
+            )
+        case .pspXmb:
+            return SkinControlProfile(
+                switchStyle: .xmbLine,
+                checkboxStyle: .xmbGlow,
+                radioStyle: .xmbRing,
+                sliderThumbStyle: .xmbOrb,
+                sliderTrackStyle: .rounded,
+                progressStyle: .glassSpecular
+            )
+        case .leftRail:
+            return SkinControlProfile(
+                switchStyle: .artDecoDiamond,
+                checkboxStyle: .artDecoDiamond,
+                radioStyle: .artDecoDiamond,
+                sliderThumbStyle: .artDecoDiamond,
+                sliderTrackStyle: .hairline,
+                progressStyle: .hairlineRule
+            )
+        case .bottomEditorial:
+            return SkinControlProfile(
+                switchStyle: .editorialRule,
+                checkboxStyle: .editorialRule,
+                radioStyle: .editorialSquare,
+                sliderThumbStyle: .editorialMarker,
+                sliderTrackStyle: .hairline,
+                progressStyle: .hairlineRule
+            )
+        case .orbitalHud:
+            return SkinControlProfile(
+                switchStyle: .orbitalBeacon,
+                checkboxStyle: .orbitalBeacon,
+                radioStyle: .orbitalBeacon,
+                sliderThumbStyle: .orbitalBeacon,
+                sliderTrackStyle: .rounded,
+                progressStyle: .glassSpecular
+            )
+        case .compactDock:
+            return SkinControlProfile(
+                switchStyle: .compactCapsule,
+                checkboxStyle: .compactRounded,
+                radioStyle: .compactRing,
+                sliderThumbStyle: .compactDot,
+                sliderTrackStyle: .rounded,
+                progressStyle: .softRounded
+            )
+        case .m3Expressive:
+            return SkinControlProfile(
+                switchStyle: .m3ExpressivePill,
+                checkboxStyle: .m3ExpressiveBox,
+                radioStyle: .m3ExpressiveRing,
+                sliderThumbStyle: .m3ExpressiveBar,
+                sliderTrackStyle: .rounded,
+                progressStyle: .softRounded
+            )
+        case .bottomDock:
+            return .dockDefault
+        }
+    }
+
+    /// Resolves `SkinControlProfile` for all 21 canonical layout pack keys (and aliases),
+    /// including the 4 canonical packs not yet shipped as iOS `NavChrome` cases
+    /// (`swiss`, `brutalist`, `skeuomorph`, `cyberpunk`).
+    static func resolve(
+        forLayoutKey key: String,
+        highContrast: Bool = false
+    ) -> SkinControlProfile {
+        let trimmed = key.trimmingCharacters(in: .whitespaces)
+        let canonical = SemanticLookPrimitivesPolicy.canonicalAliases[trimmed] ?? trimmed
+        switch canonical {
+        case "swiss":
+            return .swissGrid
+        case "brutalist":
+            return .brutalist
+        case "skeuomorph":
+            return .skeuomorph
+        case "cyberpunk":
+            return .cyberpunk
+        default:
+            return resolve(
+                for: LayoutPacks.byKey(canonical).navChrome,
+                highContrast: highContrast
+            )
+        }
+    }
+}
+
+/// Pure-Swift behavioral contract for `ThemedSearchTextField`
+/// (`skin-contracts.v2.json#searchInputPreset`).
+enum SearchInputPresetPolicy {
+    static let singleLineDefault = true
+    static let submitAction = "search"
+    static let resolveUnspecifiedActionTo = "search"
+    static let defaultDismissesKeyboard = true
+    static let defaultClearsFocus = true
+    static let defaultPreservesQuery = true
+    static let supportsCustomOnSearch = true
+
+    enum SubmitOutcome: Equatable {
+        case invokeCustomOnSearch
+        case dismissKeyboardAndClearFocus
+    }
+
+    static func resolveSubmitOutcome(hasCustomOnSearch: Bool) -> SubmitOutcome {
+        hasCustomOnSearch ? .invokeCustomOnSearch : .dismissKeyboardAndClearFocus
+    }
+}
+
+/// SwiftUI search input preset mirroring Android `ThemedSearchTextField`
+/// (`skin-contracts.v2.json#searchInputPreset`): single-line by default,
+/// `.search` submit label, clears focus / dismisses the keyboard when
+/// `onSearch` is `nil`, or invokes the caller's custom `onSearch` hook.
+struct ThemedSearchTextField: View {
+    let prompt: String
+    @Binding var text: String
+    let singleLine: Bool
+    let onSearch: (() -> Void)?
+
+    @FocusState private var isFocused: Bool
+
+    init(
+        _ prompt: String,
+        text: Binding<String>,
+        singleLine: Bool = SearchInputPresetPolicy.singleLineDefault,
+        onSearch: (() -> Void)? = nil
+    ) {
+        self.prompt = prompt
+        _text = text
+        self.singleLine = singleLine
+        self.onSearch = onSearch
+    }
+
+    var body: some View {
+        TextField(prompt, text: $text)
+            .lineLimit(singleLine ? 1 : nil)
+            .submitLabel(.search)
+            .focused($isFocused)
+            .onSubmit {
+                switch SearchInputPresetPolicy.resolveSubmitOutcome(
+                    hasCustomOnSearch: onSearch != nil
+                ) {
+                case .invokeCustomOnSearch:
+                    onSearch?()
+                case .dismissKeyboardAndClearFocus:
+                    isFocused = false
+                }
+            }
     }
 }

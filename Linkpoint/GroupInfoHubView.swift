@@ -468,7 +468,7 @@ struct GroupInfoHubSheet: View {
                         }
                     }
                     .padding(12)
-                    .linkpointCardSurface(cornerRadius: 10)
+                    .linkpointCardSurface(cornerRole: .small)
 
                     if membership?.canEditGroupIdentity == true {
                         if isEditingSettings {
@@ -597,7 +597,7 @@ struct GroupInfoHubSheet: View {
                                 }
                             }
                             .padding(12)
-                            .linkpointCardSurface(cornerRadius: 10)
+                            .linkpointCardSurface(cornerRole: .small)
                         } else {
                             Button {
                                 charterDraft = profile.charter
@@ -672,7 +672,7 @@ struct GroupInfoHubSheet: View {
                         )
                     }
                     .padding(12)
-                    .linkpointCardSurface(cornerRadius: 10)
+                    .linkpointCardSurface(cornerRole: .small)
 
                     Button {
                         socialChatStore.activateGroupTag(groupId: groupId, name: resolvedTitle) { ok, message in
@@ -1281,7 +1281,7 @@ struct GroupInfoHubSheet: View {
                         }
                     }
                     .padding(12)
-                    .linkpointCardSurface(cornerRadius: 10)
+                    .linkpointCardSurface(cornerRole: .small)
                     .accessibilityIdentifier(
                                 GroupRowAccessibilityPolicy.entityIdentifier(
                                     prefix: "group_info_parcel_row",
@@ -1355,7 +1355,7 @@ struct GroupInfoHubSheet: View {
                 }
             }
             .padding(12)
-            .linkpointCardSurface(cornerRadius: 10)
+            .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_land_quota_summary")
 
             VStack(alignment: .leading, spacing: 8) {
@@ -1435,7 +1435,7 @@ struct GroupInfoHubSheet: View {
                 .accessibilityIdentifier("group_info_contribution_update_button")
             }
             .padding(12)
-            .linkpointCardSurface(cornerRadius: 10)
+            .linkpointCardSurface(cornerRole: .small)
         }
     }
 
@@ -1606,7 +1606,7 @@ struct GroupInfoHubSheet: View {
                 }
             }
             .padding(12)
-            .linkpointCardSurface(cornerRadius: 10)
+            .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_accounting_planning_card")
         } else if !socialChatStore.loadingGroupAccountSummaryIds.contains(groupId) {
             Text(L10n.Shell.Groups.accountingNoSummary.key)
@@ -1651,7 +1651,7 @@ struct GroupInfoHubSheet: View {
                 }
             }
             .padding(12)
-            .linkpointCardSurface(cornerRadius: 10)
+            .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_accounting_details_card")
         } else if !socialChatStore.loadingGroupAccountDetailsIds.contains(groupId) {
             Text(L10n.Shell.Groups.accountingNoDetails.key)
@@ -1702,7 +1702,7 @@ struct GroupInfoHubSheet: View {
                 }
             }
             .padding(12)
-            .linkpointCardSurface(cornerRadius: 10)
+            .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_accounting_sales_card")
         } else if !socialChatStore.loadingGroupAccountTransactionsIds.contains(groupId) {
             Text(L10n.Shell.Groups.accountingNoSales.key)
