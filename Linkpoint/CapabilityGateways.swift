@@ -2065,6 +2065,23 @@ struct ParcelBuyRequest: Equatable, Sendable {
     }
 }
 
+/// Request payload for purchasing a timed parcel access pass (`ParcelBuyPass`, Low 206).
+struct ParcelBuyPassRequest: Equatable, Sendable {
+    let parcelLocalId: Int
+    let passPrice: Int
+    let passHours: Double
+
+    init(
+        parcelLocalId: Int,
+        passPrice: Int = 0,
+        passHours: Double = 0
+    ) {
+        self.parcelLocalId = parcelLocalId
+        self.passPrice = passPrice
+        self.passHours = passHours
+    }
+}
+
 /// Request payload for deeding an owned parcel to a group.
 struct ParcelDeedRequest: Equatable, Sendable {
     let parcelLocalId: Int
@@ -2340,6 +2357,11 @@ protocol ParcelAdminGateway {
         hasSession: Bool
     ) -> ParcelAdminGatewayOutcome
 
+    func buyParcelPass(
+        _ request: ParcelBuyPassRequest,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome
+
     func deedParcel(
         _ request: ParcelDeedRequest,
         authority: ParcelAdminAuthorityContext,
@@ -2413,6 +2435,17 @@ extension ParcelAdminGateway {
             return .failed("Not connected to grid")
         }
         return .unsupported("Parcel purchase verbs are pending linkpoint-base support.")
+    }
+
+    func buyParcelPass(
+        _ request: ParcelBuyPassRequest,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        _ = request
+        guard hasSession else {
+            return .failed("Not connected to grid")
+        }
+        return .unsupported("Parcel pass purchase verbs are pending linkpoint-base support.")
     }
 
     func deedParcel(

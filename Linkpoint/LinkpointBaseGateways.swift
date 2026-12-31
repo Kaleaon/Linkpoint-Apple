@@ -649,6 +649,8 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         "requestEstateCovenantTimeoutMs:completionHandler:"
     static let buyParcelSelector =
         "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:"
+    static let buyParcelPassSelector =
+        "buyParcelPassLocalId:"
     static let deedParcelSelector =
         "deedParcelToGroupLocalId:groupId:contributeWithDeed:"
     static let abandonParcelSelector =
@@ -750,6 +752,12 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         Float
     ) -> ObjCBool
 
+    private typealias BuyParcelPassIMP = @convention(c) (
+        AnyObject,
+        Selector,
+        Int32
+    ) -> ObjCBool
+
     init(sessionProvider: @escaping () -> ViewerSession?) {
         self.sessionProvider = sessionProvider
     }
@@ -767,6 +775,7 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
             || session.responds(to: NSSelectorFromString(Self.requestParcelObjectOwnersSelector))
             || session.responds(to: NSSelectorFromString(Self.requestEstateCovenantTimeoutSelector))
             || session.responds(to: NSSelectorFromString(Self.buyParcelSelector))
+            || session.responds(to: NSSelectorFromString(Self.buyParcelPassSelector))
             || session.responds(to: NSSelectorFromString(Self.deedParcelSelector))
             || session.responds(to: NSSelectorFromString(Self.abandonParcelSelector))
             || LinkpointBaseCapabilities.divideParcelSelectors.contains(where: {
@@ -1227,6 +1236,29 @@ final class LinkpointBaseParcelAdminGateway: ParcelAdminGateway {
         return sent ? .sent : .failed("Failed to send parcel purchase request to simulator.")
     }
 
+    func buyParcelPass(
+        _ request: ParcelBuyPassRequest,
+        hasSession: Bool
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasSession, let session = sessionProvider() as NSObject? else {
+            return .failed("Not connected to grid")
+        }
+        let selector = NSSelectorFromString(Self.buyParcelPassSelector)
+        guard session.responds(to: selector),
+              let imp = session.method(for: selector) else {
+            return .unsupported(
+                "Parcel pass purchase verbs are not yet exported by this linkpoint-base build."
+            )
+        }
+        let invoke = unsafeBitCast(imp, to: BuyParcelPassIMP.self)
+        let sent = invoke(
+            session,
+            selector,
+            Int32(truncatingIfNeeded: request.parcelLocalId)
+        ).boolValue
+        return sent ? .sent : .failed("Failed to send parcel pass purchase request to simulator.")
+    }
+
     func deedParcel(
         _ request: ParcelDeedRequest,
         authority: ParcelAdminAuthorityContext,
@@ -1595,5 +1627,71 @@ final class LinkpointBaseRegionEstateGateway: RegionEstateGateway {
             scriptMemoryKb: memoryKb,
             publicUrlCount: publicUrls
         )
+    }
+}
+
+// MARK: - Live Settings Backup v2 Codec Bridge
+
+/// Live `linkpoint_base` bridge for `SettingsBackupStore.v2CodecBridge`.
+/// Validates every encoded and decoded v2 JSON payload through the shared
+/// Kotlin Multiplatform `SettingsBackupV2Codec` and `SettingsBackupSecurityPolicy`.
+struct LinkpointBaseSettingsBackupCodecBridge: SettingsBackupV2CodecBridge {
+    private let fallback = SettingsBackupV2PureCodec()
+
+    func validateAndEncode(_ envelope: SettingsBackupV2Envelope) throws -> Data {
+        let data = try fallback.validateAndEncode(envelope)
+        guard let rawJson = String(data: data, encoding: .utf8) else {
+            throw SettingsBackupError.invalidJSON
+        }
+        let result = SettingsBackupV2Codec.shared.decode(
+            rawJson: rawJson,
+            maxBytes: Int64(SettingsBackupStore.maxImportByteCount)
+        )
+        if let failure = result as? SettingsBackupV2ParseResult.Failure {
+            throw mapV2Error(failure)
+        }
+        return data
+    }
+
+    func decodeAndValidate(from data: Data, maxBytes: Int) throws -> SettingsBackupV2Envelope {
+        if data.isEmpty {
+            throw SettingsBackupError.emptyFile
+        }
+        if data.count > maxBytes {
+            throw SettingsBackupError.fileTooLarge(byteCount: data.count, maxBytes: maxBytes)
+        }
+        guard let rawJson = String(data: data, encoding: .utf8) else {
+            throw SettingsBackupError.invalidJSON
+        }
+        let result = SettingsBackupV2Codec.shared.decode(
+            rawJson: rawJson,
+            maxBytes: Int64(maxBytes)
+        )
+        if let failure = result as? SettingsBackupV2ParseResult.Failure {
+            throw mapV2Error(failure)
+        }
+        return try fallback.decodeAndValidate(from: data, maxBytes: maxBytes)
+    }
+
+    private func mapV2Error(_ failure: SettingsBackupV2ParseResult.Failure) -> SettingsBackupError {
+        switch failure.error {
+        case .emptyPayload:
+            return .emptyFile
+        case .payloadTooLarge:
+            return .fileTooLarge(
+                byteCount: SettingsBackupStore.maxImportByteCount + 1,
+                maxBytes: SettingsBackupStore.maxImportByteCount
+            )
+        case .invalidFormatIdentifier:
+            return .invalidFormatIdentifier(failure.detail)
+        case .unsupportedSchemaVersion:
+            return .unsupportedSchemaVersion(0)
+        case .forbiddenKey:
+            return .forbiddenKey(failure.detail)
+        case .unsafePathComponent:
+            return .unsafePathComponent(failure.detail)
+        default:
+            return .invalidJSON
+        }
     }
 }

@@ -3365,23 +3365,28 @@ enum DensityTokenPolicy {
         if compactDensityEnabled {
             var t = baseTokens(profile: .compact)
             if profile == .compact, let gap, gap > 0 {
-                t.listSpacingPt = min(max(gap, 4), 6)
+                t.listSpacingPt = min(
+                    max(gap, GeneratedDesignTokens.Density.compactGapMinPt),
+                    GeneratedDesignTokens.Density.compactGapMaxPt
+                )
             }
             return t
         }
         var t = baseTokens(profile: profile)
         switch navOverride {
         case .swissGrid:
-            t.rowVerticalPaddingPt = 16
-            t.microSpacingPt = 4
-            t.compactSpacingPt = 8
-            t.listSpacingPt = 16
-            t.screenPaddingPt = 16
-            t.cardPaddingPt = 16
-            t.sectionSpacingPt = 24
+            let swiss = GeneratedDesignTokens.Density.SwissGridOverride.self
+            t.rowVerticalPaddingPt = swiss.rowVerticalPaddingPt
+            t.microSpacingPt = swiss.microSpacingPt
+            t.compactSpacingPt = swiss.compactSpacingPt
+            t.listSpacingPt = swiss.listSpacingPt
+            t.screenPaddingPt = swiss.screenPaddingPt
+            t.cardPaddingPt = swiss.cardPaddingPt
+            t.sectionSpacingPt = swiss.sectionSpacingPt
         case .frutigerAero:
-            t.microSpacingPt = 4
-            t.compactSpacingPt = 8
+            let aero = GeneratedDesignTokens.Density.FrutigerAeroOverride.self
+            t.microSpacingPt = aero.microSpacingPt
+            t.compactSpacingPt = aero.compactSpacingPt
             if let gap { t.listSpacingPt = gap }
             if let unit = spacingUnitPt.flatMap({
                 $0.isFinite && $0 >= 0 ? $0 : nil
@@ -3390,12 +3395,16 @@ enum DensityTokenPolicy {
                 t.cardPaddingPt = unit
             }
         case .bottomTerminal:
-            t.microSpacingPt = 3
-            t.compactSpacingPt = 6
+            let terminal = GeneratedDesignTokens.Density.BottomTerminalOverride.self
+            t.microSpacingPt = terminal.microSpacingPt
+            t.compactSpacingPt = terminal.compactSpacingPt
             if let gap { t.listSpacingPt = gap }
         case .none:
             if profile == .compact, let gap, gap > 0 {
-                t.listSpacingPt = min(max(gap, 4), 6)
+                t.listSpacingPt = min(
+                    max(gap, GeneratedDesignTokens.Density.compactGapMinPt),
+                    GeneratedDesignTokens.Density.compactGapMaxPt
+                )
             }
         }
         return t
@@ -3419,62 +3428,33 @@ enum DensityTokenPolicy {
     private static func baseTokens(
         profile: Profile
     ) -> Tokens {
+        let tier: GeneratedDesignTokens.Density.TierValues
         switch profile {
         case .compact:
-            return Tokens(
-                profile: .compact,
-                controlHorizontalPaddingPt: 12,
-                controlVerticalPaddingPt: 6,
-                textButtonHorizontalPaddingPt: 6,
-                menuItemHorizontalPaddingPt: 10,
-                menuItemVerticalPaddingPt: 6,
-                rowVerticalPaddingPt: 6,
-                microSpacingPt: 2,
-                compactSpacingPt: 4,
-                listSpacingPt: 6,
-                screenPaddingPt: 8,
-                cardPaddingPt: 8,
-                sectionSpacingPt: 12,
-                minTouchTargetPt: 48,
-                hudChipHorizontalPaddingPt: 5,
-                hudChipIconGapPt: 3)
+            tier = GeneratedDesignTokens.Density.compact
         case .standard:
-            return Tokens(
-                profile: .standard,
-                controlHorizontalPaddingPt: 18,
-                controlVerticalPaddingPt: 10,
-                textButtonHorizontalPaddingPt: 8,
-                menuItemHorizontalPaddingPt: 14,
-                menuItemVerticalPaddingPt: 8,
-                rowVerticalPaddingPt: 10,
-                microSpacingPt: 4,
-                compactSpacingPt: 6,
-                listSpacingPt: 10,
-                screenPaddingPt: 12,
-                cardPaddingPt: 12,
-                sectionSpacingPt: 16,
-                minTouchTargetPt: 48,
-                hudChipHorizontalPaddingPt: 6,
-                hudChipIconGapPt: 4)
+            tier = GeneratedDesignTokens.Density.standard
         case .comfortable:
-            return Tokens(
-                profile: .comfortable,
-                controlHorizontalPaddingPt: 24,
-                controlVerticalPaddingPt: 12,
-                textButtonHorizontalPaddingPt: 10,
-                menuItemHorizontalPaddingPt: 18,
-                menuItemVerticalPaddingPt: 12,
-                rowVerticalPaddingPt: 14,
-                microSpacingPt: 6,
-                compactSpacingPt: 8,
-                listSpacingPt: 14,
-                screenPaddingPt: 16,
-                cardPaddingPt: 16,
-                sectionSpacingPt: 20,
-                minTouchTargetPt: 48,
-                hudChipHorizontalPaddingPt: 7,
-                hudChipIconGapPt: 5)
+            tier = GeneratedDesignTokens.Density.comfortable
         }
+        return Tokens(
+            profile: profile,
+            controlHorizontalPaddingPt: tier.controlHorizontalPaddingPt,
+            controlVerticalPaddingPt: tier.controlVerticalPaddingPt,
+            textButtonHorizontalPaddingPt: tier.textButtonHorizontalPaddingPt,
+            menuItemHorizontalPaddingPt: tier.menuItemHorizontalPaddingPt,
+            menuItemVerticalPaddingPt: tier.menuItemVerticalPaddingPt,
+            rowVerticalPaddingPt: tier.rowVerticalPaddingPt,
+            microSpacingPt: tier.microSpacingPt,
+            compactSpacingPt: tier.compactSpacingPt,
+            listSpacingPt: tier.listSpacingPt,
+            screenPaddingPt: tier.screenPaddingPt,
+            cardPaddingPt: tier.cardPaddingPt,
+            sectionSpacingPt: tier.sectionSpacingPt,
+            minTouchTargetPt: tier.minTouchTargetPt,
+            hudChipHorizontalPaddingPt: tier.hudChipHorizontalPaddingPt,
+            hudChipIconGapPt: tier.hudChipIconGapPt
+        )
     }
 }
 

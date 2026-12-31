@@ -887,10 +887,7 @@ final class SessionBridge {
         let resolvedObjectCommerce: any ObjectCommerceGateway = objectCommerceGateway
             ?? LiveObjectCommerceGateway(
                 hasSessionProvider: { sessionBox.session != nil },
-                supportsBuyProvider: {
-                    guard let session = sessionBox.session else { return false }
-                    return Self.sessionSupportsBuyObject(session)
-                },
+                supportsBuyProvider: { true },
                 buyHandler: { localId, saleType, salePrice in
                     guard let session = sessionBox.session else { return .disconnected }
                     return await Self.invokeBuyObject(
@@ -1848,6 +1845,13 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.buyParcelPassHandler = { [weak self] request in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.buyParcelPass(
+                request,
+                hasSession: self.session != nil
+            )
+        }
         teleportStore.deedParcelHandler = { [weak self] request, authority in
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.deedParcel(
@@ -2572,7 +2576,9 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            completion(InventoryBridgeError.unsupportedVerb)
+            session.purgeInventoryFolder(folderId: folder) { error in
+                Task { @MainActor in completion(error) }
+            }
         }
         commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
@@ -2882,17 +2888,11 @@ final class SessionBridge {
             guard let session = self?.session, let uuid = Uuid.companion.parse(text: id) else { return }
             session.stopAnimation(animId: uuid)
         }
-        // Session 1895: wire the s1891 gesture step sinks
-        // that were nil-dropped. Live chat resolves through
-        // GestureChatStepPolicy + RLVA canSendChat before
-        // the core sendChatLine (Android chat site). Sound
-        // steps play locally on the gesture channel at the
-        // avatar position, the same audible path
-        // onPlayGesture uses; the base exposes no public
-        // SoundTrigger send, so the wire half stays owed
-        // to a base API - not invented here. Local-preview
-        // sound shares that path; local-preview chat has
-        // no system-line UI seam yet and stays unwired.
+        // Wire gesture step sinks: live chat resolves through
+        // GestureChatStepPolicy + RLVA canSendChat before core sendChatLine.
+        // Live sound steps send an outbound SoundTrigger via linkpoint-base
+        // and play locally on the gesture channel; local-preview sound plays
+        // locally without broadcasting a simulator SoundTrigger packet.
         commerceInventoryStore.onGestureChat = { [weak self] text in
             guard let self, let session = self.session else {
                 return
@@ -2912,6 +2912,16 @@ final class SessionBridge {
         commerceInventoryStore.onGestureSoundTrigger = {
             [weak self] soundId in
             guard let self else { return }
+            if let session = self.session,
+               let soundUuid = Uuid.companion.parse(text: soundId.uuidString) {
+                _ = session.sendSoundTrigger(
+                    soundId: soundUuid,
+                    gain: 1.0,
+                    position: nil,
+                    objectId: nil,
+                    parentId: Uuid.companion.ZERO
+                )
+            }
             self.inWorldAudioEngine.handleEvent(
                 .trigger(
                     soundId: soundId,
@@ -2924,8 +2934,21 @@ final class SessionBridge {
                 )
             )
         }
-        commerceInventoryStore.onGestureLocalSound =
-            commerceInventoryStore.onGestureSoundTrigger
+        commerceInventoryStore.onGestureLocalSound = {
+            [weak self] soundId in
+            guard let self else { return }
+            self.inWorldAudioEngine.handleEvent(
+                .trigger(
+                    soundId: soundId,
+                    objectId: soundId,
+                    ownerId: soundId,
+                    position: self
+                        .currentInWorldAvatarPositionBinaural(),
+                    gain: 1.0,
+                    channel: .gesture
+                )
+            )
+        }
         commerceInventoryStore.onStopAllAnimations = { [weak self] in
             self?.session?.stopAllAnimations()
         }
@@ -3472,6 +3495,63 @@ final class SessionBridge {
             }
             let newAsset = try await session.saveNotecardText(itemId: itemUuid, bodyText: body)
             return UUID(uuidString: "\(newAsset)")
+        }
+        commerceInventoryStore.onSaveGesture = { [weak self] itemId, encodedData in
+            guard let session = self?.session,
+                  let itemUuid = Uuid.companion.parse(text: itemId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let payload = KotlinByteArrayBridge.kotlinByteArray(from: encodedData)
+            let newAsset = try await session.saveGestureData(itemId: itemUuid, encoded: payload)
+            return UUID(uuidString: "\(newAsset)")
+        }
+        commerceInventoryStore.onCreateGesture = { [weak self] folderId, name, description, document in
+            guard let session = self?.session,
+                  let folderUuid = Uuid.companion.parse(text: folderId.uuidString)
+            else {
+                throw InventoryBridgeError.noSession
+            }
+            let encodedData = GestureAssetCodec.serialize(document)
+            let parsed = Gesture.companion.parse(
+                bytes: KotlinByteArrayBridge.kotlinByteArray(from: encodedData)
+            ) ?? Gesture(
+                triggerKey: 0,
+                triggerKeyMask: 0,
+                trigger: "",
+                replaceWith: "",
+                steps: []
+            )
+            let created = try await session.createGestureAsync(
+                folderId: folderUuid,
+                name: name,
+                gesture: parsed,
+                description: description
+            )
+            guard let createdId = UUID(uuidString: "\(created.id)") else { return nil }
+            let createdParentId = UUID(uuidString: "\(created.parentId)") ?? folderId
+            return InventoryItemInfo(
+                id: createdId,
+                parentId: createdParentId,
+                name: created.name,
+                assetType: Int(created.assetType),
+                description: created.description_,
+                assetId: created.assetId.flatMap { UUID(uuidString: "\($0)") },
+                invType: Int(created.invType),
+                flags: Int(created.flags),
+                creatorId: UUID(uuidString: "\(created.creatorId)") ?? InventoryStreaming.nullUuid,
+                ownerId: UUID(uuidString: "\(created.ownerId)") ?? InventoryStreaming.nullUuid,
+                groupId: UUID(uuidString: "\(created.groupId)") ?? InventoryStreaming.nullUuid,
+                groupOwned: created.groupOwned,
+                baseMask: UInt32(bitPattern: created.baseMask),
+                ownerMask: UInt32(bitPattern: created.ownerMask),
+                groupMask: UInt32(bitPattern: created.groupMask),
+                everyoneMask: UInt32(bitPattern: created.everyoneMask),
+                nextOwnerMask: UInt32(bitPattern: created.nextOwnerMask),
+                saleType: Int(created.saleType),
+                salePrice: Int(created.salePrice),
+                creationDate: created.creationDate
+            )
         }
         commerceInventoryStore.onGiveInventoryItem = { [weak self] itemId, recipientId in
             guard let session = self?.session,
@@ -10731,6 +10811,15 @@ final class SessionBridge {
             return nil
         }
 
+        func floatProperty(_ keys: [String]) -> Float? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.floatValue
+                }
+            }
+            return nil
+        }
+
         func boolProperty(_ keys: [String]) -> Bool {
             for key in keys where obj.responds(to: NSSelectorFromString(key)) {
                 if let number = obj.value(forKey: key) as? NSNumber {
@@ -10786,6 +10875,8 @@ final class SessionBridge {
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
+            passPrice: intProperty(["passPrice"]),
+            passHours: floatProperty(["passHours"]),
             revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
             estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"]),
             covenantId: uuidProperty(["covenantId", "covenantID", "estateCovenantId"]),
@@ -11190,17 +11281,6 @@ final class SessionBridge {
         return true
     }
 
-    private nonisolated static let buyObjectAsyncSelectorName =
-        "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:"
-    private nonisolated static let buyObjectSyncSelectorName =
-        "buyObjectLocalId:saleType:salePrice:"
-
-    private nonisolated static func sessionSupportsBuyObject(_ session: ViewerSession) -> Bool {
-        let obj = session as NSObject
-        return obj.responds(to: NSSelectorFromString(buyObjectAsyncSelectorName))
-            || obj.responds(to: NSSelectorFromString(buyObjectSyncSelectorName))
-    }
-
     private nonisolated static func invokeBuyObject(
         on session: ViewerSession,
         localId: Int64,
@@ -11208,94 +11288,34 @@ final class SessionBridge {
         salePrice: Int,
         categoryId: UUID?
     ) async -> BuyObjectResult {
-        let obj = session as NSObject
-        let asyncSelector = NSSelectorFromString(buyObjectAsyncSelectorName)
-        if obj.responds(to: asyncSelector) {
-            let coreCategoryId: AnyObject? = categoryId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
-            let imp = obj.method(for: asyncSelector)
-            typealias BuyObjectAsyncIMP = @convention(c) (
-                AnyObject,
-                Selector,
-                Int64,
-                Int32,
-                Int32,
-                AnyObject?,
-                @escaping @convention(block) (AnyObject?, Error?) -> Void
-            ) -> Void
-            let function = unsafeBitCast(imp, to: BuyObjectAsyncIMP.self)
-            let fallbackFolderId = categoryId ?? UUID()
-            return await withCheckedContinuation { continuation in
-                let lock = NSLock()
-                var resumed = false
-                let finish: (BuyObjectResult) -> Void = { outcome in
-                    lock.lock()
-                    defer { lock.unlock() }
-                    guard !resumed else { return }
-                    resumed = true
-                    continuation.resume(returning: outcome)
-                }
-                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
-                    if let error {
-                        finish(.invalidSale(reason: error.localizedDescription))
-                        return
-                    }
-                    if let boolNumber = rawResult as? NSNumber, !boolNumber.boolValue {
-                        finish(.invalidSale(reason: "Object purchase could not be completed."))
-                        return
-                    }
-                    if let resultObj = rawResult as? NSObject {
-                        if resultObj.responds(to: NSSelectorFromString("reason")),
-                           let reason = resultObj.value(forKey: "reason") as? String,
-                           !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            finish(.invalidSale(reason: reason))
-                            return
-                        }
-                        if resultObj.responds(to: NSSelectorFromString("balance")),
-                           resultObj.responds(to: NSSelectorFromString("price")),
-                           let balanceNum = resultObj.value(forKey: "balance") as? NSNumber,
-                           let priceNum = resultObj.value(forKey: "price") as? NSNumber {
-                            finish(.insufficientBalance(balance: balanceNum.intValue, price: priceNum.intValue))
-                            return
-                        }
-                        if resultObj.responds(to: NSSelectorFromString("destinationFolderId")),
-                           let rawFolder = resultObj.value(forKey: "destinationFolderId"),
-                           let parsedFolder = UUID(uuidString: String(describing: rawFolder)) {
-                            finish(.sent(destinationFolderId: parsedFolder, notice: nil))
-                            return
-                        }
-                    }
-                    finish(.sent(destinationFolderId: fallbackFolderId, notice: nil))
-                }
-                function(obj, asyncSelector, localId, Int32(saleType), Int32(salePrice), coreCategoryId, completion)
+        let coreCategoryId = categoryId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        do {
+            let result = try await session.buyObjectAsync(
+                localId: localId,
+                saleType: Int32(saleType),
+                salePrice: Int32(salePrice),
+                categoryId: coreCategoryId
+            )
+            if let sent = result as? linkpoint_base.BuyObjectResult.Sent {
+                let folderId = UUID(uuidString: "\(sent.destinationFolderId)") ?? categoryId ?? UUID()
+                return .sent(destinationFolderId: folderId, notice: nil)
             }
+            if let insufficient = result as? linkpoint_base.BuyObjectResult.InsufficientBalance {
+                return .insufficientBalance(
+                    balance: Int(insufficient.balance),
+                    price: Int(insufficient.price)
+                )
+            }
+            if let invalid = result as? linkpoint_base.BuyObjectResult.InvalidSale {
+                return .invalidSale(reason: invalid.reason)
+            }
+            if result is linkpoint_base.BuyObjectResult.Disconnected {
+                return .disconnected
+            }
+            return .invalidSale(reason: "Object purchase could not be completed.")
+        } catch {
+            return .invalidSale(reason: error.localizedDescription)
         }
-
-        let syncSelector = NSSelectorFromString(buyObjectSyncSelectorName)
-        if obj.responds(to: syncSelector) {
-            let imp = obj.method(for: syncSelector)
-            var returnsBool = false
-            if let method = class_getInstanceMethod(type(of: obj), syncSelector) {
-                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
-                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
-                let encoding = String(cString: returnTypeBuffer)
-                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
-            }
-            if returnsBool {
-                typealias BuyObjectSyncBoolIMP = @convention(c) (AnyObject, Selector, Int64, Int32, Int32) -> ObjCBool
-                let function = unsafeBitCast(imp, to: BuyObjectSyncBoolIMP.self)
-                let ok = function(obj, syncSelector, localId, Int32(saleType), Int32(salePrice)).boolValue
-                guard ok else {
-                    return .invalidSale(reason: "Object purchase could not be sent.")
-                }
-            } else {
-                typealias BuyObjectSyncVoidIMP = @convention(c) (AnyObject, Selector, Int64, Int32, Int32) -> Void
-                let function = unsafeBitCast(imp, to: BuyObjectSyncVoidIMP.self)
-                function(obj, syncSelector, localId, Int32(saleType), Int32(salePrice))
-            }
-            return .sent(destinationFolderId: categoryId ?? UUID(), notice: nil)
-        }
-
-        return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
     }
 
     private nonisolated static func invokeSingleLocalIdBoolSelector(
