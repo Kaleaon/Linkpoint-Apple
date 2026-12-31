@@ -105,6 +105,68 @@ final class SharedMediaTests: XCTestCase {
         XCTAssertNil(ObjectMediaLlsdCodec.parseResponse(data: Data("<not-llsd>".utf8), objectId: objectId))
     }
 
+    func testParseResponseRejectsDoctypeAndEntityDeclarations() throws {
+        let objectId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let maliciousPayloads = [
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE llsd [<!ENTITY marker "INERT_TEST">]>
+            <llsd><map>
+                <key>object_media_data</key>
+                <array><map><key>home_url</key><string>https://example.com/&marker;</string></map></array>
+            </map></llsd>
+            """,
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!dOcTyPe llsd [<!EnTiTy marker "INERT_TEST">]>
+            <llsd><map>
+                <key>object_media_data</key>
+                <array><map><key>home_url</key><string>https://example.com/</string></map></array>
+            </map></llsd>
+            """,
+            """
+            <!DOCTYPE llsd>
+            <llsd><map>
+                <key>object_media_data</key>
+                <array><map><key>home_url</key><string>https://example.com/</string></map></array>
+            </map></llsd>
+            """,
+            """
+            <!entity marker "INERT_TEST">
+            <llsd><map>
+                <key>object_media_data</key>
+                <array><map><key>home_url</key><string>https://example.com/</string></map></array>
+            </map></llsd>
+            """,
+        ]
+
+        for payload in maliciousPayloads {
+            let data = Data(payload.utf8)
+            XCTAssertNil(ObjectMediaLlsdCodec.parseResponse(data: data, objectId: objectId))
+            XCTAssertNil(ObjectMediaLlsdCodec.parseResponseDetailed(data: data, objectId: objectId))
+        }
+
+        // Valid ObjectMedia LLSD XML continues to parse normally.
+        let validData = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>object_media_data</key>
+            <array>
+                <map>
+                    <key>home_url</key><string>https://kiosk.example.com/?a=1&amp;b=2</string>
+                </map>
+            </array>
+        </map></llsd>
+        """.utf8)
+
+        let snapshot = try XCTUnwrap(ObjectMediaLlsdCodec.parseResponse(data: validData, objectId: objectId))
+        XCTAssertEqual(snapshot.faces.first?.homeUrl, "https://kiosk.example.com/?a=1&b=2")
+
+        let detailed = try XCTUnwrap(ObjectMediaLlsdCodec.parseResponseDetailed(data: validData, objectId: objectId))
+        XCTAssertTrue(detailed.hasMediaDataArray)
+        XCTAssertEqual(detailed.snapshot.faces.first?.homeUrl, "https://kiosk.example.com/?a=1&b=2")
+    }
+
     func testParseObjectMediaPermissionsAndAltImageFields() throws {
         let objectId = UUID(uuidString: "12345678-1234-1234-1234-1234567890ab")!
         let xml = """

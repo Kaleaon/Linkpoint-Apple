@@ -483,14 +483,13 @@ enum LlsdXmlCodec {
     }
 
     /// Parses an LLSD XML payload into a recursive Foundation tree of
-    /// `[String: Any]`, `[Any]`, `String`, and `NSNull`, with external entity
-    /// resolution disabled.
+    /// `[String: Any]`, `[Any]`, `String`, and `NSNull`, rejecting DTD/entity
+    /// declarations and disabling external entity resolution.
     static func parseLlsdTree(_ data: Data) -> Any? {
+        guard let parser = XmlSupportPolicy.hardenedParser(data: data) else { return nil }
         let delegate = LlsdTreeParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse() else { return nil }
+        guard parser.parse(), !delegate.rejectedDtd else { return nil }
         return delegate.rootValue
     }
 
@@ -563,32 +562,31 @@ enum LlsdXmlCodec {
     }
 
     /// Parses the top-level `<llsd><map>...</map></llsd>` into a flat
-    /// `[key: value]` dictionary with external entity resolution disabled.
+    /// `[key: value]` dictionary, rejecting DTD/entity declarations and
+    /// disabling external entity resolution.
     static func parseTopLevelMap(
         _ data: Data,
         options: MapParseOptions = .default
     ) -> [String: String]? {
+        guard let parser = XmlSupportPolicy.hardenedParser(data: data) else { return nil }
         let delegate = LlsdMapParserDelegate(options: options, targetArrayKey: nil)
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
+        guard parser.parse(), !delegate.rejectedDtd, delegate.foundRootMap else { return nil }
         return delegate.entries
     }
 
     /// Parses the top-level `<llsd><map>...</map></llsd>` plus any nested
     /// `<map>` elements inside `<key>\(arrayKey)</key><array>...</array>`,
-    /// with external entity resolution disabled.
+    /// rejecting DTD/entity declarations and disabling external entity resolution.
     static func parseTopLevelMapWithArrayOfMaps(
         _ data: Data,
         arrayKey: String,
         options: MapParseOptions = .default
     ) -> MapWithArrayOfMapsResult? {
+        guard let parser = XmlSupportPolicy.hardenedParser(data: data) else { return nil }
         let delegate = LlsdMapParserDelegate(options: options, targetArrayKey: arrayKey)
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
+        guard parser.parse(), !delegate.rejectedDtd, delegate.foundRootMap else { return nil }
         return MapWithArrayOfMapsResult(
             entries: delegate.entries,
             arrayMaps: delegate.arrayMaps
@@ -609,6 +607,7 @@ private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
     private let targetArrayKey: String?
 
     var foundRootMap = false
+    var rejectedDtd = false
     var entries: [String: String] = [:]
     var arrayMaps: [[String: String]] = []
 
@@ -755,6 +754,66 @@ private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
             }
         }
     }
+
+    func parser(
+        _ parser: XMLParser,
+        foundInternalEntityDeclarationWithName _: String,
+        value _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundExternalEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundUnparsedEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?,
+        notationName _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundNotationDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundElementDeclarationWithName _: String,
+        model _: String
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundAttributeDeclarationWithName _: String,
+        forElement _: String,
+        type _: String?,
+        defaultValue _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
 }
 
 /// Recursive LLSD XML parser supporting nested `<map>` and `<array>` containers
@@ -770,6 +829,7 @@ private final class LlsdTreeParserDelegate: NSObject, XMLParserDelegate {
     ]
 
     var rootValue: Any?
+    var rejectedDtd = false
 
     private var stack: [Container] = []
     private var capturingKey = false
@@ -839,6 +899,66 @@ private final class LlsdTreeParserDelegate: NSObject, XMLParserDelegate {
                 commitValue(value)
             }
         }
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundInternalEntityDeclarationWithName _: String,
+        value _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundExternalEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundUnparsedEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?,
+        notationName _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundNotationDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundElementDeclarationWithName _: String,
+        model _: String
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundAttributeDeclarationWithName _: String,
+        forElement _: String,
+        type _: String?,
+        defaultValue _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
     }
 
     private func commitValue(_ value: Any) {

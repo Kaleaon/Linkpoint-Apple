@@ -396,4 +396,62 @@ final class LlsdXmlCodecTests: XCTestCase {
         // No weight fields -> nil.
         XCTAssertNil(LlsdXmlCodec.parseLandImpactWeights(from: ["state": "upload", "upload_price": "10"]))
     }
+
+    // MARK: - DTD & Entity Expansion Hardening
+
+    func testAllLlsdXmlParsersRejectDoctypeAndEntityDeclarations() {
+        let payloads = [
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE llsd [<!ENTITY marker "INERT_TEST">]>
+            <llsd><map>
+                <key>status</key><string>&marker;</string>
+                <key>groups</key><array><map><key>name</key><string>&marker;</string></map></array>
+            </map></llsd>
+            """,
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!dOcTyPe llsd [<!EnTiTy marker "INERT_TEST">]>
+            <llsd><map>
+                <key>status</key><string>&marker;</string>
+            </map></llsd>
+            """,
+            """
+            <!DOCTYPE llsd>
+            <llsd><map><key>status</key><string>ok</string></map></llsd>
+            """,
+            """
+            <!entity marker "INERT_TEST">
+            <llsd><map><key>status</key><string>ok</string></map></llsd>
+            """,
+        ]
+
+        for payload in payloads {
+            let data = Data(payload.utf8)
+            XCTAssertNil(LlsdXmlCodec.parseLlsdTree(data))
+            XCTAssertNil(LlsdXmlCodec.parseTopLevelMap(data))
+            XCTAssertNil(LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(data, arrayKey: "groups"))
+        }
+
+        // Valid LLSD XML without DTD or entity declarations continues to parse normally.
+        let validData = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>status</key><string>ok &amp; ready</string>
+            <key>groups</key><array>
+                <map><key>name</key><string>Builders</string></map>
+            </array>
+        </map></llsd>
+        """.utf8)
+
+        let tree = LlsdXmlCodec.parseLlsdTree(validData) as? [String: Any]
+        XCTAssertEqual(tree?["status"] as? String, "ok & ready")
+
+        let topMap = LlsdXmlCodec.parseTopLevelMap(validData)
+        XCTAssertEqual(topMap?["status"], "ok & ready")
+
+        let mapWithArray = LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(validData, arrayKey: "groups")
+        XCTAssertEqual(mapWithArray?.entries["status"], "ok & ready")
+        XCTAssertEqual(mapWithArray?.arrayMaps.first?["name"], "Builders")
+    }
 }

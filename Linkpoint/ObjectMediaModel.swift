@@ -434,19 +434,20 @@ public enum ObjectMediaLlsdCodec {
     }
 
     /// Parses an `ObjectMedia` LLSD XML response body into an `ObjectMediaSnapshot`.
-    /// Returns `nil` when `data` is not valid LLSD XML or lacks a root `<map>`.
+    /// Returns `nil` when `data` is not valid LLSD XML, contains disallowed DTD/entity
+    /// declarations, or lacks a root `<map>`.
     public static func parseResponse(
         data: Data,
         objectId: UUID,
         localId: Int64 = 0,
         objectName: String = ""
     ) -> ObjectMediaSnapshot? {
-        guard !data.isEmpty else { return nil }
+        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+            return nil
+        }
         let delegate = ObjectMediaLlsdParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else {
+        guard parser.parse(), !delegate.rejectedDtd, delegate.foundRootMap else {
             return nil
         }
         return ObjectMediaSnapshot(
@@ -466,12 +467,12 @@ public enum ObjectMediaLlsdCodec {
         localId: Int64 = 0,
         objectName: String = ""
     ) -> (snapshot: ObjectMediaSnapshot, hasMediaDataArray: Bool)? {
-        guard !data.isEmpty else { return nil }
+        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+            return nil
+        }
         let delegate = ObjectMediaLlsdParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else {
+        guard parser.parse(), !delegate.rejectedDtd, delegate.foundRootMap else {
             return nil
         }
         let snapshot = ObjectMediaSnapshot(
@@ -537,6 +538,7 @@ private final class ObjectMediaLlsdParserDelegate: NSObject, XMLParserDelegate {
     ]
 
     var foundRootMap = false
+    var rejectedDtd = false
     var sawMediaArray = false
     var mediaVersion: String?
     var faces: [ObjectMediaFace] = []
@@ -682,6 +684,66 @@ private final class ObjectMediaLlsdParserDelegate: NSObject, XMLParserDelegate {
             }
             mapDepth = max(0, mapDepth - 1)
         }
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundInternalEntityDeclarationWithName _: String,
+        value _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundExternalEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundUnparsedEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?,
+        notationName _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundNotationDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundElementDeclarationWithName _: String,
+        model _: String
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundAttributeDeclarationWithName _: String,
+        forElement _: String,
+        type _: String?,
+        defaultValue _: String?
+    ) {
+        rejectedDtd = true
+        parser.abortParsing()
     }
 
     private func buildFace(index: Int) -> ObjectMediaFace {
