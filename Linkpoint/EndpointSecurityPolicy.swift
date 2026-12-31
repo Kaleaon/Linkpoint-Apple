@@ -390,7 +390,25 @@ public struct EndpointSecurityPolicy: Equatable, Sendable {
         if b[0 ..< 10].allSatisfy({ $0 == 0 }) && b[10] == 0xFF && b[11] == 0xFF {
             return true // ::ffff:0:0/96 IPv4-mapped
         }
-        let b0 = Int(b[0]), b1 = Int(b[1])
+        if b[0 ..< 8].allSatisfy({ $0 == 0 })
+            && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0 {
+            return true // ::ffff:0:0:0/96 IPv4-translated (RFC 2765)
+        }
+        if b[0 ..< 12].allSatisfy({ $0 == 0 }) {
+            return true // ::/96 deprecated IPv4-compatible (RFC 4291)
+        }
+        let b0 = Int(b[0]), b1 = Int(b[1]), b2 = Int(b[2]), b3 = Int(b[3])
+        if b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B {
+            if b[4] == 0x00 && b[5] == 0x01 {
+                return true // 64:ff9b:1::/48 local-use NAT64 (RFC 8215)
+            }
+            if b[4 ..< 12].allSatisfy({ $0 == 0 }) {
+                // 64:ff9b::/96 well-known NAT64 (RFC 6052): keep public IPv4 destinations allowed for iOS NAT64/DNS64
+                return isDisallowedIpv4(Array(b[12 ..< 16]))
+            }
+        }
+        if b0 == 0x20 && b1 == 0x02 { return true } // 2002::/16 6to4 (RFC 3056, deprecated RFC 7526)
+        if b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00 { return true } // 2001:0000::/32 Teredo (RFC 4380)
         if (b0 & 0xFE) == 0xFC { return true } // fc00::/7 ULA
         if b0 == 0xFE && (b1 & 0xC0) == 0x80 { return true } // fe80::/10
         if b0 == 0xFE && (b1 & 0xC0) == 0xC0 { return true } // fec0::/10
