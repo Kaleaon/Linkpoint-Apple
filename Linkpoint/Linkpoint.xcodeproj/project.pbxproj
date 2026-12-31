@@ -281,6 +281,7 @@
 		A1B2C3D4E5F68401 /* LocalizedMessageCallSites.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68402 /* LocalizedMessageCallSites.swift */; };
 		A1B2C3D4E5F68701 /* LocalizedMessagePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68702 /* LocalizedMessagePresentation.swift */; };
 		A1B2C3D4E5F690A1 /* ThemedButtonStateSemanticsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690A2 /* ThemedButtonStateSemanticsPolicy.swift */; };
+		A1B2C3D4E5F690E1 /* GeneratedDesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690E2 /* GeneratedDesignTokens.swift */; };
 		A1B2C3D4E5F692A1 /* TeleportRecoveryPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */; };
 		A1B2C3D4E5F67351 /* RegionHandoffPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67352 /* RegionHandoffPolicy.swift */; };
 		A1B2C3D4E5F67361 /* UiSoundCachePublishPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67362 /* UiSoundCachePublishPolicy.swift */; };
@@ -802,6 +803,7 @@
 		A1B2C3D4E5F68403 /* LocalizedMessageCallSitesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */; };
 		A1B2C3D4E5F68703 /* LocalizedMessagePresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */; };
 		A1B2C3D4E5F690A3 /* ThemedButtonStateSemanticsPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */; };
+		A1B2C3D4E5F690E3 /* SkinContractsV2ComplianceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F690E4 /* SkinContractsV2ComplianceTests.swift */; };
 		A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */; };
 		A1B2C3D4E5F67353 /* RegionHandoffPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67354 /* RegionHandoffPolicyTests.swift */; };
 		A1B2C3D4E5F67363 /* UiSoundCachePublishPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F67364 /* UiSoundCachePublishPolicyTests.swift */; };
@@ -1146,6 +1148,9 @@
 		D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */; };
 		D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */; };
 		D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */; };
+		C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */; };
+		C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */; };
+		C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */; };
 		A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */; };
 		A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */; };
 		A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */; };
@@ -1453,6 +1458,7 @@
 		A1B2C3D4E5F68402 /* LocalizedMessageCallSites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessageCallSites.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F68702 /* LocalizedMessagePresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessagePresentation.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F690A2 /* ThemedButtonStateSemanticsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedButtonStateSemanticsPolicy.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F690E2 /* GeneratedDesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedDesignTokens.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67352 /* RegionHandoffPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionHandoffPolicy.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67362 /* UiSoundCachePublishPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiSoundCachePublishPolicy.swift; sourceTree = "<group>"; };
@@ -1974,6 +1980,7 @@
 		A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessageCallSitesTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedMessagePresentationTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemedButtonStateSemanticsPolicyTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F690E4 /* SkinContractsV2ComplianceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkinContractsV2ComplianceTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeleportRecoveryPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67354 /* RegionHandoffPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegionHandoffPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F67364 /* UiSoundCachePublishPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiSoundCachePublishPolicyTests.swift; sourceTree = "<group>"; };
@@ -2323,6 +2330,9 @@
 		D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudPrecisionLoupeOverlayView.swift; sourceTree = "<group>"; };
 		D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroStripOverlayView.swift; sourceTree = "<group>"; };
 		D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeAndMacroPolicyTests.swift; sourceTree = "<group>"; };
+		C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalIcon.swift; sourceTree = "<group>"; };
+		C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconRegistryContractTests.swift; sourceTree = "<group>"; };
+		C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCatalogContractTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpArchiveCodec.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupCoordinator.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupSheetViews.swift; sourceTree = "<group>"; };
@@ -2735,6 +2745,7 @@
 				A1B2C3D4E5F68402 /* LocalizedMessageCallSites.swift */,
 				A1B2C3D4E5F68702 /* LocalizedMessagePresentation.swift */,
 				A1B2C3D4E5F690A2 /* ThemedButtonStateSemanticsPolicy.swift */,
+				A1B2C3D4E5F690E2 /* GeneratedDesignTokens.swift */,
 				A1B2C3D4E5F692A2 /* TeleportRecoveryPolicy.swift */,
 				A1B2C3D4E5F67352 /* RegionHandoffPolicy.swift */,
 				A1B2C3D4E5F67362 /* UiSoundCachePublishPolicy.swift */,
@@ -3068,6 +3079,7 @@
 				D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */,
 				D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */,
 				D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */,
+				C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */,
 				A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */,
 				A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */,
 				A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */,
@@ -3416,6 +3428,7 @@
 				A1B2C3D4E5F68404 /* LocalizedMessageCallSitesTests.swift */,
 				A1B2C3D4E5F68704 /* LocalizedMessagePresentationTests.swift */,
 				A1B2C3D4E5F690A4 /* ThemedButtonStateSemanticsPolicyTests.swift */,
+				A1B2C3D4E5F690E4 /* SkinContractsV2ComplianceTests.swift */,
 				A1B2C3D4E5F692A4 /* TeleportRecoveryPolicyTests.swift */,
 				A1B2C3D4E5F67354 /* RegionHandoffPolicyTests.swift */,
 				A1B2C3D4E5F67364 /* UiSoundCachePublishPolicyTests.swift */,
@@ -3519,6 +3532,8 @@
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
 				5E551099000000000000000C /* VisualLensTests.swift */,
 				D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */,
+				C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */,
+				C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */,
 				A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */,
 			);
 			name = LinkpointTests;
@@ -4006,6 +4021,7 @@
 				A1B2C3D4E5F68401 /* LocalizedMessageCallSites.swift in Sources */,
 				A1B2C3D4E5F68701 /* LocalizedMessagePresentation.swift in Sources */,
 				A1B2C3D4E5F690A1 /* ThemedButtonStateSemanticsPolicy.swift in Sources */,
+				A1B2C3D4E5F690E1 /* GeneratedDesignTokens.swift in Sources */,
 				A1B2C3D4E5F692A1 /* TeleportRecoveryPolicy.swift in Sources */,
 				A1B2C3D4E5F67351 /* RegionHandoffPolicy.swift in Sources */,
 				A1B2C3D4E5F67361 /* UiSoundCachePublishPolicy.swift in Sources */,
@@ -4324,6 +4340,7 @@
 				D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */,
 				D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */,
 				D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */,
+				C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */,
 				A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */,
 				A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */,
 				A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */,
@@ -4662,6 +4679,7 @@
 				A1B2C3D4E5F68403 /* LocalizedMessageCallSitesTests.swift in Sources */,
 				A1B2C3D4E5F68703 /* LocalizedMessagePresentationTests.swift in Sources */,
 				A1B2C3D4E5F690A3 /* ThemedButtonStateSemanticsPolicyTests.swift in Sources */,
+				A1B2C3D4E5F690E3 /* SkinContractsV2ComplianceTests.swift in Sources */,
 				A1B2C3D4E5F692A3 /* TeleportRecoveryPolicyTests.swift in Sources */,
 				A1B2C3D4E5F67353 /* RegionHandoffPolicyTests.swift in Sources */,
 				A1B2C3D4E5F67363 /* UiSoundCachePublishPolicyTests.swift in Sources */,
@@ -4766,6 +4784,8 @@
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
 				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
 				D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */,
+				C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */,
+				C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */,
 				A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

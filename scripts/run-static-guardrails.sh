@@ -24,6 +24,8 @@
 #  18. LinkpointIcons Swift codegen freshness (python3 scripts/generate-linkpoint-icons.py --check)
 #  19. Raw SF Symbol literal ratchet (python3 scripts/check-raw-system-images.py)
 #  20. Raw SF Symbol ratchet unit tests (python3 -m unittest scripts/test_check_raw_system_images.py)
+#  21. SF Symbol ad-hoc literal baseline ratchet (python3 scripts/check-sf-symbol-ratchet.py)
+#  22. SF Symbol ratchet unit tests (python3 -m unittest scripts/test_sf_symbol_ratchet.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -175,4 +177,10 @@ fi
 run_guardrail "Run raw SF Symbol ratchet unit tests" \
   python3 -m unittest scripts/test_check_raw_system_images.py
 
-echo "OK: all 20 static guardrails passed."
+run_guardrail "Enforce SF Symbol ad-hoc literal baseline ratchet" \
+  python3 scripts/check-sf-symbol-ratchet.py
+
+run_guardrail "Run SF Symbol ratchet unit tests" \
+  python3 -m unittest scripts/test_sf_symbol_ratchet.py
+
+echo "OK: all 22 static guardrails passed."

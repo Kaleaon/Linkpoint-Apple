@@ -33,6 +33,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     public var returnParcelObjectsByOwner: Bool
     public var fetchEstateCovenant: Bool
     public var buyParcel: Bool
+    public var buyParcelPass: Bool
     public var deedParcel: Bool
     public var abandonParcel: Bool
     public var sellParcel: Bool
@@ -116,6 +117,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         returnParcelObjectsByOwner: Bool = false,
         fetchEstateCovenant: Bool = false,
         buyParcel: Bool = false,
+        buyParcelPass: Bool = false,
         deedParcel: Bool = false,
         abandonParcel: Bool = false,
         sellParcel: Bool = false,
@@ -185,6 +187,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         self.returnParcelObjectsByOwner = returnParcelObjectsByOwner
         self.fetchEstateCovenant = fetchEstateCovenant
         self.buyParcel = buyParcel
+        self.buyParcelPass = buyParcelPass
         self.deedParcel = deedParcel
         self.abandonParcel = abandonParcel
         self.sellParcel = sellParcel
@@ -255,6 +258,7 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
         returnParcelObjectsByOwner: true,
         fetchEstateCovenant: true,
         buyParcel: true,
+        buyParcelPass: true,
         deedParcel: true,
         abandonParcel: true,
         sellParcel: true,
@@ -361,13 +365,13 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
     }
 
     public var supportsAnyLandTransfer: Bool {
-        buyParcel || deedParcel || abandonParcel || sellParcel || divideParcel || joinParcel
+        buyParcel || buyParcelPass || deedParcel || abandonParcel || sellParcel || divideParcel || joinParcel
     }
 
     public var supportsSlice2AnyParcelMutation: Bool {
         updateParcelProperties || updateParcelAccessList || returnParcelObjects
             || returnParcelObjectsByOwner
-            || buyParcel || deedParcel || abandonParcel || sellParcel
+            || buyParcel || buyParcelPass || deedParcel || abandonParcel || sellParcel
             || divideParcel || joinParcel
     }
 
@@ -535,6 +539,9 @@ public struct LinkpointBaseCapabilities: Equatable, Sendable {
                 "buyParcelLocalId:forGroup:groupId:removeContribution:parcelArea:parcelPrice:",
                 "buyParcelLocalId:groupId:forGroup:parcelArea:parcelPrice:",
                 "buyParcelLocalId:forGroup:groupId:parcelArea:parcelPrice:completionHandler:",
+            ]),
+            buyParcelPass: hasAny([
+                "buyParcelPassLocalId:",
             ]),
             deedParcel: hasAny([
                 "deedParcelToGroupLocalId:groupId:contributeWithDeed:",

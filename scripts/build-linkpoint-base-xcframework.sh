@@ -360,14 +360,14 @@ if [ -f "$CREATOR_WRITE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Apply staged conference IM and active gesture trigger metadata patch
-# (startConferenceIm, activeGestureIds, activeGestureTriggers,
-# refreshActiveGestureTriggers) if upstream linkpoint-base has not landed
-# them yet (idempotent).
+# Apply staged conference IM patch (startConferenceIm) if upstream
+# linkpoint-base has not landed it yet (idempotent). Gesture activation,
+# activeGestureIds, activeGestureTriggers, and refreshActiveGestureTriggers
+# now live upstream in linkpoint-base.
 CONFERENCE_GESTURE_PATCH="$REPO_ROOT/docs/linkpoint-base-conference-and-gesture-triggers.patch"
 if [ -f "$CONFERENCE_GESTURE_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   if ! grep -q "fun startConferenceIm(" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged conference IM and gesture triggers patch to $BASE"
+    echo "Applying staged conference IM patch to $BASE"
     git -C "$BASE" apply --check "$CONFERENCE_GESTURE_PATCH"
     git -C "$BASE" apply "$CONFERENCE_GESTURE_PATCH"
   fi
@@ -443,19 +443,6 @@ if [ -f "$USER_REPORT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
     echo "Applying staged UserReport patch to $BASE"
     git -C "$BASE" apply --check "$USER_REPORT_PATCH"
     git -C "$BASE" apply "$USER_REPORT_PATCH"
-  fi
-fi
-
-# Apply staged parcel land-transactions patch (buyParcel, deedParcelToGroup,
-# abandonParcel, requestEstateCovenant, EstateCovenantInfo, plus ParcelBuy /
-# ParcelDeedToGroup / ParcelRelease / EstateCovenantRequest / EstateCovenantReply
-# wire codecs) if upstream linkpoint-base has not landed them yet (idempotent).
-PARCEL_LAND_TRANSACTIONS_PATCH="$REPO_ROOT/docs/linkpoint-base-parcel-land-transactions.patch"
-if [ -f "$PARCEL_LAND_TRANSACTIONS_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
-  if ! grep -q "fun buyParcel(" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged parcel land-transactions patch to $BASE"
-    git -C "$BASE" apply --check "$PARCEL_LAND_TRANSACTIONS_PATCH"
-    git -C "$BASE" apply "$PARCEL_LAND_TRANSACTIONS_PATCH"
   fi
 fi
 
