@@ -50,6 +50,41 @@
 
 import SwiftUI
 
+// MARK: - Workflow categories
+
+/// Canonical 4 workflow categories mirroring `linkpoint-design/docs/react/src/components/WorldToolsMenu.jsx`
+/// and `Linkpoint-Android`'s `WorldToolsMenuSheet.kt`.
+enum WorldToolsCategory: String, CaseIterable, Hashable, Identifiable {
+    case cameraPhoto = "camera_photo"
+    case avatarAppearance = "avatar_appearance"
+    case navigationWorld = "navigation_world"
+    case diagnostics = "diagnostics"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .cameraPhoto: return "Camera & Photo"
+        case .avatarAppearance: return "Avatar & Appearance"
+        case .navigationWorld: return "Navigation & World"
+        case .diagnostics: return "Diagnostics"
+        }
+    }
+
+    var icon: LinkpointIcon {
+        switch self {
+        case .cameraPhoto: return LinkpointIcons.Media.cameraSnapshot
+        case .avatarAppearance: return LinkpointIcons.Avatar.profile
+        case .navigationWorld: return LinkpointIcons.World.compass
+        case .diagnostics: return LinkpointIcons.System.activity
+        }
+    }
+
+    var accessibilityIdentifier: String {
+        "world_tools_category_\(rawValue)"
+    }
+}
+
 // MARK: - Menu items
 
 /// One TOOLS_MENU chip. The `testTag` is the Android
@@ -77,6 +112,30 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
     case soundExplorer
     case mcpAgent
     case mcpKillSwitch
+
+    /// Canonical workflow category for progressive disclosure accordions.
+    var category: WorldToolsCategory {
+        switch self {
+        case .photo, .camera, .visualLens, .eepEditor, .pictureInPicture:
+            return .cameraPhoto
+        case .gestures, .poser, .poseStand, .outfits, .avatarHealth, .animationExplorer:
+            return .avatarAppearance
+        case .search, .quickTouch, .buildStudio, .beacons, .soundExplorer:
+            return .navigationWorld
+        case .highlightTransparent, .inspect3D, .scriptDebug, .mcpAgent, .rlva, .mcpKillSwitch:
+            return .diagnostics
+        }
+    }
+
+    /// Active safety/integration controls surfaced in the compact top safety strip.
+    var isSafetyControl: Bool {
+        switch self {
+        case .rlva, .mcpKillSwitch:
+            return true
+        default:
+            return false
+        }
+    }
 
     var moreDestination: MoreDestination? {
         switch self {
@@ -152,43 +211,72 @@ enum WorldToolsMenuItem: Hashable, CaseIterable {
         }
     }
 
-    var systemImage: String {
+    /// Canonical icon from the unified `LinkpointIcons` registry.
+    var icon: LinkpointIcon {
         switch self {
-        case .photo: return "camera.fill"
-        case .visualLens: return "viewfinder"
-        case .eepEditor: return "sun.max.fill"
-        case .gestures: return "hand.wave.fill"
-        case .search: return WorldHudSymbols.search
-        case .camera: return WorldHudSymbols.camera
-        case .quickTouch: return "bolt.fill"
-        case .pictureInPicture: return "pip.fill"
-        case .highlightTransparent: return "eye.trianglebadge.exclamationmark"
-        case .beacons: return "antenna.radiowaves.left.and.right"
-        case .rlva: return "shield.fill"
-        case .inspect3D: return "ant.fill"
-        case .buildStudio: return "hammer.fill"
-        case .poser: return "figure.stand"
-        case .poseStand: return "figure.arms.open"
-        case .outfits: return "tshirt.fill"
-        case .avatarHealth: return "heart.text.square.fill"
-        case .animationExplorer: return "figure.walk.motion"
-        case .scriptDebug: return "terminal.fill"
-        case .soundExplorer: return "speaker.wave.3.fill"
-        case .mcpAgent: return "cpu"
-        case .mcpKillSwitch: return "hand.raised.fill"
+        case .photo: return LinkpointIcons.Media.cameraSnapshot
+        case .visualLens: return LinkpointIcons.World.focusCamera
+        case .eepEditor: return LinkpointIcons.World.environmentSun
+        case .gestures: return LinkpointIcons.Avatar.gestureHand
+        case .search: return LinkpointIcons.Action.search
+        case .camera: return LinkpointIcons.Media.video
+        case .quickTouch: return LinkpointIcons.World.teleportZap
+        case .pictureInPicture: return LinkpointIcons.Layout.workspace
+        case .highlightTransparent: return LinkpointIcons.World.focusCameraSoft
+        case .beacons: return LinkpointIcons.Nav.radar
+        case .rlva: return LinkpointIcons.System.permissionsShield
+        case .inspect3D: return LinkpointIcons.System.bugReport
+        case .buildStudio: return LinkpointIcons.World.buildTools
+        case .poser: return LinkpointIcons.Avatar.stand
+        case .poseStand: return LinkpointIcons.System.accessibility
+        case .outfits: return LinkpointIcons.Avatar.outfit
+        case .avatarHealth: return LinkpointIcons.Status.healthSafety
+        case .animationExplorer: return LinkpointIcons.Avatar.animation
+        case .scriptDebug: return LinkpointIcons.System.debugConsole
+        case .soundExplorer: return LinkpointIcons.Media.volumeOn
+        case .mcpAgent: return LinkpointIcons.System.automationBot
+        case .mcpKillSwitch: return LinkpointIcons.Status.doNotDisturb
         }
+    }
+
+    var systemImage: String {
+        icon.systemName
     }
 }
 
 // MARK: - The menu
 
-/// The "World Tools" drawer (W5): the panel the Tools chip
-/// opens. Title + subtitle verbatim from Android, FlowRow of
-/// chips, close button. Geometry lives in
-/// `WorldDrawerGeometry` (top 112, max width 380); the host
-/// (the W8 mount) positions the panel TopStart.
+/// The "World Tools" drawer (W5): progressive disclosure layout matching
+/// Android `WorldToolsMenuSheet.kt` and Design `WorldToolsMenu.jsx`.
+/// Renders a compact top safety strip (when `rlva` or `mcpKillSwitch` are active),
+/// at most 6 pinned Quick Tools chips, and 4 collapsed-by-default workflow
+/// `DisclosureGroup` accordions.
 struct WorldToolsMenu: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+
+    /// Maximum number of primary Quick Tools rendered before expanding accordions
+    /// (matches `MAX_PRIMARY_ACTIONS = 6` in Design and Android).
+    static let maxQuickTools: Int = 6
+
+    /// Minimum touch target height (48 pt) matching `defaults.minTouchTargetDp`.
+    static let minTouchTargetPt: CGFloat = 48
+
+    /// Default accordion expansion state: all 4 workflow accordions collapsed.
+    static let defaultExpandedCategories: Set<WorldToolsCategory> = []
+
+    /// Ordered primary Quick Tools candidates (capped at `maxQuickTools`).
+    static let quickToolCandidates: [WorldToolsMenuItem] = [
+        .photo,
+        .camera,
+        .search,
+        .quickTouch,
+        .gestures,
+        .pictureInPicture,
+    ]
+
+    private static let safetyStripTitle = "Safety & Controls"
+    private static let quickToolsTitle = "Quick Tools"
 
     /// Items backed by live native iOS actions/sheets in `WorldViewportHostView`.
     static let hostSupportedItems: Set<WorldToolsMenuItem> = [
@@ -252,6 +340,8 @@ struct WorldToolsMenu: View {
     /// Close the menu (Android: `activeTool = NONE`).
     var onClose: () -> Void = {}
 
+    @State private var expandedCategories: Set<WorldToolsCategory> = WorldToolsMenu.defaultExpandedCategories
+
     /// The visible chips, in Android's order, with the
     /// conditional ones gated exactly as on Android: RLVa only
     /// when `rlvaEnabled`; Inspect 3D only when
@@ -279,16 +369,45 @@ struct WorldToolsMenu: View {
         return items.filter { supportedItems.contains($0) }
     }
 
+    /// Active safety controls (`rlva`, `mcpKillSwitch`) displayed in the top safety strip.
+    var safetyItems: [WorldToolsMenuItem] {
+        visibleItems.filter(\.isSafetyControl)
+    }
+
+    /// Pinned primary Quick Tools shown at the top before expanding accordions (capped at 6).
+    var quickTools: [WorldToolsMenuItem] {
+        let visibleSet = Set(visibleItems.filter { !$0.isSafetyControl })
+        var primary = Self.quickToolCandidates.filter { visibleSet.contains($0) }
+        if primary.count < Self.maxQuickTools {
+            for item in visibleItems where !item.isSafetyControl && !primary.contains(item) {
+                primary.append(item)
+                if primary.count >= Self.maxQuickTools {
+                    break
+                }
+            }
+        }
+        return Array(primary.prefix(Self.maxQuickTools))
+    }
+
+    /// Non-safety tools belonging to the given workflow accordion category.
+    func categoryItems(for category: WorldToolsCategory) -> [WorldToolsMenuItem] {
+        visibleItems.filter { !$0.isSafetyControl && $0.category == category }
+    }
+
+    /// Total tool count displayed in an accordion header badge (includes conditional Render Stats under Diagnostics).
+    func categoryToolCount(for category: WorldToolsCategory) -> Int {
+        let base = categoryItems(for: category).count
+        if category == .diagnostics, onToggleRenderStats != nil {
+            return base + 1
+        }
+        return base
+    }
+
+    private var gridColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 120), spacing: 8)]
+    }
+
     var body: some View {
-        // The menu IS a ThemedToolPanel on Android ("World
-        // Tools", subtitle verbatim, TopStart top 112 pt max
-        // 380 pt per WorldDrawerMounts). The local header
-        // (title + subtitle + "Done") is replaced by the
-        // panel's own per-pack header; the close button keeps
-        // the `tool_panel_close` identifier (the panel sets
-        // it). The panel supplies the content padding
-        // (14/14/10 per branch), so the old uniform
-        // `.padding()` goes with the old header.
         ThemedToolPanel(
             title: "World Tools",
             subtitle: onToggleRenderStats != nil
@@ -296,35 +415,121 @@ struct WorldToolsMenu: View {
                 : "Photo, Gestures, Search, Camera & Tap Mode",
             onClose: onClose
         ) {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
-                alignment: .leading,
-                spacing: 8
-            ) {
-                ForEach(visibleItems, id: \.self) { item in
-                    menuChip(for: item)
-                    if item == .photo, let onToggleRenderStats {
-                        ThemedHudChip(
-                            label: RenderStatsHudPolicy.chipLabel(
-                                statsVisible: renderStatsVisible
-                            ),
-                            systemImage: "gauge.with.dots.needle.33percent",
-                            active: renderStatsVisible,
-                            accessibilityId: RenderStatsHudPolicy.toggleChipIdentifier,
-                            onTap: onToggleRenderStats
-                        )
-                        .frame(minHeight: max(48, RenderStatsHudPolicy.chipMinTouchHeightPt))
-                        .accessibilityLabel(
-                            RenderStatsHudPolicy.chipAccessibilityLabel(
-                                statsVisible: renderStatsVisible
-                            )
-                        )
+            VStack(alignment: .leading, spacing: 12) {
+                if !safetyItems.isEmpty {
+                    safetyStripSection
+                }
+                if !quickTools.isEmpty {
+                    quickToolsSection
+                }
+                ForEach(WorldToolsCategory.allCases) { category in
+                    if categoryToolCount(for: category) > 0 {
+                        categoryAccordion(for: category)
                     }
                 }
             }
         }
         .linkpointFont(.body)
         .accessibilityIdentifier("world_tools_drawer")
+    }
+
+    private var safetyStripSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                LinkpointIconImage(LinkpointIcons.System.permissionsShield)
+                    .foregroundStyle(theme.scheme.error.color)
+                Text(Self.safetyStripTitle)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+            }
+            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
+                ForEach(safetyItems, id: \.self) { item in
+                    menuChip(for: item)
+                }
+            }
+        }
+        .accessibilityIdentifier("world_tools_safety_strip")
+    }
+
+    private var quickToolsSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                LinkpointIconImage(LinkpointIcons.World.teleportZap)
+                    .foregroundStyle(theme.scheme.primary.color)
+                Text(Self.quickToolsTitle)
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+            }
+            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
+                ForEach(quickTools, id: \.self) { item in
+                    menuChip(for: item)
+                }
+            }
+        }
+        .accessibilityIdentifier("world_tools_quick_tools")
+    }
+
+    private func binding(for category: WorldToolsCategory) -> Binding<Bool> {
+        Binding(
+            get: { expandedCategories.contains(category) },
+            set: { isExpanded in
+                if isExpanded {
+                    expandedCategories.insert(category)
+                } else {
+                    expandedCategories.remove(category)
+                }
+            }
+        )
+    }
+
+    private func categoryAccordion(for category: WorldToolsCategory) -> some View {
+        let items = categoryItems(for: category)
+        let count = categoryToolCount(for: category)
+        return DisclosureGroup(isExpanded: binding(for: category)) {
+            LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 8) {
+                ForEach(items, id: \.self) { item in
+                    menuChip(for: item)
+                }
+                if category == .diagnostics, let onToggleRenderStats {
+                    renderStatsChip(onToggleRenderStats: onToggleRenderStats)
+                }
+            }
+            .padding(.top, 6)
+        } label: {
+            HStack(spacing: 8) {
+                LinkpointIconImage(category.icon)
+                    .foregroundStyle(theme.scheme.primary.color)
+                Text(category.title)
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(theme.scheme.onSurface.color)
+                Spacer()
+                Text("\(count)")
+                    .linkpointFont(.caption)
+                    .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+            }
+            .frame(minHeight: Self.minTouchTargetPt)
+            .contentShape(Rectangle())
+        }
+        .tint(theme.scheme.primary.color)
+        .accessibilityIdentifier(category.accessibilityIdentifier)
+    }
+
+    private func renderStatsChip(onToggleRenderStats: @escaping () -> Void) -> some View {
+        ThemedHudChip(
+            label: RenderStatsHudPolicy.chipLabel(
+                statsVisible: renderStatsVisible
+            ),
+            systemImage: LinkpointIcons.System.performanceFps.systemName,
+            active: renderStatsVisible,
+            accessibilityId: RenderStatsHudPolicy.toggleChipIdentifier,
+            onTap: onToggleRenderStats
+        )
+        .frame(minHeight: max(Self.minTouchTargetPt, RenderStatsHudPolicy.chipMinTouchHeightPt))
+        .accessibilityLabel(
+            RenderStatsHudPolicy.chipAccessibilityLabel(
+                statsVisible: renderStatsVisible
+            )
+        )
     }
 
     @ViewBuilder
@@ -338,7 +543,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.camera) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         case .quickTouch:
             ThemedHudChip(
                 label: cockpit.quickTouchEnabled ? "Quick-Touch" : "Sheet Tap",
@@ -347,7 +552,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: onToggleQuickTouch
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         case .pictureInPicture:
             ThemedHudChip(
                 label: AppLocalization.string(
@@ -361,7 +566,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: onTogglePictureInPicture
             )
-            .frame(minHeight: max(48, PictureInPictureWorldToolsPolicy.minTouchTargetPt))
+            .frame(minHeight: max(Self.minTouchTargetPt, PictureInPictureWorldToolsPolicy.minTouchTargetPt))
         case .highlightTransparent:
             ThemedHudChip(
                 label: L10n.Shell.Beacons.highlightTransparent.localized(in: locale),
@@ -370,7 +575,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.highlightTransparent) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         case .beacons:
             ThemedHudChip(
                 label: L10n.Shell.Beacons.title.localized(in: locale),
@@ -379,7 +584,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.beacons) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         case .rlva:
             ThemedHudChip(
                 label: cockpit.rlvaRestrictionCount > 0
@@ -390,7 +595,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.rlva) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         case .poseStand:
             ThemedHudChip(
                 label: item.label,
@@ -400,16 +605,18 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.poseStand) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         case .mcpKillSwitch:
             ThemedHudChip(
                 label: cockpit.mcpKillSwitchEngaged ? "MCP Halted" : item.label,
-                systemImage: cockpit.mcpKillSwitchEngaged ? "hand.raised.slash.fill" : item.systemImage,
+                systemImage: cockpit.mcpKillSwitchEngaged
+                    ? LinkpointIcons.Status.dangerous.systemName
+                    : item.systemImage,
                 active: cockpit.mcpKillSwitchEngaged,
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(.mcpKillSwitch) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         default:
             ThemedHudChip(
                 label: item.label,
@@ -418,7 +625,7 @@ struct WorldToolsMenu: View {
                 accessibilityId: item.testTag,
                 onTap: { onSelectItem(item) }
             )
-            .frame(minHeight: 48)
+            .frame(minHeight: Self.minTouchTargetPt)
         }
     }
 }

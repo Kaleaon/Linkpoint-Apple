@@ -1979,3 +1979,88 @@ final class Mirror1012LightImageSentinelTests: XCTestCase {
         XCTAssertTrue(kept.isSpotlight)
     }
 }
+
+#if !canImport(LinkpointCore) && (canImport(UIKit) || canImport(AppKit)) && canImport(MetalKit)
+    final class MetalWorldViewportHostTests: XCTestCase {
+        @MainActor
+        func testMetalWorldViewportRepresentableWiresAndClearsAllCallbacksOnDismantle() {
+            let engine = BaseWorldRenderEngine()
+            let focusController = WorldInputFocusController(input: WorldInputController())
+            let representable = MetalWorldViewportRepresentable(
+                engine: engine,
+                focusController: focusController,
+                onPickResult: { _ in },
+                onActivateHudPrim: { _ in },
+                onGizmoTransformChanged: { _, _, _ in },
+                onGizmoAlignHandleTapped: { _ in },
+                onTerrainTap: { _ in false },
+                onSurfaceDoubleTap: { _, _ in false }
+            )
+
+            let container = representable.makeContainerView()
+            let surface = container.surfaceView
+
+            XCTAssertTrue(container.mtkView.superview === container)
+            XCTAssertTrue(container.hudOverlayView.superview === container)
+            XCTAssertTrue(surface.superview === container)
+            #if canImport(UIKit)
+                XCTAssertFalse(container.mtkView.isUserInteractionEnabled)
+                XCTAssertFalse(container.hudOverlayView.isUserInteractionEnabled)
+                #if os(iOS)
+                    XCTAssertTrue(container.filamentLayerView.superview === container)
+                    XCTAssertFalse(container.filamentLayerView.isUserInteractionEnabled)
+                #endif
+            #elseif canImport(AppKit)
+                XCTAssertTrue(container.wantsLayer)
+                XCTAssertTrue(container.hudOverlayView.wantsLayer)
+                #if os(macOS)
+                    XCTAssertTrue(container.filamentLayerView.superview === container)
+                #endif
+            #endif
+
+            XCTAssertNotNil(engine.onVirtualNodesInvalidatedWithReason)
+            XCTAssertNotNil(surface.onViewportTouchDown)
+            XCTAssertNotNil(surface.onViewportFocusChanged)
+            XCTAssertNotNil(surface.onWindowFocusStateChanged)
+            XCTAssertNotNil(surface.onWorldDragBegan)
+            XCTAssertNotNil(surface.onWorldDragMoved)
+            XCTAssertNotNil(surface.onWorldDragEnded)
+            XCTAssertNotNil(surface.onWorldDragDelta)
+            XCTAssertNotNil(surface.onPinchScale)
+            XCTAssertNotNil(surface.onSurfaceTap)
+            XCTAssertNotNil(surface.onSurfaceDoubleTap)
+            XCTAssertNotNil(surface.virtualNodesProvider)
+            XCTAssertNotNil(surface.virtualNodeClickHandler)
+            #if canImport(AppKit)
+                XCTAssertNotNil(surface.onCameraOrbitDelta)
+                XCTAssertNotNil(surface.onCameraPanDelta)
+                XCTAssertNotNil(surface.onSecondaryClick)
+            #endif
+
+            #if canImport(UIKit)
+                MetalWorldViewportRepresentable.dismantleUIView(container, coordinator: ())
+            #elseif canImport(AppKit)
+                MetalWorldViewportRepresentable.dismantleNSView(container, coordinator: ())
+            #endif
+
+            XCTAssertNil(container.hudOverlayRenderer)
+            XCTAssertNil(surface.onViewportTouchDown)
+            XCTAssertNil(surface.onViewportFocusChanged)
+            XCTAssertNil(surface.onWindowFocusStateChanged)
+            XCTAssertNil(surface.onWorldDragBegan)
+            XCTAssertNil(surface.onWorldDragMoved)
+            XCTAssertNil(surface.onWorldDragEnded)
+            XCTAssertNil(surface.onWorldDragDelta)
+            XCTAssertNil(surface.onPinchScale)
+            XCTAssertNil(surface.onSurfaceTap)
+            XCTAssertNil(surface.onSurfaceDoubleTap)
+            XCTAssertNil(surface.virtualNodesProvider)
+            XCTAssertNil(surface.virtualNodeClickHandler)
+            #if canImport(AppKit)
+                XCTAssertNil(surface.onCameraOrbitDelta)
+                XCTAssertNil(surface.onCameraPanDelta)
+                XCTAssertNil(surface.onSecondaryClick)
+            #endif
+        }
+    }
+#endif
