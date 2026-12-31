@@ -33,6 +33,31 @@ struct MinimapNearbyAvatarInput: Equatable, Sendable {
     let y: Double
     let z: Double
     let distanceMetres: Double?
+    let firstSeenAt: Date?
+    let isTyping: Bool
+    let isSitting: Bool
+
+    init(
+        id: String,
+        name: String?,
+        x: Double,
+        y: Double,
+        z: Double,
+        distanceMetres: Double?,
+        firstSeenAt: Date? = nil,
+        isTyping: Bool = false,
+        isSitting: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.x = x
+        self.y = y
+        self.z = z
+        self.distanceMetres = distanceMetres
+        self.firstSeenAt = firstSeenAt
+        self.isTyping = isTyping
+        self.isSitting = isSitting
+    }
 }
 
 @MainActor
@@ -352,6 +377,8 @@ final class TeleportStore {
     @ObservationIgnored private var latestRegion: MinimapRegionInput?
     @ObservationIgnored private var latestParcelOverlay: MinimapParcelOverlay?
     @ObservationIgnored private var latestNearby: [MinimapNearbyAvatarInput] = []
+    @ObservationIgnored private var firstSeenByResidentId: [String: Date] = [:]
+    @ObservationIgnored private var firstSeenRegionHandle: UInt64 = 0
     @ObservationIgnored private var latestFriendIds: Set<String> = []
     @ObservationIgnored private var latestCameraYawRadians: Float?
     @ObservationIgnored private var latestCameraFocusYawRadians: Float?
@@ -2638,6 +2665,10 @@ final class TeleportStore {
         let regionHandle = latestRegion?.regionHandle ?? 0
         let regionName = latestRegion?.regionName
         let selfPosition = latestRegion?.selfPosition
+        if regionHandle != firstSeenRegionHandle {
+            firstSeenByResidentId.removeAll()
+            firstSeenRegionHandle = regionHandle
+        }
 
         if let currentWaypoint = waypoint, let selfPosition,
            MinimapGeometry.hasArrived(selfPosition: selfPosition, waypoint: currentWaypoint, currentHandle: regionHandle) {
@@ -2649,7 +2680,20 @@ final class TeleportStore {
 
         var markers: [MinimapMarker] = []
         if let selfPosition {
+            let now = Date()
+            var activeIds: Set<String> = []
             for avatar in latestNearby {
+                activeIds.insert(avatar.id)
+                let seenAt: Date
+                if let provided = avatar.firstSeenAt {
+                    firstSeenByResidentId[avatar.id] = provided
+                    seenAt = provided
+                } else if let existing = firstSeenByResidentId[avatar.id] {
+                    seenAt = existing
+                } else {
+                    firstSeenByResidentId[avatar.id] = now
+                    seenAt = now
+                }
                 let dx = avatar.x - selfPosition.x
                 let dy = avatar.y - selfPosition.y
                 let dz = avatar.z - selfPosition.z
@@ -2663,12 +2707,18 @@ final class TeleportStore {
                     bearingDegrees: MinimapGeometry.bearingDegrees(dx: dx, dy: dy),
                     altitudeMark: MinimapGeometry.altitudeMark(dz: dz),
                     isLeader: false,
-                    pingType: nil
+                    pingType: nil,
+                    firstSeenAt: seenAt,
+                    isTyping: avatar.isTyping,
+                    isSitting: avatar.isSitting
                 ))
             }
+            firstSeenByResidentId = firstSeenByResidentId.filter { activeIds.contains($0.key) }
             markers.sort {
                 ($0.distanceMetres ?? .greatestFiniteMagnitude) < ($1.distanceMetres ?? .greatestFiniteMagnitude)
             }
+        } else {
+            firstSeenByResidentId.removeAll()
         }
 
         let gridKey = minimapAccount?.gridKey ?? ""

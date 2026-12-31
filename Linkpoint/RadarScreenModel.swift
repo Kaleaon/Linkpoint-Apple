@@ -29,8 +29,28 @@ enum RadarScreenIntPolicy {
 
 // MARK: - Resident row & canvas dot models
 
+/// Filter modes for the nearby residents list on Radar, matching Android's `RadarAvatarFilter`.
+enum RadarAvatarFilter: String, CaseIterable, Identifiable, Equatable, Hashable {
+    case all
+    case chatRange
+    case friends
+    case sameAltitude
+
+    var id: String { rawValue }
+}
+
+/// Sort modes for the nearby residents list on Radar, matching Android's `RadarAvatarSort`.
+enum RadarAvatarSort: String, CaseIterable, Identifiable, Equatable, Hashable {
+    case distance
+    case name
+    case altitude
+    case friendsFirst
+
+    var id: String { rawValue }
+}
+
 /// One nearby resident shown on the radar scope and in the
-/// distance-sorted resident list below it.
+/// resident list below it.
 struct RadarResident: Identifiable, Equatable {
     let id: String
     let uuid: UUID?
@@ -44,6 +64,9 @@ struct RadarResident: Identifiable, Equatable {
     let altitudeMark: MinimapAltitudeMark
     let ageDays: Int?
     let isYoungAvatarAlert: Bool
+    let firstSeenAt: Date?
+    let isTyping: Bool
+    let isSitting: Bool
 
     init(
         id: String,
@@ -56,7 +79,10 @@ struct RadarResident: Identifiable, Equatable {
         bearingDegrees: Double?,
         altitudeMark: MinimapAltitudeMark,
         ageDays: Int? = nil,
-        isYoungAvatarAlert: Bool = false
+        isYoungAvatarAlert: Bool = false,
+        firstSeenAt: Date? = nil,
+        isTyping: Bool = false,
+        isSitting: Bool = false
     ) {
         self.id = id
         // Session 1973 (iOS): the nil UUID parses
@@ -76,12 +102,18 @@ struct RadarResident: Identifiable, Equatable {
         self.altitudeMark = altitudeMark
         self.ageDays = ageDays
         self.isYoungAvatarAlert = isYoungAvatarAlert
+        self.firstSeenAt = firstSeenAt
+        self.isTyping = isTyping
+        self.isSitting = isSitting
     }
 
     init(
         marker: MinimapMarker,
         ageDays: Int? = nil,
-        isYoungAvatarAlert: Bool = false
+        isYoungAvatarAlert: Bool = false,
+        firstSeenAt: Date? = nil,
+        isTyping: Bool? = nil,
+        isSitting: Bool? = nil
     ) {
         self.init(
             id: marker.id,
@@ -94,7 +126,10 @@ struct RadarResident: Identifiable, Equatable {
             bearingDegrees: marker.bearingDegrees,
             altitudeMark: marker.altitudeMark,
             ageDays: ageDays,
-            isYoungAvatarAlert: isYoungAvatarAlert
+            isYoungAvatarAlert: isYoungAvatarAlert,
+            firstSeenAt: firstSeenAt ?? marker.firstSeenAt,
+            isTyping: isTyping ?? marker.isTyping,
+            isSitting: isSitting ?? marker.isSitting
         )
     }
 
@@ -123,6 +158,11 @@ struct RadarResident: Identifiable, Equatable {
     /// Compact avatar age badge text (e.g. `"12d"`), or `nil` when not loaded.
     var ageBadgeText: String? {
         RadarAvatarAgeParser.ageBadgeText(ageDays: ageDays)
+    }
+
+    /// Compact seen-duration text (e.g. `"45s"`, `"3m"`, `"1h 20m"`), or `nil` when unknown.
+    func seenDurationText(referenceDate: Date = Date()) -> String? {
+        RadarScreenModel.formatSeenDuration(since: firstSeenAt, referenceDate: referenceDate)
     }
 
     /// Display name with a safe fallback when the grid has not
@@ -187,6 +227,12 @@ struct RadarResident: Identifiable, Equatable {
         }
         if let altitudeSpoken {
             parts.append(altitudeSpoken)
+        }
+        if isTyping {
+            parts.append("typing")
+        }
+        if isSitting {
+            parts.append("sitting")
         }
         return parts.joined(separator: ", ")
     }
@@ -359,6 +405,12 @@ enum RadarScreenModel {
     /// 44 pt diameter, meeting iOS minimum touch target guidelines).
     static let defaultHitRadiusPx: Float = 22
 
+    /// Local Say chat range in metres (matches Android `RadarAccessibility.SAY_RANGE_METERS`).
+    static let chatRangeMetres: Double = 20.0
+
+    /// Same-altitude threshold in metres (matches the 4 m coarse-location z quantization step).
+    static let sameAltitudeThresholdMetres: Double = 4.0
+
     /// Avatar marker kinds shown on the radar (excludes self, ping
     /// pins, and waypoint flags).
     private static let residentKinds: Set<MinimapMarkerKind> = [.friend, .other, .party]
@@ -367,6 +419,153 @@ enum RadarScreenModel {
         "North", "North-East", "East", "South-East",
         "South", "South-West", "West", "North-West",
     ]
+
+    static func effectiveAvatarSearchQuery(_ query: String, hideNames: Bool) -> String {
+        hideNames ? "" : query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func effectiveAvatarFilter(
+        _ filter: RadarAvatarFilter,
+        hideLocation: Bool
+    ) -> RadarAvatarFilter {
+        if hideLocation && filter == .sameAltitude {
+            return .all
+        }
+        return filter
+    }
+
+    static func effectiveAvatarSort(
+        _ sort: RadarAvatarSort,
+        hideNames: Bool,
+        hideLocation: Bool
+    ) -> RadarAvatarSort {
+        if hideNames && sort == .name {
+            return .distance
+        }
+        if hideLocation && sort == .altitude {
+            return .distance
+        }
+        return sort
+    }
+
+    static func isSameAltitude(targetZ: Double, selfZ: Double) -> Bool {
+        guard targetZ.isFinite, selfZ.isFinite else { return false }
+        let delta = abs(targetZ - selfZ)
+        return delta.isFinite && delta <= sameAltitudeThresholdMetres
+    }
+
+    static func formatSeenDuration(since firstSeenAt: Date?, referenceDate: Date = Date()) -> String? {
+        guard let firstSeenAt else { return nil }
+        let elapsed = referenceDate.timeIntervalSince(firstSeenAt)
+        guard elapsed.isFinite else { return nil }
+        let totalSeconds = max(0, RadarScreenIntPolicy.rounded(elapsed))
+        if totalSeconds < 60 {
+            return "\(totalSeconds)s"
+        }
+        let totalMinutes = totalSeconds / 60
+        if totalMinutes < 60 {
+            return "\(totalMinutes)m"
+        }
+        let hours = totalMinutes / 60
+        let remainingMinutes = totalMinutes % 60
+        if remainingMinutes == 0 {
+            return "\(hours)h"
+        }
+        return "\(hours)h \(remainingMinutes)m"
+    }
+
+    /// Filter and sort nearby residents matching Android's `RadarFilterSortLogic.filterAndSortAvatars`,
+    /// enforcing RLVa `@shownames=n` (`hideNames`) and `@showloc=n` (`hideLocation`) gates so
+    /// restricted names or altitudes never leak via search, filter chips, or sort order.
+    static func filterAndSortResidents(
+        _ residents: [RadarResident],
+        query: String = "",
+        filter: RadarAvatarFilter = .all,
+        sort: RadarAvatarSort = .distance,
+        selfZ: Double? = nil,
+        hideNames: Bool = false,
+        hideLocation: Bool = false
+    ) -> [RadarResident] {
+        let needle = effectiveAvatarSearchQuery(query, hideNames: hideNames).lowercased()
+        let activeFilter = effectiveAvatarFilter(filter, hideLocation: hideLocation)
+        let activeSort = effectiveAvatarSort(sort, hideNames: hideNames, hideLocation: hideLocation)
+
+        let filtered = residents.filter { resident in
+            if !needle.isEmpty {
+                let candidate = (resident.name ?? "").lowercased()
+                if !candidate.contains(needle) {
+                    return false
+                }
+            }
+            switch activeFilter {
+            case .all:
+                return true
+            case .chatRange:
+                guard let dist = resident.distanceMetres, dist.isFinite, dist >= 0 else {
+                    return false
+                }
+                return dist <= chatRangeMetres
+            case .friends:
+                return resident.isFriend
+            case .sameAltitude:
+                guard let selfZ else { return false }
+                return isSameAltitude(targetZ: resident.z, selfZ: selfZ)
+            }
+        }
+
+        return filtered.sorted { lhs, rhs in
+            let ld = lhs.distanceMetres?.isFinite == true ? (lhs.distanceMetres ?? .greatestFiniteMagnitude) : .greatestFiniteMagnitude
+            let rd = rhs.distanceMetres?.isFinite == true ? (rhs.distanceMetres ?? .greatestFiniteMagnitude) : .greatestFiniteMagnitude
+
+            func compareNames(_ a: RadarResident, _ b: RadarResident) -> ComparisonResult {
+                let an = a.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let bn = b.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if an.isEmpty && bn.isEmpty { return .orderedSame }
+                if an.isEmpty { return .orderedDescending }
+                if bn.isEmpty { return .orderedAscending }
+                return an.localizedCaseInsensitiveCompare(bn)
+            }
+
+            func tieBreak(_ a: RadarResident, _ b: RadarResident) -> Bool {
+                if !hideNames {
+                    let cmp = compareNames(a, b)
+                    if cmp != .orderedSame { return cmp == .orderedAscending }
+                }
+                return a.id < b.id
+            }
+
+            switch activeSort {
+            case .distance:
+                if ld != rd { return ld < rd }
+                return tieBreak(lhs, rhs)
+            case .name:
+                let cmp = compareNames(lhs, rhs)
+                if cmp != .orderedSame { return cmp == .orderedAscending }
+                if ld != rd { return ld < rd }
+                return lhs.id < rhs.id
+            case .altitude:
+                let lDelta: Double
+                let rDelta: Double
+                if let selfZ, selfZ.isFinite {
+                    lDelta = lhs.z.isFinite ? (lhs.z - selfZ) : .greatestFiniteMagnitude
+                    rDelta = rhs.z.isFinite ? (rhs.z - selfZ) : .greatestFiniteMagnitude
+                } else {
+                    lDelta = lhs.z.isFinite ? lhs.z : .greatestFiniteMagnitude
+                    rDelta = rhs.z.isFinite ? rhs.z : .greatestFiniteMagnitude
+                }
+                let lAbs = lDelta.isFinite ? abs(lDelta) : .greatestFiniteMagnitude
+                let rAbs = rDelta.isFinite ? abs(rDelta) : .greatestFiniteMagnitude
+                if lAbs != rAbs { return lAbs < rAbs }
+                if lDelta != rDelta { return lDelta < rDelta }
+                if ld != rd { return ld < rd }
+                return tieBreak(lhs, rhs)
+            case .friendsFirst:
+                if lhs.isFriend != rhs.isFriend { return lhs.isFriend }
+                if ld != rd { return ld < rd }
+                return tieBreak(lhs, rhs)
+            }
+        }
+    }
 
     /// Extract nearby residents from a `MinimapSnapshot`, sorted by
     /// distance ascending (nearest first; nil distance last; name/id
