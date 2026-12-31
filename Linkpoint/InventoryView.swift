@@ -1717,7 +1717,7 @@ private struct InventoryPaneView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 // Bevel per-field adoption
                 // (s2147): the inventory
                 // search well takes the
@@ -1773,7 +1773,7 @@ private struct InventoryPaneView: View {
                     }
                     .padding(.horizontal, 10)
                     .frame(minWidth: minTouch, minHeight: minTouch)
-                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 }
                 .accessibilityLabel(L10n.Shell.InventoryExt.filterSearchBySection.key)
                 .accessibilityIdentifier("inventory_search_scope_menu")
@@ -4687,7 +4687,7 @@ private struct InventoryMovePickerView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             // Bevel per-field adoption
             // (c1203): the inventory
             // destination filter well
@@ -4789,6 +4789,7 @@ private struct InventoryMovePickerView: View {
 /// queueTeleportPrompt (the ConnectedView alert presents it).
 private struct InventoryNotecardReaderView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     let notecard: InventoryItemInfo
     let bodyText: String?
     let editContext: NotecardEmbeddedItemsPolicy.EditContext?
@@ -4993,7 +4994,7 @@ private struct InventoryNotecardReaderView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                 }
                 .accessibilityIdentifier("notecard_reader_embedded_items_list")

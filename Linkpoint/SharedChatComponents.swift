@@ -458,7 +458,7 @@ struct ChatTranscriptView<Entry: ChatTranscriptLine>: View {
                                     .opacity(0.12)
                                     : Color.clear
                             )
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             .environment(\.openURL, OpenURLAction { url in
                                 guard let index = InlineChatLinkParser.spanIndex(forInternalLinkURL: url),
                                       links.indices.contains(index),

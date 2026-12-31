@@ -103,7 +103,7 @@ struct LanguagePickerSheet: View {
         .frame(minHeight: 44)
         .background(
             theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
         )
         // Bevel per-field adoption (s2138): the search
         // field's well takes the s2066 text-field bevel

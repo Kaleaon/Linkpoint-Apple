@@ -142,8 +142,8 @@ struct InventoryTexturePreviewView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 260)
             .linkpointCardSurface(cornerRadius: 12)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .gesture(
                 MagnificationGesture()
                     .updating($magnify) { value, state, _ in state = value }
@@ -773,7 +773,7 @@ struct NotecardEditorView: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+                            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         }
                     }
                     .accessibilityIdentifier("notecard_editor_embedded_items_list")
@@ -781,7 +781,7 @@ struct NotecardEditorView: View {
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 10)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         }
     }
 
@@ -792,7 +792,7 @@ struct NotecardEditorView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .linkpointPoliteStatus(text)
     }
 
@@ -830,7 +830,7 @@ struct NotecardEditorView: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .linkpointPoliteStatus(restoredMessage)
                 .accessibilityIdentifier("notecard_editor_draft_restored_banner")
             }
@@ -875,7 +875,7 @@ struct NotecardEditorView: View {
                 .linkpointFont(.body)
                 .frame(minHeight: 180)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .stroke(.separator, lineWidth: 1)
                 }
                 .disabled(saving)
@@ -1210,9 +1210,9 @@ struct InventoryUnpackStatusBanner: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(bannerBackground, in: RoundedRectangle(cornerRadius: 12))
+            .background(bannerBackground, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(bannerBorder.opacity(0.65), lineWidth: 1)
             }
             .padding(.horizontal, 12)

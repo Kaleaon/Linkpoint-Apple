@@ -522,10 +522,10 @@ struct ContactSetEditorSheet: View {
                             .padding(4)
                             .background(
                                 isSelected ? resolved.opacity(0.18) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 10)
+                                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 10)
+                                RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                                     .strokeBorder(isSelected ? resolved : Color.clear, lineWidth: 2)
                             )
                         }

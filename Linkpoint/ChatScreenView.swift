@@ -1250,7 +1250,7 @@ private struct LocalChatRowView: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(objectBadgeColor.opacity(0.18))
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     }
                     if keywordMatched {
                         KeywordAlertBadgeView(
@@ -1306,7 +1306,7 @@ private struct LocalChatRowView: View {
                         .opacity(0.12)
                         : Color.clear
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .environment(\.openURL, OpenURLAction { url in
                     guard let index = InlineChatLinkParser.spanIndex(forInternalLinkURL: url),
                           links.indices.contains(index)

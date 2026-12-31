@@ -412,7 +412,7 @@ extension View {
     ) -> some View {
         linkpointFocusRing(
             isFocused: isFocused,
-            shape: RoundedRectangle(cornerRadius: 8),
+            shape: RoundedRectangle(cornerRadius: 8), // linkpoint-theme-opt-out: default focus ring shape
             ringWidth: ringWidth, haloWidth: haloWidth
         )
     }

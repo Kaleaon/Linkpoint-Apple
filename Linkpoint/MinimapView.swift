@@ -390,9 +390,9 @@ struct MinimapView: View {
             MapMiniReadoutPolicy.verticalPadding)
         .background(
             .thinMaterial,
-            in: RoundedRectangle(cornerRadius: 12))
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .stroke(
                     theme.scheme.outlineVariant.color,
                     lineWidth: 1))
@@ -482,7 +482,7 @@ struct MinimapView: View {
             ZStack {
                 // Grid-aware map tile backdrop with clean themed water fallback
                 // on OpenSim/local grids or while loading.
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     .fill(mapPalette.waterRGB.color)
                 if let tileImage {
                     let tileScale = 256.0 / zoom.spanMetres
@@ -500,7 +500,7 @@ struct MinimapView: View {
                                 : .zero
                         )
                         .frame(width: size, height: size)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .accessibilityHidden(true)
                 }
                 if showPropertyLines || showParcelsForSale,
@@ -513,7 +513,7 @@ struct MinimapView: View {
                         size: size
                     )
                 }
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
                 if !hideLocation, let region = snapshot.regionName {
                     // Mirror cycle 725: the region label rides the
@@ -580,7 +580,7 @@ struct MinimapView: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
-            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 8))
+            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .onTapGesture(count: 2) { point in
                 if let waypoint = tapToSetWaypoint(at: point, snapshot: snapshot, headingDegrees: heading, size: size) {
                     navigation.teleportToWaypoint(waypoint)
@@ -732,7 +732,7 @@ struct MinimapView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .accessibilityHidden(true)
     }
 
@@ -863,7 +863,7 @@ struct MinimapView: View {
                             .foregroundStyle(mapPalette.badgeForeground.color)
                             .padding(.horizontal, 4)
                             .background(mapPalette.badgeBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             .offset(y: -20)
                     }
                     if let distance = marker.distanceMetres,
@@ -960,7 +960,7 @@ struct MinimapView: View {
                         .foregroundStyle(mapPalette.badgeForeground.color)
                         .padding(.horizontal, 4)
                         .background(mapPalette.badgeBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .offset(y: -20)
                 } else if point.clamped, let distance = marker.distanceMetres,
                           RadarAccessibility.displayRoundedMeters(
@@ -1068,7 +1068,7 @@ struct MinimapView: View {
                 .foregroundStyle(mapPalette.badgeForeground.color)
                 .padding(.horizontal, 4)
                 .background(mapPalette.badgeBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         }
         .position(x: point.x, y: point.y)
         .accessibilityHidden(true)
@@ -1219,7 +1219,7 @@ struct MinimapView: View {
                         .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         // Bevel per-field adoption (s2140):
                         // the waypoint X well takes the
                         // s2066 text-field bevel host
@@ -1255,7 +1255,7 @@ struct MinimapView: View {
                         .autocorrectionDisabled()
                         .padding(.horizontal, 12)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         // Bevel per-field adoption (c1198):
                         // the waypoint Y well takes the
                         // s2066 text-field bevel host
@@ -1322,7 +1322,7 @@ struct MinimapView: View {
                     }
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     // Bevel per-field adoption (s2141):
                     // the SLurl destination well takes
                     // the s2066 text-field bevel host
@@ -1523,6 +1523,6 @@ private extension View {
                     reduceTransparency: reduceTransparency
                 )
             )
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
     }
 }

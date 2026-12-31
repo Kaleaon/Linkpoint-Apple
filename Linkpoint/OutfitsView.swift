@@ -1725,7 +1725,7 @@ private struct OutfitMiniThumbnailView: View {
                     .resizable()
                     .scaledToFill()
                     .frame(width: 36, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             } else {
                 placeholder
             }
@@ -1736,7 +1736,7 @@ private struct OutfitMiniThumbnailView: View {
 
     private var placeholder: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6)
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .fill(theme.scheme.surfaceContainerHigh.color)
             Image(systemName: "hanger")
                 .linkpointFont(.subheadline)
@@ -1785,14 +1785,14 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                     Button(action: onSelect) {
                         thumbnailSurface
                             .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.Outfits.openActionsA11y.formatted(in: locale, values: ["name": entry.folder.name]))
                 } else {
                     thumbnailSurface
                         .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 }
 
                 HStack(spacing: 4) {
@@ -1864,7 +1864,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
         .padding(8)
         .linkpointCardSurface(cornerRadius: 12)
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .strokeBorder(
                     entry.isActive
                         ? theme.scheme.primary.color

@@ -488,7 +488,7 @@ struct LayoutWireframePreview: View {
             switch chrome {
             case .bottomDock:
                 VStack(spacing: 2) {
-                    RoundedRectangle(cornerRadius: 4)
+                    RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: theme preview swatch
                         .fill(surface)
                         .frame(height: 17)
                     Capsule()
@@ -507,15 +507,15 @@ struct LayoutWireframePreview: View {
             case .lcarsSplitFrame:
                 HStack(spacing: 2) {
                     VStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(accent)
                             .frame(width: 11, height: 13)
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(theme.scheme.tertiary.color)
                             .frame(width: 11, height: 11)
                     }
                     VStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(accent)
                             .frame(height: 6)
                         Rectangle().fill(surface)
@@ -650,15 +650,15 @@ struct LayoutWireframePreview: View {
                     let w = geo.size.width
                     let h = geo.size.height
                     ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 6) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(accent.opacity(0.45))
                             .frame(width: w - 10, height: 5)
                             .offset(x: 5, y: 2)
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 6) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(surface)
                             .frame(width: w - 6, height: h - 17)
                             .offset(x: 3, y: 9)
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 8) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(accent)
                             .frame(width: w - 12, height: 5)
                             .offset(x: 6, y: h - 7)
@@ -673,7 +673,7 @@ struct LayoutWireframePreview: View {
                     let w = geo.size.width
                     let h = geo.size.height
                     ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 6) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(surface)
                             .frame(width: w - 4, height: h - 11)
                             .offset(x: 2, y: 3)
@@ -681,7 +681,7 @@ struct LayoutWireframePreview: View {
                             .fill(muted.opacity(0.5))
                             .frame(width: w - 4, height: 5)
                             .offset(x: 2, y: h - 7)
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(accent)
                             .frame(width: w * 0.28, height: 3.5)
                             .offset(x: w * 0.16, y: h - 6)
@@ -722,11 +722,11 @@ private struct ActivePresetSummaryCard: View {
         HStack(spacing: 8) {
             HStack(spacing: 3) {
                 ForEach(Self.summaryTokens, id: \.self) { token in
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: theme preview swatch
                         .fill(palette.color(token).color)
                         .frame(width: 14, height: 14)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: theme preview swatch
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
                         }
                 }
@@ -1018,11 +1018,11 @@ private struct PaletteRow: View {
                         .accessibilityHidden(true)
                     HStack(spacing: 3) {
                         ForEach(Self.swatchTokens, id: \.self) { token in
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: theme preview swatch
                                 .fill(palette.color(token).color)
                                 .frame(width: 18, height: 18)
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 3)
+                                    RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: theme preview swatch
                                         .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
                                 }
                         }

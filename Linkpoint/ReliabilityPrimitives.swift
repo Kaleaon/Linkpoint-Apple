@@ -283,10 +283,10 @@ struct ActionErrorBanner: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             theme.scheme.error.color.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 10)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .stroke(theme.scheme.error.color.opacity(0.35), lineWidth: 1)
         }
         .linkpointAssertiveAlert(message)

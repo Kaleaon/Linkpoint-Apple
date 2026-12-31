@@ -387,7 +387,7 @@ struct PlacesDrawerView: View {
                     .linkpointFont(.subheadline)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     // Bevel per-field adoption (s2142):
                     // the Places SLurl well takes the
                     // s2066 text-field bevel host
@@ -544,7 +544,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .padding(.horizontal, 10)
                             .frame(minHeight: 44)
-                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             // Bevel per-field adoption
                             // (c1201): the create-
                             // landmark name well takes
@@ -587,7 +587,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.subheadline)
                             .padding(.horizontal, 10)
                             .frame(minHeight: 44)
-                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             // Bevel per-field adoption
                             // (s2145): the create-
                             // landmark description
@@ -636,7 +636,7 @@ struct PlacesDrawerView: View {
                     .accessibilityIdentifier("places_create_landmark_submit")
                 }
                 .padding(10)
-                .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             }
 
             HStack(spacing: 6) {
@@ -650,7 +650,7 @@ struct PlacesDrawerView: View {
                         .linkpointFont(.subheadline)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 44)
-                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         // Bevel per-field adoption
                         // (c1200): the landmark
                         // search well takes the s2066
@@ -1060,7 +1060,7 @@ struct PlacesDrawerView: View {
             .accessibilityIdentifier("places_landmark_actions_\(landmark.id)")
         }
         .padding(.horizontal, 8)
-        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
     }
 
     private func moveLandmarkFolderSheet(for landmark: TextModeLandmark) -> some View {
@@ -1094,7 +1094,7 @@ struct PlacesDrawerView: View {
                             .frame(minHeight: 44)
                             .background(
                                 theme.scheme.surfaceVariant.color.opacity(0.45),
-                                in: RoundedRectangle(cornerRadius: 8)
+                                in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                             )
                         }
                         .buttonStyle(.linkpointFocusable)
@@ -1131,7 +1131,7 @@ struct PlacesDrawerView: View {
                             .frame(minHeight: 44)
                             .background(
                                 theme.scheme.surfaceVariant.color.opacity(0.45),
-                                in: RoundedRectangle(cornerRadius: 8)
+                                in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                             )
                         }
                         .buttonStyle(.linkpointFocusable)
@@ -1219,7 +1219,7 @@ struct PlacesDrawerView: View {
                     .linkpointFont(.subheadline)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     // Bevel per-field adoption
                     // (s2144): the Places history
                     // search well takes the s2066
@@ -1418,7 +1418,7 @@ struct PlacesDrawerView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
     }
 
     // MARK: - Segment 3: Grid-Aware Destinations
@@ -1519,7 +1519,7 @@ struct PlacesDrawerView: View {
                         }
                     }
                     .padding(10)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 }
             }
         }
@@ -1541,7 +1541,7 @@ struct PlacesDrawerView: View {
                     .linkpointFont(.subheadline)
                     .padding(.horizontal, 10)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     // Bevel per-field adoption
                     // (s2143): the Places directory
                     // search well takes the s2066
@@ -1747,7 +1747,7 @@ struct PlacesDrawerView: View {
             }
         }
         .padding(10)
-        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
     }
 
     // MARK: - Actions

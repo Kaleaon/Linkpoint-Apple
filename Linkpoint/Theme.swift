@@ -539,6 +539,35 @@ struct LayoutPack: Equatable {
             cornerSmall: Double(cornerSmall)
         )
     }
+
+    /// Resolves a semantic corner token to this layout pack's concrete radius in points.
+    func cornerRadius(_ token: LinkpointCornerRadiusToken) -> CGFloat {
+        token.radius(in: self)
+    }
+
+    /// Returns a `RoundedRectangle` using this layout pack's semantic corner token.
+    func roundedRectangle(_ token: LinkpointCornerRadiusToken) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: cornerRadius(token))
+    }
+}
+
+/// Semantic corner radius token mapped to the active `LayoutPack`'s geometry
+/// (`cornerSmall`, `cornerMedium`, or `cornerLarge`).
+enum LinkpointCornerRadiusToken: Equatable, Hashable, Sendable {
+    case small
+    case medium
+    case large
+
+    func radius(in layout: LayoutPack) -> CGFloat {
+        switch self {
+        case .small:
+            return layout.cornerSmall
+        case .medium:
+            return layout.cornerMedium
+        case .large:
+            return layout.cornerLarge
+        }
+    }
 }
 
 enum LayoutPacks {
@@ -1485,6 +1514,16 @@ struct LinkpointTheme: Equatable {
         return max(width, controlBorderWidth)
     }
 
+    /// Resolves a semantic corner token from the active layout pack.
+    func cornerRadius(_ token: LinkpointCornerRadiusToken) -> CGFloat {
+        layout.cornerRadius(token)
+    }
+
+    /// Returns a `RoundedRectangle` using the active layout pack's semantic corner token.
+    func roundedRectangle(_ token: LinkpointCornerRadiusToken) -> RoundedRectangle {
+        layout.roundedRectangle(token)
+    }
+
     /// Resolves a translucent SwiftUI material to an opaque themed surface
     /// whenever Apple Reduce Transparency or disabled glass effects are active.
     func translucentSurfaceStyle(
@@ -2050,6 +2089,12 @@ extension View {
     func linkpointCardSurface(cornerRadius: CGFloat? = nil) -> some View {
         modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius))
     }
+
+    /// Applies the active `LinkpointTheme` card container style using a
+    /// semantic layout-pack corner token (`.small`, `.medium`, or `.large`).
+    func linkpointCardSurface(_ corner: LinkpointCornerRadiusToken) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerToken: corner))
+    }
 }
 
 private struct LinkpointScreenSurfaceModifier: ViewModifier {
@@ -2081,9 +2126,18 @@ private struct LinkpointFormSurfaceModifier: ViewModifier {
 private struct LinkpointCardSurfaceModifier: ViewModifier {
     @Environment(\.linkpointTheme) private var theme
     let cornerRadius: CGFloat?
+    let cornerToken: LinkpointCornerRadiusToken
+
+    init(
+        cornerRadius: CGFloat? = nil,
+        cornerToken: LinkpointCornerRadiusToken = .medium
+    ) {
+        self.cornerRadius = cornerRadius
+        self.cornerToken = cornerToken
+    }
 
     func body(content: Content) -> some View {
-        let radius = cornerRadius ?? theme.layout.cornerMedium
+        let radius = cornerRadius ?? theme.cornerRadius(cornerToken)
         content
             .foregroundStyle(theme.scheme.onSurface.color)
             .background(theme.scheme.surface.color, in: RoundedRectangle(cornerRadius: radius))

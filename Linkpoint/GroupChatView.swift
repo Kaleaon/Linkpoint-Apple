@@ -348,7 +348,7 @@ private struct GroupConversationRowView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(theme.extra.ok.color.opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                         .accessibilityIdentifier(
                             GroupRowAccessibilityPolicy.identifier(
@@ -373,7 +373,7 @@ private struct GroupConversationRowView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.secondary.opacity(0.2))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .accessibilityLabel(
                             AppLocalization.plural(.groupChatNoticeCountA11y, count: noticeCount, locale: locale)
                         )
@@ -385,7 +385,7 @@ private struct GroupConversationRowView: View {
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(Color.accentColor.opacity(0.2))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .accessibilityLabel(AppLocalization.string(.groupChatLiveBadgeA11y, locale: locale))
                 }
             }
@@ -727,7 +727,7 @@ struct GroupSessionView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(theme.extra.ok.color.opacity(0.18))
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                                     .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                             }
                         }
@@ -1615,7 +1615,7 @@ private struct GroupSessionParticipantRowView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(theme.scheme.surface.color)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .contextMenu {
             if !perParticipantActions.isEmpty {
                 Menu(L10n.Shell.Voice.moderationOptions.key) {
@@ -1815,6 +1815,7 @@ private struct GroupSessionNoticeListView: View {
 /// subject, sender, date, and per-row detail-fetch loading state.
 struct GroupNoticeSummaryRowView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let summary: GroupNoticeSummaryRow
 
@@ -1881,7 +1882,7 @@ struct GroupNoticeSummaryRowView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.18))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     }
                 }
 
@@ -1899,7 +1900,7 @@ struct GroupNoticeSummaryRowView: View {
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: minTouchHeight, alignment: .leading)
             .background(Color.secondary.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         }
         .buttonStyle(.plain)
         .disabled(isLoading)
@@ -2249,7 +2250,7 @@ struct GroupNoticeComposerSheetView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
-                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 .accessibilityIdentifier("group_notice_selected_attachment")
             } else {
                 Button {
@@ -2321,6 +2322,7 @@ struct GroupNoticeComposerSheetView: View {
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(EventReminderStore.self) private var eventReminderStore
     @Environment(EventReminderNotificationCoordinator.self) private var reminderNotifications
@@ -2530,7 +2532,7 @@ struct GroupNoticeCardView: View {
         }
         .padding(14)
         .background(Color.secondary.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityIdentifier(
             GroupRowAccessibilityPolicy.identifier(
             prefix: "group_notice_card",
@@ -2594,6 +2596,7 @@ struct GroupNoticeCardView: View {
 /// shown is the shell-local one (the base keeps none).
 private struct GroupNoticeAttachmentView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     let notice: GroupNoticeRow
 
@@ -2654,7 +2657,7 @@ private struct GroupNoticeAttachmentView: View {
         }
         .padding(10)
         .background(Color.secondary.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
     }
 }
 
@@ -2683,6 +2686,7 @@ private extension GroupNoticeRow {
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.hudMeasuredTopSlots) private var hudMeasuredTopSlots
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
@@ -2768,7 +2772,7 @@ struct PendingOffersBannerView: View {
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(Color.secondary.opacity(0.2))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     }
                     Spacer()
                     if socialChatStore.pendingOffers.count > 1 {
@@ -2847,6 +2851,7 @@ struct PendingOffersBannerView: View {
 /// the message; lures and friend requests are one line.
 private struct PendingOfferBodyView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     let offer: PendingOfferRow
     var hideResidentNames: Bool = false
@@ -2893,7 +2898,7 @@ private struct PendingOfferBodyView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Color.secondary.opacity(0.2))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     .accessibilityIdentifier("group_invite_fee_badge")
             }
             if !text.isEmpty {

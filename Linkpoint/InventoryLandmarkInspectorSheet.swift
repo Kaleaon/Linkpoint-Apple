@@ -99,7 +99,7 @@ struct LandmarkQRCodeShareSheet: View {
                     .background(
                         // linkpoint-theme-opt-out: QR code scanner quiet zone requires white background
                         Color.white,
-                        in: RoundedRectangle(cornerRadius: 12)
+                        in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     )
                     .accessibilityLabel(L10n.Shell.Places.shareQrTitle.key)
                     .accessibilityIdentifier("landmark_qr_image")
@@ -117,7 +117,7 @@ struct LandmarkQRCodeShareSheet: View {
                     .background(
                         // linkpoint-theme-opt-out: QR code scanner quiet zone requires white background
                         Color.white,
-                        in: RoundedRectangle(cornerRadius: 12)
+                        in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     )
                     .accessibilityLabel(L10n.Shell.Places.shareQrTitle.key)
                     .accessibilityIdentifier("landmark_qr_image")
@@ -334,7 +334,7 @@ struct InventoryLandmarkInspectorSheet: View {
         }
         .background(
             theme.scheme.surfaceVariant.color.opacity(0.45),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
     }
 

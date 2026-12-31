@@ -805,14 +805,15 @@ enum SnapshotTemporaryFileIO {
                 }
                 .linkpointSheetChrome(
                     title: L10n.Shell.Ui.snapshotPreview,
-                    showsDismissButton: false
+                    showsDismissButton: false,
+                    presentationBackground: theme.translucentSurfaceStyle(
+                        .ultraThinMaterial,
+                        reduceTransparency: reduceTransparency
+                    )
                 )
                 .preferredColorScheme(.dark)
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
-                .presentationBackground(
-                    theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency)
-                )
                 .linkpointOverlayPane(.snapshotPreview)
                 .sheet(isPresented: $showingShareSheet, onDismiss: {
                     if let url = shareFileURL {
@@ -1163,7 +1164,7 @@ enum SnapshotTemporaryFileIO {
                         .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                     }
                     .padding(12)
-                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                    .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
             }
         }
@@ -1208,7 +1209,7 @@ enum SnapshotTemporaryFileIO {
                         accessibilityIdentifier: "snapshot_jpeg_quality_slider"
                     )
                     .padding(12)
-                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                    .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
             }
         }
@@ -1427,7 +1428,7 @@ enum SnapshotTemporaryFileIO {
                     }
                 }
                 .padding(12)
-                .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                .linkpointCardSurface(cornerRadius: sectionCornerRadius)
             #elseif canImport(AppKit)
                 DisclosureGroup(L10n.Shell.Docked.snapshotQuickLookTitle.key, isExpanded: $quickLookExpanded) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -1540,7 +1541,7 @@ enum SnapshotTemporaryFileIO {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                .linkpointCardSurface(cornerRadius: sectionCornerRadius)
             }
         }
 
@@ -1579,7 +1580,7 @@ enum SnapshotTemporaryFileIO {
                             .accessibilityIdentifier("snapshot_fee_label")
                     }
                     .padding(12)
-                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                    .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("snapshot_destination_fee_row")
                 }
@@ -1608,7 +1609,7 @@ enum SnapshotTemporaryFileIO {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                    .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
 
                 if state.destination == .postcardEmail {
@@ -1673,7 +1674,7 @@ enum SnapshotTemporaryFileIO {
                         }
                     }
                     .padding(12)
-                    .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: sectionCornerRadius, style: .continuous))
+                    .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
 
                 if let notice = state.inlineNotice {

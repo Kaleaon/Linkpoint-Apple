@@ -105,7 +105,7 @@ struct LocalTexturePickerSheetView: View {
                         .foregroundStyle(.secondary)
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 12))
+                        .linkpointCardSurface(.medium)
                         .accessibilityIdentifier("local_texture_empty_state")
                 } else {
                     VStack(spacing: 10) {
@@ -239,7 +239,7 @@ struct LocalTexturePickerSheetView: View {
             .accessibilityIdentifier("local_texture_remove_\(entry.id.uuidString.lowercased())")
         }
         .padding(12)
-        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 12))
+        .linkpointCardSurface(.medium)
     }
 
     private func importPickedFiles(_ files: [(Data, String)]) {

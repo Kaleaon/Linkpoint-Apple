@@ -2992,7 +2992,7 @@ struct WorldViewportHostView: View {
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                             .fill(theme.scheme.scrim.color.opacity(0.68))
                     )
                     .position(x: CGFloat(label.screenX), y: CGFloat(label.screenY))
@@ -3238,7 +3238,7 @@ struct WorldViewportHostView: View {
                             controller.buildStatusIsError
                                 ? theme.scheme.error.color.opacity(0.85)
                                 : theme.scheme.primary.color.opacity(0.88),
-                            in: RoundedRectangle(cornerRadius: 10)
+                            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                         )
                         .padding(.horizontal, 10)
                         .accessibilityIdentifier("world_build_status_banner")
@@ -3850,7 +3850,7 @@ struct WorldViewportHostView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                         .fill(
                             reduceTransparency
                                 ? theme.scheme.surfaceContainerHigh.color
@@ -3858,7 +3858,7 @@ struct WorldViewportHostView: View {
                         )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                         .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
                 )
             }
@@ -6098,7 +6098,7 @@ struct WorldViewportHostView: View {
         .padding(.vertical, 8)
         .background(
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
         .linkpointPoliteStatus("\(pick.label), \(distanceText)")
         .accessibilityIdentifier("world_pick_card")
@@ -6203,7 +6203,7 @@ struct WorldViewportHostView: View {
         .padding(.vertical, 8)
         .background(
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
         .accessibilityIdentifier("world_tap_to_rez_banner")
     }
@@ -6383,7 +6383,7 @@ struct WorldViewportHostView: View {
         }
         .background(
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
         .accessibilityIdentifier("world_gizmo_toolbar")
     }

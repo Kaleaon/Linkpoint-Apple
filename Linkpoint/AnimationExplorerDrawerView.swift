@@ -184,11 +184,11 @@ struct AnimationExplorerDrawerView: View {
                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 .padding(.horizontal, 10)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.1))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .strokeBorder(
                             isSelected ? Color.accentColor : Color.secondary.opacity(0.25),
                             lineWidth: isSelected ? 1.5 : 1
@@ -288,7 +288,7 @@ struct AnimationExplorerDrawerView: View {
                             .padding(.horizontal, 12)
                             .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                             .background(
-                                RoundedRectangle(cornerRadius: 8)
+                                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                                     .strokeBorder(Color.secondary.opacity(0.4), lineWidth: 1)
                             )
                             .contentShape(Rectangle())
@@ -390,11 +390,11 @@ struct AnimationExplorerDrawerView: View {
                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 .padding(.horizontal, 10)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(isEmphasized && !isDisabled ? Color.accentColor.opacity(0.14) : Color.clear)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .strokeBorder(borderColor, lineWidth: 1)
                 )
                 .contentShape(Rectangle())

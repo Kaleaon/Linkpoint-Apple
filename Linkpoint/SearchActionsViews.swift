@@ -105,7 +105,7 @@ struct GridSearchGroupModalView: View {
 
     private var headerCard: some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .fill(Color.secondary.opacity(0.2))
                 .frame(width: SearchActionsPolicy.insigniaSizePt,
                        height: SearchActionsPolicy.insigniaSizePt)
@@ -128,9 +128,9 @@ struct GridSearchGroupModalView: View {
         }
         .padding(SearchActionsPolicy.insigniaCardPaddingPt)
         .background(Color.secondary.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8))
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
         }
     }
@@ -173,9 +173,9 @@ struct GridSearchGroupModalView: View {
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 8))
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(Color.secondary.opacity(0.25), lineWidth: 1)
         }
     }
@@ -275,6 +275,7 @@ struct SearchResultActionButton: View {
 /// Horizontal chip bar for Area Search distance filtering (`Region`, `256 m`, `512 m`).
 /// Defaults to `.region` (`.infinity`) so 4096 m skyboxes and high-altitude avatars appear immediately.
 struct AreaSearchRangeFilterBar: View {
+    @Environment(\.linkpointTheme) private var theme
     @Binding var selection: AreaSearchRangeFilter
 
     var body: some View {
@@ -290,10 +291,10 @@ struct AreaSearchRangeFilterBar: View {
                         .frame(maxWidth: .infinity, minHeight: SearchActionsPolicy.actionMinHeightPt)
                         .background(
                             isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 8)
+                            in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         )
                         .overlay {
-                            RoundedRectangle(cornerRadius: 8)
+                            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                                 .stroke(
                                     isSelected ? Color.accentColor : Color.secondary.opacity(0.30),
                                     lineWidth: isSelected ? 1.5 : 1

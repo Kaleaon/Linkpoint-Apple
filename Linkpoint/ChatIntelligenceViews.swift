@@ -60,14 +60,7 @@ struct ChatCatchUpDigestCard: View {
             }
         }
         .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(theme.scheme.surfaceContainer.color)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: 1)
-        )
+        .linkpointCardSurface(.medium)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
         .accessibilityIdentifier(accessibilityPrefix)
@@ -193,7 +186,7 @@ struct ChatCatchUpDigestCard: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                         .fill(theme.scheme.secondaryContainer.color.opacity(0.35))
                 )
             }
@@ -238,7 +231,7 @@ struct ChatCatchUpDigestCard: View {
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                         .fill(theme.scheme.tertiaryContainer.color.opacity(0.35))
                 )
             }

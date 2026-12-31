@@ -445,7 +445,7 @@ struct ExperienceProfileSheetView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 12))
+        .linkpointCardSurface(.medium)
     }
 
     private var actionsSection: some View {

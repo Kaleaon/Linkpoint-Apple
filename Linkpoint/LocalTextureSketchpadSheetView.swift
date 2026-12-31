@@ -373,9 +373,9 @@ struct LocalTextureSketchpadSheetView: View {
                     .frame(width: side, height: side)
             }
             .frame(width: side, height: side)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)

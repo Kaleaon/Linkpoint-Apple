@@ -273,7 +273,7 @@ struct RadarScreenView: View {
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
-                        .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 8))
+                        .linkpointCardSurface(.small)
                         .linkpointPoliteStatus(statusBanner)
                         .accessibilityIdentifier("radar_status_banner")
                     }
@@ -500,7 +500,7 @@ struct RadarScreenView: View {
                     .accessibilityLabel(L10n.Shell.Radar.stopAutopilotA11y.key)
                 }
                 .padding(12)
-                .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 .accessibilityIdentifier("radar_autopilot_banner")
             }
         }
@@ -545,7 +545,7 @@ struct RadarScreenView: View {
             return GeometryReader { proxy in
                 ZStack {
                     if showBackdrop {
-                        RoundedRectangle(cornerRadius: 12)
+                        RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                             .fill(Self.waterColor)
                         if let snapshot,
                            !snapshot.isVectorGrid,
@@ -559,7 +559,7 @@ struct RadarScreenView: View {
                                     .resizable()
                                     .interpolation(.medium)
                                     .frame(width: proxy.size.width, height: proxy.size.height)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                                     .accessibilityHidden(true)
                             }
                         }
@@ -728,7 +728,7 @@ struct RadarScreenView: View {
                 )
             }
             .aspectRatio(1, contentMode: .fit)
-            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: 12))
+            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(spatialSummary). \(nearestSummary.accessibilityLabel)")
             .accessibilityAddTraits(.isImage)
@@ -752,7 +752,7 @@ struct RadarScreenView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+            .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility.key)
             .accessibilityIdentifier("radar_polar_ring_legend")
         }
@@ -765,7 +765,7 @@ struct RadarScreenView: View {
                 .foregroundStyle(theme.scheme.onSurface.color)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: 8))
+                .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityLabel(summary.accessibilityLabel)
                 .accessibilityIdentifier("radar_nearest_target_readout")
         }
@@ -1035,7 +1035,7 @@ struct RadarScreenView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+            .linkpointCardSurface(.medium)
             .contextMenu {
                 ForEach(RadarAvatarInlineAction.allCases) { action in
                     Button {
@@ -1242,7 +1242,7 @@ struct RadarScreenView: View {
                             }
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
-                            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+                            .linkpointCardSurface(.medium)
                             .contextMenu {
                                 ForEach(RadarObjectInlineAction.allCases) { action in
                                     Button {
@@ -1540,7 +1540,7 @@ struct RadarScreenView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(theme.scheme.surfaceContainerLow.color, in: RoundedRectangle(cornerRadius: 10))
+            .linkpointCardSurface(.medium)
         }
 
         private var radarAlertToggleControls: some View {

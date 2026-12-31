@@ -621,10 +621,7 @@ struct RegionRestartEvacuationControlsView: View {
                 .pickerStyle(.menu)
                 .frame(maxWidth: .infinity, minHeight: minTouchTarget, alignment: .leading)
                 .padding(.horizontal, 10)
-                .background(
-                    theme.scheme.surfaceContainer.color,
-                    in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
-                )
+                .linkpointCardSurface(.small)
                 .accessibilityIdentifier("region_restart_landmark_picker")
 
                 Button {
@@ -808,14 +805,7 @@ struct SimulatorAlertModalView: View {
         }
         .frame(maxWidth: 440, maxHeight: 560)
         .fixedSize(horizontal: false, vertical: true)
-        .background(
-            theme.scheme.surfaceContainerHigh.color,
-            in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
-                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-        }
+        .linkpointCardSurface(.large)
         .shadow(color: .black.opacity(0.32), radius: 18, x: 0, y: 8)
         .padding(.horizontal, 20)
         .accessibilityElement(children: .contain)
@@ -932,14 +922,7 @@ struct LoadUrlCautionModalView: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(
-                            theme.scheme.surfaceContainer.color,
-                            in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
-                        )
-                        .overlay {
-                            RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
-                                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-                        }
+                        .linkpointCardSurface(.small)
 
                         Button {
                             copyToClipboard(destination.displayURL)
@@ -1016,14 +999,7 @@ struct LoadUrlCautionModalView: View {
         }
         .padding(20)
         .frame(maxWidth: 440)
-        .background(
-            theme.scheme.surfaceContainerHigh.color,
-            in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous)
-                .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
-        }
+        .linkpointCardSurface(.large)
         .shadow(color: .black.opacity(0.32), radius: 18, x: 0, y: 8)
         .padding(.horizontal, 20)
         .onChange(of: item.id) { _, _ in

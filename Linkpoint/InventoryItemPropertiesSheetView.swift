@@ -242,10 +242,7 @@ struct InventoryItemPropertiesSheetView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(12)
-            .background(
-                theme.scheme.surfaceContainerHigh.color,
-                in: RoundedRectangle(cornerRadius: 10)
-            )
+            .linkpointCardSurface(.medium)
             .accessibilityIdentifier("inventory_properties_readonly_banner")
         }
 
@@ -263,7 +260,7 @@ struct InventoryItemPropertiesSheetView: View {
             .padding(12)
             .background(
                 theme.scheme.errorContainer.color,
-                in: RoundedRectangle(cornerRadius: 10)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
             )
             .accessibilityIdentifier("inventory_properties_error_banner")
         }
@@ -280,10 +277,7 @@ struct InventoryItemPropertiesSheetView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(12)
-            .background(
-                theme.scheme.surfaceContainerHigh.color,
-                in: RoundedRectangle(cornerRadius: 10)
-            )
+            .linkpointCardSurface(.medium)
             .accessibilityIdentifier("inventory_properties_notice_banner")
         }
     }
@@ -712,10 +706,7 @@ struct InventoryItemPropertiesSheetView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            theme.scheme.surfaceContainerLow.color,
-            in: RoundedRectangle(cornerRadius: 12)
-        )
+        .linkpointCardSurface(.medium)
     }
 
     private func metadataRow(labelKey: L10nKey, value: String) -> some View {

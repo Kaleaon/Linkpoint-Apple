@@ -293,7 +293,7 @@ struct RecentPeopleView: View {
                             (isMuted ? theme.extra.err.color : (isFriend ? Color.accentColor : Color.secondary))
                                 .opacity(0.16)
                         )
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -314,7 +314,7 @@ struct RecentPeopleView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(theme.extra.err.color.opacity(0.16))
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             } else if isFriend {
                                 Text(AppLocalization.string("people.recent.status.friend", locale: locale))
                                     .fixedSize()
@@ -323,7 +323,7 @@ struct RecentPeopleView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(0.18))
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             }
                         }
 
