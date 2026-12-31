@@ -574,6 +574,7 @@
 		A51E00000000000000000007 /* LSLCodeTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A51E00000000000000000008 /* LSLCodeTextView.swift */; };
 		C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */; };
 		C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544544544544461 /* SemanticLookPrimitivesPolicy.swift */; };
+		D101010101010460 /* MotionTokenPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D101010101010461 /* MotionTokenPolicy.swift */; };
 		C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */; };
 		C546546546546460 /* IceRestartReconnectPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C546546546546461 /* IceRestartReconnectPolicy.swift */; };
 		C547547547547460 /* InventoryMultiSelectBulkPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */; };
@@ -1752,6 +1753,7 @@
 		A51E00000000000000000008 /* LSLCodeTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSLCodeTextView.swift; sourceTree = "<group>"; };
 		C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSimulatorAutoStartPolicy.swift; sourceTree = "<group>"; };
 		C544544544544461 /* SemanticLookPrimitivesPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SemanticLookPrimitivesPolicy.swift; sourceTree = "<group>"; };
+		D101010101010461 /* MotionTokenPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MotionTokenPolicy.swift; sourceTree = "<group>"; };
 		C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsConnectionSettingsPolicy.swift; sourceTree = "<group>"; };
 		C546546546546461 /* IceRestartReconnectPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IceRestartReconnectPolicy.swift; sourceTree = "<group>"; };
 		C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryMultiSelectBulkPolicy.swift; sourceTree = "<group>"; };
@@ -2634,6 +2636,7 @@
 				A51E00000000000000000008 /* LSLCodeTextView.swift */,
 				C543543543543461 /* LocalSimulatorAutoStartPolicy.swift */,
 				C544544544544461 /* SemanticLookPrimitivesPolicy.swift */,
+				D101010101010461 /* MotionTokenPolicy.swift */,
 				C545545545545461 /* NotificationsConnectionSettingsPolicy.swift */,
 				C546546546546461 /* IceRestartReconnectPolicy.swift */,
 				C547547547547461 /* InventoryMultiSelectBulkPolicy.swift */,
@@ -3912,6 +3915,7 @@
 				A51E00000000000000000007 /* LSLCodeTextView.swift in Sources */,
 				C543543543543460 /* LocalSimulatorAutoStartPolicy.swift in Sources */,
 				C544544544544460 /* SemanticLookPrimitivesPolicy.swift in Sources */,
+				D101010101010460 /* MotionTokenPolicy.swift in Sources */,
 				C545545545545460 /* NotificationsConnectionSettingsPolicy.swift in Sources */,
 				C546546546546460 /* IceRestartReconnectPolicy.swift in Sources */,
 				C547547547547460 /* InventoryMultiSelectBulkPolicy.swift in Sources */,

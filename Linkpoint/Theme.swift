@@ -515,12 +515,6 @@ enum DensityProfile: String, Equatable, CaseIterable {
     case comfortable
 }
 
-/// Canonical v4 motion profile for a layout pack.
-enum MotionProfile: String, Equatable, CaseIterable {
-    case standard
-    case expressive
-}
-
 /// Immutable structural geometry & typography contract for a layout
 /// pack — the Android LayoutPack data class, same fields, same
 /// values. Any of the 21 layout packs pairs orthogonally with any of
@@ -570,7 +564,7 @@ struct LayoutPack: Equatable {
         navIndicatorRadius: NavIndicatorRadius = .uniform(0),
         cornerProfile: CornerProfile = .rounded,
         densityProfile: DensityProfile = .standard,
-        motionProfile: MotionProfile = .standard
+        motionProfile: MotionProfile? = nil
     ) {
         self.key = key
         self.name = name
@@ -590,7 +584,7 @@ struct LayoutPack: Equatable {
         self.navIndicatorRadius = navIndicatorRadius
         self.cornerProfile = cornerProfile
         self.densityProfile = densityProfile
-        self.motionProfile = motionProfile
+        self.motionProfile = motionProfile ?? MotionTokenPolicy.motionProfile(forLayoutKey: key)
     }
 
     /// Semantic look tokens for this layout pack (cycle 544).
