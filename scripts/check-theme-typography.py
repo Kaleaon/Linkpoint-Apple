@@ -30,26 +30,35 @@ explicitly exempt a deliberate exception.
 from __future__ import annotations
 
 import glob
+import json
 import os
 import re
 import sys
 
-OPT_OUT_MARKER = "linkpoint-theme-opt-out:"
+GUARDRAIL_CONTRACT_REL = os.path.join("tools", "ci", "contracts", "guardrail-contracts.v1.json")
 
-FIXED_FONT_RE = re.compile(r"\.font\(\s*\.system\s*\(\s*size:")
-RAW_SEMANTIC_FONT_RE = re.compile(
-    r"\.font\(\s*(?:\.(?:largeTitle|title2|title3|title|headline|body|callout|subheadline|footnote|caption2|caption)\b|\.system\s*\(\s*\.)"
+_DEFAULT_OPT_OUT_MARKER = "linkpoint-theme-opt-out:"
+_DEFAULT_BANNED_SEMANTIC_FONTS = (
+    "largeTitle",
+    "title2",
+    "title3",
+    "title",
+    "headline",
+    "body",
+    "callout",
+    "subheadline",
+    "footnote",
+    "caption2",
+    "caption",
 )
-SYSTEM_BG_RE = re.compile(
-    r"Color\s*\(\s*\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\s*\)"
-    r"|UIColor\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\b"
+_DEFAULT_BANNED_SYSTEM_BGS = (
+    "systemBackground",
+    "secondarySystemBackground",
+    "tertiarySystemBackground",
 )
-RAW_COLOR_RE = re.compile(r"\bColor\.(?:red|green|orange|black|white)\b")
-SHORTHAND_STATUS_COLOR_RE = re.compile(
-    r"(?<![A-Za-z0-9_\)\]\?!\"'])\.(?:red|green|orange)\b"
-)
-STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
-RAW_COLOR_EXEMPT_FILES = frozenset(
+_DEFAULT_BANNED_COLOR_LITERALS = ("red", "green", "orange", "black", "white")
+_DEFAULT_BANNED_SHORTHAND_STATUS_COLORS = ("red", "green", "orange")
+_DEFAULT_RAW_COLOR_EXEMPT_FILES = frozenset(
     {
         "Theme.swift",
         "Palettes.swift",
@@ -57,6 +66,88 @@ RAW_COLOR_EXEMPT_FILES = frozenset(
         "CustomThemeStudioView.swift",
     }
 )
+_DEFAULT_FIXED_FONT_EXEMPT_FILES = frozenset({"UiFontScale.swift"})
+_DEFAULT_THEME_ADOPTION_MARKERS = (
+    "linkpointTheme",
+    "linkpointScreenSurface",
+    "linkpointFormSurface",
+    "linkpointCardSurface",
+    "ThemedToolPanel",
+    "ThemedHudChip",
+)
+_DEFAULT_THEMED_FORM_LIST_MARKERS = (
+    "linkpointFormSurface(",
+    "scrollContentBackground(.hidden)",
+)
+_DEFAULT_SHEET_CHROME_FILE = "SheetChromeModifier.swift"
+_DEFAULT_SHEET_CHROME_MARKERS = (
+    "@Environment(\\.linkpointTheme)",
+    "linkpointScreenSurface()",
+    "presentationCornerRadius(",
+    "presentationBackground(",
+    "linkpointSheetPaneTitle(",
+)
+
+
+def _load_apple_guardrail_config(repo_root: str) -> dict:
+    contract_path = os.path.join(repo_root, GUARDRAIL_CONTRACT_REL)
+    if not os.path.isfile(contract_path):
+        return {}
+    with open(contract_path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    return data if isinstance(data, dict) else {}
+
+
+def _build_rules(repo_root: str) -> dict:
+    contract = _load_apple_guardrail_config(repo_root)
+    raw_apple = contract.get("rawColors", {}).get("apple", {}) if isinstance(contract, dict) else {}
+    font_apple = contract.get("fixedFontSizes", {}).get("apple", {}) if isinstance(contract, dict) else {}
+    ctrl_apple = contract.get("accessibleControlWrappers", {}).get("apple", {}) if isinstance(contract, dict) else {}
+    ex_apple = contract.get("exemptionCommentPrefixes", {}).get("apple", {}) if isinstance(contract, dict) else {}
+
+    opt_out = ex_apple.get("prefix") or _DEFAULT_OPT_OUT_MARKER
+    semantic_fonts = tuple(font_apple.get("bannedSemanticFonts") or _DEFAULT_BANNED_SEMANTIC_FONTS)
+    system_bgs = tuple(raw_apple.get("bannedSystemBackgrounds") or _DEFAULT_BANNED_SYSTEM_BGS)
+    color_literals = tuple(raw_apple.get("bannedColorLiterals") or _DEFAULT_BANNED_COLOR_LITERALS)
+    shorthand_colors = tuple(raw_apple.get("bannedShorthandStatusColors") or _DEFAULT_BANNED_SHORTHAND_STATUS_COLORS)
+
+    return {
+        "opt_out_marker": opt_out,
+        "fixed_font_re": re.compile(r"\.font\(\s*\.system\s*\(\s*size:"),
+        "raw_semantic_font_re": re.compile(
+            r"\.font\(\s*(?:\.(?:"
+            + "|".join(re.escape(f) for f in semantic_fonts)
+            + r")\b|\.system\s*\(\s*\.)"
+        ),
+        "system_bg_re": re.compile(
+            r"Color\s*\(\s*\.(?:"
+            + "|".join(re.escape(b) for b in system_bgs)
+            + r")\s*\)|UIColor\.(?:"
+            + "|".join(re.escape(b) for b in system_bgs)
+            + r")\b"
+        ),
+        "raw_color_re": re.compile(
+            r"\bColor\.(?:" + "|".join(re.escape(c) for c in color_literals) + r")\b"
+        ),
+        "shorthand_status_color_re": re.compile(
+            r"(?<![A-Za-z0-9_\)\]\?!\"'])\.(?:"
+            + "|".join(re.escape(c) for c in shorthand_colors)
+            + r")\b"
+        ),
+        "raw_color_exempt_files": frozenset(raw_apple.get("exemptFiles") or _DEFAULT_RAW_COLOR_EXEMPT_FILES),
+        "fixed_font_exempt_files": frozenset(font_apple.get("exemptFiles") or _DEFAULT_FIXED_FONT_EXEMPT_FILES),
+        "theme_adoption_markers": tuple(raw_apple.get("themeAdoptionMarkers") or _DEFAULT_THEME_ADOPTION_MARKERS),
+        "themed_form_list_markers": tuple(
+            ctrl_apple.get("themedFormListMarkers") or _DEFAULT_THEMED_FORM_LIST_MARKERS
+        ),
+        "sheet_chrome_file": ctrl_apple.get("sheetChromeDefinitionFile") or _DEFAULT_SHEET_CHROME_FILE,
+        "sheet_chrome_markers": tuple(
+            ctrl_apple.get("sheetChromeRequiredMarkers") or _DEFAULT_SHEET_CHROME_MARKERS
+        ),
+    }
+
+
+STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
 FORM_OR_LIST_RE = re.compile(r"\b(?:Form|List)\s*[\(\{]")
 NAV_STACK_RE = re.compile(r"\bNavigationStack\s*[\(\{]")
 HARDCODED_CORNER_RADIUS_RE = re.compile(
@@ -78,14 +169,6 @@ CORNER_RADIUS_EXEMPT_FILES = frozenset(
     }
 )
 VIEW_CONFORMANCE_RE = re.compile(r":\s*(?:any\s+)?View\b")
-THEME_ADOPTION_MARKERS = (
-    "linkpointTheme",
-    "linkpointScreenSurface",
-    "linkpointFormSurface",
-    "linkpointCardSurface",
-    "ThemedToolPanel",
-    "ThemedHudChip",
-)
 
 
 def strip_switch_case_pattern(code: str) -> str:
@@ -105,16 +188,22 @@ def strip_strings_and_comments(line: str) -> str:
     return without_strings.split("//", 1)[0]
 
 
-def is_opted_out(lines: list[str], index: int) -> bool:
-    if OPT_OUT_MARKER in lines[index]:
+def is_opted_out(lines: list[str], index: int, opt_out_marker: str = _DEFAULT_OPT_OUT_MARKER) -> bool:
+    if opt_out_marker in lines[index]:
         return True
-    if index > 0 and OPT_OUT_MARKER in lines[index - 1]:
+    if index > 0 and opt_out_marker in lines[index - 1]:
         return True
     return False
 
 
-def main() -> int:
-    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def main(argv: list[str] | None = None) -> int:
+    cli_args = sys.argv[1:] if argv is None else argv
+    if cli_args:
+        repo_root = os.path.abspath(cli_args[0])
+    else:
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rules = _build_rules(repo_root)
+    opt_out_marker = rules["opt_out_marker"]
     swift_files = sorted(glob.glob(os.path.join(repo_root, "Linkpoint", "*.swift")))
 
     violations: list[str] = []
@@ -128,40 +217,40 @@ def main() -> int:
             text = fh.read()
         lines = text.splitlines()
 
-        if base != "UiFontScale.swift":
+        if base not in rules["fixed_font_exempt_files"]:
             if VIEW_CONFORMANCE_RE.search(text):
                 view_file_count += 1
-                if any(marker in text for marker in THEME_ADOPTION_MARKERS):
+                if any(marker in text for marker in rules["theme_adoption_markers"]):
                     themed_view_count += 1
 
             for lineno, line in enumerate(lines, start=1):
                 stripped = line.strip()
-                if stripped.startswith("//") or OPT_OUT_MARKER in line:
+                if stripped.startswith("//") or opt_out_marker in line:
                     continue
-                if FIXED_FONT_RE.search(line):
+                if rules["fixed_font_re"].search(line):
                     violations.append(
                         f"Linkpoint/{base}:{lineno}: fixed-point font `{stripped}` — use `.linkpointFont(_:)` or `.linkpointMonospacedFont(_:)`"
                     )
-                elif RAW_SEMANTIC_FONT_RE.search(line):
+                elif rules["raw_semantic_font_re"].search(line):
                     violations.append(
                         f"Linkpoint/{base}:{lineno}: raw SwiftUI font `{stripped}` — use `.linkpointFont(_:)` or `.linkpointMonospacedFont(_:)`"
                     )
-                if SYSTEM_BG_RE.search(line):
+                if rules["system_bg_re"].search(line):
                     violations.append(
                         f"Linkpoint/{base}:{lineno}: un-themed system background `{stripped}` — use `linkpointScreenSurface()`, `linkpointFormSurface()`, `linkpointCardSurface()`, or `theme.scheme.*`"
                     )
 
-        if base not in RAW_COLOR_EXEMPT_FILES:
+        if base not in rules["raw_color_exempt_files"]:
             for idx, line in enumerate(lines):
                 stripped = line.strip()
-                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx):
+                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx, opt_out_marker):
                     continue
                 code = strip_strings_and_comments(line)
-                if RAW_COLOR_RE.search(code):
+                if rules["raw_color_re"].search(code):
                     violations.append(
                         f"Linkpoint/{base}:{idx + 1}: raw UI Color literal `{stripped}` — use `theme.scheme.*` or `theme.statusColor(...)` semantic tokens"
                     )
-                elif SHORTHAND_STATUS_COLOR_RE.search(strip_switch_case_pattern(code)):
+                elif rules["shorthand_status_color_re"].search(strip_switch_case_pattern(code)):
                     violations.append(
                         f"Linkpoint/{base}:{idx + 1}: raw shorthand status color `{stripped}` — use `theme.statusColor(...)` or `theme.statusChromeColor(...)` semantic tokens"
                     )
@@ -173,9 +262,8 @@ def main() -> int:
         )
         if contains_form_or_list:
             is_themed = (
-                "linkpointFormSurface(" in text
-                or "scrollContentBackground(.hidden)" in text
-                or OPT_OUT_MARKER in text
+                any(marker in text for marker in rules["themed_form_list_markers"])
+                or opt_out_marker in text
             )
             if not is_themed:
                 violations.append(
@@ -185,7 +273,7 @@ def main() -> int:
         if base not in CORNER_RADIUS_EXEMPT_FILES:
             for idx, line in enumerate(lines):
                 stripped = line.strip()
-                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx):
+                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx, opt_out_marker):
                     continue
                 code = strip_strings_and_comments(line)
                 if HARDCODED_CORNER_RADIUS_RE.search(code):
@@ -198,7 +286,7 @@ def main() -> int:
                     line_idx = text[: match.start()].count("\n")
                     end_idx = text[: match.end()].count("\n")
                     if any(
-                        is_opted_out(lines, check_idx)
+                        is_opted_out(lines, check_idx, opt_out_marker)
                         for check_idx in range(line_idx, min(end_idx + 1, len(lines)))
                     ):
                         continue
@@ -209,36 +297,29 @@ def main() -> int:
                         f"Linkpoint/{base}:{line_idx + 1}: raw rounded card background `{stripped}` — use `.linkpointCardSurface(...)` or `ThemedToolPanel`"
                     )
 
-        if base != "SheetChromeModifier.swift":
+        if base != rules["sheet_chrome_file"]:
             for idx, line in enumerate(lines):
                 stripped = line.strip()
-                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx):
+                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx, opt_out_marker):
                     continue
                 if NAV_STACK_RE.search(line):
                     violations.append(
                         f"Linkpoint/{base}:{idx + 1}: ad-hoc NavigationStack `{stripped}` — use `linkpointSheetChrome(...)`"
                     )
         else:
-            if "@Environment(\\.linkpointTheme)" not in text:
-                violations.append(
-                    "Linkpoint/SheetChromeModifier.swift: must read `@Environment(\\.linkpointTheme)`"
-                )
-            if "linkpointScreenSurface()" not in text:
-                violations.append(
-                    "Linkpoint/SheetChromeModifier.swift: must apply `linkpointScreenSurface()`"
-                )
-            if "presentationCornerRadius(" not in text:
-                violations.append(
-                    "Linkpoint/SheetChromeModifier.swift: must apply `.presentationCornerRadius(theme.layout.cornerLarge)` for modal sheets"
-                )
-            if "presentationBackground(" not in text:
-                violations.append(
-                    "Linkpoint/SheetChromeModifier.swift: must apply `.presentationBackground(...)` for modal sheets"
-                )
-            if "linkpointSheetPaneTitle(" not in text:
-                violations.append(
-                    "Linkpoint/SheetChromeModifier.swift: must apply `.linkpointSheetPaneTitle(...)` for modal sheets"
-                )
+            required_sheet_markers = list(rules["sheet_chrome_markers"])
+            for extra_marker in (
+                "presentationCornerRadius(",
+                "presentationBackground(",
+                "linkpointSheetPaneTitle(",
+            ):
+                if extra_marker not in required_sheet_markers:
+                    required_sheet_markers.append(extra_marker)
+            for marker in required_sheet_markers:
+                if marker not in text:
+                    violations.append(
+                        f"Linkpoint/{rules['sheet_chrome_file']}: must include `{marker}`"
+                    )
 
     print(
         f"Scanned {len(swift_files)} Swift files ({view_file_count} SwiftUI view files; "
