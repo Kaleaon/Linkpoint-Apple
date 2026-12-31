@@ -2618,24 +2618,39 @@
     // MARK: - Platform Container (Filament CAMetalLayer / MTKView + WorldSurfaceView)
 
     #if canImport(UIKit)
-        /// Composite `UIView` hosting either a `FilamentMetalLayerView` (for
-        /// `FilamentWorldRenderEngine` on iOS) or an `MTKView` (for `MetalWorldRenderEngine`),
-        /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
-        /// the accessible `WorldSurfaceView` on top for touch drags, pinches, and VoiceOver.
-        final class MetalWorldViewportContainerView: UIView {
-            let mtkView = MTKView()
-            #if os(iOS)
-                let filamentLayerView = FilamentMetalLayerView()
-            #endif
-            let hudOverlayView = MTKView()
-            let surfaceView = WorldSurfaceView()
-            private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
+        typealias MetalWorldViewportPlatformView = UIView
+    #elseif canImport(AppKit)
+        typealias MetalWorldViewportPlatformView = NSView
+    #endif
 
-            override init(frame: CGRect) {
-                super.init(frame: frame)
+    /// Composite platform view hosting either a `FilamentMetalLayerView` (for
+    /// `FilamentWorldRenderEngine` on iOS/macOS) or an `MTKView` (for `MetalWorldRenderEngine`),
+    /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
+    /// the accessible `WorldSurfaceView` on top for gestures and VoiceOver.
+    final class MetalWorldViewportContainerView: MetalWorldViewportPlatformView {
+        let mtkView = MTKView()
+        #if os(iOS) || os(macOS)
+            let filamentLayerView = FilamentMetalLayerView()
+        #endif
+        let hudOverlayView = MTKView()
+        let surfaceView = WorldSurfaceView()
+        private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            configurePlatformSubviews()
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
+
+        private func configurePlatformSubviews() {
+            #if canImport(UIKit)
                 backgroundColor = .black
 
-                #if os(iOS)
+                #if os(iOS) || os(macOS)
                     filamentLayerView.frame = bounds
                     filamentLayerView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                     filamentLayerView.isUserInteractionEnabled = false
@@ -2664,316 +2679,11 @@
                 surfaceView.backgroundColor = .clear
                 surfaceView.isOpaque = false
                 addSubview(surfaceView)
-            }
-
-            @available(*, unavailable)
-            required init?(coder: NSCoder) {
-                fatalError("init(coder:) has not been implemented")
-            }
-
-            func attachEngine(_ engine: any WorldRenderEngine) {
-                let overlayDevice: MTLDevice?
-                #if os(iOS)
-                    if let filamentEngine = engine as? FilamentWorldRenderEngine {
-                        mtkView.isHidden = true
-                        filamentLayerView.isHidden = false
-                        filamentEngine.attach(to: filamentLayerView)
-                        overlayDevice = MTLCreateSystemDefaultDevice()
-                    } else {
-                        filamentLayerView.isHidden = true
-                        if let metalEngine = engine as? MetalWorldRenderEngine {
-                            mtkView.isHidden = false
-                            metalEngine.attach(to: mtkView)
-                            overlayDevice = metalEngine.sharedMetalDevice
-                        } else {
-                            overlayDevice = MTLCreateSystemDefaultDevice()
-                        }
-                    }
-                #else
-                    if let metalEngine = engine as? MetalWorldRenderEngine {
-                        mtkView.isHidden = false
-                        metalEngine.attach(to: mtkView)
-                        overlayDevice = metalEngine.sharedMetalDevice
-                    } else {
-                        overlayDevice = MTLCreateSystemDefaultDevice()
-                    }
-                #endif
-
-                if let device = overlayDevice {
-                    let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
-                    hudOverlayRenderer = renderer
-                    renderer?.attach(to: hudOverlayView, engine: engine)
-                }
-            }
-
-            func setHudSuppressedForSnapshot(_ suppressed: Bool) {
-                hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
-            }
-
-            func setNameTagsSuppressedForSnapshot(_ suppressed: Bool) {
-                hudOverlayRenderer?.setNameTagsSuppressedForSnapshot(suppressed)
-            }
-
-            func tearDownHudOverlay() {
-                hudOverlayRenderer?.tearDown()
-                hudOverlayRenderer = nil
-            }
-        }
-
-        /// SwiftUI `UIViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView`.
-        struct MetalWorldViewportRepresentable: UIViewRepresentable {
-            let engine: any WorldRenderEngine
-            let focusController: WorldInputFocusController
-            var suppressHudForSnapshot: Bool = false
-            var suppressNameTagsForSnapshot: Bool = false
-            var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (WorldPickResult) -> Void
-            var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
-            var onGizmoAlignHandleTapped: ((WorldGizmoAlignHandle) -> Void)?
-            var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
-            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
-
-            final class GizmoDragSession {
-                var axis: WorldGizmoAxis?
-                var localId: Int64 = 0
-                var startPoint: SIMD2<Float> = .zero
-                var initialTransform: BuildStudioObjectTransform?
-                var latestTransform: BuildStudioObjectTransform?
-            }
-
-            func makeUIView(context: Context) -> MetalWorldViewportContainerView {
-                let container = MetalWorldViewportContainerView()
-                container.attachEngine(engine)
-                container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
-                container.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
-
-                let surface = container.surfaceView
-                let dragSession = GizmoDragSession()
-                if let baseEngine = engine as? BaseWorldRenderEngine {
-                    baseEngine.onVirtualNodesInvalidatedWithReason = { [weak surface] reason in
-                        DispatchQueue.main.async {
-                            surface?.invalidateVirtualNodes(reason: reason)
-                        }
-                    }
-                }
-
-                surface.onViewportTouchDown = { [weak focusController] in
-                    Task { @MainActor in
-                        focusController?.noteSurfaceTap()
-                    }
-                }
-                surface.onViewportFocusChanged = { [weak focusController] focused in
-                    Task { @MainActor in
-                        focusController?.viewportFocused = focused
-                    }
-                }
-                surface.onWindowFocusStateChanged = { [weak focusController] focused in
-                    Task { @MainActor in
-                        focusController?.noteWindowFocusChanged(focused)
-                    }
-                }
-                surface.onWorldDragBegan = { [weak engine, weak surface] point in
-                    guard let engine, let surface, engine.gizmoState.isVisible,
-                          engine.gizmoState.mode != .align,
-                          let targetId = engine.gizmoState.targetLocalId else {
-                        return false
-                    }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    guard let axis = engine.pickGizmoAxis(at: pt, viewportSize: size) else {
-                        return false
-                    }
-                    dragSession.axis = axis
-                    dragSession.localId = targetId
-                    dragSession.startPoint = pt
-                    let initial = BuildStudioObjectTransform(
-                        position: engine.gizmoState.anchorPosition,
-                        rotation: engine.gizmoState.anchorRotation,
-                        scale: engine.gizmoState.anchorScale
-                    )
-                    dragSession.initialTransform = initial
-                    dragSession.latestTransform = initial
-                    engine.gizmoState.activeAxis = axis
-                    return true
-                }
-                surface.onWorldDragMoved = { [weak engine, weak surface] point, _, _ in
-                    guard let engine, let surface,
-                          let axis = dragSession.axis,
-                          let initial = dragSession.initialTransform else {
-                        return
-                    }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    let next = WorldGizmoMath.computeDragTransform(
-                        mode: engine.gizmoState.mode,
-                        axis: axis,
-                        startPoint: dragSession.startPoint,
-                        currentPoint: pt,
-                        viewportSize: size,
-                        pose: engine.cameraPose,
-                        initialTransform: initial,
-                        snap: engine.gizmoState.snap,
-                        referenceRotation: engine.gizmoState.referenceRotation
-                    )
-                    dragSession.latestTransform = next
-                    engine.applyOptimisticPrimTransform(
-                        localId: dragSession.localId,
-                        position: next.position,
-                        rotation: next.quaternion,
-                        scale: next.scale
-                    )
-                    onGizmoTransformChanged?(dragSession.localId, next, false)
-                }
-                surface.onWorldDragEnded = { [weak engine] in
-                    let finalTransform = dragSession.latestTransform
-                    let targetId = dragSession.localId
-                    dragSession.axis = nil
-                    dragSession.initialTransform = nil
-                    dragSession.latestTransform = nil
-                    engine?.gizmoState.activeAxis = nil
-                    if let finalTransform, targetId > 0 {
-                        onGizmoTransformChanged?(targetId, finalTransform, true)
-                    }
-                }
-                surface.onWorldDragDelta = { [weak engine] dx, dy in
-                    engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
-                }
-                surface.onPinchScale = { [weak engine] factor in
-                    engine?.handlePinchScale(Float(factor))
-                }
-                surface.onSurfaceTap = { [weak engine, weak surface] point in
-                    guard let engine, let surface else { return false }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    if engine.gizmoState.mode == .align,
-                       engine.gizmoState.isVisible,
-                       let handle = engine.pickGizmoAlignHandle(at: pt, viewportSize: size) {
-                        onGizmoAlignHandleTapped?(handle)
-                        return true
-                    }
-                    if let onTerrainTap {
-                        let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
-                        if onTerrainTap(worldPos) {
-                            return true
-                        }
-                    }
-                    let hit = engine.pickObject(at: pt, viewportSize: size)
-                    if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit)
-                        return true
-                    }
-                    onPickResult(hit)
-                    return hit != nil
-                }
-                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
-                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    let hit = engine.pickObject(at: pt, viewportSize: size)
-                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
-                    return onSurfaceDoubleTap(hit, terrainPos)
-                }
-                surface.virtualNodesProvider = { [weak engine] size in
-                    engine?.buildVirtualNodes(for: size) ?? []
-                }
-                surface.virtualNodeClickHandler = { [weak engine] node, size in
-                    guard let engine else { return false }
-                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
-                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
-                    if node.isHudPrim {
-                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
-                            onActivateHudPrim(hit)
-                            return true
-                        }
-                        let prim = engine.hudLinksets
-                            .flatMap(\.prims)
-                            .first { $0.localId == node.localId }
-                            ?? engine.hudPrims.first { $0.localId == node.localId }
-                        let synthHud = WorldPickResult(
-                            localId: node.localId,
-                            fullId: prim?.fullId,
-                            label: prim?.name ?? node.label,
-                            isHudPrim: true,
-                            isAvatar: false,
-                            isScripted: prim?.isScripted ?? true,
-                            isAnimesh: false,
-                            hoverText: prim?.hoverText,
-                            face: 0,
-                            uv: SIMD2<Float>(0.5, 0.5),
-                            st: SIMD2<Float>(0.5, 0.5),
-                            worldPosition: prim?.position ?? .zero,
-                            distanceMeters: 0
-                        )
-                        onActivateHudPrim(synthHud)
-                        return true
-                    }
-                    // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
-                    if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
-                        onPickResult(hit)
-                        return true
-                    }
-                    let prim = engine.scenePrims.first { $0.localId == node.localId }
-                    let synth = WorldPickResult(
-                        localId: node.localId,
-                        fullId: prim?.fullId,
-                        label: prim?.name ?? node.label,
-                        isHudPrim: false,
-                        isAvatar: prim?.isAvatar ?? false,
-                        isScripted: prim?.isScripted ?? false,
-                        isAnimesh: prim?.isAnimesh ?? false,
-                        hoverText: prim?.hoverText,
-                        face: 0,
-                        uv: SIMD2<Float>(0.5, 0.5),
-                        st: SIMD2<Float>(0.5, 0.5),
-                        worldPosition: prim?.position ?? engine.avatarPosition,
-                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0,
-                        clickAction: prim?.clickAction ?? 0
-                    )
-                    onPickResult(synth)
-                    return true
-                }
-
-                return container
-            }
-
-            func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
-                uiView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
-                uiView.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
-            }
-
-            static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
-                uiView.tearDownHudOverlay()
-                uiView.surfaceView.onWorldDragBegan = nil
-                uiView.surfaceView.onWorldDragMoved = nil
-                uiView.surfaceView.onWorldDragEnded = nil
-                uiView.surfaceView.onWorldDragDelta = nil
-                uiView.surfaceView.onPinchScale = nil
-                uiView.surfaceView.onSurfaceTap = nil
-                uiView.surfaceView.onSurfaceDoubleTap = nil
-                uiView.surfaceView.virtualNodesProvider = nil
-                uiView.surfaceView.virtualNodeClickHandler = nil
-            }
-        }
-    #elseif canImport(AppKit)
-        /// Composite `NSView` hosting either a `FilamentMetalLayerView` (for
-        /// `FilamentWorldRenderEngine` on macOS) or an `MTKView` (for `MetalWorldRenderEngine`),
-        /// a shared transparent `hudOverlayView` (`MTKView`) above both world backends, and
-        /// the accessible `WorldSurfaceView` on top for mouse drags, scroll/pinch zoom, and VoiceOver.
-        final class MetalWorldViewportContainerView: NSView {
-            let mtkView = MTKView()
-            #if os(macOS)
-                let filamentLayerView = FilamentMetalLayerView()
-            #endif
-            let hudOverlayView = MTKView()
-            let surfaceView = WorldSurfaceView()
-            private(set) var hudOverlayRenderer: MetalHudOverlayRenderer?
-
-            override init(frame frameRect: NSRect) {
-                super.init(frame: frameRect)
+            #elseif canImport(AppKit)
                 wantsLayer = true
                 layer?.backgroundColor = NSColor.black.cgColor
 
-                #if os(macOS)
+                #if os(iOS) || os(macOS)
                     filamentLayerView.frame = bounds
                     filamentLayerView.autoresizingMask = [.width, .height]
                     filamentLayerView.isHidden = true
@@ -2997,32 +2707,19 @@
                 surfaceView.frame = bounds
                 surfaceView.autoresizingMask = [.width, .height]
                 addSubview(surfaceView)
-            }
+            #endif
+        }
 
-            @available(*, unavailable)
-            required init?(coder: NSCoder) {
-                fatalError("init(coder:) has not been implemented")
-            }
-
-            func attachEngine(_ engine: any WorldRenderEngine) {
-                let overlayDevice: MTLDevice?
-                #if os(macOS)
-                    if let filamentEngine = engine as? FilamentWorldRenderEngine {
-                        mtkView.isHidden = true
-                        filamentLayerView.isHidden = false
-                        filamentEngine.attach(to: filamentLayerView)
-                        overlayDevice = MTLCreateSystemDefaultDevice()
-                    } else {
-                        filamentLayerView.isHidden = true
-                        if let metalEngine = engine as? MetalWorldRenderEngine {
-                            mtkView.isHidden = false
-                            metalEngine.attach(to: mtkView)
-                            overlayDevice = metalEngine.sharedMetalDevice
-                        } else {
-                            overlayDevice = MTLCreateSystemDefaultDevice()
-                        }
-                    }
-                #else
+        func attachEngine(_ engine: any WorldRenderEngine) {
+            let overlayDevice: MTLDevice?
+            #if os(iOS) || os(macOS)
+                if let filamentEngine = engine as? FilamentWorldRenderEngine {
+                    mtkView.isHidden = true
+                    filamentLayerView.isHidden = false
+                    filamentEngine.attach(to: filamentLayerView)
+                    overlayDevice = MTLCreateSystemDefaultDevice()
+                } else {
+                    filamentLayerView.isHidden = true
                     if let metalEngine = engine as? MetalWorldRenderEngine {
                         mtkView.isHidden = false
                         metalEngine.attach(to: mtkView)
@@ -3030,188 +2727,199 @@
                     } else {
                         overlayDevice = MTLCreateSystemDefaultDevice()
                     }
-                #endif
-
-                if let device = overlayDevice {
-                    let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
-                    hudOverlayRenderer = renderer
-                    renderer?.attach(to: hudOverlayView, engine: engine)
                 }
-            }
+            #else
+                if let metalEngine = engine as? MetalWorldRenderEngine {
+                    mtkView.isHidden = false
+                    metalEngine.attach(to: mtkView)
+                    overlayDevice = metalEngine.sharedMetalDevice
+                } else {
+                    overlayDevice = MTLCreateSystemDefaultDevice()
+                }
+            #endif
 
-            func setHudSuppressedForSnapshot(_ suppressed: Bool) {
-                hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
-            }
-
-            func setNameTagsSuppressedForSnapshot(_ suppressed: Bool) {
-                hudOverlayRenderer?.setNameTagsSuppressedForSnapshot(suppressed)
-            }
-
-            func tearDownHudOverlay() {
-                hudOverlayRenderer?.tearDown()
-                hudOverlayRenderer = nil
+            if let device = overlayDevice {
+                let renderer = hudOverlayRenderer ?? MetalHudOverlayRenderer(device: device)
+                hudOverlayRenderer = renderer
+                renderer?.attach(to: hudOverlayView, engine: engine)
             }
         }
 
-        /// SwiftUI `NSViewRepresentable` bridging any `WorldRenderEngine` + `WorldSurfaceView` on macOS.
-        struct MetalWorldViewportRepresentable: NSViewRepresentable {
-            let engine: any WorldRenderEngine
-            let focusController: WorldInputFocusController
-            var suppressHudForSnapshot: Bool = false
-            var suppressNameTagsForSnapshot: Bool = false
-            var onPickResult: (WorldPickResult?) -> Void
-            var onActivateHudPrim: (WorldPickResult) -> Void
-            var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
-            var onGizmoAlignHandleTapped: ((WorldGizmoAlignHandle) -> Void)?
-            var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
-            var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
-            var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: NSView) -> Void)?
+        func setHudSuppressedForSnapshot(_ suppressed: Bool) {
+            hudOverlayRenderer?.setSuppressedForSnapshot(suppressed)
+        }
 
-            final class GizmoDragSession {
-                var axis: WorldGizmoAxis?
-                var localId: Int64 = 0
-                var startPoint: SIMD2<Float> = .zero
-                var initialTransform: BuildStudioObjectTransform?
-                var latestTransform: BuildStudioObjectTransform?
+        func setNameTagsSuppressedForSnapshot(_ suppressed: Bool) {
+            hudOverlayRenderer?.setNameTagsSuppressedForSnapshot(suppressed)
+        }
+
+        func tearDownHudOverlay() {
+            hudOverlayRenderer?.tearDown()
+            hudOverlayRenderer = nil
+        }
+    }
+
+    /// SwiftUI representable bridging any `WorldRenderEngine` + `WorldSurfaceView`
+    /// across UIKit (`UIViewRepresentable`) and AppKit (`NSViewRepresentable`).
+    struct MetalWorldViewportRepresentable {
+        let engine: any WorldRenderEngine
+        let focusController: WorldInputFocusController
+        var suppressHudForSnapshot: Bool = false
+        var suppressNameTagsForSnapshot: Bool = false
+        var onPickResult: (WorldPickResult?) -> Void
+        var onActivateHudPrim: (WorldPickResult) -> Void
+        var onGizmoTransformChanged: ((_ localId: Int64, _ transform: BuildStudioObjectTransform, _ isFinal: Bool) -> Void)?
+        var onGizmoAlignHandleTapped: ((WorldGizmoAlignHandle) -> Void)?
+        var onTerrainTap: ((_ worldPosition: SIMD3<Float>) -> Bool)?
+        var onSurfaceDoubleTap: ((_ pick: WorldPickResult?, _ terrainPoint: SIMD3<Float>) -> Bool)?
+        var onSecondaryPick: ((_ pick: WorldPickResult, _ point: CGPoint, _ sourceView: MetalWorldViewportPlatformView) -> Void)?
+
+        final class GizmoDragSession {
+            var axis: WorldGizmoAxis?
+            var localId: Int64 = 0
+            var startPoint: SIMD2<Float> = .zero
+            var initialTransform: BuildStudioObjectTransform?
+            var latestTransform: BuildStudioObjectTransform?
+        }
+
+        func makeContainerView() -> MetalWorldViewportContainerView {
+            let container = MetalWorldViewportContainerView(frame: .zero)
+            container.attachEngine(engine)
+            container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
+            container.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
+
+            let surface = container.surfaceView
+            let dragSession = GizmoDragSession()
+            if let baseEngine = engine as? BaseWorldRenderEngine {
+                baseEngine.onVirtualNodesInvalidatedWithReason = { [weak surface] reason in
+                    DispatchQueue.main.async {
+                        surface?.invalidateVirtualNodes(reason: reason)
+                    }
+                }
             }
 
-            func makeNSView(context: Context) -> MetalWorldViewportContainerView {
-                let container = MetalWorldViewportContainerView(frame: .zero)
-                container.attachEngine(engine)
-                container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
-                container.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
-
-                let surface = container.surfaceView
-                let dragSession = GizmoDragSession()
-                if let baseEngine = engine as? BaseWorldRenderEngine {
-                    baseEngine.onVirtualNodesInvalidatedWithReason = { [weak surface] reason in
-                        DispatchQueue.main.async {
-                            surface?.invalidateVirtualNodes(reason: reason)
-                        }
-                    }
+            surface.onViewportTouchDown = { [weak focusController] in
+                Task { @MainActor in
+                    focusController?.noteSurfaceTap()
                 }
-
-                surface.onViewportTouchDown = { [weak focusController] in
-                    Task { @MainActor in
-                        focusController?.noteSurfaceTap()
-                    }
+            }
+            surface.onViewportFocusChanged = { [weak focusController] focused in
+                Task { @MainActor in
+                    focusController?.viewportFocused = focused
                 }
-                surface.onViewportFocusChanged = { [weak focusController] focused in
-                    Task { @MainActor in
-                        focusController?.viewportFocused = focused
-                    }
+            }
+            surface.onWindowFocusStateChanged = { [weak focusController] focused in
+                Task { @MainActor in
+                    focusController?.noteWindowFocusChanged(focused)
                 }
-                surface.onWindowFocusStateChanged = { [weak focusController] focused in
-                    Task { @MainActor in
-                        focusController?.noteWindowFocusChanged(focused)
-                    }
+            }
+            surface.onWorldDragBegan = { [weak engine, weak surface] point in
+                guard let engine, let surface, engine.gizmoState.isVisible,
+                      engine.gizmoState.mode != .align,
+                      let targetId = engine.gizmoState.targetLocalId else {
+                    return false
                 }
-                surface.onWorldDragBegan = { [weak engine, weak surface] point in
-                    guard let engine, let surface, engine.gizmoState.isVisible,
-                          engine.gizmoState.mode != .align,
-                          let targetId = engine.gizmoState.targetLocalId else {
-                        return false
-                    }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    guard let axis = engine.pickGizmoAxis(at: pt, viewportSize: size) else {
-                        return false
-                    }
-                    dragSession.axis = axis
-                    dragSession.localId = targetId
-                    dragSession.startPoint = pt
-                    let initial = BuildStudioObjectTransform(
-                        position: engine.gizmoState.anchorPosition,
-                        rotation: engine.gizmoState.anchorRotation,
-                        scale: engine.gizmoState.anchorScale
-                    )
-                    dragSession.initialTransform = initial
-                    dragSession.latestTransform = initial
-                    engine.gizmoState.activeAxis = axis
+                let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                guard let axis = engine.pickGizmoAxis(at: pt, viewportSize: size) else {
+                    return false
+                }
+                dragSession.axis = axis
+                dragSession.localId = targetId
+                dragSession.startPoint = pt
+                let initial = BuildStudioObjectTransform(
+                    position: engine.gizmoState.anchorPosition,
+                    rotation: engine.gizmoState.anchorRotation,
+                    scale: engine.gizmoState.anchorScale
+                )
+                dragSession.initialTransform = initial
+                dragSession.latestTransform = initial
+                engine.gizmoState.activeAxis = axis
+                return true
+            }
+            surface.onWorldDragMoved = { [weak engine, weak surface] point, _, _ in
+                guard let engine, let surface,
+                      let axis = dragSession.axis,
+                      let initial = dragSession.initialTransform else {
+                    return
+                }
+                let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                let next = WorldGizmoMath.computeDragTransform(
+                    mode: engine.gizmoState.mode,
+                    axis: axis,
+                    startPoint: dragSession.startPoint,
+                    currentPoint: pt,
+                    viewportSize: size,
+                    pose: engine.cameraPose,
+                    initialTransform: initial,
+                    snap: engine.gizmoState.snap,
+                    referenceRotation: engine.gizmoState.referenceRotation
+                )
+                dragSession.latestTransform = next
+                engine.applyOptimisticPrimTransform(
+                    localId: dragSession.localId,
+                    position: next.position,
+                    rotation: next.quaternion,
+                    scale: next.scale
+                )
+                onGizmoTransformChanged?(dragSession.localId, next, false)
+            }
+            surface.onWorldDragEnded = { [weak engine] in
+                let finalTransform = dragSession.latestTransform
+                let targetId = dragSession.localId
+                dragSession.axis = nil
+                dragSession.initialTransform = nil
+                dragSession.latestTransform = nil
+                engine?.gizmoState.activeAxis = nil
+                if let finalTransform, targetId > 0 {
+                    onGizmoTransformChanged?(targetId, finalTransform, true)
+                }
+            }
+            surface.onWorldDragDelta = { [weak engine] dx, dy in
+                engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
+            }
+            surface.onPinchScale = { [weak engine] factor in
+                engine?.handlePinchScale(Float(factor))
+            }
+            surface.onSurfaceTap = { [weak engine, weak surface] point in
+                guard let engine, let surface else { return false }
+                let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                if engine.gizmoState.mode == .align,
+                   engine.gizmoState.isVisible,
+                   let handle = engine.pickGizmoAlignHandle(at: pt, viewportSize: size) {
+                    onGizmoAlignHandleTapped?(handle)
                     return true
                 }
-                surface.onWorldDragMoved = { [weak engine, weak surface] point, _, _ in
-                    guard let engine, let surface,
-                          let axis = dragSession.axis,
-                          let initial = dragSession.initialTransform else {
-                        return
-                    }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    let next = WorldGizmoMath.computeDragTransform(
-                        mode: engine.gizmoState.mode,
-                        axis: axis,
-                        startPoint: dragSession.startPoint,
-                        currentPoint: pt,
-                        viewportSize: size,
-                        pose: engine.cameraPose,
-                        initialTransform: initial,
-                        snap: engine.gizmoState.snap,
-                        referenceRotation: engine.gizmoState.referenceRotation
-                    )
-                    dragSession.latestTransform = next
-                    engine.applyOptimisticPrimTransform(
-                        localId: dragSession.localId,
-                        position: next.position,
-                        rotation: next.quaternion,
-                        scale: next.scale
-                    )
-                    onGizmoTransformChanged?(dragSession.localId, next, false)
-                }
-                surface.onWorldDragEnded = { [weak engine] in
-                    let finalTransform = dragSession.latestTransform
-                    let targetId = dragSession.localId
-                    dragSession.axis = nil
-                    dragSession.initialTransform = nil
-                    dragSession.latestTransform = nil
-                    engine?.gizmoState.activeAxis = nil
-                    if let finalTransform, targetId > 0 {
-                        onGizmoTransformChanged?(targetId, finalTransform, true)
+                if let onTerrainTap {
+                    let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                    if onTerrainTap(worldPos) {
+                        return true
                     }
                 }
-                surface.onWorldDragDelta = { [weak engine] dx, dy in
-                    engine?.handleWorldDrag(deltaX: Float(dx), deltaY: Float(dy))
+                let hit = engine.pickObject(at: pt, viewportSize: size)
+                if let hit, hit.isHudPrim {
+                    onActivateHudPrim(hit)
+                    return true
                 }
+                onPickResult(hit)
+                return hit != nil
+            }
+            surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
+                guard let engine, let surface, let onSurfaceDoubleTap else { return false }
+                let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
+                let pt = SIMD2<Float>(Float(point.x), Float(point.y))
+                let hit = engine.pickObject(at: pt, viewportSize: size)
+                let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
+                return onSurfaceDoubleTap(hit, terrainPos)
+            }
+            #if canImport(AppKit)
                 surface.onCameraOrbitDelta = { [weak engine] dx, dy in
                     engine?.handleDesktopOrbit(deltaX: Float(dx), deltaY: Float(dy))
                 }
                 surface.onCameraPanDelta = { [weak engine] dx, dy in
                     engine?.handleDesktopPan(deltaX: Float(dx), deltaY: Float(dy))
-                }
-                surface.onPinchScale = { [weak engine] factor in
-                    engine?.handlePinchScale(Float(factor))
-                }
-                surface.onSurfaceTap = { [weak engine, weak surface] point in
-                    guard let engine, let surface else { return false }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    if engine.gizmoState.mode == .align,
-                       engine.gizmoState.isVisible,
-                       let handle = engine.pickGizmoAlignHandle(at: pt, viewportSize: size) {
-                        onGizmoAlignHandleTapped?(handle)
-                        return true
-                    }
-                    if let onTerrainTap {
-                        let worldPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
-                        if onTerrainTap(worldPos) {
-                            return true
-                        }
-                    }
-                    let hit = engine.pickObject(at: pt, viewportSize: size)
-                    if let hit, hit.isHudPrim {
-                        onActivateHudPrim(hit)
-                        return true
-                    }
-                    onPickResult(hit)
-                    return hit != nil
-                }
-                surface.onSurfaceDoubleTap = { [weak engine, weak surface] point in
-                    guard let engine, let surface, let onSurfaceDoubleTap else { return false }
-                    let size = SIMD2<Float>(Float(surface.bounds.width), Float(surface.bounds.height))
-                    let pt = SIMD2<Float>(Float(point.x), Float(point.y))
-                    let hit = engine.pickObject(at: pt, viewportSize: size)
-                    let terrainPos = engine.pickTerrainPoint(at: pt, viewportSize: size)
-                    return onSurfaceDoubleTap(hit, terrainPos)
                 }
                 surface.onSecondaryClick = { [weak engine, weak surface] point in
                     guard let engine, let surface else { return false }
@@ -3228,90 +2936,123 @@
                     }
                     return true
                 }
-                surface.virtualNodesProvider = { [weak engine] size in
-                    engine?.buildVirtualNodes(for: size) ?? []
-                }
-                surface.virtualNodeClickHandler = { [weak engine] node, size in
-                    guard let engine else { return false }
-                    let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
-                    let vp = SIMD2<Float>(Float(size.width), Float(size.height))
-                    if node.isHudPrim {
-                        if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
-                            onActivateHudPrim(hit)
-                            return true
-                        }
-                        let prim = engine.hudLinksets
-                            .flatMap(\.prims)
-                            .first { $0.localId == node.localId }
-                            ?? engine.hudPrims.first { $0.localId == node.localId }
-                        let synthHud = WorldPickResult(
-                            localId: node.localId,
-                            fullId: prim?.fullId,
-                            label: prim?.name ?? node.label,
-                            isHudPrim: true,
-                            isAvatar: false,
-                            isScripted: prim?.isScripted ?? true,
-                            isAnimesh: false,
-                            hoverText: prim?.hoverText,
-                            face: 0,
-                            uv: SIMD2<Float>(0.5, 0.5),
-                            st: SIMD2<Float>(0.5, 0.5),
-                            worldPosition: prim?.position ?? .zero,
-                            distanceMeters: 0
-                        )
-                        onActivateHudPrim(synthHud)
+            #endif
+            surface.virtualNodesProvider = { [weak engine] size in
+                engine?.buildVirtualNodes(for: size) ?? []
+            }
+            surface.virtualNodeClickHandler = { [weak engine] node, size in
+                guard let engine else { return false }
+                let pt = SIMD2<Float>(Float(node.center.x), Float(node.center.y))
+                let vp = SIMD2<Float>(Float(size.width), Float(size.height))
+                if node.isHudPrim {
+                    if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.isHudPrim {
+                        onActivateHudPrim(hit)
                         return true
                     }
-                    if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
-                        onPickResult(hit)
-                        return true
-                    }
-                    let prim = engine.scenePrims.first { $0.localId == node.localId }
-                    let synth = WorldPickResult(
+                    let prim = engine.hudLinksets
+                        .flatMap(\.prims)
+                        .first { $0.localId == node.localId }
+                        ?? engine.hudPrims.first { $0.localId == node.localId }
+                    let synthHud = WorldPickResult(
                         localId: node.localId,
                         fullId: prim?.fullId,
                         label: prim?.name ?? node.label,
-                        isHudPrim: false,
-                        isAvatar: prim?.isAvatar ?? false,
-                        isScripted: prim?.isScripted ?? false,
-                        isAnimesh: prim?.isAnimesh ?? false,
+                        isHudPrim: true,
+                        isAvatar: false,
+                        isScripted: prim?.isScripted ?? true,
+                        isAnimesh: false,
                         hoverText: prim?.hoverText,
                         face: 0,
                         uv: SIMD2<Float>(0.5, 0.5),
                         st: SIMD2<Float>(0.5, 0.5),
-                        worldPosition: prim?.position ?? engine.avatarPosition,
-                        distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0,
-                        clickAction: prim?.clickAction ?? 0
+                        worldPosition: prim?.position ?? .zero,
+                        distanceMeters: 0
                     )
-                    onPickResult(synth)
+                    onActivateHudPrim(synthHud)
                     return true
                 }
+                // Scene object activation (spec S6): try ray-pick at centre, else synthesise pick.
+                if let hit = engine.pickObject(at: pt, viewportSize: vp), hit.localId == node.localId {
+                    onPickResult(hit)
+                    return true
+                }
+                let prim = engine.scenePrims.first { $0.localId == node.localId }
+                let synth = WorldPickResult(
+                    localId: node.localId,
+                    fullId: prim?.fullId,
+                    label: prim?.name ?? node.label,
+                    isHudPrim: false,
+                    isAvatar: prim?.isAvatar ?? false,
+                    isScripted: prim?.isScripted ?? false,
+                    isAnimesh: prim?.isAnimesh ?? false,
+                    hoverText: prim?.hoverText,
+                    face: 0,
+                    uv: SIMD2<Float>(0.5, 0.5),
+                    st: SIMD2<Float>(0.5, 0.5),
+                    worldPosition: prim?.position ?? engine.avatarPosition,
+                    distanceMeters: prim.map { simd_length($0.position - engine.cameraPose.eye) } ?? 0,
+                    clickAction: prim?.clickAction ?? 0
+                )
+                onPickResult(synth)
+                return true
+            }
 
-                return container
+            return container
+        }
+
+        func updateContainerView(_ container: MetalWorldViewportContainerView) {
+            container.setHudSuppressedForSnapshot(suppressHudForSnapshot)
+            container.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
+        }
+
+        static func dismantleContainerView(_ container: MetalWorldViewportContainerView) {
+            container.tearDownHudOverlay()
+            container.surfaceView.onViewportTouchDown = nil
+            container.surfaceView.onViewportFocusChanged = nil
+            container.surfaceView.onWindowFocusStateChanged = nil
+            container.surfaceView.onWorldDragBegan = nil
+            container.surfaceView.onWorldDragMoved = nil
+            container.surfaceView.onWorldDragEnded = nil
+            container.surfaceView.onWorldDragDelta = nil
+            #if canImport(AppKit)
+                container.surfaceView.onCameraOrbitDelta = nil
+                container.surfaceView.onCameraPanDelta = nil
+                container.surfaceView.onSecondaryClick = nil
+            #endif
+            container.surfaceView.onPinchScale = nil
+            container.surfaceView.onSurfaceTap = nil
+            container.surfaceView.onSurfaceDoubleTap = nil
+            container.surfaceView.virtualNodesProvider = nil
+            container.surfaceView.virtualNodeClickHandler = nil
+        }
+    }
+
+    #if canImport(UIKit)
+        extension MetalWorldViewportRepresentable: UIViewRepresentable {
+            func makeUIView(context: Context) -> MetalWorldViewportContainerView {
+                makeContainerView()
+            }
+
+            func updateUIView(_ uiView: MetalWorldViewportContainerView, context: Context) {
+                updateContainerView(uiView)
+            }
+
+            static func dismantleUIView(_ uiView: MetalWorldViewportContainerView, coordinator: ()) {
+                dismantleContainerView(uiView)
+            }
+        }
+    #elseif canImport(AppKit)
+        extension MetalWorldViewportRepresentable: NSViewRepresentable {
+            func makeNSView(context: Context) -> MetalWorldViewportContainerView {
+                makeContainerView()
             }
 
             func updateNSView(_ nsView: MetalWorldViewportContainerView, context: Context) {
-                nsView.setHudSuppressedForSnapshot(suppressHudForSnapshot)
-                nsView.setNameTagsSuppressedForSnapshot(suppressNameTagsForSnapshot)
+                updateContainerView(nsView)
             }
 
             static func dismantleNSView(_ nsView: MetalWorldViewportContainerView, coordinator: ()) {
-                nsView.tearDownHudOverlay()
-                nsView.surfaceView.onViewportTouchDown = nil
-                nsView.surfaceView.onViewportFocusChanged = nil
-                nsView.surfaceView.onWindowFocusStateChanged = nil
-                nsView.surfaceView.onWorldDragBegan = nil
-                nsView.surfaceView.onWorldDragMoved = nil
-                nsView.surfaceView.onWorldDragEnded = nil
-                nsView.surfaceView.onWorldDragDelta = nil
-                nsView.surfaceView.onCameraOrbitDelta = nil
-                nsView.surfaceView.onCameraPanDelta = nil
-                nsView.surfaceView.onPinchScale = nil
-                nsView.surfaceView.onSurfaceTap = nil
-                nsView.surfaceView.onSurfaceDoubleTap = nil
-                nsView.surfaceView.onSecondaryClick = nil
-                nsView.surfaceView.virtualNodesProvider = nil
-                nsView.surfaceView.virtualNodeClickHandler = nil
+                dismantleContainerView(nsView)
             }
         }
     #endif

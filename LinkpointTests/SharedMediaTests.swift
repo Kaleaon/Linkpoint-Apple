@@ -105,6 +105,28 @@ final class SharedMediaTests: XCTestCase {
         XCTAssertNil(ObjectMediaLlsdCodec.parseResponse(data: Data("<not-llsd>".utf8), objectId: objectId))
     }
 
+    func testParseObjectMediaRejectsDoctypeAndEntityPayloads() {
+        let objectId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
+        let xxeXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE llsd [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+        <llsd><map>
+          <key>object_media_data</key>
+          <array>
+            <map>
+              <key>home_url</key><string>https://example.com/&xxe;</string>
+            </map>
+          </array>
+        </map></llsd>
+        """
+        XCTAssertNil(ObjectMediaLlsdCodec.parseResponse(data: Data(xxeXml.utf8), objectId: objectId))
+        XCTAssertNil(ObjectMediaLlsdCodec.parseResponseDetailed(data: Data(xxeXml.utf8), objectId: objectId))
+
+        let lowercaseDoctype = "<!doctype llsd><llsd><map><key>object_media_data</key><array/></map></llsd>"
+        XCTAssertNil(ObjectMediaLlsdCodec.parseResponse(data: Data(lowercaseDoctype.utf8), objectId: objectId))
+        XCTAssertNil(ObjectMediaLlsdCodec.parseResponseDetailed(data: Data(lowercaseDoctype.utf8), objectId: objectId))
+    }
+
     func testParseResponseRejectsDoctypeAndEntityDeclarations() throws {
         let objectId = UUID(uuidString: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")!
         let maliciousPayloads = [

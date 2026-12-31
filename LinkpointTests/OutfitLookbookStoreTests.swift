@@ -147,6 +147,20 @@ final class OutfitLookbookStoreTests: XCTestCase {
             query: "evening"
         )
         XCTAssertEqual(searched.map(\.folder.name), ["Zeta Evening"])
+
+        let pinnedAndSearched = store.sortedEntries(
+            folders: [zeta, alpha, beta],
+            filter: .pinned,
+            query: "  formal "
+        )
+        XCTAssertEqual(pinnedAndSearched.map(\.folder.name), ["Beta Formal"])
+
+        let pinnedNonMatching = store.sortedEntries(
+            folders: [zeta, alpha, beta],
+            filter: .pinned,
+            query: "casual"
+        )
+        XCTAssertTrue(pinnedNonMatching.isEmpty)
     }
 
     @MainActor

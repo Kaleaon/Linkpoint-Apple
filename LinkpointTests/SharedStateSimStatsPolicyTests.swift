@@ -453,6 +453,10 @@ final class SharedStateSimStatsPolicyTests: XCTestCase {
     func testXmlEntityRoundTrip() {
         let name = "Tom & Jerry <3 \"quoted\" 'apos'"
         XCTAssertEqual(
+            Policy.escapeXml(name),
+            XmlSupportPolicy.escapeXml(name, escapeQuotes: true)
+        )
+        XCTAssertEqual(
             Policy.decodeXmlEntities(Policy.escapeXml(name)), name
         )
         XCTAssertEqual(

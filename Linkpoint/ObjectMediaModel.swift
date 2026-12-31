@@ -4,9 +4,6 @@
 // `LinkpointCore` unit tests verify the exact same LLSD parsing rules.
 
 import Foundation
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// Navigation control style advertised by an `ObjectMedia` prim face
 /// (`LLMediaEntry::MEDIA_CONTROLS_STANDARD = 0`, `MEDIA_CONTROLS_MINI = 1`).
@@ -434,29 +431,19 @@ public enum ObjectMediaLlsdCodec {
     }
 
     /// Parses an `ObjectMedia` LLSD XML response body into an `ObjectMediaSnapshot`.
-    /// Returns `nil` when `data` is not valid LLSD XML, contains disallowed DTD/entity
-    /// declarations, or lacks a root `<map>`.
+    /// Returns `nil` when `data` is not valid LLSD XML or lacks a root `<map>`.
     public static func parseResponse(
         data: Data,
         objectId: UUID,
         localId: Int64 = 0,
         objectName: String = ""
     ) -> ObjectMediaSnapshot? {
-        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
-            return nil
-        }
-        let delegate = ObjectMediaLlsdParserDelegate()
-        parser.delegate = delegate
-        guard parser.parse(), !delegate.rejectedDtd, delegate.foundRootMap else {
-            return nil
-        }
-        return ObjectMediaSnapshot(
+        parseResponseDetailed(
+            data: data,
             objectId: objectId,
             localId: localId,
-            objectName: objectName,
-            version: delegate.mediaVersion,
-            faces: delegate.faces
-        )
+            objectName: objectName
+        )?.snapshot
     }
 
     /// Parses an `ObjectMedia` LLSD XML response body and reports whether the payload
@@ -467,22 +454,47 @@ public enum ObjectMediaLlsdCodec {
         localId: Int64 = 0,
         objectName: String = ""
     ) -> (snapshot: ObjectMediaSnapshot, hasMediaDataArray: Bool)? {
-        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+        guard !data.isEmpty,
+              case .map(let rootPairs) = LlsdXmlCodec.parseLlsdValue(data) else {
             return nil
         }
-        let delegate = ObjectMediaLlsdParserDelegate()
-        parser.delegate = delegate
-        guard parser.parse(), !delegate.rejectedDtd, delegate.foundRootMap else {
-            return nil
+
+        var mediaVersion: String?
+        var sawMediaArray = false
+        var faces: [ObjectMediaFace] = []
+
+        for (rawKey, value) in rootPairs {
+            let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if key == "object_media_version", let scalar = trimmedScalarString(from: value), !scalar.isEmpty {
+                mediaVersion = scalar
+            } else if key == "object_media_data" || key == "media_data", case .array(let slots) = value {
+                sawMediaArray = true
+                var nextFaceIndex = 0
+                for slot in slots {
+                    switch slot {
+                    case .undef:
+                        nextFaceIndex += 1
+                    case .map(let facePairs):
+                        let face = buildFace(index: nextFaceIndex, pairs: facePairs)
+                        if face.hasNavigableUrl || !face.whitelist.isEmpty || face.whitelistEnabled {
+                            faces.append(face)
+                        }
+                        nextFaceIndex += 1
+                    default:
+                        break
+                    }
+                }
+            }
         }
+
         let snapshot = ObjectMediaSnapshot(
             objectId: objectId,
             localId: localId,
             objectName: objectName,
-            version: delegate.mediaVersion,
-            faces: delegate.faces
+            version: mediaVersion,
+            faces: faces
         )
-        return (snapshot, delegate.sawMediaArray)
+        return (snapshot, sawMediaArray)
     }
 
     private static func encodeFaceMap(_ face: ObjectMediaFace) -> String {
@@ -498,15 +510,15 @@ public enum ObjectMediaLlsdCodec {
         map += "<key>auto_scale</key><boolean>\(face.autoScale ? 1 : 0)</boolean>"
         map += "<key>auto_zoom</key><boolean>\(face.autoZoom ? 1 : 0)</boolean>"
         map += "<key>controls</key><integer>\(face.controls.rawValue)</integer>"
-        map += "<key>current_url</key><string>\(escapeXml(face.currentUrl))</string>"
+        map += "<key>current_url</key><string>\(XmlSupportPolicy.escapeXml(face.currentUrl, escapeQuotes: true))</string>"
         map += "<key>first_click_interact</key><boolean>\(face.firstClickInteract ? 1 : 0)</boolean>"
         map += "<key>height_pixels</key><integer>\(clampedHeight)</integer>"
-        map += "<key>home_url</key><string>\(escapeXml(face.homeUrl))</string>"
+        map += "<key>home_url</key><string>\(XmlSupportPolicy.escapeXml(face.homeUrl, escapeQuotes: true))</string>"
         map += "<key>perms_control</key><integer>\(permsControl)</integer>"
         map += "<key>perms_interact</key><integer>\(permsInteract)</integer>"
         map += "<key>whitelist</key><array>"
         for entry in face.whitelist {
-            map += "<string>\(escapeXml(entry))</string>"
+            map += "<string>\(XmlSupportPolicy.escapeXml(entry, escapeQuotes: true))</string>"
         }
         map += "</array>"
         map += "<key>whitelist_enable</key><boolean>\(face.whitelistEnabled ? 1 : 0)</boolean>"
@@ -515,265 +527,59 @@ public enum ObjectMediaLlsdCodec {
         return map
     }
 
-    private static func escapeXml(_ raw: String) -> String {
-        var escaped = ""
-        escaped.reserveCapacity(raw.count)
-        for char in raw {
-            switch char {
-            case "&": escaped += "&amp;"
-            case "<": escaped += "&lt;"
-            case ">": escaped += "&gt;"
-            case "\"": escaped += "&quot;"
-            case "'": escaped += "&apos;"
-            default: escaped.append(char)
-            }
-        }
-        return escaped
-    }
-}
-
-private final class ObjectMediaLlsdParserDelegate: NSObject, XMLParserDelegate {
-    private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-
-    var foundRootMap = false
-    var rejectedDtd = false
-    var sawMediaArray = false
-    var mediaVersion: String?
-    var faces: [ObjectMediaFace] = []
-
-    private var mapDepth = 0
-    private var inMediaArray = false
-    private var mediaArrayDepth = 0
-    private var nextFaceIndex = 0
-
-    private var currentTopKey: String?
-    private var currentFaceKey: String?
-    private var currentFaceScalars: [String: String] = [:]
-    private var currentFaceWhitelist: [String] = []
-    private var inFaceMap = false
-    private var inWhitelistArray = false
-
-    private var capturingKey = false
-    private var capturingScalar = false
-    private var buffer = ""
-
-    func parser(
-        _: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI _: String?,
-        qualifiedName _: String?,
-        attributes _: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        switch tag {
-        case "map":
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            } else if inMediaArray, mediaArrayDepth == 1, !inFaceMap {
-                inFaceMap = true
-                currentFaceScalars = [:]
-                currentFaceWhitelist = []
-                currentFaceKey = nil
-            }
-        case "array":
-            if inMediaArray {
-                mediaArrayDepth += 1
-                if inFaceMap, currentFaceKey == "whitelist" {
-                    inWhitelistArray = true
-                }
-            } else if mapDepth == 1, currentTopKey == "object_media_data" || currentTopKey == "media_data" {
-                inMediaArray = true
-                sawMediaArray = true
-                mediaArrayDepth = 1
-                nextFaceIndex = 0
-            }
-        case "undef":
-            if inMediaArray, mediaArrayDepth == 1, !inFaceMap {
-                nextFaceIndex += 1
-            } else if inFaceMap, !inWhitelistArray {
-                currentFaceKey = nil
-            } else if mapDepth == 1, !inMediaArray {
-                currentTopKey = nil
-            }
-        case "key":
-            capturingKey = true
-            buffer = ""
+    private static func trimmedScalarString(from value: LlsdValue) -> String? {
+        switch value {
+        case .string(let raw), .scalar(let raw):
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
         default:
-            if Self.scalarTags.contains(tag) {
-                capturingScalar = true
-                buffer = ""
-            }
+            return nil
         }
     }
 
-    func parser(_: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingScalar {
-            buffer.append(string)
-        }
-    }
+    private static func buildFace(index: Int, pairs: [(String, LlsdValue)]) -> ObjectMediaFace {
+        var scalars: [String: String] = [:]
+        var whitelist: [String] = []
 
-    func parser(
-        _: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI _: String?,
-        qualifiedName _: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "key" {
-            let keyName = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            if inFaceMap, !inWhitelistArray {
-                currentFaceKey = keyName
-            } else if mapDepth == 1, !inMediaArray {
-                currentTopKey = keyName
-            }
-            capturingKey = false
-            buffer = ""
-            return
-        }
-
-        if Self.scalarTags.contains(tag), capturingScalar {
-            let value = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            if inWhitelistArray {
-                if !value.isEmpty {
-                    currentFaceWhitelist.append(value)
+        for (rawKey, value) in pairs {
+            let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            if key == "whitelist", case .array(let items) = value {
+                for item in items {
+                    if let entry = trimmedScalarString(from: item), !entry.isEmpty {
+                        whitelist.append(entry)
+                    }
                 }
-            } else if inFaceMap, let key = currentFaceKey {
-                currentFaceScalars[key] = value
-                currentFaceKey = nil
-            } else if mapDepth == 1, !inMediaArray, let key = currentTopKey {
-                if key == "object_media_version", !value.isEmpty {
-                    mediaVersion = value
-                }
-                currentTopKey = nil
+            } else if let scalar = trimmedScalarString(from: value) {
+                scalars[key] = scalar
             }
-            capturingScalar = false
-            buffer = ""
-            return
         }
 
-        if tag == "array" {
-            if inWhitelistArray {
-                inWhitelistArray = false
-                currentFaceKey = nil
-                mediaArrayDepth = max(0, mediaArrayDepth - 1)
-            } else if inMediaArray {
-                mediaArrayDepth -= 1
-                if mediaArrayDepth <= 0 {
-                    inMediaArray = false
-                    mediaArrayDepth = 0
-                    currentTopKey = nil
-                }
-            }
-            return
-        }
-
-        if tag == "map" {
-            if inFaceMap, mapDepth == 2 {
-                let face = buildFace(index: nextFaceIndex)
-                if face.hasNavigableUrl || !face.whitelist.isEmpty || face.whitelistEnabled {
-                    faces.append(face)
-                }
-                nextFaceIndex += 1
-                inFaceMap = false
-                currentFaceKey = nil
-                currentFaceScalars = [:]
-                currentFaceWhitelist = []
-            }
-            mapDepth = max(0, mapDepth - 1)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundInternalEntityDeclarationWithName _: String,
-        value _: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundExternalEntityDeclarationWithName _: String,
-        publicID _: String?,
-        systemID _: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundUnparsedEntityDeclarationWithName _: String,
-        publicID _: String?,
-        systemID _: String?,
-        notationName _: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundNotationDeclarationWithName _: String,
-        publicID _: String?,
-        systemID _: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundElementDeclarationWithName _: String,
-        model _: String
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundAttributeDeclarationWithName _: String,
-        forElement _: String,
-        type _: String?,
-        defaultValue _: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    private func buildFace(index: Int) -> ObjectMediaFace {
-        let currentUrl = currentFaceScalars["current_url"] ?? ""
-        let homeUrl = currentFaceScalars["home_url"] ?? ""
-        let controlsRaw = Int(currentFaceScalars["controls"] ?? "") ?? 0
+        let currentUrl = scalars["current_url"] ?? ""
+        let homeUrl = scalars["home_url"] ?? ""
+        let controlsRaw = Int(scalars["controls"] ?? "") ?? 0
         let controls = ObjectMediaControlStyle(rawValue: controlsRaw) ?? .standard
-        let permsInteract = Int(currentFaceScalars["perms_interact"] ?? "") ?? ObjectMediaPermissions.all
-        let permsControl = Int(currentFaceScalars["perms_control"] ?? "") ?? ObjectMediaPermissions.all
+        let permsInteract = Int(scalars["perms_interact"] ?? "") ?? ObjectMediaPermissions.all
+        let permsControl = Int(scalars["perms_control"] ?? "") ?? ObjectMediaPermissions.all
         return ObjectMediaFace(
             faceIndex: index,
             currentUrl: currentUrl,
             homeUrl: homeUrl,
-            autoPlay: parseLlsdBool(currentFaceScalars["auto_play"], defaultValue: false),
-            autoLoop: parseLlsdBool(currentFaceScalars["auto_loop"], defaultValue: false),
-            autoScale: parseLlsdBool(currentFaceScalars["auto_scale"], defaultValue: true),
-            autoZoom: parseLlsdBool(currentFaceScalars["auto_zoom"], defaultValue: false),
-            firstClickInteract: parseLlsdBool(currentFaceScalars["first_click_interact"], defaultValue: false),
-            widthPixels: Int(currentFaceScalars["width_pixels"] ?? "") ?? 1024,
-            heightPixels: Int(currentFaceScalars["height_pixels"] ?? "") ?? 1024,
+            autoPlay: parseLlsdBool(scalars["auto_play"], defaultValue: false),
+            autoLoop: parseLlsdBool(scalars["auto_loop"], defaultValue: false),
+            autoScale: parseLlsdBool(scalars["auto_scale"], defaultValue: true),
+            autoZoom: parseLlsdBool(scalars["auto_zoom"], defaultValue: false),
+            firstClickInteract: parseLlsdBool(scalars["first_click_interact"], defaultValue: false),
+            widthPixels: Int(scalars["width_pixels"] ?? "") ?? 1024,
+            heightPixels: Int(scalars["height_pixels"] ?? "") ?? 1024,
             controls: controls,
-            whitelistEnabled: parseLlsdBool(currentFaceScalars["whitelist_enable"], defaultValue: false),
-            whitelist: currentFaceWhitelist,
+            whitelistEnabled: parseLlsdBool(scalars["whitelist_enable"], defaultValue: false),
+            whitelist: whitelist,
             permsInteract: permsInteract,
             permsControl: permsControl,
-            altImageEnabled: parseLlsdBool(currentFaceScalars["alt_image_enable"], defaultValue: false)
+            altImageEnabled: parseLlsdBool(scalars["alt_image_enable"], defaultValue: false)
         )
     }
 
-    private func parseLlsdBool(_ raw: String?, defaultValue: Bool) -> Bool {
+    private static func parseLlsdBool(_ raw: String?, defaultValue: Bool) -> Bool {
         guard let raw else { return defaultValue }
         switch raw.lowercased() {
         case "1", "true": return true

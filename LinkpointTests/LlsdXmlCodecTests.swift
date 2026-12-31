@@ -397,7 +397,50 @@ final class LlsdXmlCodecTests: XCTestCase {
         XCTAssertNil(LlsdXmlCodec.parseLandImpactWeights(from: ["state": "upload", "upload_price": "10"]))
     }
 
-    // MARK: - DTD & Entity Expansion Hardening
+    // MARK: - XmlSupportPolicy Consolidation & Typed LlsdValue Tree
+
+    func testXmlEscapeMatchesXmlSupportPolicyEscapeQuotesTrue() {
+        let samples = [
+            "",
+            "plain text 123",
+            "A & B < C > \"D\" 'E'",
+            "<script>alert(\"x\" & 'y')</script>",
+        ]
+        for sample in samples {
+            XCTAssertEqual(
+                LlsdXmlCodec.xmlEscape(sample),
+                XmlSupportPolicy.escapeXml(sample, escapeQuotes: true)
+            )
+        }
+    }
+
+    func testAllLlsdParsersRejectDoctypeAndEntityPayloads() {
+        let xxeMap = Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE llsd [
+            <!ENTITY secret SYSTEM "file:///etc/passwd">
+        ]>
+        <llsd><map>
+            <key>message</key><string>&secret;</string>
+            <key>groups</key><array><map><key>name</key><string>Evil</string></map></array>
+        </map></llsd>
+        """.utf8)
+        let lowercaseDoctype = Data("""
+        <!doctype llsd><llsd><map><key>ok</key><string>1</string></map></llsd>
+        """.utf8)
+        let entityOnly = Data("""
+        <!ENTITY x "y"><llsd><map><key>ok</key><string>1</string></map></llsd>
+        """.utf8)
+
+        for payload in [xxeMap, lowercaseDoctype, entityOnly] {
+            XCTAssertNil(LlsdXmlCodec.parseLlsdValue(payload))
+            XCTAssertNil(LlsdXmlCodec.parseLlsdTree(payload))
+            XCTAssertNil(LlsdXmlCodec.parseLlsdXmlRootMap(payload))
+            XCTAssertNil(LlsdXmlCodec.parseTopLevelMap(payload))
+            XCTAssertNil(LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(payload, arrayKey: "groups"))
+            XCTAssertNil(LlsdXmlCodec.parseAisCategoryThumbnails(payload))
+        }
+    }
 
     func testAllLlsdXmlParsersRejectDoctypeAndEntityDeclarations() {
         let payloads = [
@@ -453,5 +496,29 @@ final class LlsdXmlCodecTests: XCTestCase {
         let mapWithArray = LlsdXmlCodec.parseTopLevelMapWithArrayOfMaps(validData, arrayKey: "groups")
         XCTAssertEqual(mapWithArray?.entries["status"], "ok & ready")
         XCTAssertEqual(mapWithArray?.arrayMaps.first?["name"], "Builders")
+    }
+
+    func testParseLlsdValuePreservesOrderUntrimmedTextAndDistinctTags() {
+        let xml = Data("""
+        <llsd><map>
+            <key>  spaced_key  </key><string>  padded value  </string>
+            <key>count</key><integer>42</integer>
+            <key>blob</key><binary>AQID</binary>
+            <key>empty</key><undef/>
+            <key>items</key><array><string>first</string><undef/></array>
+        </map></llsd>
+        """.utf8)
+
+        let parsed = LlsdXmlCodec.parseLlsdValue(xml)
+        XCTAssertEqual(
+            parsed,
+            .map([
+                ("  spaced_key  ", .string("  padded value  ")),
+                ("count", .scalar("42")),
+                ("blob", .binary("AQID")),
+                ("empty", .undef),
+                ("items", .array([.string("first"), .undef])),
+            ])
+        )
     }
 }
