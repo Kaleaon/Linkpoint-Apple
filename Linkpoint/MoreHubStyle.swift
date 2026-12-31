@@ -388,10 +388,10 @@ enum MoreScreen: String, CaseIterable {
     /// `navigation-taxonomy.v1.json` (including quick tiles and developer settings).
     var canonicalSection: MoreSection {
         switch self {
-        case .inventory, .outfits, .gestures, .assetUpload, .controls,
-             .areaSearch, .objects, .parcel, .experiences, .regionEstate, .sound:
+        case .inventory, .outfits, .gestures, .assetUpload,
+             .controls, .sound, .areaSearch, .objects, .parcel, .regionEstate:
             return .worldAndAssets
-        case .groups, .gridSearch, .contacts, .blocked, .calendar, .marketplace:
+        case .groups, .gridSearch, .contacts, .blocked, .experiences, .calendar, .marketplace:
             return .socialAndGrid
         case .settings, .diagnostics, .developerSettings:
             return .systemAndAccount

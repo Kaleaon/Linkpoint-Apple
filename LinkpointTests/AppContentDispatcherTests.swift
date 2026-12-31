@@ -21,7 +21,8 @@ final class AppContentDispatcherTests: XCTestCase {
 
     func testTabCountIsTwelveWideAndSixCompact() {
         XCTAssertEqual(DesignPackTab.allCases.count, 12)
-        XCTAssertEqual(DesignPackTab.compactTabs.count, 6)
+        XCTAssertEqual(DesignPackTab.wideRailTabs.count, 5)
+        XCTAssertEqual(DesignPackTab.compactTabs.count, 5)
     }
 
     func testTabLabels() {
