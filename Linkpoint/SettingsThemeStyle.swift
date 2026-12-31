@@ -93,15 +93,15 @@ enum SettingsThemeStyle {
     static func listSpacing(_ layout: LayoutPack) -> CGFloat {
         switch layout.navChrome {
         case .compactDock, .bottomTerminal, .pipBoy,
-             .winampClassic, .win95Classic:
+             .winampClassic, .win95Classic, .brutalist, .cyberpunk:
             return 10
         case .lcarsSplitFrame, .stargateCommand:
             return 12
         case .bottomDock, .bottomEditorial, .topPivot,
              .liquidGlass, .m3Expressive, .frutigerAero,
-             .pspXmb, .macAqua:
+             .pspXmb, .macAqua, .skeuomorph:
             return 14
-        case .leftRail, .orbitalHud:
+        case .leftRail, .orbitalHud, .swissGrid:
             return 12
         }
     }
@@ -111,9 +111,9 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE pill.
     static func buttonShape(_ layout: LayoutPack) -> SettingsShape {
         switch layout.navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist:
             return .rectangle
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .cyberpunk:
             return .rounded(2)
         case .bottomEditorial:
             return .rounded(2)
@@ -124,7 +124,7 @@ enum SettingsThemeStyle {
         case .lcarsSplitFrame, .orbitalHud, .liquidGlass, .m3Expressive,
              .frutigerAero, .macAqua:
             return .pill
-        case .pspXmb:
+        case .pspXmb, .skeuomorph:
             return .rounded(layout.cornerSmall)
         case .bottomDock:
             // `RoundedCornerShape(layout.cornerSmall)` — POLISHED is 10.
@@ -137,11 +137,11 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE pill.
     static func badgeShape(_ layout: LayoutPack) -> SettingsShape {
         switch layout.navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist:
             return .rectangle
-        case .bottomTerminal, .bottomEditorial, .pipBoy:
+        case .bottomTerminal, .bottomEditorial, .pipBoy, .cyberpunk:
             return .rounded(2)
-        case .leftRail, .stargateCommand:
+        case .leftRail, .stargateCommand, .skeuomorph:
             return .rounded(4)
         case .compactDock:
             return .rounded(6)
@@ -168,12 +168,12 @@ enum SettingsThemeStyle {
             return .text("[::]")
         case .stargateCommand:
             return .roundedBar(width: 14, height: 6, cornerRadius: 2)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid:
             return .verticalBar(width: 3, height: 16)
         case .bottomDock, .topPivot, .compactDock,
              .orbitalHud, .liquidGlass, .m3Expressive,
              .winampClassic, .win95Classic, .frutigerAero,
-             .pspXmb, .macAqua:
+             .pspXmb, .macAqua, .brutalist, .skeuomorph, .cyberpunk:
             return .shapedSquare(size: 10, shape: badgeShape(layout))
         }
     }

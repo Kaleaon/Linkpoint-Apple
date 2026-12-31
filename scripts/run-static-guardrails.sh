@@ -21,6 +21,8 @@
 #  15. visionOS vtool platform identifiers (python3 scripts/check-vtool-platforms.py)
 #  16. SessionBridge bulk KotlinByteArray bridge guardrail (python3 scripts/check-kotlin-bytearray-bridge.py)
 #  17. KotlinByteArray bridge guardrail unit tests (python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py)
+#  18. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
+#  19. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -156,4 +158,10 @@ run_guardrail "Verify SessionBridge uses bulk KotlinByteArray bridge" \
 run_guardrail "Run KotlinByteArray bridge guardrail unit tests" \
   python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py
 
-echo "OK: all 17 static guardrails passed."
+run_guardrail "Verify canonical schema v6 design-token codegen parity" \
+  python3 scripts/generate_design_tokens.py --check
+
+run_guardrail "Run design-token codegen unit tests" \
+  python3 -m unittest scripts/test_generate_design_tokens.py
+
+echo "OK: all 19 static guardrails passed."

@@ -34,7 +34,7 @@ final class ThemeData370Tests: XCTestCase {
     // MARK: - Palettes: 51 → 56
 
     func testPaletteCountIsFiftySix() {
-        XCTAssertEqual(Palettes.all.count, 56)
+        XCTAssertEqual(Palettes.all.count, 64)
     }
 
     func testNewPaletteKeysAreUniqueAndPresent() {
@@ -61,22 +61,20 @@ final class ThemeData370Tests: XCTestCase {
 
     func testNewPalettesHaveTwentyThreeTokensEach() {
         for key in ["winamp_classic", "aero_aurora", "xmb_wave", "win95_classic", "aqua_pinstripe"] {
-            XCTAssertEqual(Palettes.byKey(key).tokens.count, 23, "palette \(key)")
+            XCTAssertEqual(Palettes.byKey(key).tokens.count, 27, "palette \(key)")
         }
     }
 
-    /// The five new 23-token rows, verbatim from Palettes.kt
-    /// @ 853f4c00 (:60-64). Token order follows the Kotlin
-    /// `p(...)` call; every value is checked, not sampled.
+    /// The five palette rows, verbatim from canonical schema v6.
     func testNewPaletteTokenRowsAreVerbatim() {
         let expected: [String: [String: UInt32]] = [
             "winamp_classic": [
                 "bg": 0xFF0B0E12, "surf": 0xFF1A1F29, "surf2": 0xFF28303E,
-                "ink": 0xFFE8FFF0, "ink2": 0xFFA9C7B6, "pri": 0xFF42FF68,
+                "ink": 0xFFE8FFF0, "ink2": 0xFFA9C7B6, "pri": 0xFF00F160,
                 "onpri": 0xFF07140A, "priC": 0xFF1A572A, "onpriC": 0xFFE8FFF0,
                 "sec": 0xFF6EC6FF, "onsec": 0xFF07121C, "sec2": 0xFFFFC857,
                 "bdg": 0xFF6EC6FF, "onbdg": 0xFF07121C, "info": 0xFF6EC6FF,
-                "outv": 0xFF53637D, "ok": 0xFF42FF68, "err": 0xFFFF6B72,
+                "outv": 0xFF6B7E9C, "ok": 0xFF00F160, "err": 0xFFFF6B72,
                 "warn": 0xFFFFC857, "sky1": 0xFF1E2B3D, "sky2": 0xFF111822,
                 "gnd": 0xFF151C26, "gnd2": 0xFF0B0E12,
             ],
@@ -86,15 +84,15 @@ final class ThemeData370Tests: XCTestCase {
                 "onpri": 0xFF041420, "priC": 0xFF135578, "onpriC": 0xFFEAF8FF,
                 "sec": 0xFF6CEB9B, "onsec": 0xFF051A0F, "sec2": 0xFFFFD166,
                 "bdg": 0xFF56DCFF, "onbdg": 0xFF041420, "info": 0xFF56DCFF,
-                "outv": 0xFF3F6E91, "ok": 0xFF6CEB9B, "err": 0xFFFF7582,
+                "outv": 0xFF7EA7C7, "ok": 0xFF6CEB9B, "err": 0xFFFF7582,
                 "warn": 0xFFFFD166, "sky1": 0xFF134E6F, "sky2": 0xFF09253B,
                 "gnd": 0xFF0C2A40, "gnd2": 0xFF071522,
             ],
             "xmb_wave": [
-                "bg": 0xFF0B1121, "surf": 0xFF131D36, "surf2": 0xFF1F2E52,
-                "ink": 0xFFF0F5FF, "ink2": 0xFFB3C3E6, "pri": 0xFF7FD4FF,
+                "bg": 0xFF0B1121, "surf": 0xFF161F3B, "surf2": 0xFF242D50,
+                "ink": 0xFFE1F8FF, "ink2": 0xFFB3C3E6, "pri": 0xFFA5DCFF,
                 "onpri": 0xFF081426, "priC": 0xFF1D4D7A, "onpriC": 0xFFF0F5FF,
-                "sec": 0xFFC0B0FF, "onsec": 0xFF110D26, "sec2": 0xFF6CE6B8,
+                "sec": 0xFFC5B8FF, "onsec": 0xFF110D26, "sec2": 0xFF5CDFA4,
                 "bdg": 0xFF7FD4FF, "onbdg": 0xFF081426, "info": 0xFF7FD4FF,
                 "outv": 0xFF49608F, "ok": 0xFF6CE6B8, "err": 0xFFFF7A8C,
                 "warn": 0xFFFFD275, "sky1": 0xFF1F386E, "sky2": 0xFF101C3B,
@@ -111,10 +109,10 @@ final class ThemeData370Tests: XCTestCase {
                 "gnd": 0xFFD2D7DC, "gnd2": 0xFFB8BFC7,
             ],
             "aqua_pinstripe": [
-                "bg": 0xFFEDF1F7, "surf": 0xFFF8FAFD, "surf2": 0xFFDEE5F0,
-                "ink": 0xFF141B26, "ink2": 0xFF3E4B5E, "pri": 0xFF095CC2,
+                "bg": 0xFFEDF1F7, "surf": 0xFFF8FAFD, "surf2": 0xFFE1EAF8,
+                "ink": 0xFF121926, "ink2": 0xFF3E4B5E, "pri": 0xFF005EC6,
                 "onpri": 0xFFFFFFFF, "priC": 0xFFD1E5FF, "onpriC": 0xFF092347,
-                "sec": 0xFF3E5673, "onsec": 0xFFFFFFFF, "sec2": 0xFF13706B,
+                "sec": 0xFF3C5270, "onsec": 0xFFFFFFFF, "sec2": 0xFF006E68,
                 "bdg": 0xFF095CC2, "onbdg": 0xFFFFFFFF, "info": 0xFF13706B,
                 "outv": 0xFF7D8C9F, "ok": 0xFF126E44, "err": 0xFFB81D2B,
                 "warn": 0xFF8C4E00, "sky1": 0xFFC4DCF7, "sky2": 0xFFE3EEF9,
@@ -123,19 +121,19 @@ final class ThemeData370Tests: XCTestCase {
         ]
         for (key, tokens) in expected {
             let actual = Palettes.byKey(key).tokens
-            XCTAssertEqual(actual.count, 23, "palette \(key)")
+            XCTAssertEqual(actual.count, 27, "palette \(key)")
             for (token, value) in tokens {
                 XCTAssertEqual(actual[token], value, "palette \(key) token \(token)")
             }
         }
     }
 
-    // MARK: - Layout packs: 12 → 17
+    // MARK: - Layout packs: 21 canonical
 
     func testLayoutPackCountIsSeventeen() {
-        XCTAssertEqual(LayoutPacks.all.count, 17)
-        XCTAssertEqual(Set(LayoutPacks.all.map(\.key)).count, 17)
-        XCTAssertEqual(Set(LayoutPacks.all.map(\.navChrome)).count, 17)
+        XCTAssertEqual(LayoutPacks.all.count, 21)
+        XCTAssertEqual(Set(LayoutPacks.all.map(\.key)).count, 21)
+        XCTAssertEqual(Set(LayoutPacks.all.map(\.navChrome)).count, 21)
     }
 
     func testNewPackNamesAndKeys() {
@@ -164,7 +162,7 @@ final class ThemeData370Tests: XCTestCase {
         XCTAssertEqual(winamp.borderWidth, 1.5); XCTAssertFalse(winamp.useVoidBackground)
         XCTAssertTrue(winamp.uppercaseHeaders)
         XCTAssertEqual(winamp.displayDesign, .monospaced); XCTAssertEqual(winamp.bodyDesign, .monospaced)
-        XCTAssertEqual(winamp.spacingUnit, 8); XCTAssertEqual(winamp.headerLetterSpacing, 1.1)
+        XCTAssertEqual(winamp.spacingUnit, 8); XCTAssertEqual(winamp.headerLetterSpacing, 0.9)
         XCTAssertEqual(winamp.headlineWeight, .bold)
 
         let win95 = LayoutPacks.win95
@@ -173,25 +171,25 @@ final class ThemeData370Tests: XCTestCase {
         XCTAssertEqual(win95.borderWidth, 1.5); XCTAssertFalse(win95.useVoidBackground)
         XCTAssertFalse(win95.uppercaseHeaders)
         XCTAssertEqual(win95.displayDesign, .default); XCTAssertEqual(win95.bodyDesign, .default)
-        XCTAssertEqual(win95.spacingUnit, 8); XCTAssertEqual(win95.headerLetterSpacing, 0.0)
+        XCTAssertEqual(win95.spacingUnit, 12); XCTAssertEqual(win95.headerLetterSpacing, 0.0)
         XCTAssertEqual(win95.headlineWeight, .bold)
 
         let aero = LayoutPacks.frutigerAero
         XCTAssertEqual(aero.navChrome, .frutigerAero)
-        XCTAssertEqual(aero.cornerSmall, 10); XCTAssertEqual(aero.cornerMedium, 14); XCTAssertEqual(aero.cornerLarge, 18)
+        XCTAssertEqual(aero.cornerSmall, 12); XCTAssertEqual(aero.cornerMedium, 16); XCTAssertEqual(aero.cornerLarge, 18)
         XCTAssertEqual(aero.borderWidth, 1); XCTAssertFalse(aero.useVoidBackground)
         XCTAssertFalse(aero.uppercaseHeaders)
         XCTAssertEqual(aero.displayDesign, .default); XCTAssertEqual(aero.bodyDesign, .default)
-        XCTAssertEqual(aero.spacingUnit, 10); XCTAssertEqual(aero.headerLetterSpacing, 0.2)
+        XCTAssertEqual(aero.spacingUnit, 14); XCTAssertEqual(aero.headerLetterSpacing, 0.96)
         XCTAssertEqual(aero.headlineWeight, .semibold)
 
         let xmb = LayoutPacks.pspXmb
         XCTAssertEqual(xmb.navChrome, .pspXmb)
         XCTAssertEqual(xmb.cornerSmall, 8); XCTAssertEqual(xmb.cornerMedium, 12); XCTAssertEqual(xmb.cornerLarge, 16)
-        XCTAssertEqual(xmb.borderWidth, 0.75); XCTAssertFalse(xmb.useVoidBackground)
+        XCTAssertEqual(xmb.borderWidth, 0); XCTAssertFalse(xmb.useVoidBackground)
         XCTAssertFalse(xmb.uppercaseHeaders)
         XCTAssertEqual(xmb.displayDesign, .default); XCTAssertEqual(xmb.bodyDesign, .default)
-        XCTAssertEqual(xmb.spacingUnit, 10); XCTAssertEqual(xmb.headerLetterSpacing, 0.45)
+        XCTAssertEqual(xmb.spacingUnit, 12); XCTAssertEqual(xmb.headerLetterSpacing, 0.4)
         XCTAssertEqual(xmb.headlineWeight, .light)
 
         let aqua = LayoutPacks.macAqua
@@ -200,7 +198,7 @@ final class ThemeData370Tests: XCTestCase {
         XCTAssertEqual(aqua.borderWidth, 1); XCTAssertFalse(aqua.useVoidBackground)
         XCTAssertFalse(aqua.uppercaseHeaders)
         XCTAssertEqual(aqua.displayDesign, .default); XCTAssertEqual(aqua.bodyDesign, .default)
-        XCTAssertEqual(aqua.spacingUnit, 10); XCTAssertEqual(aqua.headerLetterSpacing, 0.15)
+        XCTAssertEqual(aqua.spacingUnit, 12); XCTAssertEqual(aqua.headerLetterSpacing, 0.1)
         XCTAssertEqual(aqua.headlineWeight, .semibold)
     }
 
@@ -249,10 +247,10 @@ final class ThemeData370Tests: XCTestCase {
         let consoleAmber = Palettes.all.filter { $0.family == .consoleAmber }
         let metalJewel = Palettes.all.filter { $0.family == .metalJewel }
         let daylight = Palettes.all.filter { $0.family == .daylight }
-        XCTAssertEqual(terminalNeon.count, 17)
-        XCTAssertEqual(consoleAmber.count, 13)
-        XCTAssertEqual(metalJewel.count, 13)
-        XCTAssertEqual(daylight.count, 13)
+        XCTAssertEqual(terminalNeon.count, 18)
+        XCTAssertEqual(consoleAmber.count, 10)
+        XCTAssertEqual(metalJewel.count, 19)
+        XCTAssertEqual(daylight.count, 17)
         XCTAssertTrue(daylight.allSatisfy(\.light))
         XCTAssertEqual(Palettes.byKey("winamp_classic").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("aero_aurora").family, .consoleAmber)
@@ -287,8 +285,7 @@ final class ThemeData370Tests: XCTestCase {
     // MARK: - Matrix
 
     func testThemeMatrixCombinationCount() {
-        // Android ThemeAndLayoutTest.kt:16-17 — 56 palettes ×
-        // 17 layout packs = 952 combinations.
-        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 952)
+        // Canonical schema v6: 64 palettes × 21 layout packs = 1344 combinations.
+        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 1344)
     }
 }

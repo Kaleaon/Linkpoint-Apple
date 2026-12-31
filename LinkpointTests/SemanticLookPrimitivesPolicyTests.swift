@@ -20,13 +20,11 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(
             Set(P.canonicalLooks.map(\.key)).count, 14
         )
-        XCTAssertEqual(P.canonicalPacksMissingOnIOS,
-                       ["swiss", "brutalist",
-                        "skeuomorph", "cyberpunk"])
-        // 10 canonical on iOS + 7 extension = 17 shipped.
-        XCTAssertEqual(LayoutPacks.all.count, 17)
-        for pack in P.canonicalPacksMissingOnIOS {
-            XCTAssertFalse(
+        XCTAssertTrue(P.canonicalPacksMissingOnIOS.isEmpty)
+        // All 21 canonical packs now ship on iOS via schema v6 codegen.
+        XCTAssertEqual(LayoutPacks.all.count, 21)
+        for pack in ["swiss", "brutalist", "skeuomorph", "cyberpunk"] {
+            XCTAssertTrue(
                 LayoutPacks.all.contains { $0.key == pack }
             )
         }

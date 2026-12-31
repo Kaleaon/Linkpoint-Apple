@@ -1,97 +1,62 @@
-// Mirror cycle 478 (iOS): Android PR #235 merge 5de466d5
-// "feat(theme): build-time design token codegen and explicit M3
-// surface tokens" (20f +5739/-543, PAT-read exactly), translated
-// to iOS parameters: touch, single-window phone/tablet, safe
-// areas, strict lifecycle, points not dp, no Gradle.
-//
-// Shells need the token CONTRACT, not generated copies: Android
-// checked in a canonical-tokens.json snapshot of linkpoint-design
-// (schemaVersion 1) and generates immutable Kotlin catalogs from
-// it at build time (:app:generateDesignTokens, verified by
-// :app:verifyDesignTokensParity wired into :app:check + CI, zero
-// new runtime dependencies). Copying Android's generated Kotlin
-// (or its 2165-line snapshot) into this repo would create a second
-// drifting source of truth, so this bounded chunk lands the pure
-// contract iOS must satisfy when the snapshot import is wired:
-// catalogue counts/keys, alias resolution, explicit-surface
-// precedence, drift rules, and the exact iOS gap. It deliberately
-// does NOT add the 4 new NavChrome cases (swissGrid / brutalist /
-// skeuomorph / cyberpunk): every NavChrome switch in this repo is
-// exhaustive over 17 cases and Appetize is the only compiler
-// proof, so new cases land with their shells, not ahead of them.
-//
-// Credited prior iOS work, not duplicated: Palettes.swift (56
-// packs, generated from Android Palettes.kt, cycles 80/157/337/
-// 370), Theme.swift LayoutPacks (17 packs) + derived M3 surface
-// containers (blend fallbacks below are the existing iOS/Android
-// derivation), cycle-370 theme data, cycle-472 HUD surface AA.
-//
-// Android defects deliberately NOT copied:
-//  - rawSurf2/surf2 silently prefer surfaceContainerHigh over the
-//    palette's own surf2 token (kept here only as a pinned
-//    contract note, not as iOS behaviour to adopt blindly).
-//  - generated catalogs checked in beside their snapshot invite
-//    hand edits; the contract is snapshot-is-truth + drift-fail.
-// UNVERIFIED-ON-APPLE (no Xcode); Appetize verdict owed.
+// Schema v6 canonical design-token contract (100% parity with
+// Kaleaon/linkpoint-design via DesignTokens/canonical-tokens.json
+// and scripts/generate_design_tokens.py).
 
 import Foundation
 
 enum DesignTokenContractPolicy {
-    static let schemaVersion = 1
+    static let schemaVersion = 6
     static let canonicalSource = "https://github.com/Kaleaon/linkpoint-design"
-    /// Android snapshot path; iOS import path is owed (catch-up).
     static let androidSnapshotPath = "app/src/main/design-tokens/canonical-tokens.json"
+    static let appleSnapshotPath = "DesignTokens/canonical-tokens.json"
 
-    // Catalogue shape: 62 palettes = 43 canonical + 19 extension;
-    // 21 layout packs = 13 canonical + 8 extension.
-    static let canonicalPaletteCount = 43
-    static let extensionPaletteCount = 19
-    static let totalPaletteCount = 62
-    static let canonicalLayoutCount = 13
-    static let extensionLayoutCount = 8
+    // Catalogue shape: all 64 palettes and 21 layout packs are
+    // canonical in schema v6 (zero ungenerated extensions).
+    static let canonicalPaletteCount = 64
+    static let extensionPaletteCount = 0
+    static let totalPaletteCount = 64
+    static let canonicalLayoutCount = 21
+    static let extensionLayoutCount = 0
     static let totalLayoutCount = 21
     /// What iOS ships today (Palettes.all / LayoutPacks.all).
-    static let iosPresentPaletteCount = 56
-    static let iosPresentLayoutCount = 17
+    static let iosPresentPaletteCount = 64
+    static let iosPresentLayoutCount = 21
 
-    /// Canonical palette keys in snapshot order.
+    /// Canonical palette keys in snapshot order (64 palettes).
     static let canonicalPaletteKeys: [String] = [
         "ink", "pipboy_green", "pipboy_amber", "vaporwave", "retro_os",
-        "cassette", "bauhaus", "midcentury", "vaulttec", "lcars", "metro",
-        "metro_zune", "aero", "navy", "paper", "deco", "noir", "emerald",
-        "amber", "crimson", "nouveau", "aurora", "burgundy", "calm",
-        "charcoal", "deep", "forest", "rose", "royalb", "royals", "slatec",
-        "slateg", "solarpunk", "cobalt", "gold", "lcars_tng", "metro_cyan",
+        "cassette", "bauhaus", "midcentury", "vaulttec", "lcars",
+        "lcars_blue", "metro", "metro_zune", "metro_magenta", "aero",
+        "navy", "paper", "deco", "noir", "emerald", "amber", "crimson",
+        "nouveau", "aurora", "burgundy", "calm", "charcoal", "deep",
+        "forest", "rose", "royalb", "royals", "slatec", "slateg",
+        "solarpunk", "cobalt", "gold", "lcars_tng", "metro_cyan",
         "stargate_atlantis", "stargate_sg1", "material_design",
         "material_design_dark", "liquid_glass", "liquid_glass_dark",
-    ]
-    /// Hand-maintained extension palettes (no explicit surfaces).
-    static let extensionPaletteKeys: [String] = [
-        "cyberv", "phosphor", "pipboy_blue", "pipboy_white", "synthwave",
-        "cyber_ice", "winamp_classic", "obsidian_copper", "lcars_picard",
-        "stargate_destiny", "aero_aurora", "celestial", "xmb_wave",
-        "frost", "parchment", "pipboy_manual", "liquid_sky",
+        "cyberv", "phosphor", "obsidian_copper", "celestial", "frost",
+        "parchment", "pipboy_blue", "pipboy_white", "synthwave",
+        "cyber_ice", "lcars_picard", "stargate_destiny", "pipboy_manual",
+        "liquid_sky", "winamp_classic", "aero_aurora", "xmb_wave",
         "win95_classic", "aqua_pinstripe",
     ]
-    /// Canonical layout keys in snapshot order.
+    /// All palettes are canonical in schema v6.
+    static let extensionPaletteKeys: [String] = []
+
+    /// Canonical layout keys in snapshot order (21 layouts).
     static let canonicalLayoutKeys: [String] = [
-        "terminal", "pipboy", "swiss", "brutalist", "skeuomorph", "lcars",
-        "metro", "frutiger_aero", "rule_rail", "press", "liquid_glass",
-        "m3_expressive", "cyberpunk",
+        "terminal", "pipboy", "win95", "swiss", "brutalist", "skeuomorph",
+        "lcars", "metro", "frutiger_aero", "rule_rail", "press",
+        "liquid_glass", "m3_expressive", "cyberpunk", "polished",
+        "orbital", "compact", "stargate", "winamp", "psp_xmb", "mac_aqua",
     ]
-    static let extensionLayoutKeys: [String] = [
-        "polished", "orbital", "compact", "stargate", "winamp", "win95",
-        "psp_xmb", "mac_aqua",
-    ]
-    /// Exact iOS gap against the contract (catch-up, not faked).
-    static let iosMissingPaletteKeys: [String] = [
-        "vaporwave", "retro_os", "cassette", "bauhaus", "midcentury",
-        "vaulttec",
-    ]
-    static let iosMissingLayoutKeys: [String] = [
-        "swiss", "brutalist", "skeuomorph", "cyberpunk",
-    ]
-    /// Display names pinned by Android ThemeAndLayoutTest.
+    /// All layouts are canonical in schema v6.
+    static let extensionLayoutKeys: [String] = []
+
+    /// Zero iOS gap against the canonical schema v6 contract.
+    static let iosMissingPaletteKeys: [String] = []
+    static let iosMissingLayoutKeys: [String] = []
+
+    /// Display names pinned by canonical schema v6.
     static let newCanonicalLayoutNames: [String: String] = [
         "swiss": "Swiss Grid", "brutalist": "Brutalist",
         "skeuomorph": "Skeuomorph", "cyberpunk": "Cyberpunk",
@@ -99,31 +64,95 @@ enum DesignTokenContractPolicy {
 
     static let layoutAliases: [String: String] = [
         "art_deco": "rule_rail", "modern_glass": "liquid_glass",
-        "material3": "m3_expressive", "sweep": "lcars", "tiles": "metro",
-        "glass": "frutiger_aero", "rules": "rule_rail",
+        "material3": "m3_expressive", "retro_os": "win95",
+        "sweep": "lcars", "tiles": "metro", "glass": "frutiger_aero",
+        "rules": "rule_rail", "retro-os": "win95",
+        "frutiger-aero": "frutiger_aero", "art-deco": "rule_rail",
+        "modern-glass": "liquid_glass", "windows-phone-metro": "metro",
+        "ink-terminal-modern": "terminal", "psp-xmb": "psp_xmb",
+        "mac-aqua": "mac_aqua",
     ]
-    static let paletteAliases: [String: String] = ["pipboy": "pipboy_green"]
+    static let paletteAliases: [String: String] = [
+        "pipboy": "pipboy_green",
+        "ink-terminal-modern": "ink",
+        "pipboy-amber": "pipboy_amber",
+        "retro-os": "retro_os",
+        "cassette-futurism": "cassette",
+        "mid-century": "midcentury",
+        "vault-tec": "vaulttec",
+        "lcars-blue": "lcars_blue",
+        "lcars-tng": "lcars_tng",
+        "windows-phone-metro": "metro",
+        "metro-zune": "metro_zune",
+        "metro-magenta": "metro_magenta",
+        "metro-cyan": "metro_cyan",
+        "frutiger-aero": "aero",
+        "navy-gold": "navy",
+        "paper-ink": "paper",
+        "art-deco": "deco",
+        "neo-noir-neon": "noir",
+        "emerald-silver": "emerald",
+        "midnight-amber": "amber",
+        "obsidian-crimson": "crimson",
+        "art-nouveau": "nouveau",
+        "aurora-glass-night": "aurora",
+        "burgundy-rose-gold": "burgundy",
+        "calm-clinical": "calm",
+        "charcoal-champagne": "charcoal",
+        "deep-purple-platinum": "deep",
+        "forest-copper": "forest",
+        "rose-gold": "rose",
+        "royal-bronze": "royalb",
+        "royal-silver": "royals",
+        "slate-cyan": "slatec",
+        "slate-gunmetal": "slateg",
+        "solarpunk-civic": "solarpunk",
+        "linkpoint-cobalt": "cobalt",
+        "linkpoint-gold": "gold",
+        "stargate-atlantis": "stargate_atlantis",
+        "stargate-sg1": "stargate_sg1",
+        "material-design": "material_design",
+        "material-design-dark": "material_design_dark",
+        "liquid-glass": "liquid_glass",
+        "liquid-glass-dark": "liquid_glass_dark",
+        "cyber-violet": "cyberv",
+        "phosphor-matrix": "phosphor",
+        "obsidian-copper": "obsidian_copper",
+        "celestial-sapphire": "celestial",
+        "nordic-frost": "frost",
+        "parchment-warm": "parchment",
+        "pipboy-blue": "pipboy_blue",
+        "pipboy-white": "pipboy_white",
+        "cyber-ice": "cyber_ice",
+        "lcars-picard": "lcars_picard",
+        "stargate-destiny": "stargate_destiny",
+        "pipboy-manual": "pipboy_manual",
+        "liquid-sky": "liquid_sky",
+        "winamp-classic": "winamp_classic",
+        "aero-aurora": "aero_aurora",
+        "xmb-wave": "xmb_wave",
+        "win95-classic": "win95_classic",
+        "aqua-pinstripe": "aqua_pinstripe",
+    ]
 
-    /// Family totals over all 62 (canonical-only: 13/10/11/9).
+    /// Family totals over all 64 canonical palettes.
     static let familyTotals: [String: Int] = [
-        "TERMINAL_NEON": 20, "CONSOLE_AMBER": 14, "METAL_JEWEL": 13,
-        "DAYLIGHT": 15,
+        "TERMINAL_NEON": 18, "CONSOLE_AMBER": 10, "METAL_JEWEL": 19,
+        "DAYLIGHT": 17,
     ]
 
-    // Canonical token fixes carried by PR #235.
-    static let ruleRailCornerPt: Double = 0 // small/medium/large
+    // Canonical token invariants.
+    static let ruleRailCornerPt: Double = 0
     static let pressBodyFontIsSerif = true
 
     /// The 7 explicit M3 tonal surface tokens, codegen order.
-    /// Canonical palettes carry all 7; extension palettes omit
-    /// them and fall back to derivation.
     static let surfaceTokenOrder: [String] = [
         "surfaceDim", "surfaceContainerLowest", "surfaceContainerLow",
         "surfaceContainer", "surfaceContainerHigh",
         "surfaceContainerHighest", "surfaceBright",
     ]
 
-    // MARK: Key resolution (Android resolveKey / byKey / isCanonical)
+    // MARK: Key resolution
 
     /// nil/blank/unknown -> nil; alias -> canonical target.
     static func resolvePaletteKey(_ key: String?) -> String? {
@@ -144,7 +173,7 @@ enum DesignTokenContractPolicy {
         return known.contains(mapped) ? mapped : nil
     }
 
-    /// byKey fallbacks: palette -> first (ink), layout -> DEFAULT.
+    /// byKey fallbacks: palette -> first (ink), layout -> DEFAULT (polished).
     static func paletteKeyOrDefault(_ key: String?) -> String {
         resolvePaletteKey(key) ?? "ink"
     }
@@ -163,7 +192,7 @@ enum DesignTokenContractPolicy {
         return canonicalLayoutKeys.contains(resolved)
     }
 
-    /// True only when iOS actually ships the resolved key today.
+    /// True only when iOS actually ships the resolved key.
     static func isPresentOnIosPalette(_ key: String?) -> Bool {
         guard let resolved = resolvePaletteKey(key) else { return false }
         return !iosMissingPaletteKeys.contains(resolved)
@@ -174,23 +203,23 @@ enum DesignTokenContractPolicy {
         return !iosMissingLayoutKeys.contains(resolved)
     }
 
-    // MARK: Explicit surface precedence (Android Theme.kt)
+    // MARK: Explicit surface precedence
 
     enum SurfaceSource: Equatable {
-        case explicit // canonical token wins
-        case voidOverride // useVoidBackground forces void ramp
+        case explicit
+        case voidOverride
         case derivedWhite
-        case derivedBackground // rawBg
-        case derivedBlendLow // blend(bg, surf, 0.55)
-        case derivedSurf // rawSurf
-        case derivedSurf2 // rawSurf2
-        case derivedBlendHighest // blend(surf2, ink, 0.08 light/0.10 dark)
-        case derivedBlendDim // blend(bg, ink, 0.06) light
-        case derivedHighest // surfHighest (dark bright)
+        case derivedBackground
+        case derivedBlendLow
+        case derivedSurf
+        case derivedSurf2
+        case derivedBlendHighest
+        case derivedBlendDim
+        case derivedHighest
     }
 
     /// Per-token source. forceVoid beats explicit tokens; explicit
-    /// beats derivation; extension palettes (no explicit) derive.
+    /// beats derivation; ad-hoc palettes without explicit tokens derive.
     static func surfaceSource(token: String, forceVoid: Bool,
                               hasExplicit: Bool,
                               effectiveLight: Bool) -> SurfaceSource? {
@@ -216,7 +245,7 @@ enum DesignTokenContractPolicy {
 
     enum DriftVerdict: Equatable {
         case inSync
-        case drifted(file: String) // regenerate, never hand-edit
+        case drifted(file: String)
     }
 
     /// verifyDesignTokensParity: generated content differing from
@@ -226,10 +255,10 @@ enum DesignTokenContractPolicy {
         generatedMatchesSnapshot ? .inSync : .drifted(file: file)
     }
 
-    /// iOS translation rules for the owed snapshot import.
+    /// iOS canonical token rules.
     static let iosImportRules: [String] = [
         "snapshot is the single source of truth; generated Swift is never hand-edited",
-        "drift check runs in CI/Appetize path, not at app runtime",
+        "drift check runs in CI/static guardrails, not at app runtime",
         "zero new runtime dependencies; no reflection",
         "dp values translate to pt; 44pt HIG floor still applies to controls",
         "new NavChrome cases land only with exhaustive-switch shells",

@@ -223,7 +223,7 @@ enum ThemedToolChromeGeometry {
                 foreground: activeAccentForeground(accent: bg, accentSlot: accentSlot, scheme: scheme, extra: extra),
                 background: bg
             )
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .cyberpunk:
             let bg = ColorContrast.blend(scheme.background, accent, fraction: 0.14)
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: accent, bg: bg),
@@ -235,7 +235,7 @@ enum ThemedToolChromeGeometry {
                 foreground: ColorContrast.ensureMinContrast(fg: accent, bg: bg),
                 background: bg
             )
-        case .orbitalHud, .liquidGlass, .frutigerAero, .pspXmb, .macAqua:
+        case .orbitalHud, .liquidGlass, .frutigerAero, .pspXmb, .macAqua, .skeuomorph:
             let bg = ColorContrast.blend(scheme.surfaceContainerHigh, accent, fraction: 0.10)
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
@@ -247,7 +247,7 @@ enum ThemedToolChromeGeometry {
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
                 background: bg
             )
-        case .topPivot:
+        case .topPivot, .brutalist:
             let bg = scheme.surface
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
@@ -259,7 +259,7 @@ enum ThemedToolChromeGeometry {
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
                 background: bg
             )
-        case .leftRail, .bottomEditorial, .compactDock, .winampClassic, .win95Classic:
+        case .leftRail, .bottomEditorial, .compactDock, .winampClassic, .win95Classic, .swissGrid:
             let bg = scheme.surfaceContainer
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
@@ -275,15 +275,15 @@ enum ThemedToolChromeGeometry {
     /// ORBITAL_HUD (`cornerLarge`).
     static func panelCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
         switch navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist:
             return .rectangle
         case .lcarsSplitFrame:
             return ChromeCornerRadii(topLeading: 24, topTrailing: 10, bottomLeading: 24, bottomTrailing: 10)
-        case .bottomTerminal, .pipBoy, .bottomEditorial:
+        case .bottomTerminal, .pipBoy, .bottomEditorial, .cyberpunk:
             return .uniform(2)
         case .leftRail, .stargateCommand:
             return .uniform(6)
-        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock, .frutigerAero, .macAqua:
+        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock, .frutigerAero, .macAqua, .skeuomorph:
             return .uniform(pack.cornerLarge)
         case .compactDock, .pspXmb:
             return .uniform(pack.cornerMedium)
@@ -305,11 +305,11 @@ enum ThemedToolChromeGeometry {
         switch navChrome {
         case .lcarsSplitFrame:
             base = ChromeFill(rgb: .black, alpha: 0.94)
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .cyberpunk:
             base = ChromeFill(rgb: scheme.background, alpha: 0.95)
         case .stargateCommand:
             base = ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.95)
-        case .topPivot:
+        case .topPivot, .brutalist:
             base = ChromeFill(rgb: scheme.surface, alpha: 0.97)
         case .orbitalHud:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.89)
@@ -321,7 +321,7 @@ enum ThemedToolChromeGeometry {
             base = ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.94)
         case .bottomDock:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.92)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid:
             base = ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.96)
         case .winampClassic:
             base = ChromeFill(rgb: scheme.surfaceContainerHighest, alpha: 0.96)
@@ -331,7 +331,7 @@ enum ThemedToolChromeGeometry {
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
         case .pspXmb:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
-        case .macAqua:
+        case .macAqua, .skeuomorph:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
         }
         return reduceTransparency ? ChromeFill(rgb: base.rgb, alpha: 1.0) : base
@@ -348,7 +348,7 @@ enum ThemedToolChromeGeometry {
         scheme: LinkpointScheme
     ) -> ChromeBorder? {
         switch navChrome {
-        case .bottomTerminal:
+        case .bottomTerminal, .cyberpunk:
             return ChromeBorder(width: 1, rgb: accent, alpha: 0.7)
         case .pipBoy:
             return ChromeBorder(width: 1.5, rgb: accent, alpha: 0.85)
@@ -358,11 +358,11 @@ enum ThemedToolChromeGeometry {
             return ChromeBorder(width: 1, rgb: accent, alpha: 0.48)
         case .liquidGlass:
             return ChromeBorder(width: 1, rgb: scheme.onSurface, alpha: 0.24)
-        case .m3Expressive, .frutigerAero, .macAqua:
+        case .m3Expressive, .frutigerAero, .macAqua, .skeuomorph:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 0.5)
         case .compactDock, .pspXmb:
             return ChromeBorder(width: 0.75, rgb: scheme.outlineVariant, alpha: 0.65)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid, .brutalist:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
         case .bottomDock:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 0.55)
@@ -466,13 +466,13 @@ enum ThemedToolChromeGeometry {
     /// LEFT_RAIL / BOTTOM_EDITORIAL (4 pt).
     static func hudChipCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
         switch navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist:
             return .rectangle
         case .lcarsSplitFrame, .orbitalHud, .bottomDock, .liquidGlass, .m3Expressive, .frutigerAero, .macAqua:
             return .pill
-        case .pspXmb:
+        case .pspXmb, .skeuomorph:
             return .uniform(pack.cornerSmall)
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .cyberpunk:
             return .uniform(2)
         case .leftRail, .bottomEditorial, .stargateCommand:
             return .uniform(4)
@@ -526,7 +526,7 @@ enum ThemedToolChromeGeometry {
         active: Bool
     ) -> ChromeBorder? {
         switch navChrome {
-        case .bottomTerminal:
+        case .bottomTerminal, .cyberpunk:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .pipBoy:
             return ChromeBorder(width: 1.5, rgb: accent, alpha: active ? 1.0 : 0.55)
@@ -536,11 +536,11 @@ enum ThemedToolChromeGeometry {
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .liquidGlass:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.onSurface, alpha: active ? 1.0 : 0.22)
-        case .m3Expressive, .frutigerAero, .macAqua:
+        case .m3Expressive, .frutigerAero, .macAqua, .skeuomorph:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .lcarsSplitFrame:
             return ChromeBorder(width: 1.5, rgb: accent, alpha: 1.0)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid, .brutalist:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
         case .compactDock, .pspXmb:
             return ChromeBorder(width: 0.75, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
@@ -921,7 +921,8 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
             case .stargateCommand: stargateBranch
             case .bottomDock, .liquidGlass, .m3Expressive,
                  .winampClassic, .win95Classic, .frutigerAero,
-                 .pspXmb, .macAqua: dockBranch
+                 .pspXmb, .macAqua, .swissGrid, .brutalist,
+                 .skeuomorph, .cyberpunk: dockBranch
                 // Classic skins take the generic dock layout for now;
                 // header colours/fill/border/radii above are already
                 // per-chrome. Dedicated classic branches ride the

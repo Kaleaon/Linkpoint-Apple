@@ -154,11 +154,11 @@ enum WorldChatBarGeometry {
     /// (topStart/bottomStart 20, topEnd/bottomEnd 10).
     static func barCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
         switch navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist:
             return .rectangle
         case .lcarsSplitFrame:
             return ChromeCornerRadii(topLeading: 20, topTrailing: 10, bottomLeading: 20, bottomTrailing: 10)
-        case .bottomTerminal, .bottomEditorial, .pipBoy:
+        case .bottomTerminal, .bottomEditorial, .pipBoy, .cyberpunk:
             return .uniform(2)
         case .stargateCommand:
             return .uniform(4)
@@ -168,7 +168,7 @@ enum WorldChatBarGeometry {
             return .pill
         case .compactDock, .pspXmb:
             return .uniform(pack.cornerMedium)
-        case .bottomDock, .m3Expressive, .frutigerAero, .macAqua:
+        case .bottomDock, .m3Expressive, .frutigerAero, .macAqua, .skeuomorph:
             return .uniform(pack.cornerLarge)
         }
     }
@@ -785,7 +785,8 @@ enum NearbyChatToastBorderPolicy: Equatable {
         case .bottomDock, .bottomTerminal, .lcarsSplitFrame,
              .topPivot, .bottomEditorial, .orbitalHud,
              .compactDock, .pipBoy, .liquidGlass,
-             .frutigerAero, .pspXmb, .macAqua:
+             .frutigerAero, .pspXmb, .macAqua,
+             .swissGrid, .brutalist, .skeuomorph, .cyberpunk:
             return .standardUnfocused
         }
     }

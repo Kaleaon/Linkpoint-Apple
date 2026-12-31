@@ -688,10 +688,11 @@ struct LayoutWireframePreview: View {
                     }
                 }
             case .winampClassic, .win95Classic, .frutigerAero,
-                 .pspXmb, .macAqua:
-                // Classic skins: interim generic wireframe
-                // (titlebar + surface + taskbar) pending the
-                // Android AppearancePicker classic-skin arms.
+                 .pspXmb, .macAqua, .swissGrid, .brutalist,
+                 .skeuomorph, .cyberpunk:
+                // Classic and schema-v6 skins: interim generic wireframe
+                // (titlebar + surface + taskbar) pending dedicated
+                // AppearancePicker wireframe arms.
                 VStack(spacing: 2) {
                     Rectangle().fill(accent).frame(height: 5)
                     Rectangle().fill(surface)

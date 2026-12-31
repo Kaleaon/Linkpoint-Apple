@@ -16,7 +16,7 @@ final class ShellChromePanelPolicyTests: XCTestCase {
     typealias P = ShellChromePanelPolicy
 
     func testAll17PacksResolve() {
-        XCTAssertEqual(P.allNavChrome.count, 17)
+        XCTAssertEqual(P.allNavChrome.count, 21)
         for chrome in P.allNavChrome {
             let style = P.panelChromeStyle(navChrome: chrome)
             XCTAssertGreaterThanOrEqual(style.containerAlpha, 0)

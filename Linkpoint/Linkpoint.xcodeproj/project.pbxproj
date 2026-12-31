@@ -89,6 +89,7 @@
 		DCF804BA62612A14C304FC23 /* HelpAndAboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F3B5CF8281B057FFF5A53F9 /* HelpAndAboutView.swift */; };
 		A1B2C3D4E5F600CA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CB /* Theme.swift */; };
 		A1B2C3D4E5F600CC /* Palettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CD /* Palettes.swift */; };
+		D6E5F4C3B2A10001 /* LayoutPacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6E5F4C3B2A10002 /* LayoutPacks.swift */; };
 		A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600CF /* AppearanceViews.swift */; };
 		C7570D100000000000000001 /* CustomThemeStudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7570D100000000000000002 /* CustomThemeStudioModel.swift */; };
 		C7570D100000000000000003 /* CustomThemeStudioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7570D100000000000000004 /* CustomThemeStudioView.swift */; };
@@ -1256,6 +1257,7 @@
 		0F3B5CF8281B057FFF5A53F9 /* HelpAndAboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelpAndAboutView.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CB /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CD /* Palettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Palettes.swift; sourceTree = "<group>"; };
+		D6E5F4C3B2A10002 /* LayoutPacks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutPacks.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600CF /* AppearanceViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearanceViews.swift; sourceTree = "<group>"; };
 		C7570D100000000000000002 /* CustomThemeStudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemeStudioModel.swift; sourceTree = "<group>"; };
 		C7570D100000000000000004 /* CustomThemeStudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomThemeStudioView.swift; sourceTree = "<group>"; };
@@ -2428,6 +2430,7 @@
 				0F3B5CF8281B057FFF5A53F9 /* HelpAndAboutView.swift */,
 				A1B2C3D4E5F600CB /* Theme.swift */,
 				A1B2C3D4E5F600CD /* Palettes.swift */,
+				D6E5F4C3B2A10002 /* LayoutPacks.swift */,
 				A1B2C3D4E5F600CF /* AppearanceViews.swift */,
 				C7570D100000000000000002 /* CustomThemeStudioModel.swift */,
 				C7570D100000000000000004 /* CustomThemeStudioView.swift */,
@@ -3695,6 +3698,7 @@
 				DCF804BA62612A14C304FC23 /* HelpAndAboutView.swift in Sources */,
 				A1B2C3D4E5F600CA /* Theme.swift in Sources */,
 				A1B2C3D4E5F600CC /* Palettes.swift in Sources */,
+				D6E5F4C3B2A10001 /* LayoutPacks.swift in Sources */,
 				A1B2C3D4E5F600CE /* AppearanceViews.swift in Sources */,
 				C7570D100000000000000001 /* CustomThemeStudioModel.swift in Sources */,
 				C7570D100000000000000003 /* CustomThemeStudioView.swift in Sources */,

@@ -1,5 +1,4 @@
-// Mirror cycle 478 (iOS): Android PR #235 design-token codegen
-// contract. Behaviour tests only; UNVERIFIED-ON-APPLE, Appetize owed.
+// Schema v6 design-token contract & runtime parity tests.
 import XCTest
 #if canImport(LinkpointCore)
     @testable import LinkpointCore
@@ -10,30 +9,33 @@ import XCTest
 
 final class DesignTokenContractPolicyTests: XCTestCase {
     func testCatalogueCounts() {
-        XCTAssertEqual(DesignTokenContractPolicy.totalPaletteCount, 62)
-        XCTAssertEqual(DesignTokenContractPolicy.canonicalPaletteKeys.count, 43)
-        XCTAssertEqual(DesignTokenContractPolicy.extensionPaletteKeys.count, 19)
+        XCTAssertEqual(DesignTokenContractPolicy.schemaVersion, 6)
+        XCTAssertEqual(DesignTokenContractPolicy.totalPaletteCount, 64)
+        XCTAssertEqual(DesignTokenContractPolicy.canonicalPaletteKeys.count, 64)
+        XCTAssertEqual(DesignTokenContractPolicy.extensionPaletteKeys.count, 0)
         XCTAssertEqual(DesignTokenContractPolicy.totalLayoutCount, 21)
-        XCTAssertEqual(DesignTokenContractPolicy.canonicalLayoutKeys.count, 13)
-        XCTAssertEqual(DesignTokenContractPolicy.extensionLayoutKeys.count, 8)
-        XCTAssertEqual(DesignTokenContractPolicy.familyTotals.values.reduce(0, +), 62)
-        XCTAssertEqual(Set(DesignTokenContractPolicy.canonicalPaletteKeys)
-            .intersection(DesignTokenContractPolicy.extensionPaletteKeys).count, 0)
+        XCTAssertEqual(DesignTokenContractPolicy.canonicalLayoutKeys.count, 21)
+        XCTAssertEqual(DesignTokenContractPolicy.extensionLayoutKeys.count, 0)
+        XCTAssertEqual(DesignTokenContractPolicy.familyTotals.values.reduce(0, +), 64)
+        XCTAssertEqual(Palettes.all.count, 64)
+        XCTAssertEqual(LayoutPacks.all.count, 21)
+        XCTAssertEqual(Palettes.all.map(\.key), DesignTokenContractPolicy.canonicalPaletteKeys)
+        XCTAssertEqual(LayoutPacks.all.map(\.key), DesignTokenContractPolicy.canonicalLayoutKeys)
     }
 
-    func testIosGapIsExact() {
-        XCTAssertEqual(DesignTokenContractPolicy.iosMissingPaletteKeys,
-                       ["vaporwave", "retro_os", "cassette", "bauhaus",
-                        "midcentury", "vaulttec"])
-        XCTAssertEqual(DesignTokenContractPolicy.iosMissingLayoutKeys,
-                       ["swiss", "brutalist", "skeuomorph", "cyberpunk"])
-        XCTAssertEqual(62 - DesignTokenContractPolicy.iosMissingPaletteKeys.count,
-                       DesignTokenContractPolicy.iosPresentPaletteCount)
-        XCTAssertEqual(21 - DesignTokenContractPolicy.iosMissingLayoutKeys.count,
-                       DesignTokenContractPolicy.iosPresentLayoutCount)
-        XCTAssertFalse(DesignTokenContractPolicy.isPresentOnIosPalette("vaporwave"))
-        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosPalette("ink"))
-        XCTAssertFalse(DesignTokenContractPolicy.isPresentOnIosLayout("swiss"))
+    func testIosParityHasZeroGap() {
+        XCTAssertTrue(DesignTokenContractPolicy.iosMissingPaletteKeys.isEmpty)
+        XCTAssertTrue(DesignTokenContractPolicy.iosMissingLayoutKeys.isEmpty)
+        XCTAssertEqual(DesignTokenContractPolicy.iosPresentPaletteCount, 64)
+        XCTAssertEqual(DesignTokenContractPolicy.iosPresentLayoutCount, 21)
+        for key in ["vaporwave", "retro_os", "cassette", "bauhaus", "midcentury", "vaulttec", "lcars_blue", "metro_magenta"] {
+            XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosPalette(key))
+            XCTAssertEqual(Palettes.byKey(key).key, key)
+        }
+        for key in ["swiss", "brutalist", "skeuomorph", "cyberpunk"] {
+            XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosLayout(key))
+            XCTAssertEqual(LayoutPacks.byKey(key).key, key)
+        }
     }
 
     func testAliasResolutionAndFallbacks() {
@@ -41,18 +43,22 @@ final class DesignTokenContractPolicyTests: XCTestCase {
         XCTAssertEqual(DesignTokenContractPolicy.resolveLayoutKey("modern_glass"), "liquid_glass")
         XCTAssertEqual(DesignTokenContractPolicy.resolveLayoutKey("material3"), "m3_expressive")
         XCTAssertEqual(DesignTokenContractPolicy.resolvePaletteKey("pipboy"), "pipboy_green")
+        XCTAssertEqual(Palettes.byKey("pipboy").key, "pipboy_green")
+        XCTAssertEqual(Palettes.byKey("ink-terminal-modern").key, "ink")
+        XCTAssertEqual(LayoutPacks.byKey("art_deco").key, "rule_rail")
+        XCTAssertEqual(LayoutPacks.byKey("retro-os").key, "win95")
         XCTAssertNil(DesignTokenContractPolicy.resolveLayoutKey("unknown"))
         XCTAssertNil(DesignTokenContractPolicy.resolvePaletteKey(nil))
         XCTAssertNil(DesignTokenContractPolicy.resolvePaletteKey("  "))
         XCTAssertEqual(DesignTokenContractPolicy.layoutKeyOrDefault("unknown"), "polished")
         XCTAssertEqual(DesignTokenContractPolicy.paletteKeyOrDefault(nil), "ink")
         XCTAssertTrue(DesignTokenContractPolicy.isCanonicalLayout("art_deco"))
-        XCTAssertFalse(DesignTokenContractPolicy.isCanonicalLayout("polished"))
+        XCTAssertTrue(DesignTokenContractPolicy.isCanonicalLayout("polished"))
         XCTAssertTrue(DesignTokenContractPolicy.isCanonicalPalette("pipboy"))
-        XCTAssertFalse(DesignTokenContractPolicy.isCanonicalPalette("cyberv"))
+        XCTAssertTrue(DesignTokenContractPolicy.isCanonicalPalette("cyberv"))
     }
 
-    func testSurfacePrecedence() {
+    func testSurfacePrecedenceAndExplicitSurfaceTokens() {
         XCTAssertEqual(DesignTokenContractPolicy.surfaceTokenOrder.count, 7)
         for token in DesignTokenContractPolicy.surfaceTokenOrder {
             XCTAssertEqual(DesignTokenContractPolicy.surfaceSource(
@@ -76,6 +82,40 @@ final class DesignTokenContractPolicyTests: XCTestCase {
             token: "bogus", forceVoid: false, hasExplicit: false,
             effectiveLight: false
         ))
+
+        // Every generated canonical palette carries explicit M3 surfaceTokens.
+        for palette in Palettes.all {
+            let explicit = try? XCTUnwrap(palette.surfaceTokens, "missing surfaceTokens on \(palette.key)")
+            XCTAssertNotNil(explicit)
+            let scheme = buildLinkpointScheme(palette: palette, layout: LayoutPacks.polished)
+            if let explicit {
+                XCTAssertEqual(scheme.surfaceDim, LinkpointRGB(argb: explicit.surfaceDim))
+                XCTAssertEqual(scheme.surfaceContainerLowest, LinkpointRGB(argb: explicit.surfaceContainerLowest))
+                XCTAssertEqual(scheme.surfaceContainerLow, LinkpointRGB(argb: explicit.surfaceContainerLow))
+                XCTAssertEqual(scheme.surfaceContainer, LinkpointRGB(argb: explicit.surfaceContainer))
+                XCTAssertEqual(scheme.surfaceContainerHigh, LinkpointRGB(argb: explicit.surfaceContainerHigh))
+                XCTAssertEqual(scheme.surfaceContainerHighest, LinkpointRGB(argb: explicit.surfaceContainerHighest))
+                XCTAssertEqual(scheme.surfaceBright, LinkpointRGB(argb: explicit.surfaceBright))
+            }
+        }
+    }
+
+    func testSkeuomorphBevelActivatesOnCanonicalSkeuomorphPack() {
+        let pack = LayoutPacks.skeuomorph
+        XCTAssertEqual(pack.key, "skeuomorph")
+        XCTAssertEqual(pack.navChrome, .skeuomorph)
+        let state = SkeuomorphBevelEnabledPolicy.liveState(
+            layoutKey: pack.key,
+            reduceTransparency: false,
+            highContrast: false,
+            isLight: false
+        )
+        let plan = SkeuomorphBevelEnabledPolicy.hostPlan(
+            for: .textFieldWell,
+            state: state,
+            cornerRadiusPt: Double(pack.cornerSmall)
+        )
+        XCTAssertNotNil(plan)
     }
 
     func testTokenFixesAndDrift() {
