@@ -388,7 +388,7 @@ enum PrimaryNavDestination: String, CaseIterable {
         case .radar: return "Radar"
         case .groups: return "Groups"
         case .map: return "Map"
-        case .world: return "3D World"
+        case .world: return "3D View"
         case .inventory: return "Inventory"
         case .outfits: return "Outfits"
         case .objects: return "Objects"
