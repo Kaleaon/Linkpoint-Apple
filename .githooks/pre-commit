@@ -1,10 +1,12 @@
 #!/bin/sh
 # Pre-commit hook: validate staged shell scripts, whitespace/conflict markers,
 # run the SwiftUI theme/typography guardrail when Linkpoint Swift files or the
-# guardrail script are staged, run the Swift source-scraping test ratchet when
-# Swift files or tools/ci/* files are staged, run SwiftFormat and strict
-# SwiftLint on staged Swift files, and run `swift build` when Swift sources or
-# Package.swift are staged.
+# guardrail script are staged, run localization lint when localization or
+# Linkpoint Swift files are staged, run policy reachability when Linkpoint
+# Swift or reachability files are staged, run the Swift source-scraping test
+# ratchet when Swift files or tools/ci/* files are staged, run SwiftFormat and
+# strict SwiftLint on staged Swift files, and run `swift build` when Swift
+# sources or Package.swift are staged.
 set -eu
 # shellcheck disable=SC3040
 if (set -o pipefail) 2>/dev/null; then
@@ -23,6 +25,8 @@ git diff --cached --name-only --diff-filter=ACMR > "$STAGED_LIST"
 
 SWIFT_CHANGED=0
 THEME_CHECK_NEEDED=0
+L10N_CHECK_NEEDED=0
+POLICY_REACHABILITY_NEEDED=0
 SCRAPING_RATCHET_NEEDED=0
 SHELL_CHECKED=0
 BASH_CHECKED=0
@@ -58,6 +62,18 @@ while IFS= read -r file; do
   case "$file" in
     Linkpoint/*.swift|scripts/check-theme-typography.py)
       THEME_CHECK_NEEDED=1
+      ;;
+  esac
+
+  case "$file" in
+    Linkpoint/*.swift|Linkpoint/Localizable.xcstrings|scripts/lint_localization.py|scripts/localization-passthrough-allowlist.json|scripts/localization-literal-ceilings.txt)
+      L10N_CHECK_NEEDED=1
+      ;;
+  esac
+
+  case "$file" in
+    Linkpoint/*.swift|scripts/check-policy-reachability.py|scripts/policy-reachability-baseline.json)
+      POLICY_REACHABILITY_NEEDED=1
       ;;
   esac
 
@@ -102,6 +118,30 @@ if [ "$THEME_CHECK_NEEDED" -eq 1 ]; then
     exit 1
   fi
   python3 scripts/check-theme-typography.py
+fi
+
+if [ "$L10N_CHECK_NEEDED" -eq 1 ]; then
+  echo "== [pre-commit] Checking localization catalogue and SwiftUI views"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "FAIL: 'python3' command not found in PATH." >&2
+    echo "Install Python 3 before committing Linkpoint Swift or localization changes:" >&2
+    echo "  - macOS: install Xcode Command Line Tools ('xcode-select --install') or Python 3 from https://www.python.org/downloads/" >&2
+    echo "  - Linux: install python3 via your package manager (e.g., 'sudo apt-get install python3')" >&2
+    exit 1
+  fi
+  python3 scripts/lint_localization.py
+fi
+
+if [ "$POLICY_REACHABILITY_NEEDED" -eq 1 ]; then
+  echo "== [pre-commit] Checking policy file reachability"
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "FAIL: 'python3' command not found in PATH." >&2
+    echo "Install Python 3 before committing Linkpoint Swift or policy reachability changes:" >&2
+    echo "  - macOS: install Xcode Command Line Tools ('xcode-select --install') or Python 3 from https://www.python.org/downloads/" >&2
+    echo "  - Linux: install python3 via your package manager (e.g., 'sudo apt-get install python3')" >&2
+    exit 1
+  fi
+  python3 scripts/check-policy-reachability.py
 fi
 
 if [ "$SCRAPING_RATCHET_NEEDED" -eq 1 ]; then

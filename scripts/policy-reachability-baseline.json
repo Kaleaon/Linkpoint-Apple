@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1933,
+  "max_unwired_policy_symbols": 1908,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -170,7 +170,6 @@
       "AppearanceWire148Policy.appearanceDataEntryBytes",
       "AppearanceWire148Policy.appearanceHoverEntryBytes",
       "AppearanceWire148Policy.attachmentEntryBytes",
-      "AppearanceWire148Policy.bakedIndexToSlot",
       "AppearanceWire148Policy.bakedIndexToSlotTable",
       "AppearanceWire148Policy.cachedTextureEntryMinBytes",
       "AppearanceWire148Policy.cachedTextureResponseAction",
@@ -192,8 +191,7 @@
       "AppearanceWire148Policy.transmitVerbs"
     ],
     "Linkpoint/AssetBlacklistPolicy.swift": [
-      "AssetBlacklistPolicy.maxParentDepth",
-      "AssetBlacklistPolicy.normalizedRegion"
+      "AssetBlacklistPolicy.maxParentDepth"
     ],
     "Linkpoint/AsyncStateFeedbackPolicy.swift": [
       "AsyncStateFeedbackPolicy.bannerIdentifiers",
@@ -451,8 +449,7 @@
     ],
     "Linkpoint/DeviceTierPolicy.swift": [
       "DeviceTierPolicy.constrainedMaxRamBytes",
-      "DeviceTierPolicy.highEndMinRamBytes",
-      "DeviceTierStoreCaps.forTier"
+      "DeviceTierPolicy.highEndMinRamBytes"
     ],
     "Linkpoint/DisconnectOrderingPolicy.swift": [
       "DisconnectOrderingPolicy.attemptPollMs",
@@ -684,7 +681,6 @@
       "GridWebDataStorePolicy.maxTrackedViews",
       "GridWebDataStorePolicy.presetKeys",
       "GridWebDataStorePolicy.profilePrefix",
-      "GridWebStoreRegistry.clearAllGrids",
       "GridWebStoreRegistry.deleteGrid",
       "GridWebStoreRegistry.isPendingDeletion",
       "GridWebStoreRegistry.liveViewCount",
@@ -805,7 +801,6 @@
     ],
     "Linkpoint/InventoryDateFilterPolicy.swift": [
       "InventoryDateFilter.maxAgeUnits",
-      "InventoryDateFilter.parseAgeInput",
       "InventoryDateFilter.sinceLogoffAnchor"
     ],
     "Linkpoint/InventoryFindOriginalPolicy.swift": [
@@ -815,11 +810,9 @@
     ],
     "Linkpoint/InventoryGiveConsolidationPolicy.swift": [
       "InventoryGiveConsolidationPolicy.catalogueIsCollisionFree",
-      "InventoryGiveConsolidationPolicy.copiedUuidNotice",
       "InventoryGiveConsolidationPolicy.copiedUuidNoticeKey",
       "InventoryGiveConsolidationPolicy.resolvedFromName",
       "InventoryGiveConsolidationPolicy.sheetActions",
-      "InventoryGiveConsolidationPolicy.showsCopyAssetUuid",
       "InventoryGiveConsolidationPolicy.transactionIdsAreFresh"
     ],
     "Linkpoint/InventoryMultiSelectBulkPolicy.swift": [
@@ -867,7 +860,6 @@
       "InventoryCrawlerPolicy.defaultMaxConcurrentBatches",
       "InventoryCrawlerPolicy.stoppedProgress",
       "InventoryPermissions.permAll",
-      "InventoryPermissions.permCMT",
       "InventoryTabsPolicy.allLoadedItems",
       "InventoryTabsPolicy.ftInbox",
       "InventoryTabsPolicy.matchesFilters"
@@ -919,8 +911,7 @@
       "McpHudAnnouncementDefaults.formatPendingCountStatus"
     ],
     "Linkpoint/LocalSimulatorAutoStartPolicy.swift": [
-      "LocalSimulatorAutoStartPolicy.canReconnect",
-      "LocalSimulatorAutoStartPolicy.isLocalGrid"
+      "LocalSimulatorAutoStartPolicy.canReconnect"
     ],
     "Linkpoint/LocalePackCatalogPolicy.swift": [
       "LocalePackCatalogPolicy.bundledEntries",
@@ -1346,7 +1337,6 @@
       "LibraryOutfitCopyPolicy.destinationFolderType",
       "LibraryOutfitCopyPolicy.reportedFailure",
       "LibraryOutfitCopyPolicy.rollbackSteps",
-      "OutfitActionPolicy.attachmentAddFlag",
       "OutfitActionPolicy.isItemAttached"
     ],
     "Linkpoint/OverlayAlertAccessibilityPolicy.swift": [
@@ -1460,7 +1450,6 @@
       "PbrMaterialUnifyPolicy.expandIncludes",
       "PbrMaterialUnifyPolicy.includeDirectiveName",
       "PbrMaterialUnifyPolicy.matSourceKeepsSkinningVariants",
-      "PbrMaterialUnifyPolicy.maxIncludeDepth",
       "PbrMaterialUnifyPolicy.minimumAlpha",
       "PbrMaterialUnifyPolicy.refogBroadcastVariants",
       "PbrMaterialUnifyPolicy.resolveLitColor",
@@ -1559,7 +1548,6 @@
       "PredictiveTopKCutoff.rejectsNewTexture",
       "PredictiveTopKCutoff.skipsWorldObject",
       "ResidentFullTextureIndex.markResidentFullForTest",
-      "ResidentFullTextureIndex.noteEvicted",
       "ResidentFullTextureIndex.noteMediaPruned",
       "ResidentFullTextureIndex.noteMediaResident",
       "ResidentFullTextureIndex.noteUploaded"
@@ -1599,7 +1587,6 @@
       "ProgressTrackTokensPolicy.segmentWidths",
       "ProgressTrackTokensPolicy.semanticBorderAlpha",
       "ProgressTrackTokensPolicy.stackedTrackHeight",
-      "ProgressTrackTokensPolicy.stateBlockPlan",
       "ProgressTrackTokensPolicy.stateIconBoxSize",
       "ProgressTrackTokensPolicy.trackChrome"
     ],
@@ -1669,7 +1656,6 @@
       "MetalSkinningD448.weightSumEpsilon",
       "ModelsResidualD448.recentAffectsNavigation",
       "ModelsResidualD448.recentLocationsDefaultIsEmpty",
-      "RendererFaceIndexD448.bakedSlot",
       "RendererFaceIndexD448.mediaTextureId",
       "RendererFaceIndexD448.upperBakedFallback",
       "RendererPickD448.hashWithSkinning",
@@ -1785,22 +1771,16 @@
       "DesktopModeGate.floatersWorkspaceEligible",
       "SemanticLookPrimitivesPolicy.canonicalLook",
       "SemanticLookPrimitivesPolicy.canonicalPacksMissingOnIOS",
-      "SemanticLookPrimitivesPolicy.cardChrome",
       "SemanticLookPrimitivesPolicy.isCanonical",
       "SemanticLookPrimitivesPolicy.metroUseVoidBackground",
       "SemanticLookPrimitivesPolicy.segmentedBar",
       "SemanticLookPrimitivesPolicy.threadSwitcher",
-      "SheetChromeAdaptationPolicy.isSweepDesk",
-      "SurfaceChromePolicy.previewCardChrome",
-      "SurfaceChromePolicy.previewSurfaceWantsTranslucency",
-      "SurfaceChromePolicy.surfaceTreatment"
+      "SurfaceChromePolicy.previewSurfaceWantsTranslucency"
     ],
     "Linkpoint/SessionCleanupGenerationPolicy.swift": [
       "SessionCleanupGenerationPolicy.disconnectVoiceClearPlan"
     ],
     "Linkpoint/SharedMediaPolicy.swift": [
-      "SharedMediaDomainMatcher.normalizePattern",
-      "SharedMediaStore.clearAllGrids",
       "SharedMediaStore.isPendingDeletion",
       "SharedMediaStore.knownGridsDefaultsKey",
       "SharedMediaStore.liveViewCount",
@@ -1826,11 +1806,8 @@
       "SharedStateSimStatsPolicy.localAccountKey",
       "SharedStateSimStatsPolicy.localAccountsFileName",
       "SharedStateSimStatsPolicy.localAccountsSandboxDirectory",
-      "SharedStateSimStatsPolicy.maximumContentWidthPt",
-      "SharedStateSimStatsPolicy.minimumCtaHeightPt",
       "SharedStateSimStatsPolicy.minimumTelemetryIntervalMs",
       "SharedStateSimStatsPolicy.moreRoutePlacement",
-      "SharedStateSimStatsPolicy.nonBlank",
       "SharedStateSimStatsPolicy.normalizeLocalName",
       "SharedStateSimStatsPolicy.noticeRowDisplay",
       "SharedStateSimStatsPolicy.noticesEmptyMessageKey",
@@ -1872,7 +1849,6 @@
       "SharedStateSimStatsPolicy.simStatsAgeText",
       "SharedStateSimStatsPolicy.simStatsMessageLowId",
       "SharedStateSimStatsPolicy.skeletonTreeIndentPt",
-      "SharedStateSimStatsPolicy.stateBlockPlan",
       "SharedStateSimStatsPolicy.telemetryFreshnessWindowMs",
       "SharedStateSimStatsPolicy.telemetryTileTitles",
       "SharedStateSimStatsPolicy.transactionsActionsEnabled",
@@ -1968,7 +1944,6 @@
       "SnapshotPreviewPolicy.uploadCapability"
     ],
     "Linkpoint/SplitCockpitHeaderPolicy.swift": [
-      "SplitCockpitHeaderPolicy.badgeCount",
       "SplitCockpitHeaderPolicy.voiceIcon",
       "SplitCockpitHeaderPolicy.voiceState",
       "SplitCockpitHeaderPolicy.voiceTone"
@@ -2028,7 +2003,6 @@
       "StaticInstancingBatchPolicy.viewportChangeInvalidatesBounds"
     ],
     "Linkpoint/SurfaceInfoTouchPolicy.swift": [
-      "QuickTouchRlvaFeedbackPolicy.catalogKey",
       "QuickTouchRlvaFeedbackPolicy.displayableMax",
       "QuickTouchRlvaFeedbackPolicy.sitOutcome",
       "QuickTouchRlvaFeedbackPolicy.touchOutcome",
@@ -2102,7 +2076,6 @@
       "TeleportFailurePolicy.codeNoHost",
       "TeleportFailurePolicy.codeNoResponse",
       "TeleportFailurePolicy.codePaymentInfoRequired",
-      "TeleportFailurePolicy.codeRegionFull",
       "TeleportFailurePolicy.codeTooManyRequests"
     ],
     "Linkpoint/TeleportRecoveryPolicy.swift": [
@@ -2189,7 +2162,6 @@
       "UiSoundEventCuePolicy.effectForKeywordMatch",
       "UiSoundEventCuePolicy.groupNoticeClockSkewSec",
       "UiSoundEventCuePolicy.groupNoticeFreshnessWindowSec",
-      "UiSoundPlayerPoolPolicy.acquire",
       "UiSoundSynthesizer.synthesize",
       "UiSoundSynthesizer.unitBaseGain"
     ],
@@ -2336,7 +2308,6 @@
       "WorldToolsSheetModel.contentIdentifier"
     ],
     "Linkpoint/WorldToolHostPolicy.swift": [
-      "WorldToolHostPolicy.collapseLabel",
       "WorldToolHostPolicy.collapseToggleMinTarget",
       "WorldToolHostPolicy.dockMaxHeightFraction",
       "WorldToolHostPolicy.dockMaxWidth",

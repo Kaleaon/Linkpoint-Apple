@@ -4607,12 +4607,13 @@ extension LocalizedStrings.Shell {
     }
 
     public enum Updates {
+        public static let cancelCheck = L10nKey(rawValue: "shell.updates.cancel_check")
         public static let checkForUpdates = L10nKey(rawValue: "shell.updates.check_for_updates")
         public static let checkingForUpdates = L10nKey(rawValue: "shell.updates.checking_for_updates")
         public static let openAppStore = L10nKey(rawValue: "shell.updates.open_app_store")
         public static let skipThisVersion = L10nKey(rawValue: "shell.updates.skip_this_version")
         public static let updateNow = L10nKey(rawValue: "shell.updates.update_now")
-        public static let allKeys: [L10nKey] = [checkForUpdates, checkingForUpdates, openAppStore, skipThisVersion, updateNow]
+        public static let allKeys: [L10nKey] = [cancelCheck, checkForUpdates, checkingForUpdates, openAppStore, skipThisVersion, updateNow]
     }
 
     public enum Upload {
