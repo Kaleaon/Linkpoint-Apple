@@ -21,6 +21,8 @@
 #  15. visionOS vtool platform identifiers (python3 scripts/check-vtool-platforms.py)
 #  16. SessionBridge bulk KotlinByteArray bridge guardrail (python3 scripts/check-kotlin-bytearray-bridge.py)
 #  17. KotlinByteArray bridge guardrail unit tests (python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py)
+#  18. macOS/visionOS form-factor token parity (python3 tools/ci/check_form_factor_tokens_parity.py)
+#  19. Form-factor & guardrail contract adapter unit tests (python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -156,4 +158,10 @@ run_guardrail "Verify SessionBridge uses bulk KotlinByteArray bridge" \
 run_guardrail "Run KotlinByteArray bridge guardrail unit tests" \
   python3 -m unittest scripts/test_check_kotlin_bytearray_bridge.py
 
-echo "OK: all 17 static guardrails passed."
+run_guardrail "Verify macOS/visionOS form-factor token parity" \
+  python3 tools/ci/check_form_factor_tokens_parity.py
+
+run_guardrail "Run form-factor and guardrail contract adapter unit tests" \
+  python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py
+
+echo "OK: all 19 static guardrails passed."
