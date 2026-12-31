@@ -690,4 +690,244 @@ final class SettingsBackupTests: XCTestCase {
             .loadString(fileName: "camera-presets.txt", gridKey: "agni", name: "Alice")
         XCTAssertEqual(safeContent, "# safe\n")
     }
+
+    // MARK: - Unified Schema v2, Cross-Platform Import & Security Denylist
+
+    func testExportProducesCanonicalSchemaV2Envelope() throws {
+        let defaults = makeIsolatedDefaults()
+        let root = try makeTempRoot()
+        _ = CustomGridStore.upsert(
+            label: "OSGrid",
+            loginUrl: "https://login.osgrid.org/",
+            allowInsecureHTTP: false,
+            buyCurrencyUrl: nil,
+            key: "custom:osgrid",
+            in: defaults
+        )
+
+        let data = try SettingsBackupStore.exportData(
+            defaults: defaults,
+            rootDirectory: root,
+            appVersion: "3.0.0",
+            now: Date(timeIntervalSince1970: 1_750_000_000)
+        )
+
+        let jsonObject = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        XCTAssertEqual(jsonObject["formatIdentifier"] as? String, SettingsBackupStore.formatIdentifier)
+        XCTAssertEqual(jsonObject["schemaVersion"] as? Int, 2)
+        XCTAssertEqual(jsonObject["sourcePlatform"] as? String, SettingsBackupStore.currentSourcePlatform)
+        XCTAssertEqual(jsonObject["appVersion"] as? String, "3.0.0")
+        XCTAssertNotNil(jsonObject["exportedAtUtc"] as? String)
+        XCTAssertNotNil(jsonObject["portablePreferences"] as? [String: Any])
+        XCTAssertNotNil(jsonObject["customGrids"] as? [[String: Any]])
+    }
+
+    func testDecodeAndroidV2EnvelopeHydratesCustomGridsAndProfiles() throws {
+        let androidV2Json = """
+        {
+          "formatIdentifier": "app.linkpoint.settings-backup",
+          "schemaVersion": 2,
+          "exportedAtUtc": "2026-01-15T10:30:00Z",
+          "sourcePlatform": "android",
+          "appVersion": "2.9.0",
+          "portablePreferences": {
+            "rendering": {
+              "draw_distance": { "type": "int", "value": "192" }
+            }
+          },
+          "customGrids": [
+            {
+              "key": "custom:kitely",
+              "label": "Kitely",
+              "loginUrl": "https://grid.kitely.com:8002/",
+              "allowInsecureHttp": false,
+              "allowInsecureTls": false
+            }
+          ],
+          "loginProfiles": [
+            {
+              "name": "Carol Explorer",
+              "gridKey": "custom:kitely",
+              "customUrl": "https://grid.kitely.com:8002/",
+              "customGridLabel": "Kitely",
+              "start": "home",
+              "lastLoginMs": 1700000200000
+            }
+          ],
+          "accountPreferences": [],
+          "accountFiles": [],
+          "platformExtensions": {}
+        }
+        """
+
+        let bundle = try SettingsBackupStore.decodeBundle(from: Data(androidV2Json.utf8))
+        XCTAssertEqual(bundle.schemaVersion, 2)
+        XCTAssertEqual(bundle.customGrids.count, 1)
+        XCTAssertEqual(bundle.customGrids.first?.key, "custom:kitely")
+        XCTAssertEqual(bundle.loginProfiles.count, 1)
+        XCTAssertEqual(bundle.loginProfiles.first?.name, "Carol Explorer")
+
+        let destDefaults = makeIsolatedDefaults()
+        let destRoot = try makeTempRoot()
+        let report = try SettingsBackupStore.restore(
+            bundle,
+            selectedGroups: [.globalSettings],
+            conflictMode: .replace,
+            defaults: destDefaults,
+            rootDirectory: destRoot
+        )
+        XCTAssertEqual(report.restoredCustomGridCount, 1)
+        XCTAssertEqual(report.restoredLoginProfileCount, 1)
+        XCTAssertEqual(CustomGridStore.load(from: destDefaults).first?.label, "Kitely")
+    }
+
+    func testDecodeLegacyV1AppleBackupStillSucceeds() throws {
+        let legacyV1Json = """
+        {
+          "schemaVersion": 1,
+          "exportedAt": "2025-11-01T00:00:00Z",
+          "appVersion": "2.1.0",
+          "customGrids": [
+            {
+              "key": "custom:legacy",
+              "label": "Legacy Grid",
+              "loginUrl": "https://legacy.example/login",
+              "allowInsecureHTTP": false
+            }
+          ],
+          "loginProfiles": [],
+          "accountPreferences": [],
+          "accountFiles": []
+        }
+        """
+
+        let bundle = try SettingsBackupStore.decodeBundle(from: Data(legacyV1Json.utf8))
+        XCTAssertEqual(bundle.schemaVersion, 1)
+        XCTAssertEqual(bundle.customGrids.count, 1)
+        XCTAssertEqual(bundle.customGrids.first?.key, "custom:legacy")
+    }
+
+    func testDecodeRejectsV2EnvelopeWithForbiddenSecurityKey() {
+        let hostileV2Json = """
+        {
+          "formatIdentifier": "app.linkpoint.settings-backup",
+          "schemaVersion": 2,
+          "exportedAtUtc": "2026-01-15T10:30:00Z",
+          "sourcePlatform": "android",
+          "appVersion": "2.9.0",
+          "portablePreferences": {
+            "privacy_safety": {
+              "rlva_enabled": { "type": "boolean", "value": "true" }
+            }
+          },
+          "customGrids": [],
+          "loginProfiles": [],
+          "accountPreferences": [],
+          "accountFiles": [],
+          "platformExtensions": {}
+        }
+        """
+
+        XCTAssertThrowsError(try SettingsBackupStore.decodeBundle(from: Data(hostileV2Json.utf8))) { error in
+            guard case SettingsBackupError.forbiddenSecurityKey = error else {
+                XCTFail("Expected forbiddenSecurityKey, got \(error)")
+                return
+            }
+        }
+    }
+
+    // MARK: - Scoped & Global Reset with One-Step Undo Rollback
+
+    func testScopedAndGlobalResetWithUndoRollbackPreservesUnrelatedKeys() throws {
+        let defaults = makeIsolatedDefaults()
+        let root = try makeTempRoot()
+
+        // Seed unrelated non-backup key (simulating security/device state outside backup scope)
+        defaults.set("keep-secret-device-id", forKey: "device_id")
+
+        // Seed all 3 settings groups
+        _ = CustomGridStore.upsert(
+            label: "Resettable Grid",
+            loginUrl: "https://reset.example/login",
+            allowInsecureHTTP: false,
+            buyCurrencyUrl: nil,
+            key: "custom:resettable",
+            in: defaults
+        )
+        LoginProfileStore.save(
+            [LoginProfile(name: "Alice Resident", gridKey: "agni", start: "home", lastLoginMs: 1_700_000_000_000)],
+            to: defaults
+        )
+        var graphics = GraphicsRenderPreferences.default
+        graphics.drawDistanceMeters = 320
+        graphics.save(gridKey: "agni", name: "Alice Resident", defaults: defaults)
+
+        let cameraStore = AccountFileStore(category: "camera", rootDirectory: root)
+        XCTAssertTrue(
+            cameraStore.saveString(
+                "preset=Wide\n",
+                fileName: "camera-presets.txt",
+                gridKey: "agni",
+                name: "Alice Resident"
+            )
+        )
+
+        // 1. Scoped reset: only globalSettings
+        let scopedResult = try SettingsBackupStore.reset(
+            groups: [.globalSettings],
+            defaults: defaults,
+            rootDirectory: root
+        )
+        XCTAssertEqual(scopedResult.report.resetGroups, [.globalSettings])
+        XCTAssertTrue(CustomGridStore.load(from: defaults).isEmpty)
+        XCTAssertTrue(LoginProfileStore.load(from: defaults).isEmpty)
+        // Other groups remain intact
+        XCTAssertEqual(
+            GraphicsRenderPreferences.load(gridKey: "agni", name: "Alice Resident", defaults: defaults).drawDistanceMeters,
+            320
+        )
+        XCTAssertEqual(
+            cameraStore.loadString(fileName: "camera-presets.txt", gridKey: "agni", name: "Alice Resident"),
+            "preset=Wide\n"
+        )
+        XCTAssertEqual(defaults.string(forKey: "device_id"), "keep-secret-device-id")
+
+        // 2. Undo scoped reset
+        _ = try SettingsBackupStore.restoreRollback(
+            scopedResult.rollbackSnapshot,
+            defaults: defaults,
+            rootDirectory: root
+        )
+        XCTAssertEqual(CustomGridStore.load(from: defaults).count, 1)
+        XCTAssertEqual(LoginProfileStore.load(from: defaults).count, 1)
+
+        // 3. Global reset across all groups
+        let globalResult = try SettingsBackupStore.reset(
+            groups: Set(SettingsBackupGroup.allCases),
+            defaults: defaults,
+            rootDirectory: root
+        )
+        XCTAssertEqual(globalResult.report.resetGroups, Set(SettingsBackupGroup.allCases))
+        XCTAssertTrue(CustomGridStore.load(from: defaults).isEmpty)
+        XCTAssertNil(cameraStore.loadString(fileName: "camera-presets.txt", gridKey: "agni", name: "Alice Resident"))
+        XCTAssertEqual(defaults.string(forKey: "device_id"), "keep-secret-device-id")
+
+        // 4. Undo global reset restores all 3 groups
+        _ = try SettingsBackupStore.restoreRollback(
+            globalResult.rollbackSnapshot,
+            defaults: defaults,
+            rootDirectory: root
+        )
+        XCTAssertEqual(CustomGridStore.load(from: defaults).first?.key, "custom:resettable")
+        XCTAssertEqual(
+            GraphicsRenderPreferences.load(gridKey: "agni", name: "Alice Resident", defaults: defaults).drawDistanceMeters,
+            320
+        )
+        XCTAssertEqual(
+            cameraStore.loadString(fileName: "camera-presets.txt", gridKey: "agni", name: "Alice Resident"),
+            "preset=Wide\n"
+        )
+    }
 }

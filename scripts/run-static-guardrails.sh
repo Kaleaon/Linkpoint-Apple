@@ -24,8 +24,10 @@
 #  18. LinkpointIcons Swift codegen freshness (python3 scripts/generate-linkpoint-icons.py --check)
 #  19. Raw SF Symbol literal ratchet (python3 scripts/check-raw-system-images.py)
 #  20. Raw SF Symbol ratchet unit tests (python3 -m unittest scripts/test_check_raw_system_images.py)
-#  21. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
-#  22. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
+#  21. SF Symbol ad-hoc literal baseline ratchet (python3 scripts/check-sf-symbol-ratchet.py)
+#  22. SF Symbol ratchet unit tests (python3 -m unittest scripts/test_sf_symbol_ratchet.py)
+#  23. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
+#  24. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -177,10 +179,16 @@ fi
 run_guardrail "Run raw SF Symbol ratchet unit tests" \
   python3 -m unittest scripts/test_check_raw_system_images.py
 
+run_guardrail "Enforce SF Symbol ad-hoc literal baseline ratchet" \
+  python3 scripts/check-sf-symbol-ratchet.py
+
+run_guardrail "Run SF Symbol ratchet unit tests" \
+  python3 -m unittest scripts/test_sf_symbol_ratchet.py
+
 run_guardrail "Verify canonical schema v6 design-token codegen parity" \
   python3 scripts/generate_design_tokens.py --check
 
 run_guardrail "Run design-token codegen unit tests" \
   python3 -m unittest scripts/test_generate_design_tokens.py
 
-echo "OK: all 22 static guardrails passed."
+echo "OK: all 24 static guardrails passed."

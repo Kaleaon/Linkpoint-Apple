@@ -1919,10 +1919,11 @@ enum SkeuomorphBevelEnabledPolicy {
         highContrast: Bool,
         controlBorderWidthPt: Double
     ) -> Double {
-        guard highContrast else { return 1 }
+        let bevel = GeneratedDesignTokens.TactileBevel.self
+        guard highContrast else { return bevel.normalRimWidthPt }
         let control = controlBorderWidthPt.isFinite
             ? max(controlBorderWidthPt, 0) : 0
-        return max(control, 2)
+        return max(control, bevel.highContrastRimWidthFloorPt)
     }
 
     static func bevelState(
@@ -1933,7 +1934,8 @@ enum SkeuomorphBevelEnabledPolicy {
         highContrast: Bool = false,
         controlBorderWidthPt: Double = 1
     ) -> BevelState {
-        BevelState(
+        let bevel = GeneratedDesignTokens.TactileBevel.self
+        return BevelState(
             surface: surface,
             raised: raised,
             drawRim: drawRim,
@@ -1941,7 +1943,8 @@ enum SkeuomorphBevelEnabledPolicy {
             // Android ec13f6c4: HC alpha scale 0
             // wins over the disabled 0.38.
             alphaScale: highContrast
-                ? 0 : (enabled ? 1 : 0.38),
+                ? bevel.highContrastAlphaScale
+                : (enabled ? 1 : bevel.disabledAlphaScale),
             highContrast: highContrast,
             rimWidthPt: rimWidthPt(
                 highContrast: highContrast,
@@ -1967,23 +1970,26 @@ enum SkeuomorphBevelEnabledPolicy {
         enabled: Bool,
         highContrast: Bool = false
     ) -> PaletteAlphas {
+        let bevel = GeneratedDesignTokens.TactileBevel.self
         // Android ec13f6c4: high contrast suppresses
         // decorative sheen/arcs entirely (alpha 0);
         // non-HC unchanged, incl. disabled 0.38.
-        let scale = highContrast ? 0.0 : (enabled ? 1.0 : 0.38)
+        let scale = highContrast
+            ? bevel.highContrastAlphaScale
+            : (enabled ? 1.0 : bevel.disabledAlphaScale)
         if raised {
             return PaletteAlphas(
-                topSheen: (isLight ? 0.14 : 0.08) * scale,
-                bottomSheen: (isLight ? 0.08 : 0.12) * scale,
-                topArc: (isLight ? 0.42 : 0.22) * scale,
-                bottomArc: (isLight ? 0.24 : 0.34) * scale
+                topSheen: (isLight ? bevel.raisedLightTopSheen : bevel.raisedDarkTopSheen) * scale,
+                bottomSheen: (isLight ? bevel.raisedLightBottomSheen : bevel.raisedDarkBottomSheen) * scale,
+                topArc: (isLight ? bevel.raisedLightTopArc : bevel.raisedDarkTopArc) * scale,
+                bottomArc: (isLight ? bevel.raisedLightBottomArc : bevel.raisedDarkBottomArc) * scale
             )
         }
         return PaletteAlphas(
-            topSheen: (isLight ? 0.14 : 0.22) * scale,
-            bottomSheen: (isLight ? 0.08 : 0.06) * scale,
-            topArc: (isLight ? 0.28 : 0.40) * scale,
-            bottomArc: (isLight ? 0.24 : 0.14) * scale
+            topSheen: (isLight ? bevel.sunkenLightTopSheen : bevel.sunkenDarkTopSheen) * scale,
+            bottomSheen: (isLight ? bevel.sunkenLightBottomSheen : bevel.sunkenDarkBottomSheen) * scale,
+            topArc: (isLight ? bevel.sunkenLightTopArc : bevel.sunkenDarkTopArc) * scale,
+            bottomArc: (isLight ? bevel.sunkenLightBottomArc : bevel.sunkenDarkBottomArc) * scale
         )
     }
 
