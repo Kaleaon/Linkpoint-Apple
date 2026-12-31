@@ -1,6 +1,10 @@
 import SwiftUI
 import XCTest
-@testable import Linkpoint
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 final class SkinContractsV2PolicyTests: XCTestCase {
     func testControlProfileEnumsCoverAll96VariantsAnd3ChamferModes() {
@@ -14,11 +18,11 @@ final class SkinContractsV2PolicyTests: XCTestCase {
 
         let totalVariants =
             SliderTrackStyle.allCases.count
-            + SwitchControlStyle.allCases.count
-            + CheckboxControlStyle.allCases.count
-            + RadioControlStyle.allCases.count
-            + SliderThumbStyle.allCases.count
-            + SkinProgressStyle.allCases.count
+                + SwitchControlStyle.allCases.count
+                + CheckboxControlStyle.allCases.count
+                + RadioControlStyle.allCases.count
+                + SliderThumbStyle.allCases.count
+                + SkinProgressStyle.allCases.count
         XCTAssertEqual(totalVariants, 96)
     }
 
