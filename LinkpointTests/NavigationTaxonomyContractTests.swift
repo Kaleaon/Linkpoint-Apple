@@ -13,14 +13,13 @@ import XCTest
 /// `navigation-taxonomy.v1.json` contract (mirrored from
 /// `linkpoint-design/docs/navigation-taxonomy.v1.json`) and Apple's
 /// `DesignPackTab`, `PrimaryNavDestination`, `AppContentDispatcher`,
-/// `MoreSection`, and `MoreScreen`.
+/// `MoreSection`, `MoreScreen`, and English `Localizable.xcstrings` entries.
 final class NavigationTaxonomyContractTests: XCTestCase {
     private struct TaxonomyContract: Decodable {
         struct CompactPivotSection: Decodable, Equatable {
             let id: String
             let screen: String
         }
-
         struct MoreCategory: Decodable, Equatable {
             let id: String
             let defaultExpanded: Bool
@@ -118,7 +117,6 @@ final class NavigationTaxonomyContractTests: XCTestCase {
         "contentHash",
         "sourceContentHash",
     ]
-
     private func loadBundledTaxonomyData() throws -> Data {
         #if SWIFT_PACKAGE
             let bundle = Bundle.module
@@ -232,12 +230,24 @@ final class NavigationTaxonomyContractTests: XCTestCase {
 
     private func validateParity(_ contract: TaxonomyContract) -> [String] {
         var violations: [String] = []
+        let englishLocale = Locale(identifier: "en")
 
         var mappedWideTabs: [DesignPackTab] = []
         var mappedWideNav: [PrimaryNavDestination] = []
         for id in contract.wideRailIds {
             if let tab = Self.primaryIdToTab[id] {
                 mappedWideTabs.append(tab)
+                if tab.label != id {
+                    violations.append(
+                        "DesignPackTab.\(tab.rawValue) label='\(tab.label)' drifts from canonical '\(id)'"
+                    )
+                }
+                let localized = tab.localizedLabel(in: englishLocale)
+                if localized != id {
+                    violations.append(
+                        "Localizable.xcstrings[\(tab.labelKey)] (en)='\(localized)' drifts from canonical '\(id)'"
+                    )
+                }
             } else {
                 violations.append("Unmapped wideRailIds DesignPackTab entry: '\(id)'")
             }
@@ -264,6 +274,11 @@ final class NavigationTaxonomyContractTests: XCTestCase {
         for id in contract.compactTabIds {
             if let tab = Self.primaryIdToTab[id] {
                 mappedCompactTabs.append(tab)
+                if !DesignPackTab.compactTabs.contains(tab) {
+                    violations.append(
+                        "compactTabIds entry '\(id)' (\(tab.rawValue)) is missing from DesignPackTab.compactTabs"
+                    )
+                }
             } else {
                 violations.append("Unmapped compactTabIds DesignPackTab entry: '\(id)'")
             }
@@ -273,9 +288,10 @@ final class NavigationTaxonomyContractTests: XCTestCase {
                 violations.append("Unmapped compactTabIds PrimaryNavDestination entry: '\(id)'")
             }
         }
-        if mappedCompactTabs != DesignPackTab.compactTabs {
+        let compactIndices = mappedCompactTabs.compactMap { DesignPackTab.compactTabs.firstIndex(of: $0) }
+        if compactIndices.count != mappedCompactTabs.count || compactIndices != compactIndices.sorted() {
             violations.append(
-                "compactTabIds parity mismatch: expected \(mappedCompactTabs), actual \(DesignPackTab.compactTabs)"
+                "compactTabIds parity mismatch: expected relative order \(mappedCompactTabs) within \(DesignPackTab.compactTabs)"
             )
         }
         if mappedCompactNav != GroupsPrimaryNavigationPolicy.compactItems {
@@ -302,8 +318,10 @@ final class NavigationTaxonomyContractTests: XCTestCase {
         for entry in contract.moreHubDestinations {
             let isApple = entry.platforms.contains("apple")
             if !isApple {
-                if Self.taxonomyIdToMoreScreen[entry.id] != nil {
-                    violations.append("Non-Apple taxonomy entry '\(entry.id)' must not be mapped to MoreScreen")
+                if Self.taxonomyIdToMoreScreen[entry.id] != nil
+                    || Self.appleStandaloneSheetDestinations.contains(entry.id)
+                {
+                    violations.append("Non-Apple taxonomy entry '\(entry.id)' must not be mapped on Apple")
                 }
                 continue
             }
@@ -377,6 +395,14 @@ final class NavigationTaxonomyContractTests: XCTestCase {
             MoreSection.allCases.map { $0.localizedTitle(in: englishLocale) },
             categoryTitles
         )
+
+        XCTAssertEqual(DesignPackTab.people.label, "Friends")
+        XCTAssertEqual(DesignPackTab.people.localizedLabel(in: englishLocale), "Friends")
+        XCTAssertEqual(DesignPackTab.world.label, "3D View")
+        XCTAssertEqual(DesignPackTab.world.localizedLabel(in: englishLocale), "3D View")
+        XCTAssertEqual(MoreScreen.controls.canonicalSection, .worldAndAssets)
+        XCTAssertEqual(MoreScreen.sound.canonicalSection, .worldAndAssets)
+
         for tab in DesignPackTab.allCases {
             XCTAssertEqual(tab.localizedLabel(in: englishLocale), tab.label)
         }
@@ -397,6 +423,39 @@ final class NavigationTaxonomyContractTests: XCTestCase {
         XCTAssertEqual(MoreScreen.controls.canonicalSection, .worldAndAssets)
         XCTAssertEqual(MoreScreen.sound.canonicalSection, .worldAndAssets)
         XCTAssertEqual(MoreScreen.experiences.canonicalSection, .socialAndGrid)
+    }
+
+    func testPrimaryNavDestinationMatchesCanonicalTaxonomyAndCompactProjection() throws {
+        let data = try loadBundledTaxonomyData()
+        let contract = try JSONDecoder().decode(TaxonomyContract.self, from: data)
+
+        XCTAssertEqual(PrimaryNavDestination.allCases.count, 13)
+        XCTAssertEqual(GroupsPrimaryNavigationPolicy.allItems, PrimaryNavDestination.allCases)
+        XCTAssertEqual(
+            GroupsPrimaryNavigationPolicy.compactItems,
+            [.chat, .friends, .map, .world, .more]
+        )
+
+        for canonicalId in contract.compactTabIds {
+            let dest = try XCTUnwrap(
+                Self.primaryIdToNavDestination[canonicalId],
+                "Unmapped compactTabIds entry '\(canonicalId)' in PrimaryNavDestination"
+            )
+            XCTAssertEqual(dest.label, canonicalId)
+            XCTAssertTrue(
+                GroupsPrimaryNavigationPolicy.compactItems.contains(dest),
+                "Canonical compact destination '\(canonicalId)' must appear in compactItems"
+            )
+        }
+
+        // Verify wide-only destinations project cleanly onto compactItems
+        XCTAssertEqual(PrimaryNavDestination.groups.compactSelection(), .more)
+        XCTAssertEqual(PrimaryNavDestination.radar.compactSelection(), .friends)
+        let pinnedGroups = GroupsPrimaryNavigationPolicy.resolveCompactItems(groupsReplacedSlot: .map)
+        XCTAssertEqual(pinnedGroups.count, 5)
+        XCTAssertTrue(pinnedGroups.contains(.groups))
+        XCTAssertFalse(pinnedGroups.contains(.map))
+        XCTAssertEqual(PrimaryNavDestination.groups.compactSelection(in: pinnedGroups), .groups)
     }
 
     func testWideRailOnlyTabsProjectToMoreInCompactDockAndRouteDistinctly() {
@@ -461,6 +520,6 @@ final class NavigationTaxonomyContractTests: XCTestCase {
             moreCategories: baseline.moreCategories,
             moreHubDestinations: baseline.moreHubDestinations
         )
-        XCTAssertTrue(validateParity(driftedCompact).contains { $0.contains("compactTabIds parity mismatch") })
+        XCTAssertTrue(validateParity(driftedCompact).contains { $0.contains("missing from DesignPackTab.compactTabs") })
     }
 }

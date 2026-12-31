@@ -353,32 +353,35 @@ enum MoreScreen: String, CaseIterable {
         return AppLocalization.string(subtitleKey, locale: locale)
     }
 
-    /// The Material icon translated to an SF Symbol (iOS
-    /// translation choice — see the LANDING-NOTE mapping
-    /// table; availability is a first-Xcode-build check).
-    var sfSymbol: String {
+    /// Canonical icon key in `icon-registry.v1.json`.
+    var canonicalIcon: CanonicalIcon {
         switch self {
-        case .inventory: return "archivebox" // Inventory2
-        case .outfits: return "hanger" // Checkroom
-        case .groups: return "person.3" // Groups
-        case .gridSearch: return "magnifyingglass" // Search
-        case .gestures: return "mic.fill" // RecordVoiceOver
-        case .assetUpload: return "square.and.arrow.up" // CloudUpload
-        case .controls: return "gamecontroller.fill" // Gamepad
-        case .areaSearch: return "antenna.radiowaves.left.and.right" // Radar
-        case .objects: return "cube.fill" // ViewInAr
-        case .parcel: return "mountain.2.fill" // Landscape
-        case .experiences: return "sparkles" // Experiences
-        case .regionEstate: return "building.columns.fill" // Region & Estate
-        case .sound: return "speaker.wave.2.fill" // VolumeUp
-        case .contacts: return "person.text.rectangle" // Contacts
-        case .blocked: return "nosign" // Block
-        case .calendar: return "calendar" // Event
-        case .marketplace: return "bag" // Storefront / Marketplace
-        case .settings: return "gear" // Settings
-        case .diagnostics: return "ladybug.fill" // BugReport
-        case .developerSettings: return "wrench.and.screwdriver" // Build
+        case .inventory: return .inventoryHub
+        case .outfits: return .outfit
+        case .groups: return .groups
+        case .gridSearch: return .search
+        case .gestures: return .gestures
+        case .assetUpload: return .assetUpload
+        case .controls: return .controls
+        case .areaSearch: return .radar
+        case .objects: return .world3D
+        case .parcel: return .parcelLandscape
+        case .experiences: return .experiences
+        case .regionEstate: return .regionEstate
+        case .sound: return .sound
+        case .contacts: return .contacts
+        case .blocked: return .blocked
+        case .calendar: return .calendar
+        case .marketplace: return .marketplace
+        case .settings: return .settings
+        case .diagnostics: return .diagnostics
+        case .developerSettings: return .developerSettings
         }
+    }
+
+    /// The Material icon translated to an SF Symbol, backed by `CanonicalIcon`.
+    var sfSymbol: String {
+        canonicalIcon.sfSymbolName
     }
 
     /// Canonical `MoreSection` for every Apple `MoreScreen`, matching

@@ -27,10 +27,10 @@ final class AppContentDispatcherTests: XCTestCase {
 
     func testTabLabels() {
         XCTAssertEqual(DesignPackTab.chat.label, "Chat")
-        XCTAssertEqual(DesignPackTab.people.label, "People")
+        XCTAssertEqual(DesignPackTab.people.label, "Friends")
         XCTAssertEqual(DesignPackTab.radar.label, "Radar")
         XCTAssertEqual(DesignPackTab.map.label, "Map")
-        XCTAssertEqual(DesignPackTab.world.label, "World")
+        XCTAssertEqual(DesignPackTab.world.label, "3D View")
         XCTAssertEqual(DesignPackTab.inventory.label, "Inventory")
         XCTAssertEqual(DesignPackTab.outfits.label, "Outfits")
         XCTAssertEqual(DesignPackTab.objects.label, "Objects")

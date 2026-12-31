@@ -852,6 +852,7 @@
 		A1B2C3D4E5F602B6 /* VirtualTouchJoystickTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */; };
 		D113100000000034 /* SheetChromeModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000035 /* SheetChromeModifier.swift */; };
 		D113100000000911 /* DirectionalIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000912 /* DirectionalIcon.swift */; };
+		D113100000009901 /* LinkpointIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000009902 /* LinkpointIcons.swift */; };
 		D113100000000036 /* WrappingFlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000037 /* WrappingFlowLayout.swift */; };
 		D113100000000032 /* WrappingFlowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000033 /* WrappingFlowLayoutTests.swift */; };
 		A1B2C3D4E5F600E4 /* WaypointStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F600E7 /* WaypointStore.swift */; };
@@ -1145,6 +1146,9 @@
 		D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */; };
 		D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */; };
 		D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */; };
+		C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */; };
+		C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */; };
+		C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2019,6 +2023,7 @@
 		A1B2C3D4E5F602B7 /* VirtualTouchJoystickTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VirtualTouchJoystickTests.swift; sourceTree = "<group>"; };
 		D113100000000035 /* SheetChromeModifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetChromeModifier.swift; sourceTree = "<group>"; };
 		D113100000000912 /* DirectionalIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectionalIcon.swift; sourceTree = "<group>"; };
+		D113100000009902 /* LinkpointIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkpointIcons.swift; sourceTree = "<group>"; };
 		D113100000000037 /* WrappingFlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrappingFlowLayout.swift; sourceTree = "<group>"; };
 		D113100000000033 /* WrappingFlowLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WrappingFlowLayoutTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F600E7 /* WaypointStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WaypointStore.swift; sourceTree = "<group>"; };
@@ -2317,6 +2322,9 @@
 		D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudPrecisionLoupeOverlayView.swift; sourceTree = "<group>"; };
 		D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudMacroStripOverlayView.swift; sourceTree = "<group>"; };
 		D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HudLoupeAndMacroPolicyTests.swift; sourceTree = "<group>"; };
+		C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalIcon.swift; sourceTree = "<group>"; };
+		C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconRegistryContractTests.swift; sourceTree = "<group>"; };
+		C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCatalogContractTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -2911,6 +2919,7 @@
 				A1B2C3D4E5F602B5 /* VirtualTouchJoystick.swift */,
 				D113100000000035 /* SheetChromeModifier.swift */,
 				D113100000000912 /* DirectionalIcon.swift */,
+				D113100000009902 /* LinkpointIcons.swift */,
 				D113100000000037 /* WrappingFlowLayout.swift */,
 				D11310000000001F /* LocalChatModel.swift */,
 				A1B2C3D4E5F6F301 /* DockedPanelHostViews.swift */,
@@ -3057,6 +3066,7 @@
 				D7A4E910B2C3456700000006 /* HudMacroAppIntent.swift */,
 				D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */,
 				D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */,
+				C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3505,6 +3515,8 @@
 				1C10E0F305C0D7702A58D6C7 /* ChatIntelligenceTests.swift */,
 				5E551099000000000000000C /* VisualLensTests.swift */,
 				D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */,
+				C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */,
+				C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -4177,6 +4189,7 @@
 				A1B2C3D4E5F602B4 /* VirtualTouchJoystick.swift in Sources */,
 				D113100000000034 /* SheetChromeModifier.swift in Sources */,
 				D113100000000911 /* DirectionalIcon.swift in Sources */,
+				D113100000009901 /* LinkpointIcons.swift in Sources */,
 				D113100000000036 /* WrappingFlowLayout.swift in Sources */,
 				A1B2C3D4E5F603DD /* AvAudioSessionCoordinator.swift in Sources */,
 				C482C4110000000000000001 /* VoiceCallKitCoordinator.swift in Sources */,
@@ -4308,6 +4321,7 @@
 				D7A4E910B2C3456700000005 /* HudMacroAppIntent.swift in Sources */,
 				D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */,
 				D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */,
+				C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4747,6 +4761,8 @@
 				B1EAC06EBEAFCBE92C89C2B4 /* ChatIntelligenceTests.swift in Sources */,
 				5E551099000000000000000B /* VisualLensTests.swift in Sources */,
 				D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */,
+				C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */,
+				C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

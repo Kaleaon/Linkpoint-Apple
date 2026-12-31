@@ -57,6 +57,11 @@ struct SettingsBackupView: View {
     @State private var statusBanner: String?
     @State private var statusIsError = false
 
+    @State private var resetSelectedGroups: Set<SettingsBackupGroup> = Set(SettingsBackupGroup.allCases)
+    @State private var pendingResetGroups: Set<SettingsBackupGroup>?
+    @State private var showResetConfirmation = false
+    @State private var activeResetSnapshot: SettingsResetSnapshot?
+
     private var screenTitleKey: L10nKey {
         preLoginMode ? L10n.Shell.Backup.preLoginTitle : L10n.Shell.Backup.screenTitle
     }
@@ -87,10 +92,29 @@ struct SettingsBackupView: View {
                 conflictModeSection
                 applyActionsSection
             }
+
+            resetSection
         }
         .linkpointFormSurface()
         .linkpointScreenSurface()
         .accessibilityIdentifier("settings_backup_screen")
+        .confirmationDialog(
+            L10n.Shell.Backup.resetConfirmTitle.key,
+            isPresented: $showResetConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button(L10n.Shell.Backup.resetConfirmAction.key, role: .destructive) {
+                if let groups = pendingResetGroups {
+                    performReset(groups: groups)
+                }
+                pendingResetGroups = nil
+            }
+            Button(L10n.Shell.Backup.cancelPreviewAction.key, role: .cancel) {
+                pendingResetGroups = nil
+            }
+        } message: {
+            Text(L10n.Shell.Backup.resetConfirmMessage.key)
+        }
         .fileExporter(
             isPresented: $isExporting,
             document: exportDocument,
@@ -315,24 +339,110 @@ struct SettingsBackupView: View {
         }
     }
 
+    private var resetSection: some View {
+        Section {
+            AccessibleSwitchRow(
+                title: L10n.Shell.Backup.groupGlobalTitle.localized(in: locale),
+                isOn: resetGroupBinding(for: .globalSettings),
+                accessibilityIdentifier: "settings_backup_reset_global_switch"
+            )
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Backup.groupPreferencesTitle.localized(in: locale),
+                isOn: resetGroupBinding(for: .accountPreferences),
+                accessibilityIdentifier: "settings_backup_reset_preferences_switch"
+            )
+
+            AccessibleSwitchRow(
+                title: L10n.Shell.Backup.groupFilesTitle.localized(in: locale),
+                isOn: resetGroupBinding(for: .accountFiles),
+                accessibilityIdentifier: "settings_backup_reset_files_switch"
+            )
+
+            Button(role: .destructive) {
+                pendingResetGroups = resetSelectedGroups
+                showResetConfirmation = true
+            } label: {
+                Label(
+                    L10n.Shell.Backup.resetSelectedAction.key,
+                    systemImage: LinkpointIcons.Action.resetUndo.systemName
+                )
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.medium)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    )
+            }
+            .buttonStyle(.bordered)
+            .disabled(resetSelectedGroups.isEmpty)
+            .accessibilityIdentifier("settings_backup_reset_selected_button")
+
+            Button(role: .destructive) {
+                pendingResetGroups = Set(SettingsBackupGroup.allCases)
+                showResetConfirmation = true
+            } label: {
+                Label(
+                    L10n.Shell.Backup.resetAllAction.key,
+                    systemImage: LinkpointIcons.Action.deleteOutline.systemName
+                )
+                    .linkpointFont(.subheadline)
+                    .fontWeight(.semibold)
+                    .frame(
+                        maxWidth: .infinity,
+                        minHeight: AccessibleControlsDefaults.minControlRowHeight
+                    )
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier("settings_backup_reset_all_button")
+        } header: {
+            Text(L10n.Shell.Backup.resetHeader.key)
+        } footer: {
+            Text(L10n.Shell.Backup.resetFooter.key)
+                .linkpointFont(.footnote)
+        }
+    }
+
     private func statusBannerSection(message: String, isError: Bool) -> some View {
         let scheme = theme.scheme
         return Section {
-            Group {
-                if isError {
-                    Text(message)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(scheme.onErrorContainer.color)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
-                        .linkpointAssertiveAlert(message)
-                } else {
-                    Text(message)
-                        .linkpointFont(.footnote)
-                        .foregroundStyle(scheme.onPrimaryContainer.color)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 4)
-                        .linkpointPoliteStatus(message)
+            VStack(alignment: .leading, spacing: 8) {
+                Group {
+                    if isError {
+                        Text(message)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(scheme.onErrorContainer.color)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 4)
+                            .linkpointAssertiveAlert(message)
+                    } else {
+                        Text(message)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(scheme.onPrimaryContainer.color)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 4)
+                            .linkpointPoliteStatus(message)
+                    }
+                }
+
+                if !isError, activeResetSnapshot != nil {
+                    Button {
+                        undoLastReset()
+                    } label: {
+                        Label {
+                            Text(L10n.Shell.Backup.undoResetAction.key)
+                        } icon: {
+                            LinkpointIconImage(LinkpointIcons.Action.undo)
+                        }
+                            .linkpointFont(.footnote)
+                            .fontWeight(.semibold)
+                            .frame(
+                                maxWidth: .infinity,
+                                minHeight: AccessibleControlsDefaults.minControlRowHeight
+                            )
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("settings_backup_undo_reset_button")
                 }
             }
             .listRowBackground(
@@ -457,6 +567,64 @@ struct SettingsBackupView: View {
                     "files": "\(report.restoredFileCount)",
                 ]
             )
+        } catch {
+            statusIsError = true
+            statusBanner = L10n.Shell.Backup.restoreFailed.formatted(
+                in: locale,
+                values: ["detail": error.localizedDescription]
+            )
+        }
+    }
+
+    private func resetGroupBinding(for group: SettingsBackupGroup) -> Binding<Bool> {
+        Binding(
+            get: { resetSelectedGroups.contains(group) },
+            set: { enabled in
+                if enabled {
+                    resetSelectedGroups.insert(group)
+                } else {
+                    resetSelectedGroups.remove(group)
+                }
+            }
+        )
+    }
+
+    private func performReset(groups: Set<SettingsBackupGroup>) {
+        do {
+            let report = try SettingsBackupStore.reset(groups: groups)
+            activeResetSnapshot = report.rollbackSnapshot
+            renderingSettingsStore.reloadPersistedPreferencesForActiveAccount()
+            socialChatStore.reloadPersistedPreferencesForActiveAccount()
+            onRestoreCompleted?()
+            statusIsError = false
+            statusBanner = L10n.Shell.Backup.resetSuccess.formatted(
+                in: locale,
+                values: [
+                    "groups": "\(report.resetGroups.count)",
+                ]
+            )
+        } catch {
+            statusIsError = true
+            statusBanner = L10n.Shell.Backup.resetFailed.formatted(
+                in: locale,
+                values: ["detail": error.localizedDescription]
+            )
+        }
+    }
+
+    private func undoLastReset() {
+        guard let snapshot = activeResetSnapshot else { return }
+        do {
+            _ = try SettingsBackupStore.restoreRollback(
+                snapshot,
+                customDomainSanitizers: Self.appLayerDomainSanitizers()
+            )
+            activeResetSnapshot = nil
+            renderingSettingsStore.reloadPersistedPreferencesForActiveAccount()
+            socialChatStore.reloadPersistedPreferencesForActiveAccount()
+            onRestoreCompleted?()
+            statusIsError = false
+            statusBanner = L10n.Shell.Backup.undoResetSuccess.localized(in: locale)
         } catch {
             statusIsError = true
             statusBanner = L10n.Shell.Backup.restoreFailed.formatted(

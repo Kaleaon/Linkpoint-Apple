@@ -102,10 +102,10 @@ enum DesignPackTab: String, CaseIterable {
     var label: String {
         switch self {
         case .chat: return "Chat"
-        case .people: return "People"
+        case .people: return "Friends"
         case .radar: return "Radar"
         case .map: return "Map"
-        case .world: return "World"
+        case .world: return "3D View"
         case .inventory: return "Inventory"
         case .outfits: return "Outfits"
         case .objects: return "Objects"
@@ -137,23 +137,27 @@ enum DesignPackTab: String, CaseIterable {
         AppLocalization.string(labelKey, locale: locale)
     }
 
-    /// SF Symbol for the tab icon. Availability is a
-    /// first-Xcode-build check (see LANDING-NOTE.md §8).
-    var systemImage: String {
+    /// Canonical icon key in `icon-registry.v1.json`.
+    var canonicalIcon: CanonicalIcon {
         switch self {
-        case .chat: return "message.fill"
-        case .people: return "person.2.fill"
-        case .radar: return "antenna.radiowaves.left.and.right"
-        case .map: return "map.fill"
-        case .world: return "cube.fill"
-        case .inventory: return "archivebox.fill"
-        case .outfits: return "tshirt.fill"
-        case .objects: return "cube.transparent.fill"
-        case .parcel: return "mappin.and.ellipse"
-        case .transactions: return "dollarsign.circle.fill"
-        case .muteList: return "speaker.slash.fill"
-        case .more: return "ellipsis"
+        case .chat: return .chat
+        case .people: return .friends
+        case .radar: return .radar
+        case .map: return .worldMap
+        case .world: return .world3D
+        case .inventory: return .inventoryTab
+        case .outfits: return .outfit
+        case .objects: return .objectsTab
+        case .parcel: return .parcelPin
+        case .transactions: return .transactions
+        case .muteList: return .muteList
+        case .more: return .more
         }
+    }
+
+    /// SF Symbol for the tab icon, backed by `CanonicalIcon`.
+    var systemImage: String {
+        canonicalIcon.sfSymbolName
     }
 
     /// Whether this destination appears in the 5-item canonical compact bottom dock.

@@ -279,4 +279,43 @@ final class PresenceTests: XCTestCase {
             XCTAssertEqual(mapped.label, status.label)
         }
     }
+
+    func testMultiModeAutoResponseConfigDefaultsAndCodableRoundTrip() throws {
+        let defaults = PresenceConfig()
+        XCTAssertFalse(defaults.autoAwayOnBackground)
+        XCTAssertFalse(defaults.onlineAutoResponseEnabled)
+        XCTAssertFalse(defaults.nonFriendAutoResponseEnabled)
+        XCTAssertFalse(defaults.mutedAutoResponseEnabled)
+        XCTAssertNil(defaults.activeAutoReplyText())
+
+        let enabledOnline = PresenceConfig(
+            status: .online,
+            autoAwayOnBackground: true,
+            onlineAutoResponseEnabled: true,
+            onlineAutoResponseMessage: "Online auto-reply.",
+            nonFriendAutoResponseEnabled: true,
+            nonFriendAutoResponseMessage: "Friends only.",
+            mutedAutoResponseEnabled: true,
+            mutedAutoResponseMessage: "Muted."
+        )
+        XCTAssertEqual(enabledOnline.activeAutoReplyText(), "Online auto-reply.")
+        let data = try JSONEncoder().encode(enabledOnline)
+        XCTAssertEqual(try JSONDecoder().decode(PresenceConfig.self, from: data), enabledOnline)
+    }
+
+    func testGroupSnoozeDefaultDurationAndPresets() {
+        XCTAssertEqual(GroupSnooze.fifteenMinutesMs, 15 * 60 * 1_000)
+        XCTAssertEqual(GroupSnooze.defaultDurationMs, GroupSnooze.fifteenMinutesMs)
+        XCTAssertEqual(GroupSnooze.thirtyMinutesMs, 30 * 60 * 1_000)
+        XCTAssertEqual(
+            GroupSnooze.presetDurationsMs,
+            [
+                GroupSnooze.fifteenMinutesMs,
+                GroupSnooze.thirtyMinutesMs,
+                GroupSnooze.oneHourMs,
+                GroupSnooze.eightHoursMs,
+                GroupSnooze.indefinite,
+            ]
+        )
+    }
 }
