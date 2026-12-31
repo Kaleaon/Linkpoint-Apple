@@ -378,16 +378,19 @@ final class DesignPackShellsTests: XCTestCase {
         )
     }
 
-    func testDispatchLeavesTheEightOldChromesLegacy() {
-        for chrome: NavChrome in [
-            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
-            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
-        ] {
-            XCTAssertNil(
-                DesignPackShellDispatch.shellKind(for: chrome),
-                "\(chrome) must stay legacy in R5"
-            )
+    func testDispatchRoutesAllTwentyOneCanonicalChromes() {
+        XCTAssertEqual(NavChrome.allCases.count, 21)
+        XCTAssertEqual(DesignPackShellKind.allCases.count, 21)
+        var kinds = Set<DesignPackShellKind>()
+        for chrome in NavChrome.allCases {
+            let kind = DesignPackShellDispatch.shellKind(for: chrome)
+            XCTAssertNotNil(kind, "\(chrome) must dispatch to a dedicated DesignPackShellKind")
+            if let kind {
+                kinds.insert(kind)
+            }
         }
+        XCTAssertEqual(kinds.count, 21)
+        XCTAssertEqual(DesignPackShellDispatch.shellKind(for: LayoutPacks.default.navChrome), .bottomDock)
     }
 
     func testWideWidthThreshold() {
@@ -400,22 +403,6 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertEqual(DefaultTabShellStyle.rootIdentifier, "shell_default_root")
         XCTAssertEqual(DefaultTabShellStyle.railIdentifier, "shell_default_rail")
         XCTAssertEqual(DefaultTabShellStyle.dockIdentifier, "shell_default_dock")
-    }
-
-    func testAllThirteenNonDesignPackChromesFallbackToDefaultShell() {
-        let nonDesignPackChromes: [NavChrome] = [
-            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
-            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
-            .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua,
-        ]
-        XCTAssertEqual(nonDesignPackChromes.count, 13)
-        for chrome in nonDesignPackChromes {
-            XCTAssertNil(
-                DesignPackShellDispatch.shellKind(for: chrome),
-                "\(chrome) should route to DefaultTabShellView via nil shellKind"
-            )
-        }
-        XCTAssertNil(DesignPackShellDispatch.shellKind(for: LayoutPacks.default.navChrome))
     }
 
     // MARK: - §11. Adaptive fallback shell
@@ -438,26 +425,11 @@ final class DesignPackShellsTests: XCTestCase {
         XCTAssertFalse(AdaptiveFallbackShellStyle.showsBottomDock(isWide: true, isKeyboardVisible: true))
     }
 
-    func testAdaptiveFallbackShellCoversAllThirteenNonBespokeChromes() {
-        let fallbackChromes: [NavChrome] = [
-            .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
-            .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
-            .winampClassic, .win95Classic, .frutigerAero, .pspXmb, .macAqua,
-        ]
-        XCTAssertEqual(fallbackChromes.count, 13)
-        for chrome in fallbackChromes {
-            XCTAssertTrue(
-                AdaptiveFallbackShellStyle.usesFallbackShell(for: chrome),
-                "\(chrome) should render via AdaptiveFallbackShellView"
-            )
-        }
-        let bespokeChromes: [NavChrome] = [
-            .pipBoy, .stargateCommand, .liquidGlass, .m3Expressive,
-        ]
-        for chrome in bespokeChromes {
+    func testNoCanonicalChromeFallsBackToAdaptiveFallbackShell() {
+        for chrome in NavChrome.allCases {
             XCTAssertFalse(
                 AdaptiveFallbackShellStyle.usesFallbackShell(for: chrome),
-                "\(chrome) must continue using its bespoke shell"
+                "\(chrome) must dispatch to its dedicated bespoke shell"
             )
         }
     }
