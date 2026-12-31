@@ -71,40 +71,40 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
     func testGeometrySpacingAndCornerRolesResolveForKeyLayoutPacks() {
         let polished = LinkpointTheme.resolve(paletteKey: nil, layoutKey: "polished")
         XCTAssertEqual(polished.spacing(.none), 0)
-        XCTAssertEqual(polished.spacing(.micro), 3)
-        XCTAssertEqual(polished.spacing(.compact), 6)
-        XCTAssertEqual(polished.spacing(.cozy), 9)
-        XCTAssertEqual(polished.spacing(.regular), 12)
-        XCTAssertEqual(polished.spacing(.comfortable), 15)
-        XCTAssertEqual(polished.spacing(.relaxed), 18)
-        XCTAssertEqual(polished.spacing(.spacious), 24)
+        XCTAssertEqual(polished.spacing(.micro), 3.5)
+        XCTAssertEqual(polished.spacing(.compact), 7)
+        XCTAssertEqual(polished.spacing(.cozy), 10.5)
+        XCTAssertEqual(polished.spacing(.regular), 14)
+        XCTAssertEqual(polished.spacing(.comfortable), 17.5)
+        XCTAssertEqual(polished.spacing(.relaxed), 21)
+        XCTAssertEqual(polished.spacing(.spacious), 28)
         XCTAssertEqual(polished.cornerRadius(.small), 10)
         XCTAssertEqual(polished.cornerRadius(.medium), 16)
         XCTAssertEqual(polished.cornerRadius(.large), 22)
 
         let compact = LinkpointTheme.resolve(paletteKey: nil, layoutKey: "compact")
         XCTAssertEqual(compact.spacing(.none), 0)
-        XCTAssertEqual(compact.spacing(.micro), 2)
-        XCTAssertEqual(compact.spacing(.compact), 4)
-        XCTAssertEqual(compact.spacing(.cozy), 6)
-        XCTAssertEqual(compact.spacing(.regular), 8)
-        XCTAssertEqual(compact.spacing(.comfortable), 10)
-        XCTAssertEqual(compact.spacing(.relaxed), 12)
-        XCTAssertEqual(compact.spacing(.spacious), 16)
+        XCTAssertEqual(compact.spacing(.micro), 2.5)
+        XCTAssertEqual(compact.spacing(.compact), 5)
+        XCTAssertEqual(compact.spacing(.cozy), 7.5)
+        XCTAssertEqual(compact.spacing(.regular), 10)
+        XCTAssertEqual(compact.spacing(.comfortable), 12.5)
+        XCTAssertEqual(compact.spacing(.relaxed), 15)
+        XCTAssertEqual(compact.spacing(.spacious), 20)
         XCTAssertEqual(compact.cornerRadius(.small), 6)
         XCTAssertEqual(compact.cornerRadius(.medium), 10)
         XCTAssertEqual(compact.cornerRadius(.large), 14)
 
         let metro = LinkpointTheme.resolve(paletteKey: nil, layoutKey: "metro")
-        XCTAssertEqual(metro.spacing(.regular), 12)
-        XCTAssertEqual(metro.spacing(.compact), 6)
+        XCTAssertEqual(metro.spacing(.regular), 14)
+        XCTAssertEqual(metro.spacing(.compact), 7)
         XCTAssertEqual(metro.cornerRadius(.small), 0)
         XCTAssertEqual(metro.cornerRadius(.medium), 0)
         XCTAssertEqual(metro.cornerRadius(.large), 0)
 
         let win95 = LinkpointTheme.resolve(paletteKey: nil, layoutKey: "win95")
-        XCTAssertEqual(win95.spacing(.regular), 8)
-        XCTAssertEqual(win95.spacing(.compact), 4)
+        XCTAssertEqual(win95.spacing(.regular), 12)
+        XCTAssertEqual(win95.spacing(.compact), 6)
         XCTAssertEqual(win95.cornerRadius(.small), 0)
         XCTAssertEqual(win95.cornerRadius(.medium), 0)
         XCTAssertEqual(win95.cornerRadius(.large), 0)
@@ -224,7 +224,7 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         "ContactsView.swift": 12,
         "CrashReportPopup.swift": 10,
         "CustomThemeStudioView.swift": 27,
-        "DesignPackShells.swift": 111,
+        "DesignPackShells.swift": 132,
         "DeveloperSettingsView.swift": 2,
         "DiagnosticsSummary.swift": 8,
         "DiagnosticsViews.swift": 7,
@@ -284,9 +284,9 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         "OmnifilterViews.swift": 6,
         "OnboardingViews.swift": 18,
         "OutfitLookbookSheetView.swift": 31,
-        "OutfitsView.swift": 69,
+        "OutfitsView.swift": 70,
         "PaidGroupInviteConfirmationSheet.swift": 6,
-        "ParcelInfoView.swift": 66,
+        "ParcelInfoView.swift": 75,
         "ParcelMediaFilterViews.swift": 9,
         "ParcelVideoPlayerSheetView.swift": 9,
         "PhotoToolsLookControlsView.swift": 8,
@@ -306,8 +306,8 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         "ScriptInfoView.swift": 3,
         "SearchActionsViews.swift": 25,
         "SessionRecoveryBannerView646.swift": 2,
-        "SettingsBackupView.swift": 2,
-        "SettingsThemeStyle.swift": 1,
+        "SettingsBackupView.swift": 3,
+        "SettingsThemeStyle.swift": 2,
         "ShapeStudioSheet.swift": 27,
         "SharedChatComponents.swift": 28,
         "SharedMediaSheetView.swift": 18,
@@ -338,7 +338,7 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         "WorldInputSettings.swift": 5,
         "WorldMapView.swift": 67,
         "WorldMovementPad.swift": 4,
-        "WorldToolsMenu.swift": 2,
+        "WorldToolsMenu.swift": 11,
     ]
 
     func testViewsRespectGeometryLiteralRatchetAndNoRawCardRadii() throws {

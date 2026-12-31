@@ -40,6 +40,7 @@ final class SettingsThemeStyleTests: XCTestCase {
             "liquid_glass": 14, "m3_expressive": 14,
             "winamp": 10, "win95": 10,
             "frutiger_aero": 14, "psp_xmb": 14, "mac_aqua": 14,
+            "swiss": 12, "brutalist": 10, "skeuomorph": 14, "cyberpunk": 10,
         ]
         XCTAssertEqual(Set(expected.keys), Set(LayoutPacks.all.map(\.key)))
         for layout in LayoutPacks.all {
@@ -70,6 +71,8 @@ final class SettingsThemeStyleTests: XCTestCase {
             "liquid_glass": .pill, "m3_expressive": .pill,
             "winamp": .rectangle, "win95": .rectangle,
             "frutiger_aero": .pill, "psp_xmb": .rounded(8), "mac_aqua": .pill,
+            "swiss": .rectangle, "brutalist": .rectangle,
+            "skeuomorph": .rounded(10), "cyberpunk": .rectangle,
         ]
         for layout in LayoutPacks.all {
             XCTAssertEqual(
@@ -108,6 +111,8 @@ final class SettingsThemeStyleTests: XCTestCase {
             "liquid_glass": .pill, "m3_expressive": .pill,
             "winamp": .rectangle, "win95": .rectangle,
             "frutiger_aero": .pill, "psp_xmb": .pill, "mac_aqua": .pill,
+            "swiss": .rectangle, "brutalist": .rectangle,
+            "skeuomorph": .rounded(10), "cyberpunk": .rectangle,
         ]
         for layout in LayoutPacks.all {
             XCTAssertEqual(
@@ -155,6 +160,10 @@ final class SettingsThemeStyleTests: XCTestCase {
             "frutiger_aero": .shapedSquare(size: 10, shape: .pill),
             "psp_xmb": .shapedSquare(size: 10, shape: .pill),
             "mac_aqua": .shapedSquare(size: 10, shape: .pill),
+            "swiss": .verticalBar(width: 3, height: 16),
+            "brutalist": .text("//"),
+            "skeuomorph": .shapedSquare(size: 10, shape: .rounded(10)),
+            "cyberpunk": .roundedBar(width: 14, height: 6, cornerRadius: 0),
         ]
         for layout in LayoutPacks.all {
             XCTAssertEqual(

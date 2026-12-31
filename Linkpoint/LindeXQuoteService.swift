@@ -72,8 +72,8 @@ enum LindeXQuoteXMLRPC {
         currencyBuy: Int
     ) -> Data {
         let clampedAmount = max(0, currencyBuy)
-        let agent = xmlEscape(agentId.uuidString.lowercased())
-        let session = xmlEscape(sessionId.uuidString.lowercased())
+        let agent = XmlSupportPolicy.escapeXml(agentId.uuidString.lowercased(), escapeQuotes: true)
+        let session = XmlSupportPolicy.escapeXml(sessionId.uuidString.lowercased(), escapeQuotes: true)
         let xml = """
         <?xml version="1.0"?>
         <methodCall>
@@ -103,10 +103,11 @@ enum LindeXQuoteXMLRPC {
             return .unavailable(reason: "Empty or oversized LindeX quote response.")
         }
         let delegate = XMLRPCQuoteParserDelegate()
-        let parser = XMLParser(data: data)
+        guard let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+            return .unavailable(reason: "Unable to parse LindeX quote response.")
+        }
         parser.shouldProcessNamespaces = false
         parser.shouldReportNamespacePrefixes = false
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
         guard parser.parse(), !delegate.abortedForSecurity else {
             return .unavailable(reason: "Unable to parse LindeX quote response.")
@@ -132,15 +133,6 @@ enum LindeXQuoteXMLRPC {
                 estimatedLocalCost: delegate.estimatedLocalCost
             )
         )
-    }
-
-    private static func xmlEscape(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
     }
 }
 

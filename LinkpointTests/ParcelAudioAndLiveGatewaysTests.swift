@@ -407,4 +407,60 @@ final class ParcelAudioAndLiveGatewaysTests: XCTestCase {
         XCTAssertTrue(sessionBridge.contains("commerceInventoryStore.onApplyLegacyObjectTexture"))
         XCTAssertTrue(sessionBridge.contains("commerceInventoryStore.onCommitPbrMaterialBatch"))
     }
+
+    @MainActor
+    func testParcelSnapshotPassEligibilityAndTeleportStoreBuyParcelPass() {
+        let eligibleParcel = ParcelSnapshot(
+            localId: 77,
+            name: "Club Atrium",
+            flags: ParcelFlags.usePassList,
+            passPrice: 150,
+            passHours: 2.5
+        )
+        XCTAssertTrue(eligibleParcel.usesPassList)
+        XCTAssertTrue(eligibleParcel.canBuyPass)
+        XCTAssertEqual(eligibleParcel.formattedPassDuration, "2h 30m")
+
+        let noPassParcel = ParcelSnapshot(
+            localId: 78,
+            name: "Open Plaza",
+            flags: 0,
+            passPrice: 150,
+            passHours: 1.0
+        )
+        XCTAssertFalse(noPassParcel.usesPassList)
+        XCTAssertFalse(noPassParcel.canBuyPass)
+
+        let store = TeleportStore()
+        let request = ParcelBuyPassRequest(parcelLocalId: 77, passPrice: 150, passHours: 2.5)
+
+        // Disconnected session fails cleanly.
+        let disconnected = store.buyParcelPass(request)
+        if case .failed = disconnected {
+            // Expected
+        } else {
+            XCTFail("Expected .failed when disconnected, got \(disconnected)")
+        }
+
+        // Connected session without buyParcelPass capability returns .unsupported.
+        store.setSessionConnected(true)
+        store.applyParcelCapabilities(LinkpointBaseCapabilities(buyParcelPass: false))
+        let unsupported = store.buyParcelPass(request)
+        if case .unsupported = unsupported {
+            // Expected
+        } else {
+            XCTFail("Expected .unsupported when buyParcelPass capability is false, got \(unsupported)")
+        }
+
+        // Connected session with capability and wired handler dispatches the request.
+        var capturedRequest: ParcelBuyPassRequest?
+        store.applyParcelCapabilities(LinkpointBaseCapabilities(buyParcelPass: true))
+        store.buyParcelPassHandler = { req in
+            capturedRequest = req
+            return .sent
+        }
+        XCTAssertTrue(store.supportsParcelMutation)
+        XCTAssertEqual(store.buyParcelPass(request), .sent)
+        XCTAssertEqual(capturedRequest, request)
+    }
 }

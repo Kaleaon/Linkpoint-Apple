@@ -1067,6 +1067,7 @@ final class CommerceInventoryStore {
     @ObservationIgnored var onSetGestureActive: ((UUID, Bool, @escaping (Error?) -> Void) -> Void)?
     @ObservationIgnored var onFetchGestureAsset: ((UUID, URL, URLSession) async throws -> Data)?
     @ObservationIgnored var onCreateGesture: ((UUID, String, String, GestureAsset) async throws -> InventoryItemInfo?)?
+    @ObservationIgnored var onSaveGesture: ((UUID, Data) async throws -> UUID?)?
     @ObservationIgnored var onCreateUdpWearable: ((UUID, WearableUdpPersistencePolicy.CreateParameters, UUID, UInt32) async throws -> UUID?)?
     @ObservationIgnored private var nextUdpCreateCallbackId: UInt32 = 1
     @ObservationIgnored var onRefreshGestureTriggers: (() -> Void)?
@@ -3040,24 +3041,34 @@ final class CommerceInventoryStore {
         guard item.canOwnerModify else {
             throw InventoryBridgeError.gestureModifyPermissionDenied
         }
-        guard let capUrl = updateGestureAgentInventoryCapUrl else {
-            throw InventoryBridgeError.noUpdateGestureCap
-        }
-        guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
-            throw InventoryBridgeError.badCapUrl
-        }
-
         let encodedPayload = GestureAssetCodec.serialize(document)
-        let completion: CapabilityUploadCompletion
-        do {
-            completion = try await capabilityUploadClient.updateGestureAgentInventory(
-                capUrl: capUrl,
-                itemId: item.id,
-                encodedGestureData: encodedPayload,
-                endpointPolicy: endpointSecurityPolicy
-            )
-        } catch let error as AssetUploadBridgeError {
-            throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
+        let uploadedAssetId: UUID?
+        if let handler = onSaveGesture {
+            do {
+                uploadedAssetId = try await handler(item.id, encodedPayload)
+            } catch let error as InventoryBridgeError {
+                throw error
+            } catch {
+                throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
+            }
+        } else {
+            guard let capUrl = updateGestureAgentInventoryCapUrl else {
+                throw InventoryBridgeError.noUpdateGestureCap
+            }
+            guard (try? endpointSecurityPolicy.validateUrl(capUrl)) != nil else {
+                throw InventoryBridgeError.badCapUrl
+            }
+            do {
+                let completion = try await capabilityUploadClient.updateGestureAgentInventory(
+                    capUrl: capUrl,
+                    itemId: item.id,
+                    encodedGestureData: encodedPayload,
+                    endpointPolicy: endpointSecurityPolicy
+                )
+                uploadedAssetId = completion.assetId
+            } catch let error as AssetUploadBridgeError {
+                throw InventoryBridgeError.gestureUploadFailed(error.localizedDescription)
+            }
         }
         guard hasActiveSession else {
             throw InventoryBridgeError.noSession
@@ -3077,9 +3088,9 @@ final class CommerceInventoryStore {
         // marker from the update parser) keeps the
         // item's existing asset id until the folder
         // refresh lands; never stamp a sentinel.
-        let readableAssetId = CapabilityAssetSentinelPolicy
-            .newTextAssetIdAfterSave(completion.assetId)
-            ?? item.assetId
+        let readableAssetId = uploadedAssetId.flatMap {
+            CapabilityAssetSentinelPolicy.newTextAssetIdAfterSave($0)
+        } ?? item.assetId
         let updated = InventoryItemInfo(
             id: item.id,
             parentId: item.parentId,
