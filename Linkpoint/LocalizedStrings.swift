@@ -6042,10 +6042,21 @@ extension LocalizedStrings.Shell {
         public static let noAccountsIncluded = L10nKey(rawValue: "shell.backup.no_accounts_included")
         public static let preLoginTitle = L10nKey(rawValue: "shell.backup.pre_login_title")
         public static let previewHeader = L10nKey(rawValue: "shell.backup.preview_header")
+        public static let resetAllAction = L10nKey(rawValue: "shell.backup.reset_all_action")
+        public static let resetConfirmAction = L10nKey(rawValue: "shell.backup.reset_confirm_action")
+        public static let resetConfirmMessage = L10nKey(rawValue: "shell.backup.reset_confirm_message")
+        public static let resetConfirmTitle = L10nKey(rawValue: "shell.backup.reset_confirm_title")
+        public static let resetFailed = L10nKey(rawValue: "shell.backup.reset_failed")
+        public static let resetFooter = L10nKey(rawValue: "shell.backup.reset_footer")
+        public static let resetHeader = L10nKey(rawValue: "shell.backup.reset_header")
+        public static let resetSelectedAction = L10nKey(rawValue: "shell.backup.reset_selected_action")
+        public static let resetSuccess = L10nKey(rawValue: "shell.backup.reset_success")
         public static let restoreFailed = L10nKey(rawValue: "shell.backup.restore_failed")
         public static let restoreSuccess = L10nKey(rawValue: "shell.backup.restore_success")
         public static let screenTitle = L10nKey(rawValue: "shell.backup.screen_title")
-        public static let allKeys: [L10nKey] = [appVersionLabel, applyRestoreAction, cancelPreviewAction, chooseFileAction, conflictMerge, conflictModeFooter, conflictModeHeader, conflictModeLabel, conflictReplace, emptyBackupError, exportAction, exportFailed, exportFooter, exportHeader, exportSuccess, exportedDateLabel, groupFilesSummary, groupFilesTitle, groupGlobalSummary, groupGlobalTitle, groupPreferencesSummary, groupPreferencesTitle, groupsHeader, importFailed, importFooter, importHeader, includedAccountsLabel, noAccountsIncluded, preLoginTitle, previewHeader, restoreFailed, restoreSuccess, screenTitle]
+        public static let undoResetAction = L10nKey(rawValue: "shell.backup.undo_reset_action")
+        public static let undoResetSuccess = L10nKey(rawValue: "shell.backup.undo_reset_success")
+        public static let allKeys: [L10nKey] = [appVersionLabel, applyRestoreAction, cancelPreviewAction, chooseFileAction, conflictMerge, conflictModeFooter, conflictModeHeader, conflictModeLabel, conflictReplace, emptyBackupError, exportAction, exportFailed, exportFooter, exportHeader, exportSuccess, exportedDateLabel, groupFilesSummary, groupFilesTitle, groupGlobalSummary, groupGlobalTitle, groupPreferencesSummary, groupPreferencesTitle, groupsHeader, importFailed, importFooter, importHeader, includedAccountsLabel, noAccountsIncluded, preLoginTitle, previewHeader, resetAllAction, resetConfirmAction, resetConfirmMessage, resetConfirmTitle, resetFailed, resetFooter, resetHeader, resetSelectedAction, resetSuccess, restoreFailed, restoreSuccess, screenTitle, undoResetAction, undoResetSuccess]
     }
 
     public enum MarketplaceListings {

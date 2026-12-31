@@ -164,6 +164,10 @@ struct LinkpointApp: App {
     @State private var recordingLockedNoticeVisible =
         false
 
+    init() {
+        SettingsBackupStore.v2CodecBridge = LinkpointBaseSettingsBackupCodecBridge()
+    }
+
     private var privacyShieldState: PrivacyShieldState {
         PrivacyShieldState(
             manualEnabled: privacyShieldManualEnabled,
@@ -5444,6 +5448,14 @@ struct UnavailableFeatureSheetView: View {
                 }
                 .tabItem {
                     Label(L10n.Shell.AppShell.language.key, systemImage: "globe")
+                }
+
+                // linkpoint-theme-opt-out: macOS Settings TabView navigation host
+                NavigationStack {
+                    SettingsBackupView(embeddedInNavigationStack: true, preLoginMode: true)
+                }
+                .tabItem {
+                    Label(L10n.Shell.Backup.screenTitle.key, systemImage: "externaldrive.badge.timemachine")
                 }
             }
             .padding(12)
