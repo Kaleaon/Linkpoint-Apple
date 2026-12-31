@@ -20,13 +20,11 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(
             Set(P.canonicalLooks.map(\.key)).count, 14
         )
-        XCTAssertEqual(P.canonicalPacksMissingOnIOS,
-                       ["swiss", "brutalist",
-                        "skeuomorph", "cyberpunk"])
-        // 10 canonical on iOS + 7 extension = 17 shipped.
-        XCTAssertEqual(LayoutPacks.all.count, 17)
-        for pack in P.canonicalPacksMissingOnIOS {
-            XCTAssertFalse(
+        XCTAssertEqual(P.canonicalPacksMissingOnIOS, [])
+        // All 14 canonical + 7 extension = 21 shipped on iOS.
+        XCTAssertEqual(LayoutPacks.all.count, 21)
+        for pack in P.canonicalLooks.map(\.key) {
+            XCTAssertTrue(
                 LayoutPacks.all.contains { $0.key == pack }
             )
         }

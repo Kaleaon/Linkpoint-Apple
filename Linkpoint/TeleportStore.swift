@@ -196,6 +196,7 @@ final class TeleportStore {
                 || updateParcelAccessListHandler != nil
                 || returnParcelObjectsHandler != nil
                 || buyParcelHandler != nil
+                || buyParcelPassHandler != nil
                 || deedParcelHandler != nil
                 || abandonParcelHandler != nil
                 || divideParcelHandler != nil
@@ -289,6 +290,7 @@ final class TeleportStore {
     @ObservationIgnored var resolveParcelObjectOwnerNamesHandler: (([ParcelObjectOwnerEntry]) async -> [ParcelObjectOwnerEntry])?
     @ObservationIgnored var requestEstateCovenantHandler: ((Int) async -> ParcelCovenantGatewayOutcome)?
     @ObservationIgnored var buyParcelHandler: ((ParcelBuyRequest, [ParcelAdminGroup]) -> ParcelAdminGatewayOutcome)?
+    @ObservationIgnored var buyParcelPassHandler: ((ParcelBuyPassRequest) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var deedParcelHandler: ((ParcelDeedRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var abandonParcelHandler: ((ParcelAbandonRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
     @ObservationIgnored var divideParcelHandler: ((ParcelDivideRequest, ParcelAdminAuthorityContext) -> ParcelAdminGatewayOutcome)?
@@ -3565,6 +3567,35 @@ final class TeleportStore {
             outcome,
             parcelLocalId: request.parcelLocalId,
             confirmedMessage: "Land purchase confirmed by simulator.",
+            nowMonotonic: nowMonotonic
+        )
+        return outcome
+    }
+
+    /// Buys a temporary access pass for the parcel (`ParcelBuyPass` Low 206) when
+    /// `parcelCapabilities.buyParcelPass` is available.
+    @discardableResult
+    func buyParcelPass(
+        _ request: ParcelBuyPassRequest,
+        nowMonotonic: Double = ProcessInfo.processInfo.systemUptime
+    ) -> ParcelAdminGatewayOutcome {
+        guard hasActiveSession else {
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = "Not connected to grid."
+            return .failed("Not connected to grid")
+        }
+        guard parcelCapabilities.buyParcelPass else {
+            let message = "Parcel pass purchases are not supported by this linkpoint-base build."
+            parcelAdminSaving = false
+            parcelAdminStatusMessage = message
+            return .unsupported(message)
+        }
+        let outcome = buyParcelPassHandler?(request)
+            ?? .unsupported("Parcel pass purchase verbs are pending linkpoint-base support.")
+        handleParcelAdminOutcome(
+            outcome,
+            parcelLocalId: request.parcelLocalId,
+            confirmedMessage: "Parcel pass purchase confirmed by simulator.",
             nowMonotonic: nowMonotonic
         )
         return outcome

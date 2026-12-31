@@ -81,45 +81,349 @@ struct SettingsBackupFileEntry: Codable, Equatable {
     var content: String
 }
 
-/// Versioned, self-describing JSON backup bundle.
+/// Typed preference value carried in Settings Backup v2 (`{"type": "...", "value": ...}`).
+struct SettingsBackupV2TypedValue: Codable, Equatable {
+    enum PrimitiveValue: Equatable {
+        case string(String)
+        case bool(Bool)
+        case int(Int64)
+        case double(Double)
+    }
+
+    var type: String
+    var value: PrimitiveValue
+
+    private enum CodingKeys: String, CodingKey {
+        case type
+        case value
+    }
+
+    init(type: String, value: PrimitiveValue) {
+        self.type = type
+        self.value = value
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decode(String.self, forKey: .type)
+        switch type {
+        case "string":
+            value = .string(try container.decode(String.self, forKey: .value))
+        case "boolean":
+            value = .bool(try container.decode(Bool.self, forKey: .value))
+        case "int", "long":
+            value = .int(try container.decode(Int64.self, forKey: .value))
+        case "float":
+            let num = try container.decode(Double.self, forKey: .value)
+            guard num.isFinite else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .value,
+                    in: container,
+                    debugDescription: "Non-finite float value"
+                )
+            }
+            value = .double(num)
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .type,
+                in: container,
+                debugDescription: "Unsupported typed preference type '\(type)'"
+            )
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(type, forKey: .type)
+        switch value {
+        case let .string(str):
+            try container.encode(str, forKey: .value)
+        case let .bool(flag):
+            try container.encode(flag, forKey: .value)
+        case let .int(num):
+            try container.encode(num, forKey: .value)
+        case let .double(num):
+            try container.encode(num, forKey: .value)
+        }
+    }
+}
+
+/// Cross-platform v2 custom grid wire representation (matches `linkpoint-base` `SettingsBackupCustomGrid`).
+struct SettingsBackupV2CustomGrid: Codable, Equatable {
+    var key: String
+    var label: String
+    var loginUrl: String
+    var allowInsecureHttp: Bool
+    var allowInsecureTls: Bool
+    var buyCurrencyUrl: String?
+    var marketplaceUrl: String?
+    var gridNick: String?
+    var welcomeUrl: String?
+    var registerUrl: String?
+    var passwordUrl: String?
+    var helpUrl: String?
+    var economyUrl: String?
+
+    init(from record: CustomGridRecord) {
+        key = record.key
+        label = record.label
+        loginUrl = record.loginUrl
+        allowInsecureHttp = record.allowInsecureHTTP
+        allowInsecureTls = record.allowInsecureTls
+        buyCurrencyUrl = record.buyCurrencyUrl
+        marketplaceUrl = record.marketplaceUrl
+        gridNick = record.gridNick
+        welcomeUrl = record.welcomeUrl
+        registerUrl = record.registerUrl
+        passwordUrl = record.passwordUrl
+        helpUrl = record.helpUrl
+        economyUrl = record.economyUrl
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        key = try container.decode(String.self, forKey: .key)
+        label = try container.decode(String.self, forKey: .label)
+        loginUrl = try container.decode(String.self, forKey: .loginUrl)
+        allowInsecureHttp = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureHttp) ?? false
+        allowInsecureTls = try container.decodeIfPresent(Bool.self, forKey: .allowInsecureTls) ?? false
+        buyCurrencyUrl = try container.decodeIfPresent(String.self, forKey: .buyCurrencyUrl)
+        marketplaceUrl = try container.decodeIfPresent(String.self, forKey: .marketplaceUrl)
+        gridNick = try container.decodeIfPresent(String.self, forKey: .gridNick)
+        welcomeUrl = try container.decodeIfPresent(String.self, forKey: .welcomeUrl)
+        registerUrl = try container.decodeIfPresent(String.self, forKey: .registerUrl)
+        passwordUrl = try container.decodeIfPresent(String.self, forKey: .passwordUrl)
+        helpUrl = try container.decodeIfPresent(String.self, forKey: .helpUrl)
+        economyUrl = try container.decodeIfPresent(String.self, forKey: .economyUrl)
+    }
+
+    func toCustomGridRecord() -> CustomGridRecord {
+        CustomGridRecord(
+            key: key,
+            label: label,
+            loginUrl: loginUrl,
+            allowInsecureHTTP: allowInsecureHttp,
+            allowInsecureTls: allowInsecureTls,
+            buyCurrencyUrl: buyCurrencyUrl,
+            marketplaceUrl: marketplaceUrl,
+            gridNick: gridNick,
+            welcomeUrl: welcomeUrl,
+            registerUrl: registerUrl,
+            passwordUrl: passwordUrl,
+            helpUrl: helpUrl,
+            economyUrl: economyUrl
+        )
+    }
+}
+
+/// Canonical cross-platform Settings Backup v2 JSON envelope (matches `linkpoint-base` `SettingsBackupV2Envelope`).
+struct SettingsBackupV2Envelope: Codable, Equatable {
+    var formatIdentifier: String
+    var schemaVersion: Int
+    var exportedAtUtc: String
+    var sourcePlatform: String
+    var appVersion: String
+    var portablePreferences: [String: [String: SettingsBackupV2TypedValue]]
+    var customGrids: [SettingsBackupV2CustomGrid]
+    var loginProfiles: [LoginProfile]
+    var accountPreferences: [SettingsBackupPreferenceEntry]
+    var accountFiles: [SettingsBackupFileEntry]
+    var platformExtensions: [String: [String: SettingsBackupV2TypedValue]]
+
+    init(
+        formatIdentifier: String = SettingsBackupBundle.expectedFormatIdentifier,
+        schemaVersion: Int = SettingsBackupBundle.currentSchemaVersion,
+        exportedAtUtc: String,
+        sourcePlatform: String,
+        appVersion: String,
+        portablePreferences: [String: [String: SettingsBackupV2TypedValue]] = [:],
+        customGrids: [SettingsBackupV2CustomGrid] = [],
+        loginProfiles: [LoginProfile] = [],
+        accountPreferences: [SettingsBackupPreferenceEntry] = [],
+        accountFiles: [SettingsBackupFileEntry] = [],
+        platformExtensions: [String: [String: SettingsBackupV2TypedValue]] = [:]
+    ) {
+        self.formatIdentifier = formatIdentifier
+        self.schemaVersion = schemaVersion
+        self.exportedAtUtc = exportedAtUtc
+        self.sourcePlatform = sourcePlatform
+        self.appVersion = appVersion
+        self.portablePreferences = portablePreferences
+        self.customGrids = customGrids
+        self.loginProfiles = loginProfiles
+        self.accountPreferences = accountPreferences
+        self.accountFiles = accountFiles
+        self.platformExtensions = platformExtensions
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        formatIdentifier = try container.decode(String.self, forKey: .formatIdentifier)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        exportedAtUtc = try container.decodeIfPresent(String.self, forKey: .exportedAtUtc) ?? ""
+        sourcePlatform = try container.decodeIfPresent(String.self, forKey: .sourcePlatform) ?? ""
+        appVersion = try container.decodeIfPresent(String.self, forKey: .appVersion) ?? ""
+        portablePreferences = try container.decodeIfPresent([String: [String: SettingsBackupV2TypedValue]].self, forKey: .portablePreferences) ?? [:]
+        customGrids = try container.decodeIfPresent([SettingsBackupV2CustomGrid].self, forKey: .customGrids) ?? []
+        loginProfiles = try container.decodeIfPresent([LoginProfile].self, forKey: .loginProfiles) ?? []
+        accountPreferences = try container.decodeIfPresent([SettingsBackupPreferenceEntry].self, forKey: .accountPreferences) ?? []
+        accountFiles = try container.decodeIfPresent([SettingsBackupFileEntry].self, forKey: .accountFiles) ?? []
+        platformExtensions = try container.decodeIfPresent([String: [String: SettingsBackupV2TypedValue]].self, forKey: .platformExtensions) ?? [:]
+    }
+}
+
+/// Bridge boundary between pure-Swift `SettingsBackupStore` and `linkpoint_base.SettingsBackupV2Codec`.
+/// In the iOS/macOS app target, `LinkpointBaseSettingsBackupCodecBridge` delegates to `linkpoint_base`;
+/// in SwiftPM `LinkpointCore` unit tests, `SettingsBackupV2PureCodec` enforces the identical v2 contract.
+protocol SettingsBackupV2CodecBridge: Sendable {
+    func validateAndEncode(_ envelope: SettingsBackupV2Envelope) throws -> Data
+    func decodeAndValidate(from data: Data, maxBytes: Int) throws -> SettingsBackupV2Envelope
+}
+
+/// Pure-Foundation implementation of the canonical `linkpoint-base` v2 codec contract for SwiftPM tests.
+struct SettingsBackupV2PureCodec: SettingsBackupV2CodecBridge {
+    func validateAndEncode(_ envelope: SettingsBackupV2Envelope) throws -> Data {
+        try validateEnvelope(envelope)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(envelope)
+    }
+
+    func decodeAndValidate(from data: Data, maxBytes: Int) throws -> SettingsBackupV2Envelope {
+        if data.isEmpty {
+            throw SettingsBackupError.emptyFile
+        }
+        if data.count > maxBytes {
+            throw SettingsBackupError.fileTooLarge(byteCount: data.count, maxBytes: maxBytes)
+        }
+        let envelope: SettingsBackupV2Envelope
+        do {
+            envelope = try JSONDecoder().decode(SettingsBackupV2Envelope.self, from: data)
+        } catch {
+            throw SettingsBackupError.invalidJSON
+        }
+        try validateEnvelope(envelope)
+        return envelope
+    }
+
+    private func validateEnvelope(_ envelope: SettingsBackupV2Envelope) throws {
+        guard envelope.formatIdentifier == SettingsBackupBundle.expectedFormatIdentifier else {
+            throw SettingsBackupError.invalidFormatIdentifier(envelope.formatIdentifier)
+        }
+        guard envelope.schemaVersion == SettingsBackupBundle.currentSchemaVersion else {
+            throw SettingsBackupError.unsupportedSchemaVersion(envelope.schemaVersion)
+        }
+        for (category, entries) in envelope.portablePreferences {
+            guard SettingsBackupStore.canonicalPortableCategories.contains(category) else {
+                throw SettingsBackupError.invalidJSON
+            }
+            for key in entries.keys {
+                if SettingsBackupStore.isForbiddenBackupKey(key) {
+                    throw SettingsBackupError.forbiddenKey(key)
+                }
+            }
+        }
+        for (_, entries) in envelope.platformExtensions {
+            for key in entries.keys {
+                if SettingsBackupStore.isForbiddenBackupKey(key) {
+                    throw SettingsBackupError.forbiddenKey(key)
+                }
+            }
+        }
+        for pref in envelope.accountPreferences {
+            if SettingsBackupStore.isForbiddenAccountDomain(pref.domain) {
+                throw SettingsBackupError.forbiddenKey(pref.domain)
+            }
+        }
+        for file in envelope.accountFiles {
+            guard SettingsBackupStore.isSafePathComponent(file.category),
+                  SettingsBackupStore.isSafePathComponent(file.accountDirectory),
+                  SettingsBackupStore.isSafePathComponent(file.fileName)
+            else {
+                throw SettingsBackupError.unsafePathComponent(file.fileName)
+            }
+        }
+    }
+}
+
+/// Versioned, self-describing JSON backup bundle (v2 canonical + v1 legacy compatible).
 struct SettingsBackupBundle: Codable, Equatable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
+    static let legacySchemaVersionV1 = 1
     static let expectedFormatIdentifier = "app.linkpoint.settings-backup"
 
     var schemaVersion: Int
     var formatIdentifier: String
     var exportedAtISO8601: String
+    var sourcePlatform: String
     var appVersion: String
     var globalSettings: SettingsBackupGlobalSettings?
+    var portablePreferences: [String: [String: SettingsBackupV2TypedValue]]
     var accountPreferences: [SettingsBackupPreferenceEntry]
     var accountFiles: [SettingsBackupFileEntry]
+    var platformExtensions: [String: [String: SettingsBackupV2TypedValue]]
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion
+        case formatIdentifier
+        case exportedAtISO8601
+        case sourcePlatform
+        case appVersion
+        case globalSettings
+        case portablePreferences
+        case accountPreferences
+        case accountFiles
+        case platformExtensions
+    }
 
     init(
         schemaVersion: Int = SettingsBackupBundle.currentSchemaVersion,
         formatIdentifier: String = SettingsBackupBundle.expectedFormatIdentifier,
         exportedAtISO8601: String,
+        sourcePlatform: String = SettingsBackupStore.currentPlatformIdentifier,
         appVersion: String,
         globalSettings: SettingsBackupGlobalSettings? = nil,
+        portablePreferences: [String: [String: SettingsBackupV2TypedValue]] = [:],
         accountPreferences: [SettingsBackupPreferenceEntry] = [],
-        accountFiles: [SettingsBackupFileEntry] = []
+        accountFiles: [SettingsBackupFileEntry] = [],
+        platformExtensions: [String: [String: SettingsBackupV2TypedValue]] = [:]
     ) {
         self.schemaVersion = schemaVersion
         self.formatIdentifier = formatIdentifier
         self.exportedAtISO8601 = exportedAtISO8601
+        self.sourcePlatform = sourcePlatform
         self.appVersion = appVersion
         self.globalSettings = globalSettings
+        self.portablePreferences = portablePreferences
         self.accountPreferences = accountPreferences
         self.accountFiles = accountFiles
+        self.platformExtensions = platformExtensions
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        formatIdentifier = try container.decode(String.self, forKey: .formatIdentifier)
+        exportedAtISO8601 = try container.decode(String.self, forKey: .exportedAtISO8601)
+        sourcePlatform = try container.decodeIfPresent(String.self, forKey: .sourcePlatform) ?? "apple"
+        appVersion = try container.decode(String.self, forKey: .appVersion)
+        globalSettings = try container.decodeIfPresent(SettingsBackupGlobalSettings.self, forKey: .globalSettings)
+        portablePreferences = try container.decodeIfPresent([String: [String: SettingsBackupV2TypedValue]].self, forKey: .portablePreferences) ?? [:]
+        accountPreferences = try container.decodeIfPresent([SettingsBackupPreferenceEntry].self, forKey: .accountPreferences) ?? []
+        accountFiles = try container.decodeIfPresent([SettingsBackupFileEntry].self, forKey: .accountFiles) ?? []
+        platformExtensions = try container.decodeIfPresent([String: [String: SettingsBackupV2TypedValue]].self, forKey: .platformExtensions) ?? [:]
     }
 }
 
-/// Fail-closed validation errors returned during backup import or restore.
+/// Fail-closed validation errors returned during backup import, restore, or reset.
 enum SettingsBackupError: LocalizedError, Equatable {
     case fileTooLarge(byteCount: Int, maxBytes: Int)
     case emptyFile
     case invalidJSON
     case invalidFormatIdentifier(String)
     case unsupportedSchemaVersion(Int)
+    case forbiddenKey(String)
+    case unsafePathComponent(String)
     case noGroupsSelected
 
     var errorDescription: String? {
@@ -135,10 +439,30 @@ enum SettingsBackupError: LocalizedError, Equatable {
             return "Unrecognized backup format identifier (\(found))."
         case let .unsupportedSchemaVersion(version):
             return "Unsupported backup schema version (\(version))."
+        case let .forbiddenKey(key):
+            return "Backup contains forbidden secret or protected key (\(key))."
+        case let .unsafePathComponent(component):
+            return "Backup contains an unsafe file path (\(component))."
         case .noGroupsSelected:
-            return "Select at least one backup group to restore."
+            return "Select at least one backup group to restore or reset."
         }
     }
+}
+
+/// In-memory snapshot captured prior to a scoped or global reset for one-step Undo rollback.
+struct SettingsResetSnapshot: Equatable {
+    let groups: Set<SettingsBackupGroup>
+    let previousBundle: SettingsBackupBundle
+}
+
+/// Summary returned after resetting one or more settings backup groups.
+struct SettingsResetReport: Equatable {
+    let resetGroups: Set<SettingsBackupGroup>
+    let clearedCustomGridCount: Int
+    let clearedLoginProfileCount: Int
+    let clearedPreferenceCount: Int
+    let clearedFileCount: Int
+    let rollbackSnapshot: SettingsResetSnapshot
 }
 
 /// Read-only preview summary shown before applying an imported backup.
@@ -237,6 +561,129 @@ enum SettingsBackupStore {
         "linkpoint.local-region-invite-code",
     ]
 
+    /// Shared cross-platform security denylist matching `linkpoint-base` `SettingsBackupSecurityPolicy`.
+    static let forbiddenExactKeys: Set<String> = [
+        "local_grid_access_code",
+        "mcp_bearer_token",
+        "mcp_relay_token",
+        "external_routine_trigger_token",
+        "proxy_socks5_password",
+        "flickr_access_token",
+        "flickr_access_token_secret",
+        "flickr_pending_request_token",
+        "flickr_pending_request_token_secret",
+        "flickr_pending_request_token_ts",
+        "flickr_consumer_key",
+        "flickr_consumer_secret",
+        "flickr_username",
+        "flickr_user_nsid",
+        "device",
+        "linkpoint.saved-password",
+        "linkpoint.device-id",
+        "linkpoint.mfa-hash",
+        "linkpoint.local-region-invite-code",
+        "rlva_enabled",
+        "rlva_owner_verification_mode",
+        "rlva_trusted_owners",
+        "lovense_enabled",
+        "lovense_host",
+        "lovense_http_port",
+        "lovense_https_port",
+        "lovense_use_https",
+        "lovense_intensity_cap",
+        "lovense_trusted_owners",
+        "biometric_payment_confirm",
+        "biometric_payment_threshold",
+        "biometric_saved_account_unlock",
+        "mcp_enabled",
+        "mcp_app_functions_enabled",
+        "external_routine_intent_enabled",
+        "voice_shortcuts_sync_enabled",
+        "voice_shortcuts_confirm_routines",
+        "mcp_lan_enabled",
+        "mcp_access_scope",
+        "mcp_public_endpoint_url",
+        "mcp_relay_url",
+        "mcp_port",
+        "mcp_tool_permissions",
+        "mcp_approval_timeout_ms",
+        "bug_auto_upload",
+        "bug_upload_endpoint",
+        "bug_unacknowledged_crash_id",
+        "bug_last_exit_ts",
+        "update_last_check_ms",
+        "update_skipped_tag",
+        "update_deferred_install",
+        "notification_permission_requested",
+        "microphone_permission_requested",
+        "camera_permission_requested",
+        "last_mute_crc",
+    ]
+
+    static let forbiddenSecurityKeyPrefixes: [String] = [
+        "pwd:",
+        "mfa:",
+        "linkpoint.saved-password",
+        "linkpoint.device-id",
+        "linkpoint.mfa-hash",
+        "linkpoint.local-region-invite-code",
+        "tos_accepted_",
+        "rlva_trusted_owners_",
+        "rlva_trust_policy_",
+        "lovense_trusted_owners_",
+        "mute_raw_",
+        "mute_crc_",
+        "notifications_",
+        "cached_favorites_",
+    ]
+
+    static let forbiddenAccountDomains: Set<String> = [
+        "saved-password",
+        "device-id",
+        "mfa-hash",
+        "local-region-invite-code",
+        "mcp_bearer_token",
+        "mcp_relay_token",
+    ]
+
+    /// Canonical portable categories shared with `linkpoint-base` and `Linkpoint-Android`.
+    static let canonicalPortableCategories: Set<String> = [
+        "appearance_ui",
+        "graphics_phototools",
+        "controls_audio",
+        "grids_navigation",
+        "social_ao",
+        "advanced_storage",
+    ]
+
+    /// Active v2 codec bridge (defaults to pure-Foundation codec for SwiftPM; overridden by
+    /// `LinkpointBaseSettingsBackupCodecBridge` in the Xcode app target).
+    static var v2CodecBridge: SettingsBackupV2CodecBridge = SettingsBackupV2PureCodec()
+
+    static var currentPlatformIdentifier: String {
+        #if os(macOS)
+        return "macos"
+        #elseif os(visionOS)
+        return "visionos"
+        #else
+        return "ios"
+        #endif
+    }
+
+    static func isForbiddenBackupKey(_ key: String) -> Bool {
+        let normalized = key.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalized.isEmpty { return true }
+        if forbiddenExactKeys.contains(normalized) { return true }
+        return forbiddenSecurityKeyPrefixes.contains(where: { normalized.hasPrefix($0) })
+    }
+
+    static func isForbiddenAccountDomain(_ domain: String) -> Bool {
+        let normalized = domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalized.isEmpty { return true }
+        if forbiddenAccountDomains.contains(normalized) { return true }
+        return isForbiddenBackupKey(normalized) || isForbiddenBackupKey("linkpoint.\(normalized)")
+    }
+
     /// Returns the host app's marketing version string, or `"1.0"` in test runners.
     static func defaultAppVersion(bundle: Bundle = .main) -> String {
         let short = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -291,11 +738,23 @@ enum SettingsBackupStore {
         )
     }
 
-    /// Encodes a backup bundle into pretty-printed, deterministic UTF-8 JSON.
+    /// Encodes a backup bundle into canonical pretty-printed, deterministic UTF-8 v2 JSON
+    /// via `v2CodecBridge` (backed by `linkpoint_base` in the app target).
     static func encodeBundle(_ bundle: SettingsBackupBundle) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(bundle)
+        let envelope = SettingsBackupV2Envelope(
+            formatIdentifier: bundle.formatIdentifier,
+            schemaVersion: bundle.schemaVersion,
+            exportedAtUtc: bundle.exportedAtISO8601,
+            sourcePlatform: bundle.sourcePlatform,
+            appVersion: bundle.appVersion,
+            portablePreferences: bundle.portablePreferences,
+            customGrids: (bundle.globalSettings?.customGrids ?? []).map(SettingsBackupV2CustomGrid.init(from:)),
+            loginProfiles: bundle.globalSettings?.loginProfiles ?? [],
+            accountPreferences: bundle.accountPreferences,
+            accountFiles: bundle.accountFiles,
+            platformExtensions: bundle.platformExtensions
+        )
+        return try v2CodecBridge.validateAndEncode(envelope)
     }
 
     /// Convenience helper that exports and encodes the current settings into JSON data.
@@ -318,8 +777,9 @@ enum SettingsBackupStore {
 
     // MARK: - Decode & Preview
 
-    /// Validates file size, JSON structure, format identifier, and schema version
-    /// before returning a decoded `SettingsBackupBundle`. Fails closed on any error.
+    /// Validates file size, JSON structure, format identifier, schema version (v2 canonical or
+    /// legacy Apple v1), security denylist, and path safety before returning a decoded
+    /// `SettingsBackupBundle`. Fails closed on any error.
     static func decodeBundle(
         from data: Data,
         maxBytes: Int = maxImportByteCount
@@ -331,21 +791,62 @@ enum SettingsBackupStore {
             throw SettingsBackupError.fileTooLarge(byteCount: data.count, maxBytes: maxBytes)
         }
 
-        let bundle: SettingsBackupBundle
-        do {
-            bundle = try JSONDecoder().decode(SettingsBackupBundle.self, from: data)
-        } catch {
+        guard let rawObject = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw SettingsBackupError.invalidJSON
         }
-
-        guard bundle.formatIdentifier == SettingsBackupBundle.expectedFormatIdentifier else {
-            throw SettingsBackupError.invalidFormatIdentifier(bundle.formatIdentifier)
+        guard let formatId = rawObject["formatIdentifier"] as? String else {
+            throw SettingsBackupError.invalidJSON
         }
-        guard bundle.schemaVersion == SettingsBackupBundle.currentSchemaVersion else {
-            throw SettingsBackupError.unsupportedSchemaVersion(bundle.schemaVersion)
+        guard formatId == SettingsBackupBundle.expectedFormatIdentifier else {
+            throw SettingsBackupError.invalidFormatIdentifier(formatId)
+        }
+        guard let schemaNumber = rawObject["schemaVersion"] as? NSNumber,
+              CFGetTypeID(schemaNumber) != CFBooleanGetTypeID()
+        else {
+            throw SettingsBackupError.invalidJSON
+        }
+        let schemaVersion = schemaNumber.intValue
+
+        if schemaVersion == SettingsBackupBundle.currentSchemaVersion {
+            let envelope = try v2CodecBridge.decodeAndValidate(from: data, maxBytes: maxBytes)
+            let grids = envelope.customGrids.map { $0.toCustomGridRecord() }
+            let global = (grids.isEmpty && envelope.loginProfiles.isEmpty)
+                ? nil
+                : SettingsBackupGlobalSettings(
+                    customGrids: grids,
+                    loginProfiles: envelope.loginProfiles
+                )
+            return SettingsBackupBundle(
+                schemaVersion: envelope.schemaVersion,
+                formatIdentifier: envelope.formatIdentifier,
+                exportedAtISO8601: envelope.exportedAtUtc,
+                sourcePlatform: envelope.sourcePlatform,
+                appVersion: envelope.appVersion,
+                globalSettings: global,
+                portablePreferences: envelope.portablePreferences,
+                accountPreferences: envelope.accountPreferences,
+                accountFiles: envelope.accountFiles,
+                platformExtensions: envelope.platformExtensions
+            )
         }
 
-        return bundle
+        if schemaVersion == SettingsBackupBundle.legacySchemaVersionV1 {
+            let bundle: SettingsBackupBundle
+            do {
+                bundle = try JSONDecoder().decode(SettingsBackupBundle.self, from: data)
+            } catch {
+                throw SettingsBackupError.invalidJSON
+            }
+            guard bundle.formatIdentifier == SettingsBackupBundle.expectedFormatIdentifier else {
+                throw SettingsBackupError.invalidFormatIdentifier(bundle.formatIdentifier)
+            }
+            for pref in bundle.accountPreferences where isForbiddenAccountDomain(pref.domain) {
+                throw SettingsBackupError.forbiddenKey(pref.domain)
+            }
+            return bundle
+        }
+
+        throw SettingsBackupError.unsupportedSchemaVersion(schemaVersion)
     }
 
     /// Builds a read-only preview summary of a decoded bundle so users can inspect
@@ -436,7 +937,9 @@ enum SettingsBackupStore {
         guard bundle.formatIdentifier == SettingsBackupBundle.expectedFormatIdentifier else {
             throw SettingsBackupError.invalidFormatIdentifier(bundle.formatIdentifier)
         }
-        guard bundle.schemaVersion == SettingsBackupBundle.currentSchemaVersion else {
+        guard bundle.schemaVersion == SettingsBackupBundle.currentSchemaVersion
+            || bundle.schemaVersion == SettingsBackupBundle.legacySchemaVersionV1
+        else {
             throw SettingsBackupError.unsupportedSchemaVersion(bundle.schemaVersion)
         }
         guard !selectedGroups.isEmpty else {
@@ -489,6 +992,116 @@ enum SettingsBackupStore {
             restoredFileCount: restoredFiles,
             skippedPreferenceCount: skippedPrefs,
             skippedFileCount: skippedFiles
+        )
+    }
+
+    // MARK: - Scoped & Global Reset with Rollback
+
+    /// Resets the selected backup groups to defaults while capturing an in-memory rollback
+    /// snapshot for one-step Undo. Keychain secrets and credentials are NEVER touched.
+    @discardableResult
+    static func reset(
+        groups: Set<SettingsBackupGroup>,
+        defaults: UserDefaults = .standard,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default,
+        appVersion: String = defaultAppVersion(),
+        now: Date = Date()
+    ) throws -> SettingsResetReport {
+        guard !groups.isEmpty else {
+            throw SettingsBackupError.noGroupsSelected
+        }
+
+        let previousBundle = exportBundle(
+            defaults: defaults,
+            rootDirectory: rootDirectory,
+            fileManager: fileManager,
+            appVersion: appVersion,
+            now: now
+        )
+        let snapshot = SettingsResetSnapshot(groups: groups, previousBundle: previousBundle)
+
+        var clearedGrids = 0
+        var clearedProfiles = 0
+        var clearedPrefs = 0
+        var clearedFiles = 0
+
+        if groups.contains(.globalSettings) {
+            clearedGrids = previousBundle.globalSettings?.customGrids.count ?? 0
+            clearedProfiles = previousBundle.globalSettings?.loginProfiles.count ?? 0
+            CustomGridStore.save([], to: defaults)
+            LoginProfileStore.save([], to: defaults)
+        }
+
+        if groups.contains(.accountPreferences) {
+            let existingKeys = Array(defaults.dictionaryRepresentation().keys)
+            for domain in supportedPreferenceDomains {
+                let prefix = "linkpoint.\(domain)."
+                for key in existingKeys where key.hasPrefix(prefix) {
+                    if forbiddenSecretKeyPrefixes.contains(where: { key.hasPrefix($0) }) {
+                        continue
+                    }
+                    defaults.removeObject(forKey: key)
+                    clearedPrefs += 1
+                }
+            }
+        }
+
+        if groups.contains(.accountFiles) {
+            for category in supportedFileCategories {
+                let policy: AccountFileStore.SanitizationPolicy =
+                    collapseUnderscoreCategories.contains(category)
+                        ? .collapseUnderscoreRuns
+                        : .preserveUnderscoreRuns
+                let store = AccountFileStore(
+                    category: category,
+                    sanitizationPolicy: policy,
+                    rootDirectory: rootDirectory,
+                    fileManager: fileManager
+                )
+                guard let categoryDir = store.categoryDirectory(),
+                      let children = try? fileManager.contentsOfDirectory(
+                          at: categoryDir,
+                          includingPropertiesForKeys: nil
+                      )
+                else {
+                    continue
+                }
+                for child in children where AccountFileStore.isContained(child, within: categoryDir) {
+                    if (try? fileManager.removeItem(at: child)) != nil {
+                        clearedFiles += 1
+                    }
+                }
+            }
+        }
+
+        return SettingsResetReport(
+            resetGroups: groups,
+            clearedCustomGridCount: clearedGrids,
+            clearedLoginProfileCount: clearedProfiles,
+            clearedPreferenceCount: clearedPrefs,
+            clearedFileCount: clearedFiles,
+            rollbackSnapshot: snapshot
+        )
+    }
+
+    /// Reverts a prior `reset(groups:)` call by restoring the captured `SettingsResetSnapshot`.
+    @discardableResult
+    static func restoreRollback(
+        _ snapshot: SettingsResetSnapshot,
+        defaults: UserDefaults = .standard,
+        rootDirectory: URL? = nil,
+        fileManager: FileManager = .default,
+        customDomainSanitizers: [String: (String) -> String?] = [:]
+    ) throws -> SettingsBackupRestoreReport {
+        try restore(
+            snapshot.previousBundle,
+            selectedGroups: snapshot.groups,
+            conflictMode: .replace,
+            defaults: defaults,
+            rootDirectory: rootDirectory,
+            fileManager: fileManager,
+            customDomainSanitizers: customDomainSanitizers
         )
     }
 

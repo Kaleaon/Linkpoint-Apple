@@ -58,6 +58,11 @@ jobs:
       - name: Run actionlint on workflows
         run: actionlint -color -shellcheck shellcheck
 
+      - name: Verify design token parity
+        run: |
+          python3 scripts/generate-design-tokens.py --check
+          python3 -m unittest scripts/test_generate_design_tokens.py
+
       - name: Run static guardrails
         env:
           EVENT_NAME: ${{ github.event_name }}

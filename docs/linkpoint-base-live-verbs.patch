@@ -2,13 +2,10 @@ diff --git a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt b/src/com
 index dc74586..a806fed 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/ViewerSession.kt
-@@ -673,6 +673,17 @@ class ViewerSession(
+@@ -673,6 +673,14 @@ class ViewerSession(
      /** Dedicated mutex serializing all Current Outfit Folder link additions, removals, and full syncs. */
      private val cofMutex = Mutex()
  
-+    private val objectPayPrices = SynchronizedMap<Uuid, ObjectPayPriceInfo>()
-+    private val payPriceWaits = SynchronizedMap<Uuid, CompletableDeferred<ObjectPayPriceInfo>>()
-+
 +    @Volatile
 +    private var recordingConsentFlag: Boolean = true
 +
@@ -20,29 +17,16 @@ index dc74586..a806fed 100644
      /** The macro engine's view of this session's action surface (D59.8). */
      private val macroActions = object : MacroActions {
          override suspend fun say(text: String, chatType: Int) = sendChat(text, chatType)
-@@ -808,6 +819,9 @@ class ViewerSession(
+@@ -808,6 +816,8 @@ class ViewerSession(
          _avatarComplexity.value = emptyMap(); _controlAvatarComplexity.value = emptyMap(); _reportedComplexity.value = emptyMap(); _renderInfoRegion.value = null; avatarRenderTimes.clear()
          _groups.value = emptyList(); groupStore.clear(); muteStore.clear(); nameStore.clear(); directoryStore.clear(); conversationStore.clear(); chatHistoryStore.clear(); chatHistoryRefreshJobs.values.forEach { it.cancel() }; chatHistoryRefreshJobs.clear(); transactionHistory.clear(); profileStore.clear(); propertiesStore.clear(); derenderStore.clear(); _activeConversation.value = null; requestedNames.clear(); requestedProperties.clear(); xfer.clear(); _parcel.value = null; _offers.value = emptyList()
          capsSettled = CompletableDeferred(); offlineMessagesRequested = false; chatHistoryRequested = false; orphanRecoveryDone = false
-+        objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
 +        recordingConsentFlag = true; lastMotionTickMs = 0L
 +        inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          _taskInventories.value = emptyMap(); _objectProperties.value = emptyMap()
          for ((txId, deferred) in createItemWaiters.entriesSnapshot()) {
              createItemWaiters.remove(txId)?.cancel()
-@@ -1678,6 +1692,11 @@ class ViewerSession(
-             is Incoming.ScriptDialog -> onScriptDialog(m)
-             is Incoming.ScriptQuestion -> onScriptQuestion(m)
-             is Incoming.LoadUrl -> onLoadUrl(m)
-+            is Incoming.PayPriceReply -> {
-+                val info = ObjectPayPriceInfo(m.objectId, m.defaultPayPrice, m.buttons)
-+                objectPayPrices[m.objectId] = info
-+                payPriceWaits.remove(m.objectId)?.complete(info)
-+            }
-             is Incoming.RegionHandshake -> {
-                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
-                 circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode, throttleList()))
-@@ -6106,6 +6125,19 @@ class ViewerSession(
+@@ -6106,6 +6116,19 @@ class ViewerSession(
          _offers.update { list -> list.filterNot { it.id == offer.id } }
      }
  
@@ -62,53 +46,16 @@ index dc74586..a806fed 100644
      /**
       * Answer a group notice's inventory attachment (U-24): the same
       * reply shape as an inventory offer, under the notice's own
-@@ -6207,7 +6239,34 @@ class ViewerSession(
- 
-     fun refreshBalance() { requireConnected(); circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId)) }
- 
--    // ---- money (U-20) -------------------------------------------------------------------------------
-+    // ---- money (U-20 / O-PAY-1) ---------------------------------------------------------------------
-+
-+    /** Returns the most recently received PayPriceReply for [objectId], if cached. */
-+    fun cachedObjectPayPrice(objectId: Uuid): ObjectPayPriceInfo? = objectPayPrices[objectId]
-+
-+    /** Fires a non-blocking RequestPayPrice (Low 161) to populate [cachedObjectPayPrice]. */
-+    fun requestObjectPayPriceAsync(objectId: Uuid): Boolean {
-+        if (_state.value != ConnectionState.CONNECTED) return false
-+        circuit?.send(Messages.requestPayPrice(objectId)) ?: return false
-+        return true
-+    }
-+
-+    /**
-+     * Sends RequestPayPrice (Low 161) and awaits PayPriceReply (Low 162) up to
-+     * [timeoutMs], caching and returning the result (or null on timeout).
-+     */
-+    suspend fun requestObjectPayPrice(objectId: Uuid, timeoutMs: Long = 5_000L): ObjectPayPriceInfo? {
-+        requireConnected()
-+        val waiter = CompletableDeferred<ObjectPayPriceInfo>()
-+        payPriceWaits[objectId]?.cancel()
-+        payPriceWaits[objectId] = waiter
-+        circuit!!.send(Messages.requestPayPrice(objectId))
-+        return try {
-+            withTimeoutOrNull(timeoutMs) { waiter.await() }
-+        } finally {
-+            if (payPriceWaits[objectId] === waiter) payPriceWaits.remove(objectId)
-+        }
-+    }
- 
-     /**
-      * Pay [amount] L$ to the resident [residentId] as a gift, with an
-@@ -6340,6 +6399,9 @@ class ViewerSession(
+@@ -6340,6 +6363,8 @@ class ViewerSession(
          centralBake.onDisconnected()
          ownAppearance.onDisconnected()
          _wornWearables.value = emptyMap(); wearableSerial = 1L; wearablesSyncedFromServer = false
-+        objectPayPrices.clear(); payPriceWaits.valuesSnapshot().forEach { it.cancel() }; payPriceWaits.clear()
 +        recordingConsentFlag = true; lastMotionTickMs = 0L
 +        inFlightOnDemandTextures.valuesSnapshot().forEach { it.cancel() }; inFlightOnDemandTextures.clear()
          voice.onDisconnected()
          gameControl.clear(); _gameControlEnabled.value = false; _gameControlActions.value = GameControlActions()
          renderInfoLoop?.stop(); renderInfoLoop = null
-@@ -6396,19 +6458,235 @@ class ViewerSession(
+@@ -6396,19 +6421,235 @@ class ViewerSession(
       * produces meaningful ModeAxes for scripts.
       */
      fun setMovement(forward: Int, strafe: Int, up: Int = 0, yaw: Float = bodyYaw, fly: Boolean = false, fast: Boolean = true) {
@@ -349,17 +296,10 @@ diff --git a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt b/src/comm
 index 50ed9a7..cec420f 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/model/Models.kt
-@@ -562,3 +562,17 @@ data class TeleportSessionState(
+@@ -562,3 +562,10 @@ data class TeleportSessionState(
      val startedAt: Long = Clock.System.now().toEpochMilliseconds(),
      val completedAt: Long? = null,
  )
-+
-+/** Scripted object pay-price reply from PayPriceReply (Low 162, O-PAY-1). */
-+data class ObjectPayPriceInfo(
-+    val objectId: Uuid,
-+    val defaultPayPrice: Int,
-+    val buttons: List<Int>,
-+)
 +
 +/** Nearby avatar recording-consent ride-home row (B8.17 / U-67). */
 +data class NearbyAvatarConsentRecord(
@@ -371,31 +311,10 @@ diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt b/src/comm
 index 55db9b6..497cf31 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
 +++ b/src/commonMain/kotlin/app/linkpoint/core/net/Messages.kt
-@@ -109,6 +109,13 @@ sealed class Incoming {
-         val message: String, val url: String,
-     ) : Incoming()
- 
-+    /** Scripted object pay-price reply (PayPriceReply, Low 162, O-PAY-1). */
-+    data class PayPriceReply(
-+        val objectId: Uuid,
-+        val defaultPayPrice: Int,
-+        val buttons: List<Int>,
-+    ) : Incoming()
-+
-     data class RegionHandshake(
-         val regionName: String, val simAccess: Int, val regionFlags: Long, val waterHeight: Float, val regionId: Uuid?,
-         /** The four terrain detail texture ids, lowest layer first, or empty if the block was short. */
-@@ -678,6 +685,30 @@ object Messages {
+@@ -678,6 +678,23 @@ object Messages {
      fun declineFriendship(agentId: Uuid, sessionId: Uuid, transactionId: Uuid) =
          Outgoing(Msg.DeclineFriendship, agentData(agentId, sessionId).uuid(transactionId).toByteArray(), true)
  
-+    /**
-+     * Request a scripted object's pay prices (RequestPayPrice, Low 161, O-PAY-1):
-+     * ObjectData block carrying only ObjectID (message_template.msg).
-+     */
-+    fun requestPayPrice(objectId: Uuid) =
-+        Outgoing(Msg.RequestPayPrice, WireWriter().uuid(objectId).toByteArray(), true)
-+
 +    /**
 +     * Update an in-world object's legacy TextureEntry block (ObjectImage, Low 96):
 +     * AgentData + one ObjectData block carrying ObjectLocalID, MediaURL (Variable 1),
@@ -416,20 +335,6 @@ index 55db9b6..497cf31 100644
      /**
       * Answer a scripted object's dialog (ScriptDialogReply, Low 191):
       * the object, the channel the dialog listens on, and the chosen
-@@ -1732,6 +1763,13 @@ object Messages {
-                 Incoming.ScriptQuestion(taskId, itemId, objectName, objectOwner, questions, experienceId)
-             }
-             Msg.LoadURL -> Incoming.LoadUrl(r.str1(), r.uuid(), r.uuid(), r.bool(), r.str1(), r.str1())
-+            Msg.PayPriceReply -> {
-+                val objectId = r.uuid()
-+                val defaultPayPrice = r.s32()
-+                val buttonCount = if (r.remaining > 0) r.u8() else 0
-+                val buttons = List(buttonCount) { if (r.remaining >= 4) r.s32() else -2 }
-+                Incoming.PayPriceReply(objectId, defaultPayPrice, buttons)
-+            }
-             Msg.RegionHandshake -> {
-                 val flags = r.u32(); val access = r.u8(); val name = r.str1()
-                 val simOwner = r.uuid().takeIf { it != Uuid.ZERO }; val estateManager = r.bool()
 diff --git a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt b/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt
 index a177575..4358b8d 100644
 --- a/src/commonMain/kotlin/app/linkpoint/core/net/Wire.kt

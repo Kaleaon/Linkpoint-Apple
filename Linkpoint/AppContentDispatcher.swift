@@ -832,7 +832,7 @@ struct RadarScreenView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
+                    Image(systemName: LinkpointIcons.Action.search.systemName)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                     TextField(
@@ -876,7 +876,7 @@ struct RadarScreenView: View {
                                                 : theme.scheme.onSurface.color
                                         )
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.linkpointFocusableCapsule)
                                 .accessibilityIdentifier("radar_filter_\(filterOption.rawValue)")
                             }
                         }
@@ -892,7 +892,7 @@ struct RadarScreenView: View {
                                             Label {
                                                 Text(sortLabelKey(for: sortOption))
                                             } icon: {
-                                                Image(systemName: "checkmark")
+                                                Image(systemName: LinkpointIcons.Status.confirm.systemName)
                                             }
                                         } else {
                                             Text(sortLabelKey(for: sortOption))
@@ -902,7 +902,7 @@ struct RadarScreenView: View {
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Image(systemName: "arrow.up.arrow.down")
+                                LinkpointIconImage(LinkpointIcons.Action.sort)
                                     .linkpointFont(.caption)
                                     .accessibilityHidden(true)
                                 Text(sortLabelKey(for: activeSort))
