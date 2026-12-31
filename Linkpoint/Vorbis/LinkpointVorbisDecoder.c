@@ -57,6 +57,8 @@ void lp_atomic_u32_store_relaxed(lp_atomic_u32_t *atom, uint32_t val) {
 #define LP_MAX_BLOCKSIZE 8192
 #define LP_MIN_BLOCKSIZE 64
 #define LP_MAX_CODEBOOKS 256
+#define LP_MAX_CODEBOOK_FLOATS (256u * 1024u)
+#define LP_MAX_TOTAL_CODEBOOK_FLOATS (2u * 1024u * 1024u)
 #define LP_MAX_FLOORS 64
 #define LP_MAX_RESIDUES 64
 #define LP_MAX_MAPPINGS 64
@@ -274,7 +276,12 @@ static void codebook_free(lp_codebook_t *cb) {
     memset(cb, 0, sizeof(*cb));
 }
 
-static bool codebook_build_tree(lp_codebook_t *cb, const uint8_t *lengths, uint32_t entries) {
+static bool codebook_build_tree(
+    lp_codebook_t *cb,
+    const uint8_t *lengths,
+    uint32_t entries,
+    uint32_t *active_out
+) {
     uint32_t active = 0;
     int32_t last_active = -1;
     for (uint32_t i = 0; i < entries; ++i) {
@@ -284,6 +291,7 @@ static bool codebook_build_tree(lp_codebook_t *cb, const uint8_t *lengths, uint3
             last_active = (int32_t)i;
         }
     }
+    if (active_out) *active_out = active;
     if (active == 0) {
         cb->single_symbol = -1;
         cb->valid = true;
@@ -398,8 +406,14 @@ static int32_t codebook_decode_scalar(const lp_codebook_t *cb, lp_bitreader_t *b
     }
 }
 
-static bool codebook_parse(lp_codebook_t *cb, lp_bitreader_t *br) {
+static bool codebook_parse(
+    lp_codebook_t *cb,
+    lp_bitreader_t *br,
+    size_t remaining_float_budget,
+    size_t *allocated_floats_out
+) {
     memset(cb, 0, sizeof(*cb));
+    if (allocated_floats_out) *allocated_floats_out = 0;
     uint32_t sync = br_read_bits(br, 24);
     if (br->eof || sync != 0x564342u) return false;
 
@@ -448,7 +462,8 @@ static bool codebook_parse(lp_codebook_t *cb, lp_bitreader_t *br) {
         }
     }
 
-    if (!codebook_build_tree(cb, lengths, cb->entries)) {
+    uint32_t active_entries = 0;
+    if (!codebook_build_tree(cb, lengths, cb->entries, &active_entries)) {
         free(lengths);
         codebook_free(cb);
         return false;
@@ -472,11 +487,44 @@ static bool codebook_parse(lp_codebook_t *cb, lp_bitreader_t *br) {
             return false;
         }
 
+        if ((size_t)cb->entries > SIZE_MAX / (size_t)cb->dimensions) {
+            free(lengths);
+            codebook_free(cb);
+            return false;
+        }
+        size_t total_floats = (size_t)cb->entries * (size_t)cb->dimensions;
+        if (total_floats > LP_MAX_CODEBOOK_FLOATS) {
+            free(lengths);
+            codebook_free(cb);
+            return false;
+        }
+
         uint32_t lookup_vals = (cb->lookup_type == 1)
             ? lookup1_values(cb->entries, cb->dimensions)
-            : (cb->entries * cb->dimensions);
+            : (uint32_t)total_floats;
 
         if (lookup_vals > (1u << 20)) {
+            free(lengths);
+            codebook_free(cb);
+            return false;
+        }
+
+        if (active_entries == 0) {
+            /* No Huffman symbol can ever be decoded; consume VQ bits to keep
+             * subsequent codebooks bit-aligned without allocating multiplicands. */
+            for (uint32_t i = 0; i < lookup_vals; ++i) {
+                (void)br_read_bits(br, (int)value_bits);
+                if (br->eof) {
+                    free(lengths);
+                    codebook_free(cb);
+                    return false;
+                }
+            }
+            free(lengths);
+            return true;
+        }
+
+        if (total_floats > remaining_float_budget) {
             free(lengths);
             codebook_free(cb);
             return false;
@@ -498,13 +546,15 @@ static bool codebook_parse(lp_codebook_t *cb, lp_bitreader_t *br) {
             }
         }
 
-        size_t total_floats = (size_t)cb->entries * (size_t)cb->dimensions;
         cb->multiplicands = (float *)calloc(total_floats, sizeof(float));
         if (!cb->multiplicands) {
             free(quant);
             free(lengths);
             codebook_free(cb);
             return false;
+        }
+        if (allocated_floats_out) {
+            *allocated_floats_out = total_floats;
         }
 
         if (cb->lookup_type == 1) {
@@ -874,8 +924,12 @@ static bool parse_setup_header(lp_vorbis_state_t *st, const uint8_t *pkt, size_t
     if (br.eof || st->codebook_count > LP_MAX_CODEBOOKS) return false;
     st->codebooks = (lp_codebook_t *)calloc(st->codebook_count, sizeof(lp_codebook_t));
     if (!st->codebooks) return false;
+    size_t total_codebook_floats = 0;
     for (uint32_t i = 0; i < st->codebook_count; ++i) {
-        if (!codebook_parse(&st->codebooks[i], &br)) return false;
+        size_t remaining_floats = LP_MAX_TOTAL_CODEBOOK_FLOATS - total_codebook_floats;
+        size_t book_floats = 0;
+        if (!codebook_parse(&st->codebooks[i], &br, remaining_floats, &book_floats)) return false;
+        total_codebook_floats += book_floats;
     }
 
     /* 2. Time domain transforms */
