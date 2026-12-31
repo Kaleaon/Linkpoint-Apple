@@ -72,6 +72,9 @@
 // UNVERIFIED-ON-APPLE, honestly unwired until landing.
 
 import Foundation
+#if canImport(FoundationXML)
+    import FoundationXML
+#endif
 
 public enum XmlSupportPolicy {
     /// Declarations that must never reach the parser
