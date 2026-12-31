@@ -539,6 +539,11 @@ struct LayoutPack: Equatable {
             cornerSmall: Double(cornerSmall)
         )
     }
+
+    /// Canonical motion profile for this layout pack (`docs/motion-contracts.v1.json`).
+    var motionProfile: MotionProfile {
+        MotionTokenPolicy.motionProfile(forLayoutKey: key)
+    }
 }
 
 enum LayoutPacks {
