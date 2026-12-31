@@ -235,16 +235,18 @@ final class ShellChromePanelPolicyTests: XCTestCase {
 
     func testGroupsCompactPinSwap1121() {
         typealias G = GroupsPrimaryNavigationPolicy
+        XCTAssertEqual(G.wideRailItems,
+                       [.chat, .friends, .map, .world, .more])
         XCTAssertEqual(G.compactItems,
-                       [.chat, .friends, .map, .world, .inventory, .more])
+                       [.chat, .friends, .map, .world, .more])
         XCTAssertEqual(G.compactSwappableSlots,
-                       [.friends, .map, .inventory, .chat])
+                       [.friends, .map, .chat])
         XCTAssertEqual(G.defaultGroupsSwapSlot, .map)
-        // Default pin swaps Map out, bar stays exactly 6.
+        // Default pin swaps Map out, bar stays exactly 5.
         XCTAssertEqual(G.resolveCompactItems(groupsReplacedSlot: .map),
-                       [.chat, .friends, .groups, .world, .inventory, .more])
+                       [.chat, .friends, .groups, .world, .more])
         XCTAssertEqual(G.resolveCompactItems(groupsReplacedSlot: .friends),
-                       [.chat, .groups, .map, .world, .inventory, .more])
+                       [.chat, .groups, .map, .world, .more])
         // Nil / non-swappable / Groups itself fail closed.
         for slot in [nil, .groups, .world, .more, .radar] as [PrimaryNavDestination?] {
             XCTAssertEqual(G.resolveCompactItems(groupsReplacedSlot: slot),

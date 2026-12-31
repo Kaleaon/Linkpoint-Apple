@@ -306,7 +306,7 @@ struct ResidentSocialActionsSection: View {
             )
         }
         .padding(10)
-        .linkpointCardSurface(cornerRadius: 10)
+        .linkpointCardSurface(cornerRole: .small)
         .accessibilityIdentifier("social_friend_permissions_panel")
     }
 
@@ -694,7 +694,7 @@ private struct ResidentFriendPermissionsSheet: View {
                     receivedSection
                 }
                 .padding(10)
-                .linkpointCardSurface(cornerRadius: 10)
+                .linkpointCardSurface(cornerRole: .small)
             }
             .padding(16)
         }

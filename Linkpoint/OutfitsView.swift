@@ -53,6 +53,7 @@ private struct OutfitsContentView: View {
     @State private var pendingBulkDetachScope: OutfitActionPolicy.BulkDetachScope?
     @State private var displayMode: OutfitLookbookDisplayMode = .grid
     @State private var lookbookFilter: OutfitLookbookFilter = .all
+    @State private var outfitSearchQuery = ""
     @State private var sortAttachmentsByArc = false
     @State private var paintingBomChannel: BakedTextureChannel?
     @State private var promotedBomLocalTexture: LocalTextureEntry?
@@ -82,8 +83,29 @@ private struct OutfitsContentView: View {
                 group: group
             )
         }
+        let isSearchingOutfits = !outfitSearchQuery
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+        let filteredWornEntries = wornEntries.filter { entry in
+            OutfitsPresentationLogic.matchesSearchQuery(
+                outfitSearchQuery,
+                fields: [entry.name, entry.slot.label]
+            )
+        }
         let hudAttachments = classifiedAttachments.filter { $0.group == .hud }
         let bodyAttachments = classifiedAttachments.filter { $0.group == .body }
+        let filteredHudAttachments = hudAttachments.filter { entry in
+            OutfitsPresentationLogic.matchesSearchQuery(
+                outfitSearchQuery,
+                fields: [entry.resolvedItem.name, entry.item.name]
+            )
+        }
+        let filteredBodyAttachments = bodyAttachments.filter { entry in
+            OutfitsPresentationLogic.matchesSearchQuery(
+                outfitSearchQuery,
+                fields: [entry.resolvedItem.name, entry.item.name]
+            )
+        }
         let outfits = controller.myOutfitFolders(in: snapshot)
         let activeOutfitId = OutfitLookbookStore.activeOutfitFolderId(in: snapshot)
         let activeOutfitFolder = activeOutfitId.flatMap { id in
@@ -98,7 +120,8 @@ private struct OutfitsContentView: View {
             itemCounts: folderItemCounts,
             activeFolderId: activeOutfitId,
             isActiveDirty: isActiveOutfitDirty,
-            filter: lookbookFilter
+            filter: lookbookFilter,
+            query: outfitSearchQuery
         )
         let pinnedOutfitCount = lookbookStore.pinnedCount(in: outfits)
         let totalWorn = AgentWearablesFoundationPolicy.currentlyWornTotal(
@@ -124,8 +147,8 @@ private struct OutfitsContentView: View {
             return nil
         }
         let displayedBodyAttachments: [ClassifiedWornAttachment] = {
-            guard sortAttachmentsByArc, selfComplexity != nil else { return bodyAttachments }
-            let indexed = bodyAttachments.enumerated().map { idx, entry -> (idx: Int, entry: ClassifiedWornAttachment, score: Int?) in
+            guard sortAttachmentsByArc, selfComplexity != nil else { return filteredBodyAttachments }
+            let indexed = filteredBodyAttachments.enumerated().map { idx, entry -> (idx: Int, entry: ClassifiedWornAttachment, score: Int?) in
                 let score = attachmentComplexityLookup(entry.item, entry.resolvedItem, entry.liveAttachment)?.score
                 return (idx, entry, score)
             }
@@ -196,13 +219,57 @@ private struct OutfitsContentView: View {
             }
 
             Section {
-                if wornEntries.isEmpty {
-                    Text(L10n.Shell.Outfits.noWornWearables.key)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
                         .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 44)
+                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                        .accessibilityHidden(true)
+
+                    AccessibleLabeledTextField(
+                        L10n.Shell.Outfits.filterByName.key,
+                        text: $outfitSearchQuery,
+                        accessibilityIdentifier: "outfits_search_field"
+                    )
+                    .linkpointFont(.body)
+                    .foregroundStyle(theme.scheme.onSurface.color)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall
+                    )
+
+                    if !outfitSearchQuery.isEmpty {
+                        Button {
+                            outfitSearchQuery = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                .frame(minWidth: 44, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.linkpointFocusableCircle)
+                        .accessibilityLabel(L10n.Shell.Outfits.clearSearchA11y.key)
+                        .accessibilityIdentifier("outfits_search_clear_button")
+                    }
+                }
+                .frame(minHeight: 44)
+            }
+
+            Section {
+                if filteredWornEntries.isEmpty {
+                    Text(
+                        isSearchingOutfits
+                            ? L10n.Shell.Outfits.noMatchingWearables.key
+                            : L10n.Shell.Outfits.noWornWearables.key
+                    )
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
                 } else {
-                    ForEach(wornEntries, id: \.slot.code) { entry in
+                    ForEach(filteredWornEntries, id: \.slot.code) { entry in
                         WornWearableRow(
                             entry: entry,
                             livePacketsAvailable: controller.supportsLiveWearablePackets,
@@ -292,16 +359,20 @@ private struct OutfitsContentView: View {
             Section(
                 L10n.Shell.Outfits.wornHudsCount.formatted(
                     in: locale,
-                    values: ["count": "\(hudAttachments.count)"]
+                    values: ["count": "\(filteredHudAttachments.count)"]
                 )
             ) {
-                if hudAttachments.isEmpty {
-                    Text(L10n.Shell.Outfits.noWornHuds.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 44)
+                if filteredHudAttachments.isEmpty {
+                    Text(
+                        isSearchingOutfits
+                            ? L10n.Shell.Outfits.noMatchingWearables.key
+                            : L10n.Shell.Outfits.noWornHuds.key
+                    )
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
                 } else {
-                    ForEach(hudAttachments) { entry in
+                    ForEach(filteredHudAttachments) { entry in
                         wornAttachmentRow(for: entry, snapshot: snapshot)
                     }
                     Button(role: .destructive) {
@@ -319,7 +390,7 @@ private struct OutfitsContentView: View {
             Section(
                 L10n.Shell.Outfits.bodyAttachmentsCount.formatted(
                     in: locale,
-                    values: ["count": "\(bodyAttachments.count)"]
+                    values: ["count": "\(filteredBodyAttachments.count)"]
                 )
             ) {
                 AvatarComplexitySummaryCard(
@@ -366,10 +437,14 @@ private struct OutfitsContentView: View {
                 }
 
                 if displayedBodyAttachments.isEmpty {
-                    Text(L10n.Shell.Outfits.noBodyAttachments.key)
-                        .linkpointFont(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 44)
+                    Text(
+                        isSearchingOutfits
+                            ? L10n.Shell.Outfits.noMatchingWearables.key
+                            : L10n.Shell.Outfits.noBodyAttachments.key
+                    )
+                    .linkpointFont(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
                 } else {
                     ForEach(displayedBodyAttachments) { entry in
                         let matchedComplexity = attachmentComplexityLookup(
@@ -495,10 +570,17 @@ private struct OutfitsContentView: View {
 
                 if lookbookEntries.isEmpty {
                     if !controller.outfitsLoadState.isRetryable && controller.outfitsLoadState.kind != .loading {
-                        Text(lookbookFilter == .pinned ? L10n.Shell.Outfits.noPinnedOutfits.localized(in: locale) : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
-                            .linkpointFont(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .frame(minHeight: 48)
+                        Text(
+                            isSearchingOutfits
+                                ? L10n.Shell.Outfits.noMatchingWearables.localized(in: locale)
+                                : (lookbookFilter == .pinned
+                                    ? L10n.Shell.Outfits.noPinnedOutfits.localized(in: locale)
+                                    : L10n.Shell.Outfits.noSavedOutfits.localized(in: locale))
+                        )
+                        .linkpointFont(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 48)
+                        .accessibilityIdentifier("outfits_empty_state")
                     }
                 } else if displayMode == .grid {
                     LazyVGrid(columns: lookbookGridColumns, spacing: 10) {
@@ -1862,15 +1944,13 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
             footer
         }
         .padding(8)
-        .linkpointCardSurface(cornerRadius: 12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    entry.isActive
-                        ? theme.scheme.primary.color
-                        : theme.scheme.outlineVariant.color.opacity(0.45),
-                    lineWidth: entry.isActive ? 2 : 1
-                )
+        .linkpointCardSurface(cornerRole: .medium)
+        .linkpointCornerBorder(
+            entry.isActive
+                ? theme.scheme.primary.color
+                : theme.scheme.outlineVariant.color.opacity(0.45),
+            cornerRole: .medium,
+            lineWidth: entry.isActive ? 2 : 1
         )
         .contextMenu {
             contextMenuContent

@@ -2066,4 +2066,107 @@ final class WorldToolsAndMuteListTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - WorldToolsMenu Progressive Disclosure & Unified Icon Registry
+
+    func testWorldToolsMenuCategoriesCoverAllItemsAndDefaultCollapsed() {
+        XCTAssertEqual(
+            WorldToolsCategory.allCases,
+            [.cameraPhoto, .avatarAppearance, .navigationWorld, .diagnostics]
+        )
+        XCTAssertTrue(
+            WorldToolsMenu.defaultExpandedCategories.isEmpty,
+            "All 4 workflow accordions must default to collapsed"
+        )
+        XCTAssertEqual(WorldToolsMenu.maxQuickTools, 6)
+        XCTAssertGreaterThanOrEqual(WorldToolsMenu.minTouchTargetPt, 48)
+
+        let registryByKey = Dictionary(uniqueKeysWithValues: LinkpointIcons.all.map { ($0.key, $0) })
+        let allCategories = Set(WorldToolsCategory.allCases)
+        for category in WorldToolsCategory.allCases {
+            XCTAssertFalse(category.title.isEmpty)
+            XCTAssertFalse(category.icon.systemName.isEmpty)
+            XCTAssertEqual(
+                registryByKey[category.icon.key],
+                category.icon,
+                "Category \(category.rawValue) icon \(category.icon.key) must exist in LinkpointIcons.all"
+            )
+        }
+
+        for item in WorldToolsMenuItem.allCases {
+            XCTAssertTrue(Set([item.category]).isSubset(of: allCategories))
+            XCTAssertFalse(item.testTag.isEmpty)
+            XCTAssertFalse(item.icon.systemName.isEmpty)
+            XCTAssertEqual(item.systemImage, item.icon.systemName)
+            XCTAssertEqual(
+                registryByKey[item.icon.key],
+                item.icon,
+                "Item \(item) icon \(item.icon.key) must exist in LinkpointIcons.all"
+            )
+        }
+    }
+
+    func testWorldToolsMenuCapsQuickToolsAtSixAndRoutesSafetyControlsToTopStrip() {
+        var cockpit = WorldCockpitState()
+        cockpit.isConnected = true
+        cockpit.visualLensAvailable = true
+        cockpit.buildStudioAvailable = true
+        cockpit.poserAvailable = true
+        cockpit.poseStandAvailable = true
+        cockpit.outfitsAvailable = true
+        cockpit.avatarHealthAvailable = true
+        cockpit.animationExplorerAvailable = true
+        cockpit.scriptDebugAvailable = true
+        cockpit.soundExplorerAvailable = true
+        cockpit.rlvaEnabled = true
+        cockpit.rlvaRestrictionCount = 3
+        cockpit.developerMode = true
+        cockpit.diagnosticPickMode = false
+        cockpit.mcpAgentAvailable = true
+        cockpit.mcpRunning = true
+
+        let menu = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: WorldToolsMenu.hostSupportedItems,
+            onToggleRenderStats: {}
+        )
+
+        // Even with all 22+ tools enabled, Quick Tools is strictly capped at 6.
+        XCTAssertGreaterThanOrEqual(menu.visibleItems.count, 20)
+        XCTAssertEqual(menu.quickTools.count, WorldToolsMenu.maxQuickTools)
+        XCTAssertLessThanOrEqual(menu.quickTools.count, 6)
+        XCTAssertEqual(
+            menu.quickTools,
+            [.photo, .camera, .search, .quickTouch, .gestures, .pictureInPicture]
+        )
+
+        // Active safety controls surface in the top Safety strip and never leak into Quick Tools or accordions.
+        XCTAssertEqual(menu.safetyItems, [.rlva, .mcpKillSwitch])
+        let safetySet = Set(menu.safetyItems)
+        XCTAssertTrue(safetySet.isDisjoint(with: Set(menu.quickTools)))
+        for safetyItem in menu.safetyItems {
+            XCTAssertTrue(safetyItem.isSafetyControl)
+        }
+        for category in WorldToolsCategory.allCases {
+            XCTAssertTrue(safetySet.isDisjoint(with: Set(menu.categoryItems(for: category))))
+        }
+
+        // Non-safety visible items partition cleanly across the 4 workflow categories.
+        let categorizedItems = WorldToolsCategory.allCases.flatMap { menu.categoryItems(for: $0) }
+        let nonSafetyVisible = menu.visibleItems.filter { !$0.isSafetyControl }
+        XCTAssertEqual(Set(categorizedItems), Set(nonSafetyVisible))
+        XCTAssertEqual(categorizedItems.count, nonSafetyVisible.count)
+
+        // Diagnostics badge count includes the conditional Render Stats chip when wired.
+        let menuWithoutStats = WorldToolsMenu(
+            cockpit: cockpit,
+            supportedItems: WorldToolsMenu.hostSupportedItems,
+            onToggleRenderStats: nil
+        )
+        XCTAssertEqual(
+            menu.categoryToolCount(for: .diagnostics),
+            menuWithoutStats.categoryToolCount(for: .diagnostics) + 1
+        )
+        XCTAssertEqual(RenderStatsHudPolicy.toggleChipIdentifier, "world_render_stats_chip")
+    }
 }

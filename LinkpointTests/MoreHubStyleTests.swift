@@ -36,19 +36,19 @@ final class MoreHubStyleTests: XCTestCase {
     }
 
     func testSectionCountsMatchCanonicalTaxonomy() {
-        XCTAssertEqual(MoreSection.worldAndAssets.items.count, 7)
-        XCTAssertEqual(MoreSection.socialAndGrid.items.count, 4)
-        XCTAssertEqual(MoreSection.systemAndAccount.items.count, 4)
+        XCTAssertEqual(MoreSection.worldAndAssets.items.count, 8)
+        XCTAssertEqual(MoreSection.socialAndGrid.items.count, 5)
+        XCTAssertEqual(MoreSection.systemAndAccount.items.count, 2)
     }
 
     func testSectionMembershipMatchesCanonicalTaxonomy() {
         XCTAssertEqual(MoreSection.worldAndAssets.items,
-                       [.gestures, .assetUpload, .areaSearch, .objects, .parcel,
-                        .experiences, .regionEstate])
+                       [.gestures, .assetUpload, .controls, .areaSearch, .objects, .parcel,
+                        .regionEstate, .sound])
         XCTAssertEqual(MoreSection.socialAndGrid.items,
-                       [.contacts, .blocked, .calendar, .marketplace])
+                       [.experiences, .contacts, .blocked, .calendar, .marketplace])
         XCTAssertEqual(MoreSection.systemAndAccount.items,
-                       [.controls, .sound, .settings, .diagnostics])
+                       [.settings, .diagnostics])
     }
 
     func testDeveloperSettingsIsHiddenFromTheHub() {

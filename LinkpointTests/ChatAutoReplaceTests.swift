@@ -400,6 +400,30 @@ final class ChatAutoReplaceTests: XCTestCase {
         }
 
         XCTAssertTrue(AutoReplaceLlsdCodec.exportToXml([]).contains("<llsd>"))
+
+        // Untrimmed keywords and replacements are preserved verbatim.
+        let untrimmedXml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <llsd><map>
+            <key>Name</key><string>  Spaced  </string>
+            <key>List</key><map>
+                <key> brb </key><string> be right back </string>
+            </map>
+        </map></llsd>
+        """
+        XCTAssertEqual(
+            AutoReplaceLlsdCodec.importFromXml(untrimmedXml),
+            .success([AutoReplaceList(name: "Spaced", entries: [" brb ": " be right back "])])
+        )
+
+        // Missing <llsd> root element must fail as malformedXml.
+        let noLlsdRoot = "<map><key>Name</key><string>X</string><key>List</key><map/></map>"
+        if case .failure(let error, let reason, _) = AutoReplaceLlsdCodec.importFromXml(noLlsdRoot) {
+            XCTAssertEqual(error, .malformedXml)
+            XCTAssertEqual(reason, .malformedXml)
+        } else {
+            XCTFail("Expected missing <llsd> root to fail with .malformedXml")
+        }
     }
 
     // MARK: - Store & Live Controller

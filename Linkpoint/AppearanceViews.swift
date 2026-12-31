@@ -471,12 +471,12 @@ struct LayoutWireframePreview: View {
     /// BOTTOM_TERMINAL.)
     private var wireframeCornerRadius: CGFloat {
         switch chrome {
-        case .bottomDock: return 6
+        case .bottomDock, .skeuomorph: return 6
         case .orbitalHud, .liquidGlass: return 10
         case .m3Expressive: return 9
         case .lcarsSplitFrame: return 8
         case .compactDock, .stargateCommand: return 3
-        case .topPivot, .bottomEditorial: return 0
+        case .topPivot, .bottomEditorial, .swissGrid, .brutalist, .cyberpunk: return 0
         default: return 2
         }
     }
@@ -487,85 +487,85 @@ struct LayoutWireframePreview: View {
                 .fill(frameBackground)
             switch chrome {
             case .bottomDock:
-                VStack(spacing: 2) {
-                    RoundedRectangle(cornerRadius: 4)
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: miniature layout wireframe preview
                         .fill(surface)
                         .frame(height: 17)
                     Capsule()
                         .fill(accent)
                         .frame(height: 5)
-                        .padding(.horizontal, 3)
+                        .padding(.horizontal, 3) // linkpoint-theme-opt-out: miniature layout wireframe preview
                 }
-                .padding(3)
+                .padding(3) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .bottomTerminal:
-                VStack(spacing: 2) {
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Rectangle().fill(muted).frame(height: 5)
                     Rectangle().fill(surface)
                     Rectangle().fill(accent).frame(height: 5)
                 }
-                .padding(2)
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .lcarsSplitFrame:
-                HStack(spacing: 2) {
-                    VStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 4)
+                HStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(accent)
                             .frame(width: 11, height: 13)
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(theme.scheme.tertiary.color)
                             .frame(width: 11, height: 11)
                     }
-                    VStack(spacing: 2) {
-                        RoundedRectangle(cornerRadius: 4)
+                    VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(accent)
                             .frame(height: 6)
                         Rectangle().fill(surface)
                     }
                 }
-                .padding(2)
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .topPivot:
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 2) {
+                VStack(alignment: .leading, spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    HStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                         Rectangle().fill(accent).frame(width: 20, height: 4)
                         Rectangle().fill(muted).frame(width: 15, height: 4)
                     }
                     Rectangle().fill(accent).frame(width: 16, height: 2)
                     Rectangle().fill(surface)
                 }
-                .padding(2)
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .leftRail:
-                HStack(spacing: 2) {
+                HStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Rectangle().fill(accent).frame(width: 10)
                     Rectangle().fill(muted).frame(width: 1)
                     Rectangle().fill(surface)
                 }
-                .padding(2)
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .bottomEditorial:
-                VStack(spacing: 2) {
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Rectangle().fill(accent).frame(height: 2)
                     Rectangle().fill(surface)
                     Rectangle().fill(accent).frame(height: 2)
                 }
-                .padding(3)
+                .padding(3) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .orbitalHud:
-                VStack(spacing: 2) {
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Capsule()
                         .fill(muted)
                         .frame(height: 3)
-                        .padding(.horizontal, 5)
+                        .padding(.horizontal, 5) // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Rectangle().fill(surface)
                     Capsule()
                         .fill(accent)
                         .frame(height: 4)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 6) // linkpoint-theme-opt-out: miniature layout wireframe preview
                 }
-                .padding(2)
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .compactDock:
-                VStack(spacing: 2) {
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Rectangle().fill(muted).frame(height: 3)
                     Rectangle().fill(surface)
                     Rectangle().fill(accent).frame(height: 3)
                 }
-                .padding(2)
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             case .pipBoy:
                 // Android `LayoutWireframePreview` PIP_BOY arm
                 // (`AppearancePicker.kt:901-916`): notched top CRT
@@ -650,15 +650,15 @@ struct LayoutWireframePreview: View {
                     let w = geo.size.width
                     let h = geo.size.height
                     ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 6) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(accent.opacity(0.45))
                             .frame(width: w - 10, height: 5)
                             .offset(x: 5, y: 2)
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 6) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(surface)
                             .frame(width: w - 6, height: h - 17)
                             .offset(x: 3, y: 9)
-                        RoundedRectangle(cornerRadius: 8)
+                        RoundedRectangle(cornerRadius: 8) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(accent)
                             .frame(width: w - 12, height: 5)
                             .offset(x: 6, y: h - 7)
@@ -673,7 +673,7 @@ struct LayoutWireframePreview: View {
                     let w = geo.size.width
                     let h = geo.size.height
                     ZStack(alignment: .topLeading) {
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 6) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(surface)
                             .frame(width: w - 4, height: h - 11)
                             .offset(x: 2, y: 3)
@@ -681,7 +681,7 @@ struct LayoutWireframePreview: View {
                             .fill(muted.opacity(0.5))
                             .frame(width: w - 4, height: 5)
                             .offset(x: 2, y: h - 7)
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: 4) // linkpoint-theme-opt-out: miniature layout wireframe preview
                             .fill(accent)
                             .frame(width: w * 0.28, height: 3.5)
                             .offset(x: w * 0.16, y: h - 6)
@@ -692,12 +692,44 @@ struct LayoutWireframePreview: View {
                 // Classic skins: interim generic wireframe
                 // (titlebar + surface + taskbar) pending the
                 // Android AppearancePicker classic-skin arms.
-                VStack(spacing: 2) {
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
                     Rectangle().fill(accent).frame(height: 5)
                     Rectangle().fill(surface)
                     Rectangle().fill(muted).frame(height: 5)
                 }
-                .padding(3)
+                .padding(3) // linkpoint-theme-opt-out: miniature layout wireframe preview
+            case .swissGrid:
+                HStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    Rectangle().fill(accent).frame(width: 9)
+                    VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                        Rectangle().fill(muted).frame(height: 4)
+                        Rectangle().fill(surface)
+                    }
+                }
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
+            case .brutalist:
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    Rectangle().fill(accent).frame(height: 5)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(height: 4)
+                }
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
+            case .skeuomorph:
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    RoundedRectangle(cornerRadius: 4).fill(surface) // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    RoundedRectangle(cornerRadius: 5).fill(accent).frame(height: 6) // linkpoint-theme-opt-out: miniature layout wireframe preview
+                }
+                .padding(3) // linkpoint-theme-opt-out: miniature layout wireframe preview
+            case .cyberpunk:
+                VStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                    Rectangle().fill(accent).frame(height: 4)
+                    Rectangle().fill(surface)
+                    HStack(spacing: 2) { // linkpoint-theme-opt-out: miniature layout wireframe preview
+                        Rectangle().fill(accent).frame(width: 14, height: 4)
+                        Rectangle().fill(muted).frame(height: 4)
+                    }
+                }
+                .padding(2) // linkpoint-theme-opt-out: miniature layout wireframe preview
             }
         }
         .accessibilityHidden(true)
@@ -720,13 +752,13 @@ private struct ActivePresetSummaryCard: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 3) {
+            HStack(spacing: 3) { // linkpoint-theme-opt-out: miniature palette color swatch
                 ForEach(Self.summaryTokens, id: \.self) { token in
-                    RoundedRectangle(cornerRadius: 3)
+                    RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: miniature palette color swatch
                         .fill(palette.color(token).color)
                         .frame(width: 14, height: 14)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: miniature palette color swatch
                                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
                         }
                 }
@@ -1016,13 +1048,13 @@ private struct PaletteRow: View {
                             selected ? theme.scheme.primary.color : theme.scheme.onSurfaceVariant.color
                         )
                         .accessibilityHidden(true)
-                    HStack(spacing: 3) {
+                    HStack(spacing: 3) { // linkpoint-theme-opt-out: miniature palette color swatch
                         ForEach(Self.swatchTokens, id: \.self) { token in
-                            RoundedRectangle(cornerRadius: 3)
+                            RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: miniature palette color swatch
                                 .fill(palette.color(token).color)
                                 .frame(width: 18, height: 18)
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 3)
+                                    RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: miniature palette color swatch
                                         .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.75)
                                 }
                         }

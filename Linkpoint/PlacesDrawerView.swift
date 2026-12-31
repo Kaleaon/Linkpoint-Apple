@@ -210,7 +210,7 @@ struct PlacesDrawerView: View {
                 quickHomeButton
             },
             content: {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                     slurlEntryBar
                     segmentBar
                     Divider()
@@ -374,8 +374,8 @@ struct PlacesDrawerView: View {
     }
 
     private var slurlEntryBar: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
+            HStack(spacing: theme.spacing(.compact)) {
                 TextField(L10n.Shell.Automation.landmarkPlaceholder.key, text: $slurlInput)
                 #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
@@ -385,9 +385,9 @@ struct PlacesDrawerView: View {
                     .focused($focusedField, equals: .slurl)
                     .onSubmit { submitSlurl() }
                     .linkpointFont(.subheadline)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: theme.roundedRectangle(.small))
                     // Bevel per-field adoption (s2142):
                     // the Places SLurl well takes the
                     // s2066 text-field bevel host
@@ -451,7 +451,7 @@ struct PlacesDrawerView: View {
 
     private var segmentBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 ForEach(PlacesDrawerSegment.allCases) { segment in
                     let isSelected = selectedSegment == segment
                     ThemedHudChip(
@@ -501,8 +501,8 @@ struct PlacesDrawerView: View {
         let tree = landmarkTree
         let trimmedSearch = landmarkSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button {
                     showingCreateLandmarkForm.toggle()
                 } label: {
@@ -537,14 +537,14 @@ struct PlacesDrawerView: View {
             }
 
             if showingCreateLandmarkForm {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                     AccessibleLabeledField(L10n.Shell.WorldMap.landmarkNameA11y.key) {
                         TextField(defaultLandmarkName, text: $newLandmarkName)
                             .focused($focusedField, equals: .landmarkName)
                             .linkpointFont(.subheadline)
-                            .padding(.horizontal, 10)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: 44)
-                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: theme.roundedRectangle(.small))
                             // Bevel per-field adoption
                             // (c1201): the create-
                             // landmark name well takes
@@ -585,9 +585,9 @@ struct PlacesDrawerView: View {
                         TextField(L10n.Shell.WorldMap.descriptionOptional.key, text: $newLandmarkDescription)
                             .focused($focusedField, equals: .landmarkDescription)
                             .linkpointFont(.subheadline)
-                            .padding(.horizontal, 10)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: 44)
-                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                            .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: theme.roundedRectangle(.small))
                             // Bevel per-field adoption
                             // (s2145): the create-
                             // landmark description
@@ -635,11 +635,11 @@ struct PlacesDrawerView: View {
                     .accessibilityLabel(L10n.Shell.Places.saveLandmarkAtCurrentA11y.key)
                     .accessibilityIdentifier("places_create_landmark_submit")
                 }
-                .padding(10)
-                .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
+                .linkpointPadding(.regular)
+                .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: theme.roundedRectangle(.small))
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 AccessibleLabeledField(L10n.Shell.Places.searchLandmarksA11y.key) {
                     TextField(L10n.Shell.Places.searchLandmarksPlaceholder.key, text: $landmarkSearchQuery)
                     #if canImport(UIKit)
@@ -648,9 +648,9 @@ struct PlacesDrawerView: View {
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .landmarkSearch)
                         .linkpointFont(.subheadline)
-                        .padding(.horizontal, 10)
+                        .linkpointPadding(.horizontal, .regular)
                         .frame(minHeight: 44)
-                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                        .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: theme.roundedRectangle(.small))
                         // Bevel per-field adoption
                         // (c1200): the landmark
                         // search well takes the s2066
@@ -702,7 +702,7 @@ struct PlacesDrawerView: View {
             }
 
             if trimmedSearch.isEmpty, !pinnedLandmarks.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     Text(
                         L10n.Shell.Places.pinnedFavoritesCount.formatted(
                             in: locale,
@@ -724,7 +724,7 @@ struct PlacesDrawerView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 let totalCount = trimmedSearch.isEmpty ? tree.allLandmarks.count : filteredTreeLandmarks.count
                 Text(
                     L10n.Shell.Places.savedLandmarksCount.formatted(
@@ -745,7 +745,7 @@ struct PlacesDrawerView: View {
                         )
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
-                        .padding(.vertical, 8)
+                        .linkpointPadding(.vertical, .cozy)
                         .accessibilityIdentifier("places_landmarks_no_matches")
                     } else {
                         ForEach(filteredTreeLandmarks) { item in
@@ -761,14 +761,14 @@ struct PlacesDrawerView: View {
                         }
                     }
                 } else if tree.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                         Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.subheadline, weight: .semibold)
                         Text(L10n.Shell.WorldMap.noLandmarksHint.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 8)
+                    .linkpointPadding(.vertical, .cozy)
                 } else {
                     ForEach(tree.rootLandmarks) { item in
                         let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
@@ -788,7 +788,7 @@ struct PlacesDrawerView: View {
 
                     if let otherNode = tree.otherFoldersNode {
                         DisclosureGroup(isExpanded: $otherFoldersExpanded) {
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                                 ForEach(otherNode.directLandmarks) { item in
                                     let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
                                     landmarkRow(
@@ -801,9 +801,9 @@ struct PlacesDrawerView: View {
                                     )
                                 }
                             }
-                            .padding(.top, 4)
+                            .linkpointPadding(.top, .compact)
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: theme.spacing(.cozy)) {
                                 Image(systemName: "folder.badge.questionmark")
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
@@ -845,18 +845,18 @@ struct PlacesDrawerView: View {
         )
 
         return DisclosureGroup(isExpanded: isExpandedBinding) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 if let folderId = node.folderId, loadingFolderIds.contains(folderId) {
                     Text(L10n.Shell.Places.loadingFolder.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.vertical, .compact)
                         .accessibilityIdentifier("places_folder_loading_\(folderId.uuidString)")
                 } else if node.directLandmarks.isEmpty && node.subfolders.isEmpty {
                     Text(L10n.Shell.Places.emptyFolder.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.vertical, .compact)
                 } else {
                     ForEach(node.directLandmarks) { item in
                         let tmLandmark = TextModeLandmark(id: item.id.uuidString, name: item.name)
@@ -874,9 +874,9 @@ struct PlacesDrawerView: View {
                     }
                 }
             }
-            .padding(.top, 4)
+            .linkpointPadding(.top, .compact)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Image(systemName: "folder.fill")
                     .foregroundStyle(theme.scheme.primary.color)
                     .accessibilityHidden(true)
@@ -906,16 +906,16 @@ struct PlacesDrawerView: View {
     ) -> some View {
         let resolvedItemInfo = itemInfo ?? resolveInventoryItem(for: landmark)
 
-        return HStack(spacing: 6) {
+        return HStack(spacing: theme.spacing(.compact)) {
             Button {
                 focusedField = nil
                 navigation.teleportToLandmark(id: landmark.id, name: landmark.name)
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Image(systemName: isPinned ? "star.fill" : "mappin.circle.fill")
                         .foregroundStyle(isPinned ? theme.scheme.primary.color : .secondary)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(landmark.name)
                             .linkpointFont(.subheadline)
                             .foregroundStyle(theme.scheme.onSurface.color)
@@ -1059,25 +1059,25 @@ struct PlacesDrawerView: View {
             )
             .accessibilityIdentifier("places_landmark_actions_\(landmark.id)")
         }
-        .padding(.horizontal, 8)
-        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .linkpointPadding(.horizontal, .cozy)
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: theme.roundedRectangle(.small))
     }
 
     private func moveLandmarkFolderSheet(for landmark: TextModeLandmark) -> some View {
         let destinations = landmarkTree.destinationFolders
 
         return ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 if !destinations.isEmpty {
                     ForEach(destinations) { dest in
                         Button {
                             commitMove(landmark, toFolderId: dest.folderId, folderName: dest.name)
                         } label: {
-                            HStack(spacing: 10) {
+                            HStack(spacing: theme.spacing(.regular)) {
                                 Image(systemName: dest.depth == 0 ? "mappin.and.ellipse" : "folder")
                                     .foregroundStyle(theme.scheme.primary.color)
                                     .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(dest.name)
                                         .linkpointFont(.body)
                                         .foregroundStyle(theme.scheme.onSurface.color)
@@ -1090,11 +1090,11 @@ struct PlacesDrawerView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .padding(.leading, CGFloat(dest.depth) * 14 + 12)
-                            .padding(.trailing, 12)
+                            .linkpointPadding(.trailing, .regular)
                             .frame(minHeight: 44)
                             .background(
                                 theme.scheme.surfaceVariant.color.opacity(0.45),
-                                in: RoundedRectangle(cornerRadius: 8)
+                                in: theme.roundedRectangle(.small)
                             )
                         }
                         .buttonStyle(.linkpointFocusable)
@@ -1119,7 +1119,7 @@ struct PlacesDrawerView: View {
                         Button {
                             commitMove(landmark, toFolderId: folder.id, folderName: folder.name)
                         } label: {
-                            HStack(spacing: 10) {
+                            HStack(spacing: theme.spacing(.regular)) {
                                 Image(systemName: folder.typeDefault == 3 ? "mappin.and.ellipse" : "folder")
                                     .foregroundStyle(theme.scheme.primary.color)
                                 Text(folder.name)
@@ -1127,11 +1127,11 @@ struct PlacesDrawerView: View {
                                     .foregroundStyle(theme.scheme.onSurface.color)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: 44)
                             .background(
                                 theme.scheme.surfaceVariant.color.opacity(0.45),
-                                in: RoundedRectangle(cornerRadius: 8)
+                                in: theme.roundedRectangle(.small)
                             )
                         }
                         .buttonStyle(.linkpointFocusable)
@@ -1167,8 +1167,8 @@ struct PlacesDrawerView: View {
             nowMs: nowMs
         )
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button {
                     focusedField = nil
                     navigation.teleportBack()
@@ -1209,7 +1209,7 @@ struct PlacesDrawerView: View {
                 .accessibilityIdentifier(TeleportHistoryDropdownPolicy.clearAllTag)
             }
 
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 TextField(TeleportHistoryDropdownPolicy.searchPlaceholder, text: $historyQuery)
                 #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
@@ -1217,9 +1217,9 @@ struct PlacesDrawerView: View {
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .historySearch)
                     .linkpointFont(.subheadline)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: theme.roundedRectangle(.small))
                     // Bevel per-field adoption
                     // (s2144): the Places history
                     // search well takes the s2066
@@ -1274,16 +1274,16 @@ struct PlacesDrawerView: View {
             }
 
             if allHistoryEntries.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     Text(TeleportHistoryDropdownPolicy.emptyTitle)
                         .linkpointFont(.subheadline, weight: .semibold)
                     Text(TeleportHistoryDropdownPolicy.emptySubtitle)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 8)
+                .linkpointPadding(.vertical, .cozy)
             } else if sections.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                     Text(TeleportHistoryDropdownPolicy.noMatchText(query: historyQuery))
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
@@ -1295,10 +1295,10 @@ struct PlacesDrawerView: View {
                     .accessibilityLabel(L10n.Shell.Places.showAllRecentTeleportsA11y.key)
                     .accessibilityIdentifier("places_history_show_all")
                 }
-                .padding(.vertical, 6)
+                .linkpointPadding(.vertical, .compact)
             } else {
                 ForEach(sections) { section in
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                         Text(historyBucketLabel(section.bucket))
                             .linkpointFont(.caption, weight: .semibold)
                             .foregroundStyle(.secondary)
@@ -1329,13 +1329,13 @@ struct PlacesDrawerView: View {
         index: Int,
         nowMs: Int64
     ) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing(.compact)) {
             Button {
                 focusedField = nil
                 teleportToHistoryEntry(entry)
             } label: {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: theme.spacing(.cozy)) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(entry.regionName)
                             .linkpointFont(.subheadline, weight: .semibold)
                             .foregroundStyle(theme.scheme.onSurface.color)
@@ -1416,9 +1416,9 @@ struct PlacesDrawerView: View {
             )
             .accessibilityIdentifier("places_history_actions_\(index)")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .linkpointPadding(.horizontal, .regular)
+        .linkpointPadding(.vertical, .compact)
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: theme.roundedRectangle(.small))
     }
 
     // MARK: - Segment 3: Grid-Aware Destinations
@@ -1431,9 +1431,9 @@ struct PlacesDrawerView: View {
             ? allDestinations
             : allDestinations.filter { $0.category == selectedDestinationCategory }
 
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             if !isSupported || allDestinations.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     Label(
                         L10n.Shell.WorldMap.destinationGuideUnavailableTitle.key,
                         systemImage: "sparkles"
@@ -1443,12 +1443,12 @@ struct PlacesDrawerView: View {
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 8)
+                .linkpointPadding(.vertical, .cozy)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("places_destinations_empty")
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         ForEach(categories, id: \.self) { category in
                             let isSelected = selectedDestinationCategory == category
                             ThemedHudChip(
@@ -1470,9 +1470,9 @@ struct PlacesDrawerView: View {
                 }
 
                 ForEach(filtered) { destination in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .top, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
+                        HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                 Text(destination.name)
                                     .linkpointFont(.subheadline, weight: .semibold)
                                 Text(destination.category)
@@ -1482,8 +1482,8 @@ struct PlacesDrawerView: View {
                             Spacer()
                             Text(destination.maturity)
                                 .linkpointFont(.caption2)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .linkpointPadding(.horizontal, .cozy)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(.quaternary, in: Capsule())
                         }
 
@@ -1518,8 +1518,8 @@ struct PlacesDrawerView: View {
                             .accessibilityIdentifier("places_destination_teleport_\(destination.id)")
                         }
                     }
-                    .padding(10)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                    .linkpointPadding(.regular)
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: theme.roundedRectangle(.small))
                 }
             }
         }
@@ -1528,8 +1528,8 @@ struct PlacesDrawerView: View {
     // MARK: - Segment 4: Live Places Directory Search & Inline Inspector
 
     private var searchSegmentView: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+            HStack(spacing: theme.spacing(.compact)) {
                 TextField(GridSearchTab.places.placeholder, text: $searchQuery)
                 #if canImport(UIKit)
                     .textInputAutocapitalization(.never)
@@ -1539,9 +1539,9 @@ struct PlacesDrawerView: View {
                     .focused($focusedField, equals: .directorySearch)
                     .onSubmit { runPlacesSearch() }
                     .linkpointFont(.subheadline)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceVariant.color.opacity(0.65), in: theme.roundedRectangle(.small))
                     // Bevel per-field adoption
                     // (s2143): the Places directory
                     // search well takes the s2066
@@ -1610,12 +1610,12 @@ struct PlacesDrawerView: View {
             if teleportStore.gridSearchLoading {
                 AccessibleLoadingStateView("Searching places…")
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .linkpointPadding(.vertical, .regular)
             } else if teleportStore.gridSearchResults.places.isEmpty {
                 Text(L10n.Shell.Places.noPlacesFound.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
+                    .linkpointPadding(.vertical, .cozy)
             } else {
                 ForEach(teleportStore.gridSearchResults.places) { place in
                     searchPlaceCard(place)
@@ -1631,12 +1631,12 @@ struct PlacesDrawerView: View {
         let isExpanded = expandedPlaceId == place.id
         let coords = resolved.directoryCoords
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button {
                     togglePlaceInspector(place)
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(resolved.name)
                             .linkpointFont(.subheadline, weight: .semibold)
                             .foregroundStyle(theme.scheme.onSurface.color)
@@ -1680,10 +1680,10 @@ struct PlacesDrawerView: View {
 
             if isExpanded {
                 Divider()
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     if hydratingPlaceId == place.id {
                         AccessibleLoadingStateView("Loading place details…")
-                            .padding(.vertical, 4)
+                            .linkpointPadding(.vertical, .compact)
                     } else if let placeHydrationError {
                         Text(placeHydrationError)
                             .linkpointFont(.caption)
@@ -1695,7 +1695,7 @@ struct PlacesDrawerView: View {
                             .linkpointFont(.caption)
                     }
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Text(
                             L10n.Shell.Places.regionLabel.formatted(
                                 in: locale,
@@ -1718,7 +1718,7 @@ struct PlacesDrawerView: View {
                         .foregroundStyle(.secondary)
                     }
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Text(
                             L10n.Shell.Places.landingLabel.formatted(
                                 in: locale,
@@ -1746,8 +1746,8 @@ struct PlacesDrawerView: View {
                 .accessibilityIdentifier("places_search_inspector_\(place.id)")
             }
         }
-        .padding(10)
-        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+        .linkpointPadding(.regular)
+        .background(theme.scheme.surfaceVariant.color.opacity(0.35), in: theme.roundedRectangle(.small))
     }
 
     // MARK: - Actions
@@ -2060,7 +2060,7 @@ struct LandmarkFavoritesBarView: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing(.compact)) {
             ThemedHudChip(
                 label: pinnedLandmarks.isEmpty ? "Favorites" : "Favorites (\(pinnedLandmarks.count))",
                 systemImage: isExpanded ? "star.fill" : "star",
@@ -2085,7 +2085,7 @@ struct LandmarkFavoritesBarView: View {
 
             if isExpanded {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         if pinnedLandmarks.isEmpty {
                             ThemedHudChip(
                                 label: "Pin in Places",
