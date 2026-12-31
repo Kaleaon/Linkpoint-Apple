@@ -410,9 +410,9 @@ enum PrimaryNavDestination: String, CaseIterable {
 
     var isCompactPrimary: Bool {
         switch self {
-        case .chat, .friends, .map, .world, .inventory, .more:
+        case .chat, .friends, .map, .world, .more:
             return true
-        case .radar, .groups, .outfits, .objects, .parcel,
+        case .radar, .groups, .inventory, .outfits, .objects, .parcel,
              .transactions, .muteList:
             return false
         }
@@ -482,17 +482,21 @@ enum PrimaryNavDestination: String, CaseIterable {
 }
 
 enum GroupsPrimaryNavigationPolicy {
-    /// All 13 canonical destinations, wide rail / pivot order.
+    /// All 13 destinations in full catalog order (for LCARS codes & customization).
     static let allItems: [PrimaryNavDestination] =
         PrimaryNavDestination.allCases
 
-    /// Default 6-item compact bottom-bar projection.
+    /// Canonical 5-item wide-rail projection (`navigation-taxonomy.v1.json` `wideRailIds`).
+    static let wideRailItems: [PrimaryNavDestination] =
+        [.chat, .friends, .map, .world, .more]
+
+    /// Canonical 5-item compact bottom-bar projection (`navigation-taxonomy.v1.json` `compactTabIds`).
     static let compactItems: [PrimaryNavDestination] =
         allItems.filter { $0.isCompactPrimary }
 
     /// Compact slots Groups may replace when pinned.
     static let compactSwappableSlots: [PrimaryNavDestination] =
-        [.friends, .map, .inventory, .chat]
+        [.friends, .map, .chat]
 
     static let defaultGroupsSwapSlot: PrimaryNavDestination = .map
 

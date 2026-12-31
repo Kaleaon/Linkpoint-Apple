@@ -156,17 +156,22 @@ enum DesignPackTab: String, CaseIterable {
         }
     }
 
-    /// Whether this destination appears in the 6-item compact bottom dock.
+    /// Whether this destination appears in the 5-item canonical compact bottom dock.
     var isCompactPrimary: Bool {
         switch self {
-        case .chat, .people, .radar, .map, .world, .more:
+        case .chat, .people, .map, .world, .more:
             return true
-        case .inventory, .outfits, .objects, .parcel, .transactions, .muteList:
+        case .radar, .inventory, .outfits, .objects, .parcel, .transactions, .muteList:
             return false
         }
     }
 
-    /// The six canonical compact-dock destinations (`navigation-taxonomy.v1.json` `compactTabIds`).
+    /// The five canonical wide-rail destinations (`navigation-taxonomy.v1.json` `wideRailIds`).
+    static var wideRailTabs: [DesignPackTab] {
+        [.chat, .people, .map, .world, .more]
+    }
+
+    /// The five canonical compact-dock destinations (`navigation-taxonomy.v1.json` `compactTabIds`).
     static var compactTabs: [DesignPackTab] {
         allCases.filter(\.isCompactPrimary)
     }

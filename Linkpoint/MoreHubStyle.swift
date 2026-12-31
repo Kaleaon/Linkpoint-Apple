@@ -386,11 +386,11 @@ enum MoreScreen: String, CaseIterable {
     var canonicalSection: MoreSection {
         switch self {
         case .inventory, .outfits, .gestures, .assetUpload,
-             .areaSearch, .objects, .parcel, .experiences, .regionEstate:
+             .controls, .sound, .areaSearch, .objects, .parcel, .regionEstate:
             return .worldAndAssets
-        case .groups, .gridSearch, .contacts, .blocked, .calendar, .marketplace:
+        case .groups, .gridSearch, .contacts, .blocked, .experiences, .calendar, .marketplace:
             return .socialAndGrid
-        case .controls, .sound, .settings, .diagnostics, .developerSettings:
+        case .settings, .diagnostics, .developerSettings:
             return .systemAndAccount
         }
     }
