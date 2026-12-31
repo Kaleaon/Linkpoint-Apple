@@ -175,6 +175,9 @@ struct RadarScreenView: View {
         @State private var statusBanner: String?
         @State private var expandedResidentId: String?
         @State private var selectedContactSetId: UUID?
+        @State private var searchQuery = ""
+        @State private var avatarFilter: RadarAvatarFilter = .all
+        @State private var avatarSort: RadarAvatarSort = .distance
         @State private var moderationBarResidentIds: Set<String> = []
         @State private var expandedObjectLocalId: Int64?
         @State private var nearbySceneObjects: [TextModeObject] = []
@@ -240,7 +243,10 @@ struct RadarScreenView: View {
                         bearingDegrees: resident.bearingDegrees,
                         altitudeMark: resident.altitudeMark,
                         ageDays: ageDays,
-                        isYoungAvatarAlert: isYoung
+                        isYoungAvatarAlert: isYoung,
+                        firstSeenAt: resident.firstSeenAt,
+                        isTyping: resident.isTyping,
+                        isSitting: resident.isSitting
                     )
                 }
             let polarObjects = RadarPolarScopeModel.polarObjects(
@@ -778,16 +784,33 @@ struct RadarScreenView: View {
                 return nil
             }()
             let selfZ = snapshot?.selfPosition?.z
+            let hideNames = !commerceInventoryStore.rlvaRestrictions.canShowNames()
+            let hideLocation = RlvaUiGateDecision.decide(store: commerceInventoryStore.rlvaRestrictions).hideLocation
+            let activeFilter = RadarScreenModel.effectiveAvatarFilter(avatarFilter, hideLocation: hideLocation)
+            let activeSort = RadarScreenModel.effectiveAvatarSort(
+                avatarSort,
+                hideNames: hideNames,
+                hideLocation: hideLocation
+            )
+            let filterSortedResidents = RadarScreenModel.filterAndSortResidents(
+                residents,
+                query: searchQuery,
+                filter: activeFilter,
+                sort: activeSort,
+                selfZ: selfZ,
+                hideNames: hideNames,
+                hideLocation: hideLocation
+            )
             let activeSet = selectedContactSetId.flatMap { contactSetsStore.set(id: $0) }
             let filteredResidents: [RadarResident]
             if let activeSet {
                 let memberSet = Set(activeSet.memberIds)
-                filteredResidents = residents.filter { resident in
+                filteredResidents = filterSortedResidents.filter { resident in
                     guard let uuid = resident.uuid else { return false }
                     return memberSet.contains(uuid)
                 }
             } else {
-                filteredResidents = residents
+                filteredResidents = filterSortedResidents
             }
 
             return VStack(alignment: .leading, spacing: 10) {
@@ -805,6 +828,95 @@ struct RadarScreenView: View {
                         Text(regionName)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    Image(systemName: LinkpointIcons.Action.search.systemName)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    TextField(
+                        hideNames
+                            ? L10n.Shell.Radar.searchHiddenPlaceholder.key
+                            : L10n.Shell.Radar.searchPlaceholder.key,
+                        text: hideNames ? .constant("") : $searchQuery
+                    )
+                    .linkpointFont(.body)
+                    .disabled(hideNames)
+                    .accessibilityIdentifier("radar_search_input")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 10))
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(RadarAvatarFilter.allCases) { filterOption in
+                            if !(hideLocation && filterOption == .sameAltitude) {
+                                let isSelected = activeFilter == filterOption
+                                Button {
+                                    avatarFilter = filterOption
+                                } label: {
+                                    Text(filterLabelKey(for: filterOption))
+                                        .linkpointFont(.caption)
+                                        .fontWeight(isSelected ? .semibold : .regular)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 8)
+                                        .frame(minHeight: 44)
+                                        .background(
+                                            isSelected
+                                                ? theme.scheme.primaryContainer.color
+                                                : theme.scheme.surfaceContainerHigh.color,
+                                            in: Capsule()
+                                        )
+                                        .foregroundStyle(
+                                            isSelected
+                                                ? theme.scheme.onPrimaryContainer.color
+                                                : theme.scheme.onSurface.color
+                                        )
+                                }
+                                .buttonStyle(.linkpointFocusableCapsule)
+                                .accessibilityIdentifier("radar_filter_\(filterOption.rawValue)")
+                            }
+                        }
+
+                        Menu {
+                            ForEach(RadarAvatarSort.allCases) { sortOption in
+                                if !(hideNames && sortOption == .name),
+                                   !(hideLocation && sortOption == .altitude) {
+                                    Button {
+                                        avatarSort = sortOption
+                                    } label: {
+                                        if activeSort == sortOption {
+                                            Label {
+                                                Text(sortLabelKey(for: sortOption))
+                                            } icon: {
+                                                Image(systemName: LinkpointIcons.Status.confirm.systemName)
+                                            }
+                                        } else {
+                                            Text(sortLabelKey(for: sortOption))
+                                        }
+                                    }
+                                }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                LinkpointIconImage(LinkpointIcons.Action.sort)
+                                    .linkpointFont(.caption)
+                                    .accessibilityHidden(true)
+                                Text(sortLabelKey(for: activeSort))
+                                    .linkpointFont(.caption)
+                                    .fontWeight(.semibold)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(minHeight: 44)
+                            .background(theme.scheme.secondaryContainer.color, in: Capsule())
+                            .foregroundStyle(theme.scheme.onSecondaryContainer.color)
+                        }
+                        .accessibilityLabel(L10n.Shell.Radar.sortLabel.key)
+                        .accessibilityIdentifier("radar_sort_menu")
                     }
                 }
 
@@ -842,6 +954,24 @@ struct RadarScreenView: View {
                         }
                     }
                 }
+            }
+        }
+
+        private func filterLabelKey(for filter: RadarAvatarFilter) -> LocalizedStringKey {
+            switch filter {
+            case .all: return L10n.Shell.Radar.filterAll.key
+            case .chatRange: return L10n.Shell.Radar.filterChatRange.key
+            case .friends: return L10n.Shell.Radar.filterFriends.key
+            case .sameAltitude: return L10n.Shell.Radar.filterSameAltitude.key
+            }
+        }
+
+        private func sortLabelKey(for sort: RadarAvatarSort) -> LocalizedStringKey {
+            switch sort {
+            case .distance: return L10n.Shell.Radar.sortDistance.key
+            case .name: return L10n.Shell.Radar.sortName.key
+            case .altitude: return L10n.Shell.Radar.sortAltitude.key
+            case .friendsFirst: return L10n.Shell.Radar.sortFriendsFirst.key
             }
         }
 
@@ -967,6 +1097,24 @@ struct RadarScreenView: View {
                                     prefix: "radar_resident_age_badge",
                                     personId: resident.id) ?? "")
                                 }
+                                if resident.isTyping {
+                                    Text(L10n.Shell.Radar.statusTyping.key)
+                                        .linkpointFont(.caption2)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(theme.scheme.tertiaryContainer.color, in: Capsule())
+                                        .foregroundStyle(theme.scheme.onTertiaryContainer.color)
+                                }
+                                if resident.isSitting {
+                                    Text(L10n.Shell.Radar.statusSitting.key)
+                                        .linkpointFont(.caption2)
+                                        .fontWeight(.semibold)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(theme.scheme.surfaceContainerHigh.color, in: Capsule())
+                                        .foregroundStyle(theme.scheme.onSurfaceVariant.color)
+                                }
                             }
                             if let rowSubtitleGridName {
                                 Text(verbatim: rowSubtitleGridName)
@@ -986,6 +1134,12 @@ struct RadarScreenView: View {
                                 if let band {
                                     Text(band.shortLabelKey.key)
                                         .linkpointFont(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if let seenText = resident.seenDurationText() {
+                                    Text(verbatim: seenText)
+                                        .linkpointFont(.caption2)
+                                        .monospacedDigit()
                                         .foregroundStyle(.secondary)
                                 }
                             }

@@ -651,4 +651,148 @@ final class RadarScreenTests: XCTestCase {
                 residents: [nilResident, partialResident])?.id,
             partialId)
     }
+
+    // MARK: - Filter, sort, RLVa gating, and status metadata
+
+    func testFilterAndSortResidentsSupportsSearchFilterChipsAndSortModes() {
+        let alice = RadarResident(
+            marker: makeMarker(id: "id-a", name: "Alice", kind: .other, z: 25, distance: 12)
+        )
+        let bob = RadarResident(
+            marker: makeMarker(id: "id-b", name: "Bob", kind: .friend, z: 28, distance: 45)
+        )
+        let cara = RadarResident(
+            marker: makeMarker(id: "id-c", name: "Cara", kind: .other, z: 50, distance: 8)
+        )
+        let residents = [bob, alice, cara]
+
+        let chatOnly = RadarScreenModel.filterAndSortResidents(
+            residents,
+            filter: .chatRange,
+            sort: .distance,
+            selfZ: 25
+        )
+        XCTAssertEqual(chatOnly.map(\.id), ["id-c", "id-a"])
+
+        let friendsOnly = RadarScreenModel.filterAndSortResidents(
+            residents,
+            filter: .friends,
+            sort: .distance,
+            selfZ: 25
+        )
+        XCTAssertEqual(friendsOnly.map(\.id), ["id-b"])
+
+        let sameAlt = RadarScreenModel.filterAndSortResidents(
+            residents,
+            filter: .sameAltitude,
+            sort: .distance,
+            selfZ: 25
+        )
+        XCTAssertEqual(sameAlt.map(\.id), ["id-a", "id-b"])
+
+        let byName = RadarScreenModel.filterAndSortResidents(
+            residents,
+            sort: .name,
+            selfZ: 25
+        )
+        XCTAssertEqual(byName.map(\.id), ["id-a", "id-b", "id-c"])
+
+        let byAltitude = RadarScreenModel.filterAndSortResidents(
+            residents,
+            sort: .altitude,
+            selfZ: 25
+        )
+        XCTAssertEqual(byAltitude.map(\.id), ["id-a", "id-b", "id-c"])
+
+        let friendsFirst = RadarScreenModel.filterAndSortResidents(
+            residents,
+            sort: .friendsFirst,
+            selfZ: 25
+        )
+        XCTAssertEqual(friendsFirst.map(\.id), ["id-b", "id-c", "id-a"])
+
+        let searched = RadarScreenModel.filterAndSortResidents(
+            residents,
+            query: "  ali ",
+            selfZ: 25
+        )
+        XCTAssertEqual(searched.map(\.id), ["id-a"])
+    }
+
+    func testFilterAndSortResidentsEnforcesRlvaShowNamesAndShowLocGates() {
+        let zoe = RadarResident(
+            marker: makeMarker(id: "id-1", name: "Zoe", kind: .other, z: 25, distance: 10)
+        )
+        let ada = RadarResident(
+            marker: makeMarker(id: "id-2", name: "Ada", kind: .other, z: 80, distance: 10)
+        )
+
+        // @shownames=n clears search query, falls back .name sort to .distance, and breaks ties by id (not name).
+        XCTAssertEqual(RadarScreenModel.effectiveAvatarSearchQuery("Ada", hideNames: true), "")
+        XCTAssertEqual(
+            RadarScreenModel.effectiveAvatarSort(.name, hideNames: true, hideLocation: false),
+            .distance
+        )
+        let gatedByNames = RadarScreenModel.filterAndSortResidents(
+            [ada, zoe],
+            query: "Ada",
+            filter: .all,
+            sort: .name,
+            selfZ: 25,
+            hideNames: true,
+            hideLocation: false
+        )
+        XCTAssertEqual(gatedByNames.map(\.id), ["id-1", "id-2"])
+
+        // @showloc=n falls back .sameAltitude filter to .all and .altitude sort to .distance.
+        XCTAssertEqual(
+            RadarScreenModel.effectiveAvatarFilter(.sameAltitude, hideLocation: true),
+            .all
+        )
+        XCTAssertEqual(
+            RadarScreenModel.effectiveAvatarSort(.altitude, hideNames: false, hideLocation: true),
+            .distance
+        )
+        let farSameAlt = RadarResident(
+            marker: makeMarker(id: "id-far", name: "Far", kind: .other, z: 25, distance: 40)
+        )
+        let nearHighAlt = RadarResident(
+            marker: makeMarker(id: "id-near", name: "Near", kind: .other, z: 90, distance: 5)
+        )
+        let gatedByLoc = RadarScreenModel.filterAndSortResidents(
+            [farSameAlt, nearHighAlt],
+            filter: .sameAltitude,
+            sort: .altitude,
+            selfZ: 25,
+            hideNames: false,
+            hideLocation: true
+        )
+        XCTAssertEqual(gatedByLoc.map(\.id), ["id-near", "id-far"])
+    }
+
+    func testRadarResidentStatusMetadataAndSeenDurationFormatting() {
+        let baseDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let resident = RadarResident(
+            marker: makeMarker(id: "id-status", name: "Nyx", distance: 12),
+            firstSeenAt: baseDate,
+            isTyping: true,
+            isSitting: true
+        )
+        XCTAssertTrue(resident.isTyping)
+        XCTAssertTrue(resident.isSitting)
+        XCTAssertTrue(resident.accessibilityLabel.contains("typing"))
+        XCTAssertTrue(resident.accessibilityLabel.contains("sitting"))
+        XCTAssertEqual(
+            resident.seenDurationText(referenceDate: baseDate.addingTimeInterval(45)),
+            "45s"
+        )
+        XCTAssertEqual(
+            resident.seenDurationText(referenceDate: baseDate.addingTimeInterval(180)),
+            "3m"
+        )
+        XCTAssertEqual(
+            resident.seenDurationText(referenceDate: baseDate.addingTimeInterval(4800)),
+            "1h 20m"
+        )
+    }
 }
