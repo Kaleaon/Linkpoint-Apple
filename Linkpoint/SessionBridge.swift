@@ -4754,6 +4754,36 @@ final class SessionBridge {
         socialChatStore.onSetPresenceStatus = { [weak self] status in
             self?.syncPresenceToSimulator(status: status)
         }
+        socialChatStore.onUpdatePresenceConfig = { [weak self] config in
+            self?.syncPresenceAutoResponseConfigToCore(config)
+        }
+        socialChatStore.onSnoozeGroup = { [weak self] groupId, durationMs in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { return }
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+            _ = session.conversationStore.snooze(
+                conversationId: uuid,
+                durationMs: durationMs,
+                nowMs: nowMs
+            )
+        }
+        socialChatStore.onUnsnoozeGroup = { [weak self] groupId in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { return }
+            session.conversationStore.clearSnooze(conversationId: uuid)
+        }
+        socialChatStore.onIsGroupSnoozed = { [weak self] groupId in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { return false }
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+            return session.conversationStore.isSnoozed(
+                conversationId: uuid,
+                nowMs: nowMs
+            )
+        }
         socialChatStore.onSetNotificationDoNotDisturb = { [weak self] enabled in
             self?.lifecycleStore.setDoNotDisturb(enabled)
         }
@@ -6050,6 +6080,8 @@ final class SessionBridge {
                         agentId: result.agentId,
                         displayName: result.fullName
                     )
+                    self.syncPresenceAutoResponseConfigToCore(self.socialChatStore.presenceConfig)
+                    self.syncPersistedGroupSnoozesToCore(session: session)
                     self.commerceInventoryStore.bindSession(
                         gridKey: grid.key,
                         name: name,
@@ -13207,8 +13239,8 @@ final class SessionBridge {
     }
 
     /// Syncs Away/Busy posture animations (`PresenceStatus.awayAnimId` and
-    /// `PresenceStatus.busyAnimId`) to the active simulator session and probes
-    /// `linkpoint_base` for an optional presence / `AgentControl.AWAY` selector.
+    /// `PresenceStatus.busyAnimId`) and simulator `AgentControl.AWAY` presence
+    /// state to the active `linkpoint_base.ViewerSession`.
     private func syncPresenceToSimulator(status: PresenceStatus) {
         guard let session else { return }
         let step = PresenceAnimationTransition.transition(
@@ -13224,53 +13256,50 @@ final class SessionBridge {
             session.startAnimation(animId: startUuid)
         }
         activePresenceAnimationId = step.nextActiveAnimId
-        syncOptionalBasePresenceControl(session: session, status: status)
+        session.setPresenceStatus(status: Self.basePresenceStatus(for: status))
     }
 
-    private func syncOptionalBasePresenceControl(session: ViewerSession, status: PresenceStatus) {
-        let sessionObj = session as NSObject
-        let isAwayControl = status != .online
-        let boolAwaySelectors = [
-            "setAgentControlAway:",
-            "setAwayEnabled:",
-            "setAway:",
-            "setPresenceAway:",
-        ]
-        for selectorName in boolAwaySelectors {
-            let selector = NSSelectorFromString(selectorName)
-            guard sessionObj.responds(to: selector),
-                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
-            else {
-                continue
-            }
-            var argType = [CChar](repeating: 0, count: 16)
-            method_getArgumentType(method, 2, &argType, argType.count)
-            let encoding = String(cString: argType)
-            guard encoding.hasPrefix("B") || encoding.hasPrefix("c") else { continue }
-            let imp = sessionObj.method(for: selector)
-            typealias SetAwayIMP = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
-            let function = unsafeBitCast(imp, to: SetAwayIMP.self)
-            function(sessionObj, selector, ObjCBool(isAwayControl))
-            return
-        }
+    private func syncPresenceAutoResponseConfigToCore(_ config: PresenceConfig) {
+        guard let session else { return }
+        session.updatePresenceAutoResponseConfig(
+            config: linkpoint_base.PresenceAutoResponseConfig(
+                awayMessage: config.awayMessage,
+                busyMessage: config.busyMessage,
+                onlineAutoResponseEnabled: config.onlineAutoResponseEnabled,
+                onlineAutoResponseMessage: config.onlineAutoResponseMessage,
+                nonFriendAutoResponseEnabled: config.nonFriendAutoResponseEnabled,
+                nonFriendAutoResponseMessage: config.nonFriendAutoResponseMessage,
+                mutedAutoResponseEnabled: config.mutedAutoResponseEnabled,
+                mutedAutoResponseMessage: config.mutedAutoResponseMessage
+            )
+        )
+    }
 
-        let stringStatusSelectors = [
-            "setPresenceStatus:",
-            "setAgentPresence:",
-        ]
-        for selectorName in stringStatusSelectors {
-            let selector = NSSelectorFromString(selectorName)
-            guard sessionObj.responds(to: selector),
-                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
-            else {
-                continue
-            }
-            var argType = [CChar](repeating: 0, count: 16)
-            method_getArgumentType(method, 2, &argType, argType.count)
-            let encoding = String(cString: argType)
-            guard encoding.hasPrefix("@") else { continue }
-            _ = sessionObj.perform(selector, with: status.rawValue as NSString)
-            return
+    private func syncPersistedGroupSnoozesToCore(session: ViewerSession) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        for (groupId, expiresAtMs) in socialChatStore.groupSnoozes {
+            guard expiresAtMs == GroupSnooze.indefinite || expiresAtMs > nowMs,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { continue }
+            let durationMs = expiresAtMs == GroupSnooze.indefinite
+                ? GroupSnooze.indefinite
+                : (expiresAtMs - nowMs)
+            _ = session.conversationStore.snooze(
+                conversationId: uuid,
+                durationMs: durationMs,
+                nowMs: nowMs
+            )
+        }
+    }
+
+    private static func basePresenceStatus(for status: PresenceStatus) -> linkpoint_base.PresenceStatus {
+        switch status {
+        case .online:
+            return .online
+        case .away:
+            return .away
+        case .busy:
+            return .busy
         }
     }
 
