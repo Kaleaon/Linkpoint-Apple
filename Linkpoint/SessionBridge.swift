@@ -1845,6 +1845,13 @@ final class SessionBridge {
                 hasSession: self.session != nil
             )
         }
+        teleportStore.buyParcelPassHandler = { [weak self] request in
+            guard let self else { return .failed("Session unavailable.") }
+            return self.parcelAdminGateway.buyParcelPass(
+                request,
+                hasSession: self.session != nil
+            )
+        }
         teleportStore.deedParcelHandler = { [weak self] request, authority in
             guard let self else { return .failed("Session unavailable.") }
             return self.parcelAdminGateway.deedParcel(
@@ -10730,6 +10737,15 @@ final class SessionBridge {
             return nil
         }
 
+        func floatProperty(_ keys: [String]) -> Float? {
+            for key in keys where obj.responds(to: NSSelectorFromString(key)) {
+                if let number = obj.value(forKey: key) as? NSNumber {
+                    return number.floatValue
+                }
+            }
+            return nil
+        }
+
         func boolProperty(_ keys: [String]) -> Bool {
             for key in keys where obj.responds(to: NSSelectorFromString(key)) {
                 if let number = obj.value(forKey: key) as? NSNumber {
@@ -10785,6 +10801,8 @@ final class SessionBridge {
             maxPrims: intProperty(["maxPrims", "simWideMaxPrims"]),
             totalPrims: intProperty(["totalPrims", "simWideTotalPrims"]),
             salePrice: intProperty(["salePrice"]),
+            passPrice: intProperty(["passPrice"]),
+            passHours: floatProperty(["passHours"]),
             revision: Int64(intProperty(["revision", "parcelPropertiesRevision"]) ?? 0),
             estateOwnerId: uuidProperty(["estateOwnerId", "estateOwnerID"]),
             covenantId: uuidProperty(["covenantId", "covenantID", "estateCovenantId"]),
