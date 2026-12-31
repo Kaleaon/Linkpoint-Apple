@@ -2886,10 +2886,10 @@ struct WorldViewportHostView: View {
             AccessibleLoadingStateView(
                 AppLocalization.string("world.viewport.initializing", locale: locale),
                 font: .footnote,
-                spacing: 12
+                spacing: theme.spacing(.regular)
             )
             .tint(.white)
-            .padding(.horizontal, 24)
+            .linkpointPadding(.horizontal, .spacious)
             .accessibilityIdentifier("world_viewport_initializing_progress")
         }
         .environment(\.colorScheme, .dark)
@@ -2907,7 +2907,7 @@ struct WorldViewportHostView: View {
         return ZStack {
             theme.scheme.background.color
                 .ignoresSafeArea()
-            VStack(spacing: 12) {
+            VStack(spacing: theme.spacing(.regular)) {
                 Image(systemName: "cube.transparent")
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
@@ -2920,9 +2920,9 @@ struct WorldViewportHostView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .linkpointPadding(.horizontal, .spacious)
                     .accessibilityIdentifier("world_viewport_error_reason")
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Button(L10n.Common.retry.key) {
                         controller.retryAttachment(
                             renderingStore: renderingSettingsStore,
@@ -2944,9 +2944,9 @@ struct WorldViewportHostView: View {
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("world_viewport_open_graphics_settings_button")
                 }
-                .padding(.top, 4)
+                .linkpointPadding(.top, .compact)
             }
-            .padding(.horizontal, 24)
+            .linkpointPadding(.horizontal, .spacious)
         }
         .environment(\.colorScheme, .dark)
         .linkpointAssertiveAlert(failureAnnouncement)
@@ -2989,10 +2989,10 @@ struct WorldViewportHostView: View {
                 Text(label.text)
                     .linkpointFont(.caption2)
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .linkpointPadding(.horizontal, .compact)
+                    .linkpointPadding(.vertical, .micro)
                     .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        theme.roundedRectangle(.small)
                             .fill(theme.scheme.scrim.color.opacity(0.68))
                     )
                     .position(x: CGFloat(label.screenX), y: CGFloat(label.screenY))
@@ -3009,8 +3009,8 @@ struct WorldViewportHostView: View {
         @Bindable var controller = controller
         ZStack {
             // Top bar: Essentials cockpit (hidden in Zen) + Zen toggle (always reachable TopEnd)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+                HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
                     if hudGatePlan.showTopEssentialsBar {
                         WorldEssentialsCockpit(
                             state: $controller.cockpit,
@@ -3042,7 +3042,7 @@ struct WorldViewportHostView: View {
                             .linkpointFont(
                                 .caption, weight: .semibold
                             )
-                            .padding(.horizontal, 10)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(
                                 minHeight: HudCockpitGatePolicy
                                     .restoreChipMinHeight
@@ -3065,7 +3065,7 @@ struct WorldViewportHostView: View {
                         } label: {
                             Label(reopenPane.label, systemImage: "sidebar.right")
                                 .linkpointFont(.caption, weight: .semibold)
-                                .padding(.horizontal, 10)
+                                .linkpointPadding(.horizontal, .regular)
                                 .frame(minWidth: 48, minHeight: 48)
                         }
                         .buttonStyle(.bordered)
@@ -3104,8 +3104,8 @@ struct WorldViewportHostView: View {
                         }
                     )
                 }
-                .padding(.top, 8)
-                .padding(.horizontal, 8)
+                .linkpointPadding(.top, .cozy)
+                .linkpointPadding(.horizontal, .cozy)
 
                 let isSessionConnected: Bool = {
                     if case .connected = lifecycleStore.state {
@@ -3142,7 +3142,7 @@ struct WorldViewportHostView: View {
                             PlatformBridge.copyToClipboard(slurl)
                         }
                     )
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
                 }
 
                 let miniMapMount =
@@ -3189,7 +3189,7 @@ struct WorldViewportHostView: View {
                             "world_minimap_corner_canvas"
                         )
                     }
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
                 }
 
                 if !controller.cockpit.zenMode && controller.selectedPick == nil {
@@ -3198,12 +3198,12 @@ struct WorldViewportHostView: View {
                             controller.cockpit.activeTool = .places
                         }
                     )
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
                 }
 
                 if !controller.cockpit.zenMode && renderingSettingsStore.renderBackendStatus.showFallbackBanner {
                     renderFallbackBanner
-                        .padding(.horizontal, 10)
+                        .linkpointPadding(.horizontal, .regular)
                 }
 
                 let statsHudSurface = RenderStatsHudSurface.resolve(
@@ -3212,7 +3212,7 @@ struct WorldViewportHostView: View {
                 )
                 if hudGatePlan.showPerformanceOverlays && statsHudSurface != .hidden {
                     worldRenderStatsHudOverlay(surface: statsHudSurface)
-                        .padding(.horizontal, 10)
+                        .linkpointPadding(.horizontal, .regular)
                 }
 
                 if !controller.cockpit.zenMode && !voiceStore.soundRadarBlips.isEmpty {
@@ -3220,27 +3220,27 @@ struct WorldViewportHostView: View {
                         Spacer(minLength: 0)
                         SoundRadarRingView(blips: voiceStore.soundRadarBlips)
                     }
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                 }
 
                 if !controller.cockpit.zenMode, let preset = controller.pendingRezPreset {
                     tapToRezBanner(for: preset)
-                        .padding(.horizontal, 10)
+                        .linkpointPadding(.horizontal, .regular)
                 }
 
                 if !controller.cockpit.zenMode, let statusMsg = controller.buildStatusMessage {
                     Text(statusMsg)
                         .linkpointFont(.caption, weight: .semibold)
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .linkpointPadding(.horizontal, .regular)
+                        .linkpointPadding(.vertical, .cozy)
                         .background(
                             controller.buildStatusIsError
                                 ? theme.scheme.error.color.opacity(0.85)
                                 : theme.scheme.primary.color.opacity(0.88),
-                            in: RoundedRectangle(cornerRadius: 10)
+                            in: theme.roundedRectangle(.small)
                         )
-                        .padding(.horizontal, 10)
+                        .linkpointPadding(.horizontal, .regular)
                         .accessibilityIdentifier("world_build_status_banner")
                 }
 
@@ -3253,7 +3253,7 @@ struct WorldViewportHostView: View {
                         handleMediaFilterPromptAction(action, prompt: prompt)
                     }
                     .frame(maxWidth: 420)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                 }
                 Spacer(minLength: 0)
             }
@@ -3427,14 +3427,14 @@ struct WorldViewportHostView: View {
 
             // Selected object pick banner + 3D Gizmo toolbar (hides drawers while open)
             if let pick = controller.selectedPick, !controller.cockpit.zenMode {
-                VStack(spacing: 8) {
+                VStack(spacing: theme.spacing(.cozy)) {
                     Spacer(minLength: 0)
                     if !pick.isAvatar && !pick.isHudPrim {
                         gizmoToolbar()
-                            .padding(.horizontal, 16)
+                            .linkpointPadding(.horizontal, .relaxed)
                     }
                     pickActionCard(for: pick)
-                        .padding(.horizontal, 16)
+                        .linkpointPadding(.horizontal, .relaxed)
                         .padding(.bottom, effectiveBottomClearance + 64)
                 }
             }
@@ -3458,7 +3458,7 @@ struct WorldViewportHostView: View {
                     let caps = bottomSlotCaps(proxy: proxy)
                     VStack {
                         Spacer(minLength: 0)
-                        HStack(alignment: .bottom, spacing: 8) {
+                        HStack(alignment: .bottom, spacing: theme.spacing(.cozy)) {
                             if hudGatePlan.showMovementPad {
                                 WorldMovementPad(
                                     bottomClearance: effectiveBottomClearance,
@@ -3579,8 +3579,8 @@ struct WorldViewportHostView: View {
                             }
                         )
                         .frame(maxWidth: chatBarSlotMaxWidth(proxy: proxy))
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 8)
+                        .linkpointPadding(.horizontal, .regular)
+                        .linkpointPadding(.bottom, .cozy)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -3669,11 +3669,11 @@ struct WorldViewportHostView: View {
             Button {
                 statsHudExpanded.toggle()
             } label: {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     ForEach(lagRows) { row in
                         let rowColor = lagMeterSeverityColor(row.severity)
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                            HStack(spacing: theme.spacing(.compact)) {
                                 Circle()
                                     .fill(rowColor)
                                     .frame(width: 8, height: 8)
@@ -3694,7 +3694,7 @@ struct WorldViewportHostView: View {
                                     .linkpointFont(.caption2)
                                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                                     .lineLimit(2)
-                                    .padding(.leading, 14)
+                                    .linkpointPadding(.leading, .comfortable)
                             }
                         }
                     }
@@ -3703,7 +3703,7 @@ struct WorldViewportHostView: View {
                         Divider()
                             .overlay(theme.scheme.outlineVariant.color.opacity(0.5))
 
-                        HStack(spacing: 6) {
+                        HStack(spacing: theme.spacing(.compact)) {
                             Circle()
                                 .fill(statusColor)
                                 .frame(width: 7, height: 7)
@@ -3847,10 +3847,10 @@ struct WorldViewportHostView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.vertical, .compact)
                 .background(
-                    RoundedRectangle(cornerRadius: 10)
+                    theme.roundedRectangle(.small)
                         .fill(
                             reduceTransparency
                                 ? theme.scheme.surfaceContainerHigh.color
@@ -3858,7 +3858,7 @@ struct WorldViewportHostView: View {
                         )
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
+                    theme.roundedRectangle(.small)
                         .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
                 )
             }
@@ -5817,9 +5817,9 @@ struct WorldViewportHostView: View {
             ? String(format: "Avatar · %.1f m away", pick.distanceMeters)
             : String(format: "%.1f m away", pick.distanceMeters)
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.regular)) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(pick.label)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
@@ -5839,9 +5839,9 @@ struct WorldViewportHostView: View {
             }
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 96), spacing: 8)],
+                columns: [GridItem(.adaptive(minimum: 96), spacing: theme.spacing(.cozy))],
                 alignment: .leading,
-                spacing: 8
+                spacing: theme.spacing(.cozy)
             ) {
                 if resolved.isAvatar {
                     ForEach(resolved.avatarActions) { action in
@@ -6094,11 +6094,11 @@ struct WorldViewportHostView: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .linkpointPadding(.horizontal, .regular)
+        .linkpointPadding(.vertical, .cozy)
         .background(
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: theme.roundedRectangle(.medium)
         )
         .linkpointPoliteStatus("\(pick.label), \(distanceText)")
         .accessibilityIdentifier("world_pick_card")
@@ -6180,7 +6180,7 @@ struct WorldViewportHostView: View {
     }
 
     private func tapToRezBanner(for preset: PrimCreationPreset) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: theme.spacing(.regular)) {
             Image(systemName: preset.systemImage)
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
@@ -6199,11 +6199,11 @@ struct WorldViewportHostView: View {
             .frame(minHeight: 44)
             .accessibilityIdentifier("world_tap_to_rez_cancel")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .linkpointPadding(.horizontal, .regular)
+        .linkpointPadding(.vertical, .cozy)
         .background(
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: theme.roundedRectangle(.medium)
         )
         .accessibilityIdentifier("world_tap_to_rez_banner")
     }
@@ -6222,7 +6222,7 @@ struct WorldViewportHostView: View {
         )
 
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 ForEach([WorldGizmoMode.move, .rotate, .scale, .align], id: \.self) { mode in
                     let active = controller.gizmoMode == mode
                     let isDisabled = mode == .align && !canAlignSelection
@@ -6232,7 +6232,7 @@ struct WorldViewportHostView: View {
                         Label(mode.label, systemImage: mode.systemImage)
                             .linkpointFont(.caption, weight: .semibold)
                             .frame(minHeight: 44)
-                            .padding(.horizontal, 6)
+                            .linkpointPadding(.horizontal, .compact)
                     }
                     .buttonStyle(.bordered)
                     .tint(active ? Color.accentColor : .secondary)
@@ -6254,7 +6254,7 @@ struct WorldViewportHostView: View {
                         Label(L10n.Shell.BuildStudio.alignPackMode.key, systemImage: "rectangle.compress.vertical")
                             .linkpointFont(.caption, weight: .semibold)
                             .frame(minHeight: 44)
-                            .padding(.horizontal, 6)
+                            .linkpointPadding(.horizontal, .compact)
                     }
                     .buttonStyle(.bordered)
                     .tint(controller.alignPackMode ? Color.accentColor : .secondary)
@@ -6268,7 +6268,7 @@ struct WorldViewportHostView: View {
                     Label(L10n.Shell.BuildStudio.snap.key, systemImage: controller.gizmoSnap.enabled ? "grid" : "grid.circle")
                         .linkpointFont(.caption, weight: .semibold)
                         .frame(minHeight: 44)
-                        .padding(.horizontal, 6)
+                        .linkpointPadding(.horizontal, .compact)
                 }
                 .buttonStyle(.bordered)
                 .tint(controller.gizmoSnap.enabled ? Color.accentColor : .secondary)
@@ -6281,7 +6281,7 @@ struct WorldViewportHostView: View {
                     Label(L10n.Shell.BuildStudio.gridOptions.key, systemImage: "slider.horizontal.3")
                         .linkpointFont(.caption, weight: .semibold)
                         .frame(minHeight: 44)
-                        .padding(.horizontal, 6)
+                        .linkpointPadding(.horizontal, .compact)
                 }
                 .buttonStyle(.bordered)
                 .tint(controller.gizmoSnap.rulerMode != .world ? Color.accentColor : .secondary)
@@ -6304,7 +6304,7 @@ struct WorldViewportHostView: View {
                     Label(L10n.Shell.BuildStudio.editLinked.key, systemImage: "link.circle")
                         .linkpointFont(.caption, weight: .semibold)
                         .frame(minHeight: 44)
-                        .padding(.horizontal, 6)
+                        .linkpointPadding(.horizontal, .compact)
                 }
                 .buttonStyle(.bordered)
                 .tint(controller.buildSelection.editLinked ? Color.accentColor : .secondary)
@@ -6331,7 +6331,7 @@ struct WorldViewportHostView: View {
                         Text("\(currentPart.linkNumber)/\(linkedParts.count)")
                             .linkpointFont(.caption, weight: .semibold)
                             .monospacedDigit()
-                            .padding(.horizontal, 6)
+                            .linkpointPadding(.horizontal, .compact)
                             .accessibilityLabel(
                                 L10n.Shell.BuildStudio.linkedPartCounter.formatted(
                                     in: locale,
@@ -6363,7 +6363,7 @@ struct WorldViewportHostView: View {
                     Label(count > 1 ? "Multi (\(count))" : "Multi", systemImage: "square.stack.3d.up")
                         .linkpointFont(.caption, weight: .semibold)
                         .frame(minHeight: 44)
-                        .padding(.horizontal, 6)
+                        .linkpointPadding(.horizontal, .compact)
                 }
                 .buttonStyle(.bordered)
                 .tint(controller.buildSelection.multiSelectMode ? Color.accentColor : .secondary)
@@ -6378,12 +6378,12 @@ struct WorldViewportHostView: View {
                 )
                 .accessibilityIdentifier("world_gizmo_multiselect_toggle")
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .compact)
         }
         .background(
             theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency),
-            in: RoundedRectangle(cornerRadius: 12)
+            in: theme.roundedRectangle(.medium)
         )
         .accessibilityIdentifier("world_gizmo_toolbar")
     }

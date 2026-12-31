@@ -318,11 +318,11 @@ private struct GroupConversationRowView: View {
 
     var body: some View {
         Button(action: onOpen) {
-            HStack(spacing: 12) {
+            HStack(spacing: theme.spacing(.regular)) {
                 Image(systemName: "person.3.fill")
                     .foregroundStyle((isActive || isActiveTag) ? Color.accentColor : Color.secondary)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(displayTitle)
                         .linkpointFont(.body)
                         .fontWeight(
@@ -345,10 +345,10 @@ private struct GroupConversationRowView: View {
                         .linkpointFont(.caption)
                         .fontWeight(.bold)
                         .foregroundStyle(theme.extra.ok.color)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .linkpointPadding(.horizontal, .compact)
+                        .linkpointPadding(.vertical, .micro)
                         .background(theme.extra.ok.color.opacity(0.18))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .linkpointCornerClip(.small)
                         .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                         .accessibilityIdentifier(
                             GroupRowAccessibilityPolicy.identifier(
@@ -361,8 +361,8 @@ private struct GroupConversationRowView: View {
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .linkpointPadding(.horizontal, .compact)
+                        .linkpointPadding(.vertical, .micro)
                         .background(Color.accentColor)
                         .clipShape(Capsule())
                         .accessibilityLabel(L10n.Shell.Ui.unreadMessages.formatted(in: locale, ["v1": "\(unreadCount)"]))
@@ -370,10 +370,10 @@ private struct GroupConversationRowView: View {
                 if noticeCount > 0 {
                     Text(AppLocalization.plural(.groupChatNoticeCount, count: noticeCount, locale: locale))
                         .linkpointFont(.caption)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .linkpointPadding(.horizontal, .compact)
+                        .linkpointPadding(.vertical, .micro)
                         .background(Color.secondary.opacity(0.2))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .linkpointCornerClip(.small)
                         .accessibilityLabel(
                             AppLocalization.plural(.groupChatNoticeCountA11y, count: noticeCount, locale: locale)
                         )
@@ -382,10 +382,10 @@ private struct GroupConversationRowView: View {
                     Text(L10n.Shell.Groups.live.key)
                         .linkpointFont(.caption)
                         .fontWeight(.bold)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
+                        .linkpointPadding(.horizontal, .compact)
+                        .linkpointPadding(.vertical, .micro)
                         .background(Color.accentColor.opacity(0.2))
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .linkpointCornerClip(.small)
                         .accessibilityLabel(AppLocalization.string(.groupChatLiveBadgeA11y, locale: locale))
                 }
             }
@@ -465,12 +465,13 @@ private struct GroupConversationRowView: View {
 /// the protocol has no decline form for a session invitation,
 /// so dismiss sends nothing (the base's own comment).
 private struct GroupChatInviteRowView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
     let invite: GroupChatInviteRow
     var hideResidentNames: Bool = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
             Text(L10n.Shell.Groups.groupChatInvitation.key)
                 .linkpointFont(.body)
                 .fontWeight(.semibold)
@@ -486,7 +487,7 @@ private struct GroupChatInviteRowView: View {
                     .linkpointFont(.subheadline)
                     .lineLimit(3)
             }
-            HStack(spacing: 10) {
+            HStack(spacing: theme.spacing(.regular)) {
                 Button(L10n.Shell.Groups.join.key) {
                     socialChatStore.acceptGroupChatInvite(invite)
                 }
@@ -501,7 +502,7 @@ private struct GroupChatInviteRowView: View {
                 .frame(minHeight: 48)
             }
         }
-        .padding(.vertical, 4)
+        .linkpointPadding(.vertical, .compact)
     }
 }
 
@@ -704,16 +705,16 @@ struct GroupSessionView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+        VStack(spacing: theme.spacing(.none)) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button(action: onBack) {
                         Image(systemName: "chevron.backward")
                             .frame(minWidth: 48, minHeight: 48)
                     }
                     .accessibilityLabel(L10n.Groups.backToGroups.key)
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                        HStack(spacing: theme.spacing(.compact)) {
                             Text(resolvedName)
                                 .linkpointFont(.headline)
                                 .lineLimit(1)
@@ -724,10 +725,10 @@ struct GroupSessionView: View {
                                     .linkpointFont(.caption2)
                                     .fontWeight(.bold)
                                     .foregroundStyle(theme.extra.ok.color)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
+                                    .linkpointPadding(.horizontal, .compact)
+                                    .linkpointPadding(.vertical, .micro)
                                     .background(theme.extra.ok.color.opacity(0.18))
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .linkpointCornerClip(.small)
                                     .accessibilityLabel(L10n.Shell.Groups.activeTagA11y.key)
                             }
                         }
@@ -1013,8 +1014,8 @@ struct GroupSessionView: View {
                     .accessibilityIdentifier("group_session_feedback_banner")
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .linkpointPadding(.horizontal, .cozy)
+            .linkpointPadding(.vertical, .compact)
 
             if !isConference && switcherGroups.count > 1 {
                 Divider()
@@ -1286,8 +1287,8 @@ private struct GroupSessionParticipantListView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 let headerTitle = L10n.Chat.participantRoster.localized(in: locale)
                 Text("\(headerTitle) (\(participants.count))")
                     .linkpointFont(.subheadline, weight: .semibold)
@@ -1319,14 +1320,14 @@ private struct GroupSessionParticipantListView: View {
                     .accessibilityIdentifier("group_session_moderation_all_menu")
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.top, .cozy)
 
             if let sourceNote = rosterSource.statusNote {
                 Text(sourceNote)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .accessibilityIdentifier("group_session_participants_source_note")
             }
 
@@ -1357,7 +1358,7 @@ private struct GroupSessionParticipantListView: View {
                         .announcementOverride,
                     font: .footnote
                 )
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .accessibilityIdentifier("group_session_moderation_status_banner")
             }
 
@@ -1388,7 +1389,7 @@ private struct GroupSessionParticipantListView: View {
                         .announcementOverride,
                     font: .footnote
                 )
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .accessibilityIdentifier("group_roster_eject_status_banner")
             }
 
@@ -1396,12 +1397,12 @@ private struct GroupSessionParticipantListView: View {
                 Text(L10n.Shell.Voice.noOneIsInVoice.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(14)
+                    .linkpointPadding(.comfortable)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("group_session_participants_empty")
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 6) {
+                    LazyVStack(spacing: theme.spacing(.compact)) {
                         ForEach(participants) { row in
                             GroupSessionParticipantRowView(
                                 sessionId: sessionId,
@@ -1423,8 +1424,8 @@ private struct GroupSessionParticipantListView: View {
                             )
                         }
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.bottom, 8)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.bottom, .cozy)
                 }
             }
         }
@@ -1534,8 +1535,8 @@ private struct GroupSessionParticipantRowView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: theme.spacing(.cozy)) {
+            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                 Text(displayedName)
                     .linkpointFont(.body, weight: row.isSpeaking ? .semibold : .regular)
                     .lineLimit(1)
@@ -1612,10 +1613,10 @@ private struct GroupSessionParticipantRowView: View {
                         groupId: row.id.uuidString) ?? "")
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .linkpointPadding(.horizontal, .regular)
+        .linkpointPadding(.vertical, .compact)
         .background(theme.scheme.surface.color)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .linkpointCornerClip(.small)
         .contextMenu {
             if !perParticipantActions.isEmpty {
                 Menu(L10n.Shell.Voice.moderationOptions.key) {
@@ -1655,6 +1656,7 @@ private struct GroupSessionParticipantRowView: View {
 /// status feedback, tappable historical summary rows, and full notice cards
 /// deduplicated by notice UUID.
 private struct GroupSessionNoticeListView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let groupId: UUID
@@ -1673,7 +1675,7 @@ private struct GroupSessionNoticeListView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             if let membership, socialChatStore.supportsSetGroupAcceptNotices {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Groups.receiveNotices.localized(in: locale),
@@ -1689,11 +1691,11 @@ private struct GroupSessionNoticeListView: View {
                     summary: L10n.Shell.Groups.receiveNoticesSummary.localized(in: locale),
                     accessibilityIdentifier: "group_session_receive_notices_toggle"
                 )
-                .padding(.horizontal, 10)
-                .padding(.top, 8)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.top, .cozy)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 if socialChatStore.supportsRequestGroupNotices {
                     Button {
                         socialChatStore.refreshGroupNotices(groupId: groupId)
@@ -1723,7 +1725,7 @@ private struct GroupSessionNoticeListView: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10)
+            .linkpointPadding(.horizontal, .regular)
             .padding(.top, membership != nil && socialChatStore.supportsSetGroupAcceptNotices ? 0 : 8)
 
             if isLoadingList {
@@ -1731,7 +1733,7 @@ private struct GroupSessionNoticeListView: View {
                     L10n.Shell.Groups.loadingNotices.localized(in: locale),
                     font: .footnote
                 )
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .accessibilityIdentifier("group_session_notices_loading")
             }
 
@@ -1763,7 +1765,7 @@ private struct GroupSessionNoticeListView: View {
                         .announcementOverride,
                     font: .footnote
                 )
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .accessibilityIdentifier("group_session_notices_status")
             }
 
@@ -1771,7 +1773,7 @@ private struct GroupSessionNoticeListView: View {
                 Text(L10n.Shell.Groups.noticesReadOnlyHint.key)
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .accessibilityIdentifier("group_session_notices_readonly_hint")
             }
 
@@ -1779,11 +1781,11 @@ private struct GroupSessionNoticeListView: View {
                 Text(AppLocalization.string("group.notices.empty_session", locale: locale, placeholders: ["name": groupName]))
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
-                    .padding(14)
+                    .linkpointPadding(.comfortable)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if !items.isEmpty {
                 ScrollView {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: theme.spacing(.cozy)) {
                         ForEach(items) { item in
                             switch item {
                             case .full(let notice):
@@ -1803,7 +1805,7 @@ private struct GroupSessionNoticeListView: View {
                             }
                         }
                     }
-                    .padding(10)
+                    .linkpointPadding(.regular)
                 }
             }
         }
@@ -1814,6 +1816,7 @@ private struct GroupSessionNoticeListView: View {
 /// Tappable historical group notice summary row showing attachment indicator,
 /// subject, sender, date, and per-row detail-fetch loading state.
 struct GroupNoticeSummaryRowView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let summary: GroupNoticeSummaryRow
@@ -1852,8 +1855,8 @@ struct GroupNoticeSummaryRowView: View {
 
     var body: some View {
         Button(action: onTap) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing(.compact)) {
                     if summary.hasAttachment {
                         Image(systemName: "paperclip")
                             .linkpointFont(.caption)
@@ -1871,17 +1874,17 @@ struct GroupNoticeSummaryRowView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Text(metaLine)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                     if summary.hasAttachment, let assetType = summary.attachmentAssetType {
                         Text(AssetTypeLabels.localized(in: locale).label(for: assetType))
                             .linkpointFont(.caption2)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .compact)
+                            .linkpointPadding(.vertical, .micro)
                             .background(Color.secondary.opacity(0.18))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .linkpointCornerClip(.small)
                     }
                 }
 
@@ -1896,10 +1899,10 @@ struct GroupNoticeSummaryRowView: View {
                         .foregroundStyle(Color.accentColor)
                 }
             }
-            .padding(12)
+            .linkpointPadding(.regular)
             .frame(maxWidth: .infinity, minHeight: minTouchHeight, alignment: .leading)
             .background(Color.secondary.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .linkpointCornerClip(.medium)
         }
         .buttonStyle(.plain)
         .disabled(isLoading)
@@ -1978,7 +1981,7 @@ struct GroupNoticeComposerSheetView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: theme.spacing(.relaxed)) {
                 if !lifecycleStore.hasLiveSession {
                     // Mirror cycle 1168: ThemedInline
                     // adoption, notice-composer offline
@@ -2009,7 +2012,7 @@ struct GroupNoticeComposerSheetView: View {
                 }
 
                 if lockedGroupName == nil && authorizedGroups.count > 1 {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                         Text(L10n.Shell.Groups.noticeGroupPicker.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -2035,7 +2038,7 @@ struct GroupNoticeComposerSheetView: View {
                         .accessibilityIdentifier("group_notice_composer_group_name")
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     // Bevel per-field adoption
                     // (session 2196): the
                     // group-notice composer
@@ -2086,7 +2089,7 @@ struct GroupNoticeComposerSheetView: View {
                     }
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     // Bevel per-field adoption
                     // (session 2197): the
                     // group-notice composer
@@ -2184,7 +2187,7 @@ struct GroupNoticeComposerSheetView: View {
                 .accessibilityLabel(L10n.Shell.Groups.sendNoticeA11y.formatted(in: locale, values: ["name": activeGroupName]))
                 .accessibilityIdentifier("group_notice_send_button")
             }
-            .padding(16)
+            .linkpointPadding(.relaxed)
         }
         .linkpointFormSurface()
         .linkpointSheetChrome(
@@ -2216,18 +2219,18 @@ struct GroupNoticeComposerSheetView: View {
     }
 
     private var attachmentSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             Text(L10n.Shell.Groups.noticeAttachmentSection.key)
                 .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
                 .linkpointHeading(.h2)
 
             if let item = selectedAttachment {
-                HStack(spacing: 10) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Image(systemName: "paperclip")
                         .foregroundStyle(Color.accentColor)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(item.name)
                             .linkpointFont(.body)
                             .lineLimit(2)
@@ -2247,9 +2250,9 @@ struct GroupNoticeComposerSheetView: View {
                     .accessibilityHint(L10n.Shell.Groups.clearAttachmentHint.key)
                     .accessibilityIdentifier("group_notice_clear_attachment_button")
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.vertical, .cozy)
+                .background(Color.secondary.opacity(0.12), in: theme.roundedRectangle(.small))
                 .accessibilityIdentifier("group_notice_selected_attachment")
             } else {
                 Button {
@@ -2320,6 +2323,7 @@ struct GroupNoticeComposerSheetView: View {
 /// shares a temp .ics file through ShareLink; the file is written
 /// fresh on every tap, never cached as a calendar event.
 struct GroupNoticeCardView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.scenePhase) private var scenePhase
     @Environment(EventReminderStore.self) private var eventReminderStore
@@ -2371,7 +2375,7 @@ struct GroupNoticeCardView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack(alignment: .firstTextBaseline) {
                 Text(displaySubject)
                     .linkpointFont(.subheadline)
@@ -2418,7 +2422,7 @@ struct GroupNoticeCardView: View {
             }
             if isEventLike {
                 let hasReminder = eventReminderStore.hasReminder(forId: reminderId)
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button {
                         calendarSavePayload = EventCalendarPayload.fromGroupNotice(notice)
                     } label: {
@@ -2528,9 +2532,9 @@ struct GroupNoticeCardView: View {
                 }
             }
         }
-        .padding(14)
+        .linkpointPadding(.comfortable)
         .background(Color.secondary.opacity(0.12))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .linkpointCornerClip(.medium)
         .accessibilityIdentifier(
             GroupRowAccessibilityPolicy.identifier(
             prefix: "group_notice_card",
@@ -2593,6 +2597,7 @@ struct GroupNoticeCardView: View {
 /// `respondToGroupNoticeAttachment` (dialog 33 / 34); the state
 /// shown is the shell-local one (the base keeps none).
 private struct GroupNoticeAttachmentView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(SocialChatStore.self) private var socialChatStore
     let notice: GroupNoticeRow
@@ -2605,8 +2610,8 @@ private struct GroupNoticeAttachmentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Image(systemName: "paperclip")
                     .accessibilityHidden(true)
                 Text(L10n.Shell.Ui.label2.formatted(in: locale, ["v1": "\(notice.attachmentName ?? localizedAttachmentTypeLabel ?? "Attachment")", "v2": "\(localizedAttachmentTypeLabel ?? "Item")"]))
@@ -2628,7 +2633,7 @@ private struct GroupNoticeAttachmentView: View {
                 }
             }
             if notice.attachmentState == .available {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button(L10n.Shell.Groups.saveAttachment.key) {
                         socialChatStore.answerGroupNoticeAttachment(notice: notice, accept: true)
                     }
@@ -2652,9 +2657,9 @@ private struct GroupNoticeAttachmentView: View {
                 }
             }
         }
-        .padding(10)
+        .linkpointPadding(.regular)
         .background(Color.secondary.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .linkpointCornerClip(.small)
     }
 }
 
@@ -2682,6 +2687,7 @@ private extension GroupNoticeRow {
 /// have no banner UI yet (O82-3) and are filtered out by the
 /// bridge, never rendered as another kind.
 struct PendingOffersBannerView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(\.hudMeasuredTopSlots) private var hudMeasuredTopSlots
     @Environment(SocialChatStore.self) private var socialChatStore
@@ -2749,8 +2755,8 @@ struct PendingOffersBannerView: View {
     var body: some View {
         if GroupSnoozeNotificationFilter.shouldShowOfferBanner(doNotDisturb: socialChatStore.notificationDoNotDisturb),
            let first = socialChatStore.pendingOffers.first {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     if first.assetTypeChip != nil {
                         Image(systemName: "shippingbox")
                             .accessibilityHidden(true)
@@ -2765,10 +2771,10 @@ struct PendingOffersBannerView: View {
                     if let chip = first.assetTypeChip {
                         Text(chip)
                             .linkpointFont(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .compact)
+                            .linkpointPadding(.vertical, .micro)
                             .background(Color.secondary.opacity(0.2))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .linkpointCornerClip(.small)
                     }
                     Spacer()
                     if socialChatStore.pendingOffers.count > 1 {
@@ -2784,7 +2790,7 @@ struct PendingOffersBannerView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("offer_lure_blocked_notice")
                 }
-                HStack(spacing: 10) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Button(first.acceptLabel) {
                         socialChatStore.requestAcceptPendingOffer(first)
                     }
@@ -2802,8 +2808,8 @@ struct PendingOffersBannerView: View {
                     .accessibilityIdentifier("offer_decline_button")
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .linkpointPadding(.horizontal, .relaxed)
+            .linkpointPadding(.vertical, .regular)
             .background(Color.accentColor.opacity(0.15))
             .frame(maxWidth: bannerSlotMaxWidth)
             .frame(maxWidth: .infinity, alignment: .center)
@@ -2890,10 +2896,10 @@ private struct PendingOfferBodyView: View {
                 Text(fee)
                     .linkpointFont(.subheadline)
                     .fontWeight(.bold)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.vertical, .compact)
                     .background(Color.secondary.opacity(0.2))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .linkpointCornerClip(.small)
                     .accessibilityIdentifier("group_invite_fee_badge")
             }
             if !text.isEmpty {

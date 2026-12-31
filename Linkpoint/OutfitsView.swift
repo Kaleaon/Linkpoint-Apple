@@ -1862,15 +1862,13 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
             footer
         }
         .padding(8)
-        .linkpointCardSurface(cornerRadius: 12)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    entry.isActive
-                        ? theme.scheme.primary.color
-                        : theme.scheme.outlineVariant.color.opacity(0.45),
-                    lineWidth: entry.isActive ? 2 : 1
-                )
+        .linkpointCardSurface(cornerRole: .medium)
+        .linkpointCornerBorder(
+            entry.isActive
+                ? theme.scheme.primary.color
+                : theme.scheme.outlineVariant.color.opacity(0.45),
+            cornerRole: .medium,
+            lineWidth: entry.isActive ? 2 : 1
         )
         .contextMenu {
             contextMenuContent
