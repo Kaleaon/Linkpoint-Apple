@@ -950,11 +950,7 @@ enum SharedStateSimStatsPolicy {
     static let oarTerrainHeight = 20.0
 
     static func escapeXml(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
-            .replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&apos;")
+        XmlSupportPolicy.escapeXml(text, escapeQuotes: true)
     }
 
     /// Entity decode the origin regex importer lacks: without

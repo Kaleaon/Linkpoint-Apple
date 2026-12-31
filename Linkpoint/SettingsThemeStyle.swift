@@ -93,15 +93,15 @@ enum SettingsThemeStyle {
     static func listSpacing(_ layout: LayoutPack) -> CGFloat {
         switch layout.navChrome {
         case .compactDock, .bottomTerminal, .pipBoy,
-             .winampClassic, .win95Classic:
+             .winampClassic, .win95Classic, .brutalist, .cyberpunk:
             return 10
         case .lcarsSplitFrame, .stargateCommand:
             return 12
         case .bottomDock, .bottomEditorial, .topPivot,
              .liquidGlass, .m3Expressive, .frutigerAero,
-             .pspXmb, .macAqua:
+             .pspXmb, .macAqua, .skeuomorph:
             return 14
-        case .leftRail, .orbitalHud:
+        case .leftRail, .orbitalHud, .swissGrid:
             return 12
         }
     }
@@ -111,7 +111,8 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE pill.
     static func buttonShape(_ layout: LayoutPack) -> SettingsShape {
         switch layout.navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic,
+             .swissGrid, .brutalist, .cyberpunk:
             return .rectangle
         case .bottomTerminal, .pipBoy:
             return .rounded(2)
@@ -124,7 +125,7 @@ enum SettingsThemeStyle {
         case .lcarsSplitFrame, .orbitalHud, .liquidGlass, .m3Expressive,
              .frutigerAero, .macAqua:
             return .pill
-        case .pspXmb:
+        case .pspXmb, .skeuomorph:
             return .rounded(layout.cornerSmall)
         case .bottomDock:
             // `RoundedCornerShape(layout.cornerSmall)` — POLISHED is 10.
@@ -137,7 +138,8 @@ enum SettingsThemeStyle {
     /// LIQUID_GLASS + M3_EXPRESSIVE pill.
     static func badgeShape(_ layout: LayoutPack) -> SettingsShape {
         switch layout.navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic,
+             .swissGrid, .brutalist, .cyberpunk:
             return .rectangle
         case .bottomTerminal, .bottomEditorial, .pipBoy:
             return .rounded(2)
@@ -145,6 +147,8 @@ enum SettingsThemeStyle {
             return .rounded(4)
         case .compactDock:
             return .rounded(6)
+        case .skeuomorph:
+            return .rounded(layout.cornerSmall)
         case .lcarsSplitFrame, .orbitalHud, .bottomDock,
              .liquidGlass, .m3Expressive, .frutigerAero,
              .pspXmb, .macAqua:
@@ -168,12 +172,16 @@ enum SettingsThemeStyle {
             return .text("[::]")
         case .stargateCommand:
             return .roundedBar(width: 14, height: 6, cornerRadius: 2)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid:
             return .verticalBar(width: 3, height: 16)
+        case .brutalist:
+            return .text("//")
+        case .cyberpunk:
+            return .roundedBar(width: 14, height: 6, cornerRadius: 0)
         case .bottomDock, .topPivot, .compactDock,
              .orbitalHud, .liquidGlass, .m3Expressive,
              .winampClassic, .win95Classic, .frutigerAero,
-             .pspXmb, .macAqua:
+             .pspXmb, .macAqua, .skeuomorph:
             return .shapedSquare(size: 10, shape: badgeShape(layout))
         }
     }
@@ -213,17 +221,10 @@ extension View {
 }
 
 /// Android `CornerProfile` (LayoutPacks.kt:78-82): the corner
-/// geometry profile from linkpoint-design layout-schema.v3.
-/// iOS `LayoutPack` carries no cornerProfile field, so the
-/// canonical per-pack values (GeneratedCanonicalLayoutPacks.kt
-/// at Android d99a63bb) resolve by canonical pack key, the
-/// same pattern as DensityTokenPolicy. Unknown keys take the
-/// Android field default, ROUNDED (LayoutPacks.kt:181).
-enum CornerProfile: String, Equatable {
-    case sharp
-    case rounded
-    case pilled
-
+/// geometry profile from linkpoint-design layout-schema.v4.
+/// Canonical per-pack values resolve by canonical pack key;
+/// unknown keys take the Android field default, ROUNDED.
+extension CornerProfile {
     static func forLayoutKey(_ key: String) -> CornerProfile {
         let canonical =
             SemanticLookPrimitivesPolicy.resolveCanonicalKey(key) ?? key

@@ -34,7 +34,7 @@ final class ThemeData370Tests: XCTestCase {
     // MARK: - Palettes: 51 → 56
 
     func testPaletteCountIsFiftySix() {
-        XCTAssertEqual(Palettes.all.count, 56)
+        XCTAssertEqual(Palettes.all.count, 64)
     }
 
     func testNewPaletteKeysAreUniqueAndPresent() {
@@ -61,7 +61,7 @@ final class ThemeData370Tests: XCTestCase {
 
     func testNewPalettesHaveTwentyThreeTokensEach() {
         for key in ["winamp_classic", "aero_aurora", "xmb_wave", "win95_classic", "aqua_pinstripe"] {
-            XCTAssertEqual(Palettes.byKey(key).tokens.count, 23, "palette \(key)")
+            XCTAssertEqual(Palettes.byKey(key).tokens.count, 27, "palette \(key)")
         }
     }
 
@@ -123,7 +123,7 @@ final class ThemeData370Tests: XCTestCase {
         ]
         for (key, tokens) in expected {
             let actual = Palettes.byKey(key).tokens
-            XCTAssertEqual(actual.count, 23, "palette \(key)")
+            XCTAssertEqual(actual.count, 27, "palette \(key)")
             for (token, value) in tokens {
                 XCTAssertEqual(actual[token], value, "palette \(key) token \(token)")
             }
@@ -133,9 +133,9 @@ final class ThemeData370Tests: XCTestCase {
     // MARK: - Layout packs: 12 → 17
 
     func testLayoutPackCountIsSeventeen() {
-        XCTAssertEqual(LayoutPacks.all.count, 17)
-        XCTAssertEqual(Set(LayoutPacks.all.map(\.key)).count, 17)
-        XCTAssertEqual(Set(LayoutPacks.all.map(\.navChrome)).count, 17)
+        XCTAssertEqual(LayoutPacks.all.count, 21)
+        XCTAssertEqual(Set(LayoutPacks.all.map(\.key)).count, 21)
+        XCTAssertEqual(Set(LayoutPacks.all.map(\.navChrome)).count, 21)
     }
 
     func testNewPackNamesAndKeys() {
@@ -164,7 +164,7 @@ final class ThemeData370Tests: XCTestCase {
         XCTAssertEqual(winamp.borderWidth, 1.5); XCTAssertFalse(winamp.useVoidBackground)
         XCTAssertTrue(winamp.uppercaseHeaders)
         XCTAssertEqual(winamp.displayDesign, .monospaced); XCTAssertEqual(winamp.bodyDesign, .monospaced)
-        XCTAssertEqual(winamp.spacingUnit, 8); XCTAssertEqual(winamp.headerLetterSpacing, 1.1)
+        XCTAssertEqual(winamp.spacingUnit, 8); XCTAssertEqual(winamp.headerLetterSpacing, 0.9)
         XCTAssertEqual(winamp.headlineWeight, .bold)
 
         let win95 = LayoutPacks.win95
@@ -173,25 +173,25 @@ final class ThemeData370Tests: XCTestCase {
         XCTAssertEqual(win95.borderWidth, 1.5); XCTAssertFalse(win95.useVoidBackground)
         XCTAssertFalse(win95.uppercaseHeaders)
         XCTAssertEqual(win95.displayDesign, .default); XCTAssertEqual(win95.bodyDesign, .default)
-        XCTAssertEqual(win95.spacingUnit, 8); XCTAssertEqual(win95.headerLetterSpacing, 0.0)
+        XCTAssertEqual(win95.spacingUnit, 12); XCTAssertEqual(win95.headerLetterSpacing, 0.0)
         XCTAssertEqual(win95.headlineWeight, .bold)
 
         let aero = LayoutPacks.frutigerAero
         XCTAssertEqual(aero.navChrome, .frutigerAero)
-        XCTAssertEqual(aero.cornerSmall, 10); XCTAssertEqual(aero.cornerMedium, 14); XCTAssertEqual(aero.cornerLarge, 18)
+        XCTAssertEqual(aero.cornerSmall, 12); XCTAssertEqual(aero.cornerMedium, 16); XCTAssertEqual(aero.cornerLarge, 18)
         XCTAssertEqual(aero.borderWidth, 1); XCTAssertFalse(aero.useVoidBackground)
         XCTAssertFalse(aero.uppercaseHeaders)
         XCTAssertEqual(aero.displayDesign, .default); XCTAssertEqual(aero.bodyDesign, .default)
-        XCTAssertEqual(aero.spacingUnit, 10); XCTAssertEqual(aero.headerLetterSpacing, 0.2)
+        XCTAssertEqual(aero.spacingUnit, 14); XCTAssertEqual(aero.headerLetterSpacing, 0.2)
         XCTAssertEqual(aero.headlineWeight, .semibold)
 
         let xmb = LayoutPacks.pspXmb
         XCTAssertEqual(xmb.navChrome, .pspXmb)
         XCTAssertEqual(xmb.cornerSmall, 8); XCTAssertEqual(xmb.cornerMedium, 12); XCTAssertEqual(xmb.cornerLarge, 16)
-        XCTAssertEqual(xmb.borderWidth, 0.75); XCTAssertFalse(xmb.useVoidBackground)
+        XCTAssertEqual(xmb.borderWidth, 0); XCTAssertFalse(xmb.useVoidBackground)
         XCTAssertFalse(xmb.uppercaseHeaders)
         XCTAssertEqual(xmb.displayDesign, .default); XCTAssertEqual(xmb.bodyDesign, .default)
-        XCTAssertEqual(xmb.spacingUnit, 10); XCTAssertEqual(xmb.headerLetterSpacing, 0.45)
+        XCTAssertEqual(xmb.spacingUnit, 12); XCTAssertEqual(xmb.headerLetterSpacing, 0.4)
         XCTAssertEqual(xmb.headlineWeight, .light)
 
         let aqua = LayoutPacks.macAqua
@@ -200,7 +200,7 @@ final class ThemeData370Tests: XCTestCase {
         XCTAssertEqual(aqua.borderWidth, 1); XCTAssertFalse(aqua.useVoidBackground)
         XCTAssertFalse(aqua.uppercaseHeaders)
         XCTAssertEqual(aqua.displayDesign, .default); XCTAssertEqual(aqua.bodyDesign, .default)
-        XCTAssertEqual(aqua.spacingUnit, 10); XCTAssertEqual(aqua.headerLetterSpacing, 0.15)
+        XCTAssertEqual(aqua.spacingUnit, 12); XCTAssertEqual(aqua.headerLetterSpacing, 0.1)
         XCTAssertEqual(aqua.headlineWeight, .semibold)
     }
 
@@ -218,7 +218,7 @@ final class ThemeData370Tests: XCTestCase {
         for chrome: NavChrome in [.liquidGlass, .frutigerAero, .macAqua, .orbitalHud, .bottomDock, .pspXmb] {
             XCTAssertTrue(chrome.supportsGlassEffects, "\(chrome)")
         }
-        for chrome: NavChrome in [.bottomTerminal, .lcarsSplitFrame, .topPivot, .leftRail, .bottomEditorial, .compactDock, .pipBoy, .stargateCommand, .m3Expressive, .winampClassic, .win95Classic] {
+        for chrome: NavChrome in [.bottomTerminal, .lcarsSplitFrame, .topPivot, .leftRail, .bottomEditorial, .compactDock, .pipBoy, .stargateCommand, .m3Expressive, .winampClassic, .win95Classic, .swissGrid, .brutalist, .skeuomorph, .cyberpunk] {
             XCTAssertFalse(chrome.supportsGlassEffects, "\(chrome)")
         }
     }
@@ -249,10 +249,10 @@ final class ThemeData370Tests: XCTestCase {
         let consoleAmber = Palettes.all.filter { $0.family == .consoleAmber }
         let metalJewel = Palettes.all.filter { $0.family == .metalJewel }
         let daylight = Palettes.all.filter { $0.family == .daylight }
-        XCTAssertEqual(terminalNeon.count, 17)
-        XCTAssertEqual(consoleAmber.count, 13)
-        XCTAssertEqual(metalJewel.count, 13)
-        XCTAssertEqual(daylight.count, 13)
+        XCTAssertEqual(terminalNeon.count, 18)
+        XCTAssertEqual(consoleAmber.count, 10)
+        XCTAssertEqual(metalJewel.count, 19)
+        XCTAssertEqual(daylight.count, 17)
         XCTAssertTrue(daylight.allSatisfy(\.light))
         XCTAssertEqual(Palettes.byKey("winamp_classic").family, .terminalNeon)
         XCTAssertEqual(Palettes.byKey("aero_aurora").family, .consoleAmber)
@@ -287,8 +287,7 @@ final class ThemeData370Tests: XCTestCase {
     // MARK: - Matrix
 
     func testThemeMatrixCombinationCount() {
-        // Android ThemeAndLayoutTest.kt:16-17 — 56 palettes ×
-        // 17 layout packs = 952 combinations.
-        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 952)
+        // Schema v4 canonical matrix: 64 palettes × 21 layout packs = 1344 combinations.
+        XCTAssertEqual(Palettes.all.count * LayoutPacks.all.count, 1344)
     }
 }

@@ -223,7 +223,7 @@ enum ThemedToolChromeGeometry {
                 foreground: activeAccentForeground(accent: bg, accentSlot: accentSlot, scheme: scheme, extra: extra),
                 background: bg
             )
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .cyberpunk:
             let bg = ColorContrast.blend(scheme.background, accent, fraction: 0.14)
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: accent, bg: bg),
@@ -253,13 +253,13 @@ enum ThemedToolChromeGeometry {
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
                 background: bg
             )
-        case .bottomDock:
+        case .bottomDock, .skeuomorph:
             let bg = scheme.surfaceContainerHigh
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
                 background: bg
             )
-        case .leftRail, .bottomEditorial, .compactDock, .winampClassic, .win95Classic:
+        case .leftRail, .bottomEditorial, .compactDock, .winampClassic, .win95Classic, .swissGrid, .brutalist:
             let bg = scheme.surfaceContainer
             return ChromeColorPair(
                 foreground: ColorContrast.ensureMinContrast(fg: scheme.onSurface, bg: bg),
@@ -275,7 +275,7 @@ enum ThemedToolChromeGeometry {
     /// ORBITAL_HUD (`cornerLarge`).
     static func panelCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
         switch navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist, .cyberpunk:
             return .rectangle
         case .lcarsSplitFrame:
             return ChromeCornerRadii(topLeading: 24, topTrailing: 10, bottomLeading: 24, bottomTrailing: 10)
@@ -283,7 +283,7 @@ enum ThemedToolChromeGeometry {
             return .uniform(2)
         case .leftRail, .stargateCommand:
             return .uniform(6)
-        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock, .frutigerAero, .macAqua:
+        case .orbitalHud, .liquidGlass, .m3Expressive, .bottomDock, .frutigerAero, .macAqua, .skeuomorph:
             return .uniform(pack.cornerLarge)
         case .compactDock, .pspXmb:
             return .uniform(pack.cornerMedium)
@@ -305,7 +305,7 @@ enum ThemedToolChromeGeometry {
         switch navChrome {
         case .lcarsSplitFrame:
             base = ChromeFill(rgb: .black, alpha: 0.94)
-        case .bottomTerminal, .pipBoy:
+        case .bottomTerminal, .pipBoy, .cyberpunk:
             base = ChromeFill(rgb: scheme.background, alpha: 0.95)
         case .stargateCommand:
             base = ChromeFill(rgb: scheme.surfaceContainerLow, alpha: 0.95)
@@ -321,7 +321,7 @@ enum ThemedToolChromeGeometry {
             base = ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.94)
         case .bottomDock:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.92)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid, .brutalist:
             base = ChromeFill(rgb: scheme.surfaceContainer, alpha: 0.96)
         case .winampClassic:
             base = ChromeFill(rgb: scheme.surfaceContainerHighest, alpha: 0.96)
@@ -331,7 +331,7 @@ enum ThemedToolChromeGeometry {
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.86)
         case .pspXmb:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.82)
-        case .macAqua:
+        case .macAqua, .skeuomorph:
             base = ChromeFill(rgb: scheme.surfaceContainerHigh, alpha: 0.96)
         }
         return reduceTransparency ? ChromeFill(rgb: base.rgb, alpha: 1.0) : base
@@ -466,11 +466,11 @@ enum ThemedToolChromeGeometry {
     /// LEFT_RAIL / BOTTOM_EDITORIAL (4 pt).
     static func hudChipCornerRadii(navChrome: NavChrome, pack: LayoutPack) -> ChromeCornerRadii {
         switch navChrome {
-        case .topPivot, .winampClassic, .win95Classic:
+        case .topPivot, .winampClassic, .win95Classic, .swissGrid, .brutalist, .cyberpunk:
             return .rectangle
         case .lcarsSplitFrame, .orbitalHud, .bottomDock, .liquidGlass, .m3Expressive, .frutigerAero, .macAqua:
             return .pill
-        case .pspXmb:
+        case .pspXmb, .skeuomorph:
             return .uniform(pack.cornerSmall)
         case .bottomTerminal, .pipBoy:
             return .uniform(2)
@@ -536,11 +536,11 @@ enum ThemedToolChromeGeometry {
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .liquidGlass:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.onSurface, alpha: active ? 1.0 : 0.22)
-        case .m3Expressive, .frutigerAero, .macAqua:
+        case .m3Expressive, .frutigerAero, .macAqua, .skeuomorph, .cyberpunk:
             return ChromeBorder(width: 1, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
         case .lcarsSplitFrame:
             return ChromeBorder(width: 1.5, rgb: accent, alpha: 1.0)
-        case .leftRail, .bottomEditorial:
+        case .leftRail, .bottomEditorial, .swissGrid, .brutalist:
             return ChromeBorder(width: 1, rgb: scheme.outlineVariant, alpha: 1.0)
         case .compactDock, .pspXmb:
             return ChromeBorder(width: 0.75, rgb: active ? accent : scheme.outlineVariant, alpha: 1.0)
@@ -912,16 +912,16 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         Group {
             switch pack.navChrome {
             case .lcarsSplitFrame: lcarsBranch
-            case .bottomTerminal, .pipBoy: terminalBranch
+            case .bottomTerminal, .pipBoy, .brutalist, .cyberpunk: terminalBranch
             case .topPivot: topPivotBranch
-            case .leftRail: leftRailBranch
+            case .leftRail, .swissGrid: leftRailBranch
             case .bottomEditorial: editorialBranch
             case .orbitalHud: orbitalBranch
             case .compactDock: compactDockBranch
             case .stargateCommand: stargateBranch
             case .bottomDock, .liquidGlass, .m3Expressive,
                  .winampClassic, .win95Classic, .frutigerAero,
-                 .pspXmb, .macAqua: dockBranch
+                 .pspXmb, .macAqua, .skeuomorph: dockBranch
                 // Classic skins take the generic dock layout for now;
                 // header colours/fill/border/radii above are already
                 // per-chrome. Dedicated classic branches ride the
@@ -1918,10 +1918,11 @@ enum SkeuomorphBevelEnabledPolicy {
         highContrast: Bool,
         controlBorderWidthPt: Double
     ) -> Double {
-        guard highContrast else { return 1 }
+        let bevel = GeneratedDesignTokens.TactileBevel.self
+        guard highContrast else { return bevel.normalRimWidthPt }
         let control = controlBorderWidthPt.isFinite
             ? max(controlBorderWidthPt, 0) : 0
-        return max(control, 2)
+        return max(control, bevel.highContrastRimWidthFloorPt)
     }
 
     static func bevelState(
@@ -1932,7 +1933,8 @@ enum SkeuomorphBevelEnabledPolicy {
         highContrast: Bool = false,
         controlBorderWidthPt: Double = 1
     ) -> BevelState {
-        BevelState(
+        let bevel = GeneratedDesignTokens.TactileBevel.self
+        return BevelState(
             surface: surface,
             raised: raised,
             drawRim: drawRim,
@@ -1940,7 +1942,8 @@ enum SkeuomorphBevelEnabledPolicy {
             // Android ec13f6c4: HC alpha scale 0
             // wins over the disabled 0.38.
             alphaScale: highContrast
-                ? 0 : (enabled ? 1 : 0.38),
+                ? bevel.highContrastAlphaScale
+                : (enabled ? 1 : bevel.disabledAlphaScale),
             highContrast: highContrast,
             rimWidthPt: rimWidthPt(
                 highContrast: highContrast,
@@ -1966,23 +1969,26 @@ enum SkeuomorphBevelEnabledPolicy {
         enabled: Bool,
         highContrast: Bool = false
     ) -> PaletteAlphas {
+        let bevel = GeneratedDesignTokens.TactileBevel.self
         // Android ec13f6c4: high contrast suppresses
         // decorative sheen/arcs entirely (alpha 0);
         // non-HC unchanged, incl. disabled 0.38.
-        let scale = highContrast ? 0.0 : (enabled ? 1.0 : 0.38)
+        let scale = highContrast
+            ? bevel.highContrastAlphaScale
+            : (enabled ? 1.0 : bevel.disabledAlphaScale)
         if raised {
             return PaletteAlphas(
-                topSheen: (isLight ? 0.14 : 0.08) * scale,
-                bottomSheen: (isLight ? 0.08 : 0.12) * scale,
-                topArc: (isLight ? 0.42 : 0.22) * scale,
-                bottomArc: (isLight ? 0.24 : 0.34) * scale
+                topSheen: (isLight ? bevel.raisedLightTopSheen : bevel.raisedDarkTopSheen) * scale,
+                bottomSheen: (isLight ? bevel.raisedLightBottomSheen : bevel.raisedDarkBottomSheen) * scale,
+                topArc: (isLight ? bevel.raisedLightTopArc : bevel.raisedDarkTopArc) * scale,
+                bottomArc: (isLight ? bevel.raisedLightBottomArc : bevel.raisedDarkBottomArc) * scale
             )
         }
         return PaletteAlphas(
-            topSheen: (isLight ? 0.14 : 0.22) * scale,
-            bottomSheen: (isLight ? 0.08 : 0.06) * scale,
-            topArc: (isLight ? 0.28 : 0.40) * scale,
-            bottomArc: (isLight ? 0.24 : 0.14) * scale
+            topSheen: (isLight ? bevel.sunkenLightTopSheen : bevel.sunkenDarkTopSheen) * scale,
+            bottomSheen: (isLight ? bevel.sunkenLightBottomSheen : bevel.sunkenDarkBottomSheen) * scale,
+            topArc: (isLight ? bevel.sunkenLightTopArc : bevel.sunkenDarkTopArc) * scale,
+            bottomArc: (isLight ? bevel.sunkenLightBottomArc : bevel.sunkenDarkBottomArc) * scale
         )
     }
 

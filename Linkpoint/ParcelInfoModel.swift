@@ -80,6 +80,8 @@ struct ParcelSnapshot: Equatable, Sendable {
     let maxPrims: Int?
     let totalPrims: Int?
     let salePrice: Int?
+    let passPrice: Int?
+    let passHours: Double?
     let revision: Int64
     let estateOwnerId: UUID?
     let covenantId: UUID?
@@ -109,6 +111,8 @@ struct ParcelSnapshot: Equatable, Sendable {
         maxPrims: Int? = nil,
         totalPrims: Int? = nil,
         salePrice: Int? = nil,
+        passPrice: Int? = nil,
+        passHours: Double? = nil,
         revision: Int64 = 0,
         estateOwnerId: UUID? = nil,
         covenantId: UUID? = nil,
@@ -135,6 +139,8 @@ struct ParcelSnapshot: Equatable, Sendable {
         self.maxPrims = maxPrims
         self.totalPrims = totalPrims
         self.salePrice = salePrice
+        self.passPrice = passPrice
+        self.passHours = passHours
         self.revision = revision
         self.estateOwnerId = estateOwnerId
         self.covenantId = covenantId
@@ -157,6 +163,26 @@ struct ParcelSnapshot: Equatable, Sendable {
     /// Second Life `PF_FOR_SALE_OBJECTS` bit (`0x00010000`) or explicit flag.
     var includesObjectsInSale: Bool {
         saleIncludesObjects || (((flags ?? 0) & ParcelFlags.forSaleObjects) != 0)
+    }
+
+    /// Second Life `PF_USE_PASS_LIST` bit (`0x00000800`).
+    var usesPassList: Bool {
+        ((flags ?? 0) & ParcelFlags.usePassList) != 0
+    }
+
+    /// True when the parcel sells timed access passes (`PF_USE_PASS_LIST` and positive `passPrice`).
+    var canBuyPass: Bool {
+        usesPassList && (passPrice ?? 0) > 0
+    }
+
+    /// Human-readable pass duration label (e.g. `"2 hours"` or `"1.5 hours"`).
+    var formattedPassDuration: String? {
+        guard let hours = passHours, hours > 0 else { return nil }
+        if hours.rounded() == hours {
+            let whole = Int(hours)
+            return whole == 1 ? "1 hour" : "\(whole) hours"
+        }
+        return String(format: "%.1f hours", hours)
     }
 
     /// Second Life `PF_ALLOW_DEED_TO_GROUP` bit (`0x00002000`).

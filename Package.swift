@@ -189,6 +189,7 @@ let package = Package(
                 "OnboardingViews.swift",
                 "OutfitLookbookSheetView.swift",
                 "OutfitsView.swift",
+                "OxpBackupSheetViews.swift",
                 "PaidGroupInviteConfirmationSheet.swift",
                 "ParcelAudioHudControl.swift",
                 "ParcelAudioPlayerController.swift",
@@ -259,7 +260,13 @@ let package = Package(
             name: "LinkpointTests",
             dependencies: ["LinkpointCore", "LinkpointTestContracts"],
             path: "LinkpointTests",
-            resources: [.copy("Resources/navigation-taxonomy.v1.json")]
+            resources: [
+                .copy("Resources/navigation-taxonomy.v1.json"),
+                .copy("Resources/icon-registry.v1.json"),
+                .copy("Resources/screen-catalog.json"),
+                .copy("Resources/canonical-tokens.json"),
+                .copy("Resources/skin-contracts.v2.json"),
+            ]
         ),
     ]
 )

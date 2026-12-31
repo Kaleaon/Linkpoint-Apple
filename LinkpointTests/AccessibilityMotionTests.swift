@@ -342,7 +342,7 @@ final class AccessibilityMotionTests: XCTestCase {
         for pack in LayoutPacks.all {
             let expected: MotionProfile
             switch pack.key {
-            case "liquid_glass", "m3_expressive", "orbital", "stargate", "psp_xmb":
+            case "liquid_glass", "cyberpunk", "orbital", "stargate", "psp_xmb":
                 expected = .expressive
             default:
                 expected = .standard
@@ -350,9 +350,10 @@ final class AccessibilityMotionTests: XCTestCase {
             XCTAssertEqual(pack.motionProfile, expected, "Unexpected motionProfile for \(pack.key)")
         }
 
-        // Canonical aliases and web-only canonical layouts resolve consistently.
+        // Canonical aliases and web-only canonical layouts resolve consistently via MotionTokenPolicy.
         XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "modern_glass"), .expressive)
         XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "material3"), .expressive)
+        XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "m3_expressive"), .expressive)
         XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "cyberpunk"), .expressive)
         XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "psp-xmb"), .expressive)
         XCTAssertEqual(MotionTokenPolicy.motionProfile(forLayoutKey: "art_deco"), .standard)
