@@ -259,7 +259,11 @@ let package = Package(
             name: "LinkpointTests",
             dependencies: ["LinkpointCore", "LinkpointTestContracts"],
             path: "LinkpointTests",
-            resources: [.copy("Resources/navigation-taxonomy.v1.json")]
+            resources: [
+                .copy("Resources/navigation-taxonomy.v1.json"),
+                .copy("Resources/icon-registry.v1.json"),
+                .copy("Resources/screen-catalog.json"),
+            ]
         ),
     ]
 )
