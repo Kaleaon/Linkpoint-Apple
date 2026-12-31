@@ -281,8 +281,8 @@ final class EntityStatusAccessibilityTests: XCTestCase {
     }
 
     func testStatusBadgeColorsMeetWcagContrastAcrossAll952PaletteByLayoutCombinations() {
-        XCTAssertEqual(Palettes.all.count, 56)
-        XCTAssertEqual(LayoutPacks.all.count, 17)
+        XCTAssertEqual(Palettes.all.count, 64)
+        XCTAssertEqual(LayoutPacks.all.count, 21)
         for palette in Palettes.all {
             for layout in LayoutPacks.all {
                 let scheme = buildLinkpointScheme(palette: palette, layout: layout)

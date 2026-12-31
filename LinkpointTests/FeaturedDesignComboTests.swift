@@ -71,7 +71,7 @@ final class FeaturedDesignComboTests: XCTestCase {
     }
 
     func testLayoutKeysInSeventeenPacks() {
-        XCTAssertEqual(LayoutPacks.all.count, 17)
+        XCTAssertEqual(LayoutPacks.all.count, 21)
         let keys = Set(LayoutPacks.all.map(\.key))
         for combo in FeaturedDesignCombos.all {
             XCTAssertTrue(keys.contains(combo.layoutKey), "combo \(combo.id)")
@@ -79,7 +79,7 @@ final class FeaturedDesignComboTests: XCTestCase {
     }
 
     func testPaletteKeysInFiftySixPalettes() {
-        XCTAssertEqual(Palettes.all.count, 56)
+        XCTAssertEqual(Palettes.all.count, 64)
         let keys = Set(Palettes.all.map(\.key))
         for combo in FeaturedDesignCombos.all {
             XCTAssertTrue(keys.contains(combo.paletteKey), "combo \(combo.id)")

@@ -1,0 +1,8 @@
+{
+  "max_unique_adhoc_sf_symbols": 279,
+  "excluded_files": [
+    "Linkpoint/CanonicalIcon.swift",
+    "Linkpoint/LinkpointIcons.swift"
+  ],
+  "notes": "Ratchet ceiling for unique ad-hoc SF Symbol literals matched by (?:systemName|systemImage): \"...\" across Linkpoint/**/*.swift (excluding CanonicalIcon.swift and generated LinkpointIcons.swift). Migrate views to CanonicalIcon/LinkpointIcons and tighten this ceiling downward over time."
+}
