@@ -1005,7 +1005,7 @@ private extension Array {
                         }
                     }
                     .padding(12)
-                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
 
                     if !commerceInventoryStore.canSendLiveLindenTransfer {
                         // ThemedInline adoption
@@ -1499,7 +1499,7 @@ private extension Array {
                     }
                 }
                 .padding(14)
-                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 .accessibilityIdentifier("payment_confirmation_summary")
                 SpendGuardrailSectionView(
                     amountLinden: confirmedAmount,
@@ -1888,7 +1888,7 @@ private extension Array {
                         .accessibilityIdentifier("balance_dialog_spend_guardrails_button")
                     }
                     .padding(12)
-                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
 
                     Text(
                         AppLocalization.string(
@@ -2017,7 +2017,7 @@ private extension Array {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(10)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(identifier)
         }
@@ -2213,7 +2213,7 @@ private extension Array {
                 }
             }
             .padding(12)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .accessibilityElement(children: .combine)
             if let target = notice.paymentTarget {
                 return AnyView(

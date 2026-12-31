@@ -4804,9 +4804,9 @@ private struct ParcelGridSelectorSheetView: View {
             }
             .frame(width: side, height: side)
             .background(theme.scheme.surfaceContainerLow.color)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
             )
             .contentShape(Rectangle())

@@ -145,7 +145,7 @@ struct MicSoundRecorderSheetView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity)
-        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 14))
+        .linkpointCardSurface(.large)
     }
 
     private var meterCard: some View {
@@ -185,9 +185,9 @@ struct MicSoundRecorderSheetView: View {
 
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(theme.scheme.outline.color.opacity(0.2))
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(isRecording ? theme.scheme.error.color : theme.scheme.primary.color)
                         .frame(width: max(4, proxy.size.width * CGFloat(min(max(inputLevel, 0), 1))))
                 }
@@ -196,7 +196,7 @@ struct MicSoundRecorderSheetView: View {
             .accessibilityIdentifier("mic_recorder_level_meter")
         }
         .padding(16)
-        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 14))
+        .linkpointCardSurface(.large)
     }
 
     private var controlsRow: some View {

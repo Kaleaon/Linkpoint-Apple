@@ -878,7 +878,7 @@ struct GroupInfoHubSheet: View {
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
                                                 .background(Color.accentColor.opacity(0.18))
-                                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                                         }
                                     }
                                     if !member.title.isEmpty {

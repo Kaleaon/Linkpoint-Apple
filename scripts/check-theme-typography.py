@@ -13,12 +13,18 @@ Fails if any SwiftUI view file under Linkpoint/ contains an un-exempted:
   5. Unthemed `Form`/`List` views missing `.linkpointFormSurface()` or
      `.scrollContentBackground(.hidden)`.
   6. Ad-hoc `NavigationStack` sheets outside `SheetChromeModifier.swift`.
-  7. `SheetChromeModifier.swift` missing `@Environment(\\.linkpointTheme)` or
-     `linkpointScreenSurface()`.
+  7. `SheetChromeModifier.swift` missing `@Environment(\\.linkpointTheme)`,
+     `linkpointScreenSurface()`, `presentationCornerRadius`,
+     `presentationBackground`, or `linkpointSheetPaneTitle`.
+  8. Hardcoded numeric `RoundedRectangle(cornerRadius: <number>)` literals
+     outside exempt theme definition files.
+  9. Raw rounded card backgrounds (`.background(theme.scheme.surface*, in: RoundedRectangle(...))`
+     or `.background(RoundedRectangle(...).fill(theme.scheme.surface*))`)
+     outside exempt theme definition files.
 
 Add `// linkpoint-theme-opt-out: <reason>` on the same line (or immediately
-preceding line for raw color / NavigationStack checks) to explicitly exempt
-a deliberate exception.
+preceding line for raw color / NavigationStack / corner radius checks) to
+explicitly exempt a deliberate exception.
 """
 
 from __future__ import annotations
@@ -77,6 +83,9 @@ _DEFAULT_SHEET_CHROME_FILE = "SheetChromeModifier.swift"
 _DEFAULT_SHEET_CHROME_MARKERS = (
     "@Environment(\\.linkpointTheme)",
     "linkpointScreenSurface()",
+    "presentationCornerRadius(",
+    "presentationBackground(",
+    "linkpointSheetPaneTitle(",
 )
 
 
@@ -141,6 +150,24 @@ def _build_rules(repo_root: str) -> dict:
 STRING_LITERAL_RE = re.compile(r'"(?:\\.|[^"\\])*"')
 FORM_OR_LIST_RE = re.compile(r"\b(?:Form|List)\s*[\(\{]")
 NAV_STACK_RE = re.compile(r"\bNavigationStack\s*[\(\{]")
+HARDCODED_CORNER_RADIUS_RE = re.compile(
+    r"\bRoundedRectangle\s*\(\s*cornerRadius\s*:\s*[0-9]+(?:\.[0-9]+)?\b"
+)
+RAW_SURFACE_CARD_IN_RE = re.compile(
+    r"\.background\s*\(\s*theme\.scheme\.surface(?:Container\w*)?\.color\s*,\s*in:\s*RoundedRectangle\s*\(",
+    re.DOTALL,
+)
+RAW_SURFACE_CARD_FILL_RE = re.compile(
+    r"\.background\s*\(\s*RoundedRectangle\s*\([^)]*\)\s*\.fill\s*\(\s*theme\.scheme\.surface(?:Container\w*)?\.color",
+    re.DOTALL,
+)
+CORNER_RADIUS_EXEMPT_FILES = frozenset(
+    {
+        "Theme.swift",
+        "Palettes.swift",
+        "ThemedToolChrome.swift",
+    }
+)
 VIEW_CONFORMANCE_RE = re.compile(r":\s*(?:any\s+)?View\b")
 
 
@@ -243,6 +270,33 @@ def main(argv: list[str] | None = None) -> int:
                     f"Linkpoint/{base}: Form/List missing `.linkpointFormSurface()`"
                 )
 
+        if base not in CORNER_RADIUS_EXEMPT_FILES:
+            for idx, line in enumerate(lines):
+                stripped = line.strip()
+                if stripped.startswith("//") or stripped.startswith("*") or is_opted_out(lines, idx, opt_out_marker):
+                    continue
+                code = strip_strings_and_comments(line)
+                if HARDCODED_CORNER_RADIUS_RE.search(code):
+                    violations.append(
+                        f"Linkpoint/{base}:{idx + 1}: hardcoded corner radius `{stripped}` — use `theme.layout.cornerSmall`, `theme.layout.cornerMedium`, `theme.layout.cornerLarge`, or `.linkpointCardSurface(...)`"
+                    )
+
+            for pattern in (RAW_SURFACE_CARD_IN_RE, RAW_SURFACE_CARD_FILL_RE):
+                for match in pattern.finditer(text):
+                    line_idx = text[: match.start()].count("\n")
+                    end_idx = text[: match.end()].count("\n")
+                    if any(
+                        is_opted_out(lines, check_idx, opt_out_marker)
+                        for check_idx in range(line_idx, min(end_idx + 1, len(lines)))
+                    ):
+                        continue
+                    stripped = lines[line_idx].strip()
+                    if stripped.startswith("//") or stripped.startswith("*"):
+                        continue
+                    violations.append(
+                        f"Linkpoint/{base}:{line_idx + 1}: raw rounded card background `{stripped}` — use `.linkpointCardSurface(...)` or `ThemedToolPanel`"
+                    )
+
         if base != rules["sheet_chrome_file"]:
             for idx, line in enumerate(lines):
                 stripped = line.strip()
@@ -253,7 +307,15 @@ def main(argv: list[str] | None = None) -> int:
                         f"Linkpoint/{base}:{idx + 1}: ad-hoc NavigationStack `{stripped}` — use `linkpointSheetChrome(...)`"
                     )
         else:
-            for marker in rules["sheet_chrome_markers"]:
+            required_sheet_markers = list(rules["sheet_chrome_markers"])
+            for extra_marker in (
+                "presentationCornerRadius(",
+                "presentationBackground(",
+                "linkpointSheetPaneTitle(",
+            ):
+                if extra_marker not in required_sheet_markers:
+                    required_sheet_markers.append(extra_marker)
+            for marker in required_sheet_markers:
                 if marker not in text:
                     violations.append(
                         f"Linkpoint/{rules['sheet_chrome_file']}: must include `{marker}`"

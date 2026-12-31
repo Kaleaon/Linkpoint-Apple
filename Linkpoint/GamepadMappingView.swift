@@ -86,6 +86,7 @@ import SwiftUI
 /// input controller picks the new value up on the next apply.
 struct GamepadMappingDiagramView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     var controller: WorldInputController
     var onChange: (WorldInputConfig) -> Void = { _ in }
 
@@ -355,7 +356,7 @@ struct GamepadMappingDiagramView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .linkpointCardSurface(.medium)
     }
 
     /// The live stick deflection for the card's stick (0, 0 until the
@@ -443,7 +444,7 @@ struct GamepadMappingDiagramView: View {
         case .pill:
             return AnyShape(Capsule())
         case .rounded, .cross:
-            return AnyShape(RoundedRectangle(cornerRadius: 10))
+            return AnyShape(RoundedRectangle(cornerRadius: 10)) // linkpoint-theme-opt-out: controller button schematic shape
         }
     }
 

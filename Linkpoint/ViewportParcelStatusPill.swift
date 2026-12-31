@@ -76,7 +76,7 @@ struct ViewportParcelStatusPill: View {
                         .padding(.vertical, 1)
                         .background(
                             theme.scheme.surfaceVariant.color,
-                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall, style: .continuous)
                         )
                         .lineLimit(1)
                 }

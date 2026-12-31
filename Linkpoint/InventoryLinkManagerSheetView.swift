@@ -238,7 +238,7 @@ struct InventoryLinkManagerSheetView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .padding(.horizontal, 8)
                 .background(
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                         .fill(
                             isSelected
                                 ? theme.scheme.primaryContainer.color

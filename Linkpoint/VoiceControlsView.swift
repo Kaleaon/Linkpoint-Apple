@@ -55,7 +55,7 @@ struct VoicePushToTalkControl: View {
             )
             .background(
                 voiceStore.isPushToTalkActive ? activeBackgroundRGB.color : theme.scheme.surfaceVariant.color,
-                in: RoundedRectangle(cornerRadius: 10)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
             )
             .foregroundStyle(voiceStore.isPushToTalkActive ? activeForegroundColor : theme.scheme.onSurface.color)
             .opacity(isDisabled ? 0.5 : 1.0)
@@ -68,7 +68,7 @@ struct VoicePushToTalkControl: View {
                 hint: "Double-tap or tap to toggle transmitting, or touch and hold to talk.",
                 activeAnnouncement: "Push to talk active",
                 inactiveAnnouncement: "Push to talk inactive",
-                focusShape: RoundedRectangle(cornerRadius: 10),
+                focusShape: RoundedRectangle(cornerRadius: theme.layout.cornerMedium),
                 onActiveChanged: { active in
                     voiceStore.setPushToTalk(active)
                 }

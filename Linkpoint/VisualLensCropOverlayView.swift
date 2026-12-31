@@ -158,7 +158,7 @@ import SwiftUI
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(theme.scheme.surfaceContainerHigh.color.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         }
 
         private var bottomControlBar: some View {
@@ -249,7 +249,7 @@ import SwiftUI
             }
             .padding(12)
             .background(theme.scheme.surfaceContainerHigh.color.opacity(0.95))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         }
 
         private func cropAdjustButton(

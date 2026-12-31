@@ -129,7 +129,7 @@ struct CameraTextureCaptureSheetView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity)
-            .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 14))
+            .linkpointCardSurface(.large)
         case .unavailable:
             VStack(spacing: 12) {
                 Image(systemName: "camera.metering.unknown")
@@ -142,7 +142,7 @@ struct CameraTextureCaptureSheetView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity)
-            .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 14))
+            .linkpointCardSurface(.large)
         case .authorized:
             if let capturedImage {
                 capturedPreview(capturedImage)
@@ -158,9 +158,9 @@ struct CameraTextureCaptureSheetView: View {
             #if os(iOS)
                 CameraSessionPreviewRepresentable(session: controller.session)
                     .aspectRatio(1, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerLarge))
             #else
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
                     .fill(theme.scheme.surfaceContainer.color)
                     .aspectRatio(1, contentMode: .fit)
             #endif
@@ -173,7 +173,7 @@ struct CameraTextureCaptureSheetView: View {
         GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             ZStack {
-                RoundedRectangle(cornerRadius: 14)
+                RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
                     .stroke(theme.scheme.onPrimary.color.opacity(0.85), lineWidth: 2)
                 if showTilePreview {
                     Path { path in
@@ -210,9 +210,9 @@ struct CameraTextureCaptureSheetView: View {
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerLarge))
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
                 .stroke(theme.scheme.outline.color.opacity(0.4), lineWidth: 1)
         )
         .accessibilityIdentifier("camera_capture_result_preview")

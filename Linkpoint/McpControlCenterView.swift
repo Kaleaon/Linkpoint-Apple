@@ -286,7 +286,7 @@ struct McpControlCenterView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(
                         theme.scheme.primaryContainer.color.opacity(McpControlCenterPolicy.internetBannerAlpha),
-                        in: RoundedRectangle(cornerRadius: 8)
+                        in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     )
                     .accessibilityIdentifier("mcp_internet_security_banner")
             }

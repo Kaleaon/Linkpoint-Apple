@@ -323,7 +323,7 @@ struct LSLEditorSheetView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .linkpointPoliteStatus(text)
     }
 
@@ -362,9 +362,9 @@ struct LSLEditorSheetView: View {
                 cursorCommand: cursorCommand
             )
             .frame(minHeight: 180, maxHeight: .infinity)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .overlay {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                     .stroke(.separator, lineWidth: 1)
             }
             .accessibilityIdentifier("lsl_editor_source_input")
@@ -538,10 +538,7 @@ struct LSLEditorSheetView: View {
             }
         }
         .padding(10)
-        .background(
-            theme.scheme.surfaceContainerLow.color,
-            in: RoundedRectangle(cornerRadius: 8)
-        )
+        .linkpointCardSurface(.small)
         .accessibilityIdentifier("lsl_editor_find_bar")
     }
 
@@ -605,10 +602,7 @@ struct LSLEditorSheetView: View {
             .accessibilityIdentifier("lsl_editor_goto_line_close_button")
         }
         .padding(10)
-        .background(
-            theme.scheme.surfaceContainerLow.color,
-            in: RoundedRectangle(cornerRadius: 8)
-        )
+        .linkpointCardSurface(.small)
         .accessibilityIdentifier("lsl_editor_goto_line_bar")
     }
 
@@ -798,7 +792,7 @@ struct LSLEditorSheetView: View {
             .frame(maxHeight: 110)
             .background(
                 (compileLogIsError ? theme.scheme.error.color : Color.secondary).opacity(0.1),
-                in: RoundedRectangle(cornerRadius: 8)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
             )
             .linkpointPoliteStatus(compileLogLines.joined(separator: " "))
             .accessibilityIdentifier("lsl_editor_compile_log")

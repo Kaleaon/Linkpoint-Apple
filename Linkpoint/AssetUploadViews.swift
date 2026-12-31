@@ -1609,7 +1609,7 @@ private struct AssetUploadQueueCard: View {
                     isSelected
                         ? theme.scheme.primaryContainer.color.opacity(0.35)
                         : theme.scheme.surfaceVariant.color.opacity(0.35),
-                    in: RoundedRectangle(cornerRadius: 8)
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 )
             }
 

@@ -157,7 +157,7 @@ struct GridSearchView: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: AsyncStateFeedbackPolicy.minimumTouchTargetPoints)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 // Bevel per-field adoption (s2139): the
                 // grid-search well takes the s2066
                 // text-field bevel host (sunken, rimless,

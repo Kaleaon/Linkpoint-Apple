@@ -75,7 +75,7 @@ extension View {
 /// presented as a modal sheet.
 struct SheetChromeModifier: ViewModifier {
     private enum LabelText {
-        case localized(LocalizedStringKey)
+        case localized(L10nKey)
         case verbatim(String)
     }
 
@@ -92,8 +92,10 @@ struct SheetChromeModifier: ViewModifier {
     let phoneSheetSurface:
         PhoneSheetCompactChromePolicy.Surface?
     private let onDismissBlocked: (() -> Void)?
+    private let presentationBackgroundOverride: AnyShapeStyle?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
     // Session 1847: optional so docked panels, previews
     // and the visionOS immersive space (no VoiceStore
     // injected) stay silent instead of crashing.
@@ -119,10 +121,11 @@ struct SheetChromeModifier: ViewModifier {
         onDismiss: (() -> Void)? = nil,
         phoneSheetSurface:
             PhoneSheetCompactChromePolicy.Surface? = nil,
-        onDismissBlocked: (() -> Void)? = nil
+        onDismissBlocked: (() -> Void)? = nil,
+        presentationBackground: AnyShapeStyle? = nil
     ) {
         self.title = .verbatim(verbatimTitle)
-        self.dismissLabel = .localized(dismissLabel.key)
+        self.dismissLabel = .localized(dismissLabel)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
@@ -130,6 +133,7 @@ struct SheetChromeModifier: ViewModifier {
         self.onDismiss = onDismiss
         self.phoneSheetSurface = phoneSheetSurface
         self.onDismissBlocked = onDismissBlocked
+        self.presentationBackgroundOverride = presentationBackground
     }
 
     init(
@@ -142,10 +146,11 @@ struct SheetChromeModifier: ViewModifier {
         onDismiss: (() -> Void)? = nil,
         phoneSheetSurface:
             PhoneSheetCompactChromePolicy.Surface? = nil,
-        onDismissBlocked: (() -> Void)? = nil
+        onDismissBlocked: (() -> Void)? = nil,
+        presentationBackground: AnyShapeStyle? = nil
     ) {
         self.title = .verbatim(title)
-        self.dismissLabel = .localized(dismissLabel.key)
+        self.dismissLabel = .localized(dismissLabel)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
@@ -153,6 +158,7 @@ struct SheetChromeModifier: ViewModifier {
         self.onDismiss = onDismiss
         self.phoneSheetSurface = phoneSheetSurface
         self.onDismissBlocked = onDismissBlocked
+        self.presentationBackgroundOverride = presentationBackground
     }
 
     init(
@@ -165,10 +171,11 @@ struct SheetChromeModifier: ViewModifier {
         onDismiss: (() -> Void)? = nil,
         phoneSheetSurface:
             PhoneSheetCompactChromePolicy.Surface? = nil,
-        onDismissBlocked: (() -> Void)? = nil
+        onDismissBlocked: (() -> Void)? = nil,
+        presentationBackground: AnyShapeStyle? = nil
     ) {
-        self.title = .localized(title.key)
-        self.dismissLabel = .localized(dismissLabel.key)
+        self.title = .localized(title)
+        self.dismissLabel = .localized(dismissLabel)
         self.dismissPlacement = dismissPlacement
         self.presentationContext = presentationContext
         self.embeddedInNavigationStack = embeddedInNavigationStack
@@ -176,6 +183,39 @@ struct SheetChromeModifier: ViewModifier {
         self.onDismiss = onDismiss
         self.phoneSheetSurface = phoneSheetSurface
         self.onDismissBlocked = onDismissBlocked
+        self.presentationBackgroundOverride = presentationBackground
+    }
+
+    /// Resolves whether modal presentation modifiers
+    /// (`.presentationCornerRadius`, `.presentationBackground`,
+    /// `.linkpointSheetPaneTitle`) should be applied for this host.
+    /// Skipped for docked panels and embedded navigation stacks so
+    /// split layouts remain intact.
+    static func shouldApplyModalPresentationChrome(
+        override: SheetPresentationContext?,
+        environment: SheetPresentationContext,
+        embeddedInNavigationStack: Bool = false
+    ) -> Bool {
+        !embeddedInNavigationStack && (override ?? environment) == .modalSheet
+    }
+
+    /// Resolves the sheet presentation corner radius for the given layout
+    /// pack and host context: `layout.cornerLarge` for modal sheets, `nil`
+    /// for docked panels or embedded navigation stacks.
+    static func resolvedPresentationCornerRadius(
+        layout: LayoutPack,
+        override: SheetPresentationContext?,
+        environment: SheetPresentationContext,
+        embeddedInNavigationStack: Bool = false
+    ) -> CGFloat? {
+        guard shouldApplyModalPresentationChrome(
+            override: override,
+            environment: environment,
+            embeddedInNavigationStack: embeddedInNavigationStack
+        ) else {
+            return nil
+        }
+        return layout.cornerLarge
     }
 
     /// Resolves whether a dismiss button should be shown for the given
@@ -442,9 +482,18 @@ struct SheetChromeModifier: ViewModifier {
     private func titled<V: View>(_ view: V) -> some View {
         switch title {
         case .localized(let key):
-            view.navigationTitle(key)
+            view.navigationTitle(key.key)
         case .verbatim(let text):
             view.navigationTitle(text)
+        }
+    }
+
+    private var resolvedPaneTitle: String {
+        switch title {
+        case .localized(let key):
+            return key.localized(in: locale)
+        case .verbatim(let text):
+            return text
         }
     }
 
@@ -452,7 +501,7 @@ struct SheetChromeModifier: ViewModifier {
     private var dismissButtonLabel: some View {
         switch dismissLabel {
         case .localized(let key):
-            Text(key)
+            Text(key.key)
         case .verbatim(let text):
             Text(text)
         }
@@ -618,6 +667,19 @@ struct SheetChromeModifier: ViewModifier {
             }
             .tint(theme.scheme.primary.color)
             .preferredColorScheme(barColorScheme)
+            .modifier(
+                SheetModalPresentationChromeModifier(
+                    applyModalChrome: Self.shouldApplyModalPresentationChrome(
+                        override: presentationContext,
+                        environment: environmentPresentationContext,
+                        embeddedInNavigationStack: embeddedInNavigationStack
+                    ),
+                    cornerRadius: theme.layout.cornerLarge,
+                    background: presentationBackgroundOverride
+                        ?? AnyShapeStyle(theme.scheme.background.color),
+                    paneTitle: resolvedPaneTitle
+                )
+            )
         }
     }
 }
@@ -636,7 +698,8 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         phoneSheetSurface:
             PhoneSheetCompactChromePolicy.Surface? = nil,
-        onDismissBlocked: (() -> Void)? = nil
+        onDismissBlocked: (() -> Void)? = nil,
+        presentationBackground: AnyShapeStyle? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -648,7 +711,8 @@ extension View {
                 showsDismissButton: showsDismissButton,
                 onDismiss: onDismiss,
                 phoneSheetSurface: phoneSheetSurface,
-                onDismissBlocked: onDismissBlocked
+                onDismissBlocked: onDismissBlocked,
+                presentationBackground: presentationBackground
             )
         )
     }
@@ -665,7 +729,8 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         phoneSheetSurface:
             PhoneSheetCompactChromePolicy.Surface? = nil,
-        onDismissBlocked: (() -> Void)? = nil
+        onDismissBlocked: (() -> Void)? = nil,
+        presentationBackground: AnyShapeStyle? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -677,7 +742,8 @@ extension View {
                 showsDismissButton: showsDismissButton,
                 onDismiss: onDismiss,
                 phoneSheetSurface: phoneSheetSurface,
-                onDismissBlocked: onDismissBlocked
+                onDismissBlocked: onDismissBlocked,
+                presentationBackground: presentationBackground
             )
         )
     }
@@ -694,7 +760,8 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         phoneSheetSurface:
             PhoneSheetCompactChromePolicy.Surface? = nil,
-        onDismissBlocked: (() -> Void)? = nil
+        onDismissBlocked: (() -> Void)? = nil,
+        presentationBackground: AnyShapeStyle? = nil
     ) -> some View {
         modifier(
             SheetChromeModifier(
@@ -706,7 +773,8 @@ extension View {
                 showsDismissButton: showsDismissButton,
                 onDismiss: onDismiss,
                 phoneSheetSurface: phoneSheetSurface,
-                onDismissBlocked: onDismissBlocked
+                onDismissBlocked: onDismissBlocked,
+                presentationBackground: presentationBackground
             )
         )
     }
@@ -802,6 +870,28 @@ extension View {
                 isPresented: isPresented
             )
         )
+    }
+}
+
+/// Applies modal-only presentation modifiers (corner radius, background,
+/// and VoiceOver pane title) while leaving docked panels and embedded
+/// navigation stacks untouched.
+private struct SheetModalPresentationChromeModifier: ViewModifier {
+    let applyModalChrome: Bool
+    let cornerRadius: CGFloat
+    let background: AnyShapeStyle
+    let paneTitle: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if applyModalChrome {
+            content
+                .presentationCornerRadius(cornerRadius)
+                .presentationBackground(background)
+                .linkpointSheetPaneTitle(headerTitle: paneTitle)
+        } else {
+            content
+        }
     }
 }
 

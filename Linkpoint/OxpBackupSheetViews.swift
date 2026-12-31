@@ -734,7 +734,7 @@ struct OxpExportSheetView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     theme.scheme.error.color.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 8)
+                    in: theme.roundedRectangle(.small)
                 )
             }
         }

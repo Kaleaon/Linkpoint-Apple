@@ -458,11 +458,11 @@ private struct NotificationCardRowView: View {
         .padding(12)
         .background(
             item.requiresCaution ? theme.scheme.error.color.opacity(0.12) : theme.scheme.surfaceContainer.color,
-            in: RoundedRectangle(cornerRadius: 12)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
         .overlay {
             if let border = feedbackCardBorder {
-                RoundedRectangle(cornerRadius: 12)
+                RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .strokeBorder(
                         border.color.color
                             .opacity(border.alpha),
@@ -683,7 +683,7 @@ struct ScriptDebitCautionModalView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
 
             if prompt.isExperienceRequest {
                 ScriptPermissionExperienceCard(
@@ -705,7 +705,7 @@ struct ScriptDebitCautionModalView: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityIdentifier("script_caution_error_banner")
             }
 
@@ -823,7 +823,7 @@ struct ScriptPermissionModalView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
+            .linkpointCardSurface(.medium)
 
             if prompt.isExperienceRequest {
                 ScriptPermissionExperienceCard(
@@ -845,7 +845,7 @@ struct ScriptPermissionModalView: View {
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                .background(theme.scheme.error.color.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityIdentifier("script_permission_error_banner")
             }
 
@@ -972,7 +972,7 @@ private struct ScriptPermissionExperienceCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 10))
+        .linkpointCardSurface(.medium)
         .accessibilityIdentifier("script_permission_experience_card")
     }
 }

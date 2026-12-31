@@ -158,7 +158,7 @@ struct PaidGroupInviteConfirmationSheet: View {
                     }
                 }
                 .padding(14)
-                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 .accessibilityIdentifier("paid_group_invite_confirmation_summary")
 
                 if spendGateEvaluation.balanceStatus == .unknownBalance {

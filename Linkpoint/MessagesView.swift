@@ -254,6 +254,7 @@ struct MessagesView: View {
 private struct ImConversationListView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     var hideResidentNames: Bool = false
     /// `@recvim=n` banner text (session 1491), nil
     /// when receiving is allowed.
@@ -445,7 +446,7 @@ private struct ImConversationListView: View {
                                             .padding(.horizontal, 6)
                                             .padding(.vertical, 2)
                                             .background(Color.accentColor.opacity(0.2))
-                                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                                     }
                                     .contentShape(Rectangle())
                                     .frame(minHeight: 48)
@@ -530,7 +531,7 @@ private struct ImConversationListView: View {
                                                 .padding(.horizontal, 6)
                                                 .padding(.vertical, 2)
                                                 .background(Color.accentColor.opacity(0.2))
-                                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                                         }
                                     }
                                     .contentShape(Rectangle())

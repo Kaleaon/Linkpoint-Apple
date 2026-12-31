@@ -197,7 +197,7 @@ struct OutfitLookbookSheetView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 48)
                     .background(
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                             .fill(theme.scheme.primary.color)
                     )
             }
@@ -290,10 +290,7 @@ struct OutfitLookbookSheetView: View {
         }
         .padding(.horizontal, 12)
         .frame(minHeight: 48)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(theme.scheme.surfaceContainerHigh.color)
-        )
+        .linkpointCardSurface(.medium)
         .padding(.horizontal, 12)
         .padding(.bottom, 6)
     }
@@ -443,7 +440,7 @@ struct OutfitLookbookSheetView: View {
                                             .foregroundStyle(theme.scheme.onPrimary.color)
                                             .frame(maxWidth: .infinity, minHeight: 48)
                                             .background(
-                                                RoundedRectangle(cornerRadius: 8)
+                                                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                                                     .fill(theme.scheme.primary.color)
                                             )
                                     }
@@ -465,7 +462,7 @@ struct OutfitLookbookSheetView: View {
                                             .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                                             .frame(maxWidth: .infinity, minHeight: 48)
                                             .background(
-                                                RoundedRectangle(cornerRadius: 8)
+                                                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                                                     .fill(theme.scheme.secondaryContainer.color)
                                             )
                                     }
@@ -608,7 +605,7 @@ struct OutfitLookbookSheetView: View {
                                         .resizable()
                                         .scaledToFill()
                                         .frame(width: 120, height: 160)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                                         .accessibilityLabel(L10n.Shell.Outfits.capturedThumbnailPreviewA11y.key)
                                     Spacer()
                                 }

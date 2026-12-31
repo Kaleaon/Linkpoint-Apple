@@ -88,14 +88,7 @@ struct AvatarComplexitySummaryCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(theme.scheme.surfaceContainer.color)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(theme.scheme.outlineVariant.color.opacity(0.5), lineWidth: 1)
-        )
+        .linkpointCardSurface(.medium)
         .accessibilityIdentifier(cardIdentifier)
     }
 }

@@ -520,11 +520,11 @@ struct FriendsScreenView: View {
                 .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
                 .frame(minWidth: 44, minHeight: 44)
                 .background(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(isOn ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.08))
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .strokeBorder(
                             isOn ? Color.accentColor.opacity(0.55) : Color.secondary.opacity(0.25),
                             lineWidth: 1
@@ -658,7 +658,7 @@ struct FriendsScreenView: View {
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
                                     .background(Color.accentColor.opacity(0.18))
-                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             }
                         }
                         AccessibleAdaptiveStack(

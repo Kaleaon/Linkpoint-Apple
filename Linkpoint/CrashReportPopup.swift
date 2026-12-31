@@ -565,7 +565,7 @@ extension GitHubIssuePayload: Identifiable {
                             .disabled(sendNotice != nil)
                             .padding(.horizontal, 12)
                             .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             // Bevel per-field
                             // adoption (s2245): the
                             // crash-report notes
@@ -625,7 +625,7 @@ extension GitHubIssuePayload: Identifiable {
                             .linkpointFont(.caption, design: .monospaced)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                            .linkpointCardSurface(.small)
                     }
                     if previewPayload?.isTruncated == true {
                         // Mirror cycle 1155: ThemedInline

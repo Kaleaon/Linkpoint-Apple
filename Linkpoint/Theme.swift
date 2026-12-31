@@ -2034,6 +2034,12 @@ extension View {
         modifier(LinkpointCardSurfaceModifier(cornerRadius: nil, cornerRole: cornerRole))
     }
 
+    /// Applies the active `LinkpointTheme` card container style using a semantic
+    /// `LinkpointCornerRole` (`.small`, `.medium`, or `.large`).
+    func linkpointCardSurface(_ corner: LinkpointCornerRole) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: nil, cornerRole: corner))
+    }
+
     /// Applies themed padding on `edges` using a semantic `LinkpointSpacingRole`
     /// resolved from `@Environment(\.linkpointTheme)`.
     func linkpointPadding(
