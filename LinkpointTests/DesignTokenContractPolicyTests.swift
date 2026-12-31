@@ -10,30 +10,34 @@ import XCTest
 
 final class DesignTokenContractPolicyTests: XCTestCase {
     func testCatalogueCounts() {
-        XCTAssertEqual(DesignTokenContractPolicy.totalPaletteCount, 62)
-        XCTAssertEqual(DesignTokenContractPolicy.canonicalPaletteKeys.count, 43)
-        XCTAssertEqual(DesignTokenContractPolicy.extensionPaletteKeys.count, 19)
+        XCTAssertEqual(DesignTokenContractPolicy.schemaVersion, 4)
+        XCTAssertEqual(DesignTokenContractPolicy.totalPaletteCount, 64)
+        XCTAssertEqual(DesignTokenContractPolicy.canonicalPaletteKeys.count, 64)
+        XCTAssertEqual(DesignTokenContractPolicy.extensionPaletteKeys.count, 0)
         XCTAssertEqual(DesignTokenContractPolicy.totalLayoutCount, 21)
-        XCTAssertEqual(DesignTokenContractPolicy.canonicalLayoutKeys.count, 13)
-        XCTAssertEqual(DesignTokenContractPolicy.extensionLayoutKeys.count, 8)
-        XCTAssertEqual(DesignTokenContractPolicy.familyTotals.values.reduce(0, +), 62)
+        XCTAssertEqual(DesignTokenContractPolicy.canonicalLayoutKeys.count, 21)
+        XCTAssertEqual(DesignTokenContractPolicy.extensionLayoutKeys.count, 0)
+        XCTAssertEqual(DesignTokenContractPolicy.familyTotals.values.reduce(0, +), 64)
         XCTAssertEqual(Set(DesignTokenContractPolicy.canonicalPaletteKeys)
             .intersection(DesignTokenContractPolicy.extensionPaletteKeys).count, 0)
+        XCTAssertEqual(Palettes.all.count, 64)
+        XCTAssertEqual(LayoutPacks.all.count, 21)
     }
 
-    func testIosGapIsExact() {
-        XCTAssertEqual(DesignTokenContractPolicy.iosMissingPaletteKeys,
-                       ["vaporwave", "retro_os", "cassette", "bauhaus",
-                        "midcentury", "vaulttec"])
-        XCTAssertEqual(DesignTokenContractPolicy.iosMissingLayoutKeys,
-                       ["swiss", "brutalist", "skeuomorph", "cyberpunk"])
-        XCTAssertEqual(62 - DesignTokenContractPolicy.iosMissingPaletteKeys.count,
+    func testIosGapIsZero() {
+        XCTAssertTrue(DesignTokenContractPolicy.iosMissingPaletteKeys.isEmpty)
+        XCTAssertTrue(DesignTokenContractPolicy.iosMissingLayoutKeys.isEmpty)
+        XCTAssertEqual(64 - DesignTokenContractPolicy.iosMissingPaletteKeys.count,
                        DesignTokenContractPolicy.iosPresentPaletteCount)
         XCTAssertEqual(21 - DesignTokenContractPolicy.iosMissingLayoutKeys.count,
                        DesignTokenContractPolicy.iosPresentLayoutCount)
-        XCTAssertFalse(DesignTokenContractPolicy.isPresentOnIosPalette("vaporwave"))
+        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosPalette("vaporwave"))
+        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosPalette("bauhaus"))
         XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosPalette("ink"))
-        XCTAssertFalse(DesignTokenContractPolicy.isPresentOnIosLayout("swiss"))
+        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosLayout("swiss"))
+        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosLayout("brutalist"))
+        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosLayout("skeuomorph"))
+        XCTAssertTrue(DesignTokenContractPolicy.isPresentOnIosLayout("cyberpunk"))
     }
 
     func testAliasResolutionAndFallbacks() {
@@ -47,9 +51,21 @@ final class DesignTokenContractPolicyTests: XCTestCase {
         XCTAssertEqual(DesignTokenContractPolicy.layoutKeyOrDefault("unknown"), "polished")
         XCTAssertEqual(DesignTokenContractPolicy.paletteKeyOrDefault(nil), "ink")
         XCTAssertTrue(DesignTokenContractPolicy.isCanonicalLayout("art_deco"))
-        XCTAssertFalse(DesignTokenContractPolicy.isCanonicalLayout("polished"))
+        XCTAssertTrue(DesignTokenContractPolicy.isCanonicalLayout("polished"))
         XCTAssertTrue(DesignTokenContractPolicy.isCanonicalPalette("pipboy"))
-        XCTAssertFalse(DesignTokenContractPolicy.isCanonicalPalette("cyberv"))
+        XCTAssertTrue(DesignTokenContractPolicy.isCanonicalPalette("cyberv"))
+    }
+
+    func testExplicitSurfaceTokensAndForceVoidPrecedence() {
+        let ink = Palettes.byKey("ink")
+        XCTAssertEqual(ink.surfaceTokens.count, 7)
+        let normalScheme = buildLinkpointScheme(palette: ink, layout: LayoutPacks.terminal)
+        XCTAssertEqual(normalScheme.surfaceContainer, ink.surfaceColor("surfaceContainer"))
+        XCTAssertEqual(normalScheme.surfaceContainerLowest, ink.surfaceColor("surfaceContainerLowest"))
+
+        let voidScheme = buildLinkpointScheme(palette: ink, layout: LayoutPacks.lcars)
+        XCTAssertEqual(voidScheme.background, .black)
+        XCTAssertEqual(voidScheme.surfaceContainer, LinkpointRGB(hex: 0xFF0E0E14))
     }
 
     func testSurfacePrecedence() {

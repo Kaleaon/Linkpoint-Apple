@@ -37,77 +37,86 @@
 import Foundation
 
 enum DesignTokenContractPolicy {
-    static let schemaVersion = 1
+    static let schemaVersion = 4
     static let canonicalSource = "https://github.com/Kaleaon/linkpoint-design"
-    /// Android snapshot path; iOS import path is owed (catch-up).
+    /// Pinned schema v4 snapshot path in Linkpoint-Apple.
+    static let iosSnapshotPath = "design-tokens/canonical-tokens.json"
+    /// Android snapshot path for cross-platform reference.
     static let androidSnapshotPath = "app/src/main/design-tokens/canonical-tokens.json"
 
-    // Catalogue shape: 62 palettes = 43 canonical + 19 extension;
-    // 21 layout packs = 13 canonical + 8 extension.
-    static let canonicalPaletteCount = 43
-    static let extensionPaletteCount = 19
-    static let totalPaletteCount = 62
-    static let canonicalLayoutCount = 13
-    static let extensionLayoutCount = 8
+    // Catalogue shape: schema v4 unifies all 64 palettes and 21 layout packs
+    // as canonical snapshot entries with zero missing keys on Apple.
+    static let canonicalPaletteCount = 64
+    static let extensionPaletteCount = 0
+    static let totalPaletteCount = 64
+    static let canonicalLayoutCount = 21
+    static let extensionLayoutCount = 0
     static let totalLayoutCount = 21
     /// What iOS ships today (Palettes.all / LayoutPacks.all).
-    static let iosPresentPaletteCount = 56
-    static let iosPresentLayoutCount = 17
+    static let iosPresentPaletteCount = 64
+    static let iosPresentLayoutCount = 21
 
-    /// Canonical palette keys in snapshot order.
+    /// Canonical schema v4 palette keys in snapshot order.
     static let canonicalPaletteKeys: [String] = [
         "ink", "pipboy_green", "pipboy_amber", "vaporwave", "retro_os",
-        "cassette", "bauhaus", "midcentury", "vaulttec", "lcars", "metro",
-        "metro_zune", "aero", "navy", "paper", "deco", "noir", "emerald",
-        "amber", "crimson", "nouveau", "aurora", "burgundy", "calm",
-        "charcoal", "deep", "forest", "rose", "royalb", "royals", "slatec",
-        "slateg", "solarpunk", "cobalt", "gold", "lcars_tng", "metro_cyan",
+        "cassette", "bauhaus", "midcentury", "vaulttec", "lcars",
+        "lcars_blue", "metro", "metro_zune", "metro_magenta", "aero",
+        "navy", "paper", "deco", "noir", "emerald", "amber", "crimson",
+        "nouveau", "aurora", "burgundy", "calm", "charcoal", "deep",
+        "forest", "rose", "royalb", "royals", "slatec", "slateg",
+        "solarpunk", "cobalt", "gold", "lcars_tng", "metro_cyan",
         "stargate_atlantis", "stargate_sg1", "material_design",
         "material_design_dark", "liquid_glass", "liquid_glass_dark",
-    ]
-    /// Hand-maintained extension palettes (no explicit surfaces).
-    static let extensionPaletteKeys: [String] = [
-        "cyberv", "phosphor", "pipboy_blue", "pipboy_white", "synthwave",
-        "cyber_ice", "winamp_classic", "obsidian_copper", "lcars_picard",
-        "stargate_destiny", "aero_aurora", "celestial", "xmb_wave",
-        "frost", "parchment", "pipboy_manual", "liquid_sky",
+        "cyberv", "phosphor", "obsidian_copper", "celestial", "frost",
+        "parchment", "pipboy_blue", "pipboy_white", "synthwave",
+        "cyber_ice", "lcars_picard", "stargate_destiny", "pipboy_manual",
+        "liquid_sky", "winamp_classic", "aero_aurora", "xmb_wave",
         "win95_classic", "aqua_pinstripe",
     ]
-    /// Canonical layout keys in snapshot order.
+    /// Extension palettes (empty under schema v4; all 64 palettes are canonical).
+    static let extensionPaletteKeys: [String] = []
+    /// Canonical schema v4 layout keys in snapshot order.
     static let canonicalLayoutKeys: [String] = [
-        "terminal", "pipboy", "swiss", "brutalist", "skeuomorph", "lcars",
-        "metro", "frutiger_aero", "rule_rail", "press", "liquid_glass",
-        "m3_expressive", "cyberpunk",
+        "terminal", "pipboy", "win95", "swiss", "brutalist", "skeuomorph",
+        "lcars", "metro", "frutiger_aero", "rule_rail", "press",
+        "liquid_glass", "m3_expressive", "cyberpunk", "polished",
+        "orbital", "compact", "stargate", "winamp", "psp_xmb", "mac_aqua",
     ]
-    static let extensionLayoutKeys: [String] = [
-        "polished", "orbital", "compact", "stargate", "winamp", "win95",
-        "psp_xmb", "mac_aqua",
-    ]
-    /// Exact iOS gap against the contract (catch-up, not faked).
-    static let iosMissingPaletteKeys: [String] = [
-        "vaporwave", "retro_os", "cassette", "bauhaus", "midcentury",
-        "vaulttec",
-    ]
-    static let iosMissingLayoutKeys: [String] = [
-        "swiss", "brutalist", "skeuomorph", "cyberpunk",
-    ]
-    /// Display names pinned by Android ThemeAndLayoutTest.
+    static let extensionLayoutKeys: [String] = []
+    /// Exact iOS gap against the schema v4 contract (0 missing palettes/layouts).
+    static let iosMissingPaletteKeys: [String] = []
+    static let iosMissingLayoutKeys: [String] = []
+    /// Display names pinned by cross-platform theme tests.
     static let newCanonicalLayoutNames: [String: String] = [
         "swiss": "Swiss Grid", "brutalist": "Brutalist",
         "skeuomorph": "Skeuomorph", "cyberpunk": "Cyberpunk",
     ]
 
     static let layoutAliases: [String: String] = [
-        "art_deco": "rule_rail", "modern_glass": "liquid_glass",
-        "material3": "m3_expressive", "sweep": "lcars", "tiles": "metro",
-        "glass": "frutiger_aero", "rules": "rule_rail",
+        "art-deco": "rule_rail", "art_deco": "rule_rail",
+        "frutiger-aero": "frutiger_aero", "glass": "frutiger_aero",
+        "ink-terminal-modern": "terminal", "mac-aqua": "mac_aqua",
+        "material3": "m3_expressive", "modern-glass": "liquid_glass",
+        "modern_glass": "liquid_glass", "psp-xmb": "psp_xmb",
+        "retro-os": "win95", "retro_os": "win95",
+        "rules": "rule_rail", "sweep": "lcars",
+        "tiles": "metro", "windows-phone-metro": "metro",
     ]
-    static let paletteAliases: [String: String] = ["pipboy": "pipboy_green"]
+    static let paletteAliases: [String: String] = [
+        "pipboy": "pipboy_green",
+        "ink-terminal-modern": "ink",
+        "retro-os": "retro_os",
+        "cassette-futurism": "cassette",
+        "mid-century": "midcentury",
+        "vault-tec": "vaulttec",
+        "lcars-blue": "lcars_blue",
+        "metro-magenta": "metro_magenta",
+    ]
 
-    /// Family totals over all 62 (canonical-only: 13/10/11/9).
+    /// Family totals over all 64 canonical schema v4 palettes.
     static let familyTotals: [String: Int] = [
-        "TERMINAL_NEON": 20, "CONSOLE_AMBER": 14, "METAL_JEWEL": 13,
-        "DAYLIGHT": 15,
+        "TERMINAL_NEON": 18, "CONSOLE_AMBER": 10, "METAL_JEWEL": 19,
+        "DAYLIGHT": 17,
     ]
 
     // Canonical token fixes carried by PR #235.
