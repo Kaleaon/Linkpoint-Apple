@@ -2468,7 +2468,8 @@ struct WorldViewportHostView: View {
                 onAlignSelection: { axis, operation in
                     controller.performAlign(axis: axis, operation: operation)
                 },
-                wizardClosures: studioPlanWizardClosures
+                wizardClosures: studioPlanWizardClosures,
+                oxpBackupClosures: makeOxpBackupClosures(for: target)
             )
         }
         .onChange(of: buildStudioTarget?.id) { _, targetId in
@@ -4957,6 +4958,35 @@ struct WorldViewportHostView: View {
             isGodlike: teleportStore.isGodlike
                 || teleportStore.isCurrentSessionGodlike,
             scenePrims: { [weak controller] in
+                controller?.engine?.scenePrims ?? []
+            }
+        )
+    }
+
+    @MainActor
+    private func makeOxpBackupClosures(for target: BuildStudioTarget) -> OxpBackupUiClosures {
+        let gridInfo = lifecycleStore.gridCapabilityProfile
+        let policyMode: OxpExportPolicyMode
+        if gridInfo.supportsOpenSimExport {
+            policyMode = .openSimExportFlag
+        } else if gridInfo.platform == .opensim {
+            policyMode = .openSimLegacy
+        } else {
+            policyMode = .secondLife
+        }
+        return OxpBackupLiveAdapter.makeClosures(
+            target: target,
+            store: commerceInventoryStore,
+            selfId: commerceInventoryStore.selfId ?? lifecycleStore.selfId,
+            policyMode: policyMode,
+            regionName: activeRegionName,
+            gridName: gridInfo.platform == .opensim ? "OpenSimulator" : "Second Life",
+            authorName: lifecycleStore.displayName,
+            anchorPosition: { [weak controller] in
+                let pos = controller?.engine?.avatarPosition ?? SIMD3<Float>(128, 128, 25)
+                return OxpVec3(x: Double(pos.x), y: Double(pos.y), z: Double(pos.z))
+            },
+            scenePrimsProvider: { [weak controller] in
                 controller?.engine?.scenePrims ?? []
             }
         )

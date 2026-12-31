@@ -562,6 +562,153 @@ enum LlsdXmlCodec {
         return nil
     }
 
+    /// Typed recursive LLSD value representation for pure-Foundation LLSD XML
+    /// serialization and parsing (used by `.oxp` backup archives and capabilities).
+    indirect enum TypedLlsdValue: Equatable, Sendable {
+        case undef
+        case boolean(Bool)
+        case integer(Int)
+        case real(Double)
+        case uuid(UUID)
+        case string(String)
+        case uri(String)
+        case date(String)
+        case binary(Data)
+        case array([TypedLlsdValue])
+        case map([String: TypedLlsdValue])
+
+        var stringValue: String? {
+            switch self {
+            case .string(let s), .uri(let s), .date(let s): return s
+            case .uuid(let u): return u.uuidString.lowercased()
+            case .integer(let i): return String(i)
+            case .real(let r): return String(r)
+            case .boolean(let b): return b ? "true" : "false"
+            default: return nil
+            }
+        }
+
+        var intValue: Int? {
+            switch self {
+            case .integer(let i): return i
+            case .real(let r): return r.isFinite ? Int(exactly: r.rounded()) : nil
+            case .boolean(let b): return b ? 1 : 0
+            case .string(let s): return LlsdXmlCodec.parseIntValue(s)
+            default: return nil
+            }
+        }
+
+        var doubleValue: Double? {
+            switch self {
+            case .real(let r): return r.isFinite ? r : nil
+            case .integer(let i): return Double(i)
+            case .string(let s): return LlsdXmlCodec.parseDoubleValue(s)
+            default: return nil
+            }
+        }
+
+        var boolValue: Bool? {
+            switch self {
+            case .boolean(let b): return b
+            case .integer(let i): return i != 0
+            case .string(let s):
+                let lowered = s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if lowered == "true" || lowered == "1" { return true }
+                if lowered == "false" || lowered == "0" || lowered.isEmpty { return false }
+                return nil
+            default: return nil
+            }
+        }
+
+        var uuidValue: UUID? {
+            switch self {
+            case .uuid(let u): return u
+            case .string(let s): return UUID(uuidString: s.trimmingCharacters(in: .whitespacesAndNewlines))
+            default: return nil
+            }
+        }
+
+        var arrayValue: [TypedLlsdValue]? {
+            if case .array(let arr) = self { return arr }
+            return nil
+        }
+
+        var mapValue: [String: TypedLlsdValue]? {
+            if case .map(let dict) = self { return dict }
+            return nil
+        }
+
+        var binaryValue: Data? {
+            switch self {
+            case .binary(let data): return data
+            case .string(let s): return Data(base64Encoded: s)
+            default: return nil
+            }
+        }
+    }
+
+    /// Serializes a typed `TypedLlsdValue` tree into canonical UTF-8 LLSD XML
+    /// (`<?xml version="1.0" encoding="UTF-8"?><llsd>...</llsd>`), sorting map
+    /// keys lexicographically for deterministic output.
+    static func encodeLlsdXml(_ value: TypedLlsdValue) -> Data {
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<llsd>"
+        appendLlsdXml(value, to: &xml)
+        xml.append("</llsd>\n")
+        return Data(xml.utf8)
+    }
+
+    private static func appendLlsdXml(_ value: TypedLlsdValue, to out: inout String) {
+        switch value {
+        case .undef:
+            out.append("<undef />")
+        case .boolean(let b):
+            out.append(b ? "<boolean>true</boolean>" : "<boolean>false</boolean>")
+        case .integer(let i):
+            out.append("<integer>\(i)</integer>")
+        case .real(let r):
+            let safe = r.isFinite ? r : 0.0
+            out.append("<real>\(safe)</real>")
+        case .uuid(let u):
+            out.append("<uuid>\(u.uuidString.lowercased())</uuid>")
+        case .string(let s):
+            out.append("<string>\(xmlEscape(s))</string>")
+        case .uri(let u):
+            out.append("<uri>\(xmlEscape(u))</uri>")
+        case .date(let d):
+            out.append("<date>\(xmlEscape(d))</date>")
+        case .binary(let data):
+            out.append("<binary encoding=\"base64\">\(data.base64EncodedString())</binary>")
+        case .array(let elements):
+            out.append("<array>")
+            for item in elements {
+                appendLlsdXml(item, to: &out)
+            }
+            out.append("</array>")
+        case .map(let dict):
+            out.append("<map>")
+            for key in dict.keys.sorted() {
+                if let entry = dict[key] {
+                    out.append("<key>\(xmlEscape(key))</key>")
+                    appendLlsdXml(entry, to: &out)
+                }
+            }
+            out.append("</map>")
+        }
+    }
+
+    /// Parses an LLSD XML payload into a typed `TypedLlsdValue` tree with external
+    /// entity resolution disabled and a strict nesting-depth cap (`maxDepth`)
+    /// so untrusted `.oxp` manifests cannot trigger stack/memory exhaustion.
+    static func parseTypedLlsdValue(_ data: Data, maxDepth: Int = 32) -> TypedLlsdValue? {
+        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+            return nil
+        }
+        let delegate = LlsdTypedParserDelegate(maxDepth: max(maxDepth, 1))
+        parser.delegate = delegate
+        guard parser.parse(), !delegate.failed else { return nil }
+        return delegate.rootValue
+    }
+
     /// Parses the top-level `<llsd><map>...</map></llsd>` into a flat
     /// `[key: value]` dictionary with DOCTYPE/ENTITY rejection and external
     /// entity resolution disabled.
@@ -905,6 +1052,187 @@ private final class LlsdValueParserDelegate: NSObject, XMLParserDelegate {
         case .array(var items):
             items.append(node)
             containerStack[idx] = .array(items: items)
+        }
+    }
+}
+
+/// Depth-bounded typed LLSD XML parser delegate for untrusted `.oxp` manifests.
+private final class LlsdTypedParserDelegate: NSObject, XMLParserDelegate {
+    private enum Container {
+        case map([String: LlsdXmlCodec.TypedLlsdValue], pendingKey: String?)
+        case array([LlsdXmlCodec.TypedLlsdValue])
+    }
+
+    private static let scalarTags: Set<String> = [
+        "string", "integer", "real", "uuid", "uri", "boolean", "date", "binary",
+    ]
+
+    private let maxDepth: Int
+    var rootValue: LlsdXmlCodec.TypedLlsdValue?
+    var failed = false
+
+    private var stack: [Container] = []
+    private var seenLlsdRoot = false
+    private var capturingKey = false
+    private var capturingScalarTag: String?
+    private var binaryEncoding: String?
+    private var buffer = ""
+
+    init(maxDepth: Int) {
+        self.maxDepth = maxDepth
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didStartElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?,
+        attributes attributeDict: [String: String] = [:]
+    ) {
+        guard !failed else { return }
+        let tag = elementName.lowercased()
+        if tag == "llsd" {
+            seenLlsdRoot = true
+            return
+        }
+        guard seenLlsdRoot else {
+            failed = true
+            parser.abortParsing()
+            return
+        }
+        switch tag {
+        case "map":
+            guard stack.count < maxDepth else {
+                failed = true
+                parser.abortParsing()
+                return
+            }
+            stack.append(.map([:], pendingKey: nil))
+        case "array":
+            guard stack.count < maxDepth else {
+                failed = true
+                parser.abortParsing()
+                return
+            }
+            stack.append(.array([]))
+        case "key":
+            capturingKey = true
+            buffer = ""
+        case "undef":
+            commitValue(.undef)
+        default:
+            if Self.scalarTags.contains(tag) {
+                capturingScalarTag = tag
+                binaryEncoding = attributeDict["encoding"]?.lowercased()
+                buffer = ""
+            }
+        }
+    }
+
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        guard !failed else { return }
+        if capturingKey || capturingScalarTag != nil {
+            buffer.append(string)
+        }
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        didEndElement elementName: String,
+        namespaceURI: String?,
+        qualifiedName qName: String?
+    ) {
+        guard !failed else { return }
+        let tag = elementName.lowercased()
+        switch tag {
+        case "map":
+            if case .map(let dict, _) = stack.popLast() {
+                commitValue(.map(dict))
+            }
+        case "array":
+            if case .array(let arr) = stack.popLast() {
+                commitValue(.array(arr))
+            }
+        case "key":
+            let key = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            capturingKey = false
+            buffer = ""
+            if case .map(let dict, _) = stack.last {
+                stack[stack.count - 1] = .map(dict, pendingKey: key)
+            }
+        default:
+            if let scalarTag = capturingScalarTag, scalarTag == tag {
+                let raw = buffer
+                let encoding = binaryEncoding
+                capturingScalarTag = nil
+                binaryEncoding = nil
+                buffer = ""
+                commitValue(parseScalar(tag: scalarTag, raw: raw, binaryEncoding: encoding))
+            }
+        }
+    }
+
+    private func parseScalar(
+        tag: String,
+        raw: String,
+        binaryEncoding: String?
+    ) -> LlsdXmlCodec.TypedLlsdValue {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch tag {
+        case "string":
+            return .string(raw)
+        case "uri":
+            return .uri(trimmed)
+        case "date":
+            return .date(trimmed)
+        case "boolean":
+            let lower = trimmed.lowercased()
+            return .boolean(lower == "true" || lower == "1")
+        case "integer":
+            return .integer(LlsdXmlCodec.parseIntValue(trimmed) ?? 0)
+        case "real":
+            return .real(LlsdXmlCodec.parseDoubleValue(trimmed) ?? 0.0)
+        case "uuid":
+            return .uuid(UUID(uuidString: trimmed) ?? LlsdXmlCodec.nilUuid)
+        case "binary":
+            if binaryEncoding == "base16" {
+                return .binary(Self.decodeHex(trimmed))
+            }
+            return .binary(Data(base64Encoded: trimmed, options: .ignoreUnknownCharacters) ?? Data())
+        default:
+            return .string(trimmed)
+        }
+    }
+
+    private static func decodeHex(_ hex: String) -> Data {
+        let chars = Array(hex.filter { !$0.isWhitespace })
+        guard chars.count % 2 == 0 else { return Data() }
+        var out = Data()
+        out.reserveCapacity(chars.count / 2)
+        var idx = 0
+        while idx < chars.count {
+            if let byte = UInt8(String(chars[idx ... idx + 1]), radix: 16) {
+                out.append(byte)
+            }
+            idx += 2
+        }
+        return out
+    }
+
+    private func commitValue(_ value: LlsdXmlCodec.TypedLlsdValue) {
+        guard let top = stack.last else {
+            rootValue = value
+            return
+        }
+        switch top {
+        case .map(var dict, let pendingKey):
+            if let key = pendingKey {
+                dict[key] = value
+            }
+            stack[stack.count - 1] = .map(dict, pendingKey: nil)
+        case .array(var arr):
+            arr.append(value)
+            stack[stack.count - 1] = .array(arr)
         }
     }
 }

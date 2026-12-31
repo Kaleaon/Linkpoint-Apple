@@ -1151,6 +1151,10 @@
 		C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */; };
 		C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */; };
 		C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */; };
+		A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */; };
+		A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */; };
+		A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */; };
+		A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -2329,6 +2333,10 @@
 		C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanonicalIcon.swift; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconRegistryContractTests.swift; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCatalogContractTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpArchiveCodec.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupCoordinator.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupSheetViews.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OxpBackupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3072,6 +3080,9 @@
 				D7A4E910B2C3456700000008 /* HudPrecisionLoupeOverlayView.swift */,
 				D7A4E910B2C345670000000A /* HudMacroStripOverlayView.swift */,
 				C0A1B2C3D4E5F60000000102 /* CanonicalIcon.swift */,
+				A1B2C3D4E5F69C0100000002 /* OxpArchiveCodec.swift */,
+				A1B2C3D4E5F69C0100000004 /* OxpBackupCoordinator.swift */,
+				A1B2C3D4E5F69C0100000006 /* OxpBackupSheetViews.swift */,
 			);
 			name = Linkpoint;
 			sourceTree = "<group>";
@@ -3523,6 +3534,7 @@
 				D7A4E910B2C345670000000C /* HudLoupeAndMacroPolicyTests.swift */,
 				C0A1B2C3D4E5F60000000202 /* IconRegistryContractTests.swift */,
 				C0A1B2C3D4E5F60000000302 /* ScreenCatalogContractTests.swift */,
+				A1B2C3D4E5F69C0100000008 /* OxpBackupTests.swift */,
 			);
 			name = LinkpointTests;
 			path = ../LinkpointTests;
@@ -4329,6 +4341,9 @@
 				D7A4E910B2C3456700000007 /* HudPrecisionLoupeOverlayView.swift in Sources */,
 				D7A4E910B2C3456700000009 /* HudMacroStripOverlayView.swift in Sources */,
 				C0A1B2C3D4E5F60000000101 /* CanonicalIcon.swift in Sources */,
+				A1B2C3D4E5F69C0100000001 /* OxpArchiveCodec.swift in Sources */,
+				A1B2C3D4E5F69C0100000003 /* OxpBackupCoordinator.swift in Sources */,
+				A1B2C3D4E5F69C0100000005 /* OxpBackupSheetViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -4771,6 +4786,7 @@
 				D7A4E910B2C345670000000B /* HudLoupeAndMacroPolicyTests.swift in Sources */,
 				C0A1B2C3D4E5F60000000201 /* IconRegistryContractTests.swift in Sources */,
 				C0A1B2C3D4E5F60000000301 /* ScreenCatalogContractTests.swift in Sources */,
+				A1B2C3D4E5F69C0100000007 /* OxpBackupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
