@@ -1597,3 +1597,69 @@ final class LinkpointBaseRegionEstateGateway: RegionEstateGateway {
         )
     }
 }
+
+// MARK: - Live Settings Backup v2 Codec Bridge
+
+/// Live `linkpoint_base` bridge for `SettingsBackupStore.v2CodecBridge`.
+/// Validates every encoded and decoded v2 JSON payload through the shared
+/// Kotlin Multiplatform `SettingsBackupV2Codec` and `SettingsBackupSecurityPolicy`.
+struct LinkpointBaseSettingsBackupCodecBridge: SettingsBackupV2CodecBridge {
+    private let fallback = SettingsBackupV2PureCodec()
+
+    func validateAndEncode(_ envelope: SettingsBackupV2Envelope) throws -> Data {
+        let data = try fallback.validateAndEncode(envelope)
+        guard let rawJson = String(data: data, encoding: .utf8) else {
+            throw SettingsBackupError.invalidJSON
+        }
+        let result = SettingsBackupV2Codec.shared.decode(
+            rawJson: rawJson,
+            maxBytes: Int64(SettingsBackupStore.maxImportByteCount)
+        )
+        if let failure = result as? SettingsBackupV2ParseResult.Failure {
+            throw mapV2Error(failure)
+        }
+        return data
+    }
+
+    func decodeAndValidate(from data: Data, maxBytes: Int) throws -> SettingsBackupV2Envelope {
+        if data.isEmpty {
+            throw SettingsBackupError.emptyFile
+        }
+        if data.count > maxBytes {
+            throw SettingsBackupError.fileTooLarge(byteCount: data.count, maxBytes: maxBytes)
+        }
+        guard let rawJson = String(data: data, encoding: .utf8) else {
+            throw SettingsBackupError.invalidJSON
+        }
+        let result = SettingsBackupV2Codec.shared.decode(
+            rawJson: rawJson,
+            maxBytes: Int64(maxBytes)
+        )
+        if let failure = result as? SettingsBackupV2ParseResult.Failure {
+            throw mapV2Error(failure)
+        }
+        return try fallback.decodeAndValidate(from: data, maxBytes: maxBytes)
+    }
+
+    private func mapV2Error(_ failure: SettingsBackupV2ParseResult.Failure) -> SettingsBackupError {
+        switch failure.error {
+        case .emptyPayload:
+            return .emptyFile
+        case .payloadTooLarge:
+            return .fileTooLarge(
+                byteCount: SettingsBackupStore.maxImportByteCount + 1,
+                maxBytes: SettingsBackupStore.maxImportByteCount
+            )
+        case .invalidFormatIdentifier:
+            return .invalidFormatIdentifier(failure.detail)
+        case .unsupportedSchemaVersion:
+            return .unsupportedSchemaVersion(0)
+        case .forbiddenKey:
+            return .forbiddenKey(failure.detail)
+        case .unsafePathComponent:
+            return .unsafePathComponent(failure.detail)
+        default:
+            return .invalidJSON
+        }
+    }
+}
