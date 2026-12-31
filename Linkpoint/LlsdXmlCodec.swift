@@ -564,7 +564,7 @@ enum LlsdXmlCodec {
 
     /// Typed recursive LLSD value representation for pure-Foundation LLSD XML
     /// serialization and parsing (used by `.oxp` backup archives and capabilities).
-    indirect enum LlsdValue: Equatable, Sendable {
+    indirect enum TypedLlsdValue: Equatable, Sendable {
         case undef
         case boolean(Bool)
         case integer(Int)
@@ -574,8 +574,8 @@ enum LlsdXmlCodec {
         case uri(String)
         case date(String)
         case binary(Data)
-        case array([LlsdValue])
-        case map([String: LlsdValue])
+        case array([TypedLlsdValue])
+        case map([String: TypedLlsdValue])
 
         var stringValue: String? {
             switch self {
@@ -628,12 +628,12 @@ enum LlsdXmlCodec {
             }
         }
 
-        var arrayValue: [LlsdValue]? {
+        var arrayValue: [TypedLlsdValue]? {
             if case .array(let arr) = self { return arr }
             return nil
         }
 
-        var mapValue: [String: LlsdValue]? {
+        var mapValue: [String: TypedLlsdValue]? {
             if case .map(let dict) = self { return dict }
             return nil
         }
@@ -647,17 +647,17 @@ enum LlsdXmlCodec {
         }
     }
 
-    /// Serializes a typed `LlsdValue` tree into canonical UTF-8 LLSD XML
+    /// Serializes a typed `TypedLlsdValue` tree into canonical UTF-8 LLSD XML
     /// (`<?xml version="1.0" encoding="UTF-8"?><llsd>...</llsd>`), sorting map
     /// keys lexicographically for deterministic output.
-    static func encodeLlsdXml(_ value: LlsdValue) -> Data {
+    static func encodeLlsdXml(_ value: TypedLlsdValue) -> Data {
         var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<llsd>"
         appendLlsdXml(value, to: &xml)
         xml.append("</llsd>\n")
         return Data(xml.utf8)
     }
 
-    private static func appendLlsdXml(_ value: LlsdValue, to out: inout String) {
+    private static func appendLlsdXml(_ value: TypedLlsdValue, to out: inout String) {
         switch value {
         case .undef:
             out.append("<undef />")
@@ -696,13 +696,14 @@ enum LlsdXmlCodec {
         }
     }
 
-    /// Parses an LLSD XML payload into a typed `LlsdValue` tree with external
+    /// Parses an LLSD XML payload into a typed `TypedLlsdValue` tree with external
     /// entity resolution disabled and a strict nesting-depth cap (`maxDepth`)
     /// so untrusted `.oxp` manifests cannot trigger stack/memory exhaustion.
-    static func parseLlsdValue(_ data: Data, maxDepth: Int = 32) -> LlsdValue? {
+    static func parseTypedLlsdValue(_ data: Data, maxDepth: Int = 32) -> TypedLlsdValue? {
+        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+            return nil
+        }
         let delegate = LlsdTypedParserDelegate(maxDepth: max(maxDepth, 1))
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
         parser.delegate = delegate
         guard parser.parse(), !delegate.failed else { return nil }
         return delegate.rootValue
@@ -1058,8 +1059,8 @@ private final class LlsdValueParserDelegate: NSObject, XMLParserDelegate {
 /// Depth-bounded typed LLSD XML parser delegate for untrusted `.oxp` manifests.
 private final class LlsdTypedParserDelegate: NSObject, XMLParserDelegate {
     private enum Container {
-        case map([String: LlsdXmlCodec.LlsdValue], pendingKey: String?)
-        case array([LlsdXmlCodec.LlsdValue])
+        case map([String: LlsdXmlCodec.TypedLlsdValue], pendingKey: String?)
+        case array([LlsdXmlCodec.TypedLlsdValue])
     }
 
     private static let scalarTags: Set<String> = [
@@ -1067,7 +1068,7 @@ private final class LlsdTypedParserDelegate: NSObject, XMLParserDelegate {
     ]
 
     private let maxDepth: Int
-    var rootValue: LlsdXmlCodec.LlsdValue?
+    var rootValue: LlsdXmlCodec.TypedLlsdValue?
     var failed = false
 
     private var stack: [Container] = []
@@ -1175,7 +1176,7 @@ private final class LlsdTypedParserDelegate: NSObject, XMLParserDelegate {
         tag: String,
         raw: String,
         binaryEncoding: String?
-    ) -> LlsdXmlCodec.LlsdValue {
+    ) -> LlsdXmlCodec.TypedLlsdValue {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         switch tag {
         case "string":
@@ -1218,7 +1219,7 @@ private final class LlsdTypedParserDelegate: NSObject, XMLParserDelegate {
         return out
     }
 
-    private func commitValue(_ value: LlsdXmlCodec.LlsdValue) {
+    private func commitValue(_ value: LlsdXmlCodec.TypedLlsdValue) {
         guard let top = stack.last else {
             rootValue = value
             return

@@ -642,7 +642,7 @@ final class OxpBackupTests: XCTestCase {
             + String(repeating: "</array>", count: depth)
             + "</llsd>"
         XCTAssertNil(
-            LlsdXmlCodec.parseLlsdValue(Data(nestedXml.utf8), maxDepth: OxpArchiveLimits.maxLlsdNestingDepth),
+            LlsdXmlCodec.parseTypedLlsdValue(Data(nestedXml.utf8), maxDepth: OxpArchiveLimits.maxLlsdNestingDepth),
             "Deeply nested LLSD XML must be rejected before exhausting the stack"
         )
     }

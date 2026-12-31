@@ -557,7 +557,7 @@ enum OxpArchiveCodec {
             throw OxpArchiveError.missingManifest
         }
 
-        guard let rootLlsd = LlsdXmlCodec.parseLlsdValue(
+        guard let rootLlsd = LlsdXmlCodec.parseTypedLlsdValue(
             manifestData,
             maxDepth: OxpArchiveLimits.maxLlsdNestingDepth
         ), let rootMap = rootLlsd.mapValue else {
@@ -569,8 +569,8 @@ enum OxpArchiveCodec {
 
     // MARK: - LLSD Manifest Encoding
 
-    static func encodeManifestLlsd(_ document: OxpArchiveDocument) -> LlsdXmlCodec.LlsdValue {
-        let headerMap: [String: LlsdXmlCodec.LlsdValue] = [
+    static func encodeManifestLlsd(_ document: OxpArchiveDocument) -> LlsdXmlCodec.TypedLlsdValue {
+        let headerMap: [String: LlsdXmlCodec.TypedLlsdValue] = [
             "version": .string(document.header.version),
             "client": .string(document.header.client),
             "creation_date": .string(document.header.creationDate),
@@ -581,14 +581,14 @@ enum OxpArchiveCodec {
             "prim_count": .integer(document.totalPrimCount),
         ]
 
-        let linksetsArray: [LlsdXmlCodec.LlsdValue] = document.linksets.map { linkset in
+        let linksetsArray: [LlsdXmlCodec.TypedLlsdValue] = document.linksets.map { linkset in
             .map([
                 "root_position": encodeVec3(linkset.rootPosition),
                 "prims": .array(linkset.prims.map(encodePrim)),
             ])
         }
 
-        var assetsMap: [String: LlsdXmlCodec.LlsdValue] = [:]
+        var assetsMap: [String: LlsdXmlCodec.TypedLlsdValue] = [:]
         for (assetId, asset) in document.assets {
             assetsMap[assetId.uuidString.lowercased()] = .map([
                 "type": .string(asset.assetType),
@@ -605,8 +605,8 @@ enum OxpArchiveCodec {
         ])
     }
 
-    private static func encodePrim(_ prim: OxpPrimRecord) -> LlsdXmlCodec.LlsdValue {
-        var map: [String: LlsdXmlCodec.LlsdValue] = [
+    private static func encodePrim(_ prim: OxpPrimRecord) -> LlsdXmlCodec.TypedLlsdValue {
+        var map: [String: LlsdXmlCodec.TypedLlsdValue] = [
             "name": .string(prim.name),
             "description": .string(prim.description),
             "link_number": .integer(prim.linkNumber),
@@ -646,7 +646,7 @@ enum OxpArchiveCodec {
         return .map(map)
     }
 
-    private static func encodeVolume(_ volume: OxpPrimVolume) -> LlsdXmlCodec.LlsdValue {
+    private static func encodeVolume(_ volume: OxpPrimVolume) -> LlsdXmlCodec.TypedLlsdValue {
         .map([
             "path": .map([
                 "curve": .integer(volume.pathCurve),
@@ -673,8 +673,8 @@ enum OxpArchiveCodec {
         ])
     }
 
-    private static func encodeExtraParams(_ params: OxpPrimExtraParams) -> LlsdXmlCodec.LlsdValue {
-        var map: [String: LlsdXmlCodec.LlsdValue] = [:]
+    private static func encodeExtraParams(_ params: OxpPrimExtraParams) -> LlsdXmlCodec.TypedLlsdValue {
+        var map: [String: LlsdXmlCodec.TypedLlsdValue] = [:]
         if let flex = params.flexible {
             map["flexible"] = .map([
                 "softness": .integer(flex.softness),
@@ -722,7 +722,7 @@ enum OxpArchiveCodec {
         return .map(map)
     }
 
-    private static func encodeFaceTexture(_ face: OxpFaceTextureRecord) -> LlsdXmlCodec.LlsdValue {
+    private static func encodeFaceTexture(_ face: OxpFaceTextureRecord) -> LlsdXmlCodec.TypedLlsdValue {
         .map([
             "face": .integer(face.faceIndex),
             "imageid": .uuid(face.textureId),
@@ -744,12 +744,12 @@ enum OxpArchiveCodec {
         ])
     }
 
-    private static func encodeVec3(_ vec: OxpVec3) -> LlsdXmlCodec.LlsdValue {
+    private static func encodeVec3(_ vec: OxpVec3) -> LlsdXmlCodec.TypedLlsdValue {
         let s = vec.sanitized
         return .array([.real(s.x), .real(s.y), .real(s.z)])
     }
 
-    private static func encodeQuat(_ quat: OxpQuat) -> LlsdXmlCodec.LlsdValue {
+    private static func encodeQuat(_ quat: OxpQuat) -> LlsdXmlCodec.TypedLlsdValue {
         let n = quat.normalized
         return .array([.real(n.x), .real(n.y), .real(n.z), .real(n.w)])
     }
@@ -757,7 +757,7 @@ enum OxpArchiveCodec {
     // MARK: - LLSD Manifest Parsing
 
     private static func parseManifestMap(
-        _ root: [String: LlsdXmlCodec.LlsdValue],
+        _ root: [String: LlsdXmlCodec.TypedLlsdValue],
         archiveEntries: [String: Data]
     ) throws -> OxpArchiveDocument {
         let headerMap = root["header"]?.mapValue ?? [:]
@@ -855,7 +855,7 @@ enum OxpArchiveCodec {
     }
 
     private static func parsePrimMap(
-        _ map: [String: LlsdXmlCodec.LlsdValue],
+        _ map: [String: LlsdXmlCodec.TypedLlsdValue],
         defaultLinkNumber: Int
     ) -> OxpPrimRecord {
         let flagsMap = map["flags"]?.mapValue ?? [:]
@@ -902,7 +902,7 @@ enum OxpArchiveCodec {
         )
     }
 
-    private static func parseVolume(_ map: [String: LlsdXmlCodec.LlsdValue]?) -> OxpPrimVolume {
+    private static func parseVolume(_ map: [String: LlsdXmlCodec.TypedLlsdValue]?) -> OxpPrimVolume {
         guard let map else { return OxpPrimVolume() }
         let path = map["path"]?.mapValue ?? [:]
         let profile = map["profile"]?.mapValue ?? [:]
@@ -928,7 +928,7 @@ enum OxpArchiveCodec {
         )
     }
 
-    private static func parseExtraParams(_ map: [String: LlsdXmlCodec.LlsdValue]?) -> OxpPrimExtraParams {
+    private static func parseExtraParams(_ map: [String: LlsdXmlCodec.TypedLlsdValue]?) -> OxpPrimExtraParams {
         guard let map else { return OxpPrimExtraParams() }
         var result = OxpPrimExtraParams()
         if let flex = map["flexible"]?.mapValue {
@@ -982,7 +982,7 @@ enum OxpArchiveCodec {
     }
 
     private static func parseFaceTexture(
-        _ map: [String: LlsdXmlCodec.LlsdValue],
+        _ map: [String: LlsdXmlCodec.TypedLlsdValue],
         fallbackFace: Int
     ) -> OxpFaceTextureRecord {
         let colors = map["colors"]?.arrayValue ?? []
@@ -1007,7 +1007,7 @@ enum OxpArchiveCodec {
         )
     }
 
-    private static func parseVec3(_ value: LlsdXmlCodec.LlsdValue?) -> OxpVec3? {
+    private static func parseVec3(_ value: LlsdXmlCodec.TypedLlsdValue?) -> OxpVec3? {
         guard let arr = value?.arrayValue, arr.count >= 3 else { return nil }
         return OxpVec3(
             x: arr[0].doubleValue ?? 0,
@@ -1016,7 +1016,7 @@ enum OxpArchiveCodec {
         ).sanitized
     }
 
-    private static func parseQuat(_ value: LlsdXmlCodec.LlsdValue?) -> OxpQuat? {
+    private static func parseQuat(_ value: LlsdXmlCodec.TypedLlsdValue?) -> OxpQuat? {
         guard let arr = value?.arrayValue, arr.count >= 4 else { return nil }
         return OxpQuat(
             x: arr[0].doubleValue ?? 0,

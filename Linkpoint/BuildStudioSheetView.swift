@@ -3158,8 +3158,11 @@ struct BuildStudioSheetView: View {
                         Button {
                             showingOxpExportSheet = true
                         } label: {
-                            Label(L10n.Shell.BuildStudio.oxpExportAction.key, systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            Label(
+                                L10n.Shell.BuildStudio.oxpExportAction.key,
+                                systemImage: LinkpointIcons.Action.share.systemName
+                            )
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("build_obj_export_oxp")
@@ -3167,8 +3170,11 @@ struct BuildStudioSheetView: View {
                         Button {
                             showingOxpFileImporter = true
                         } label: {
-                            Label(L10n.Shell.BuildStudio.oxpImportAction.key, systemImage: "square.and.arrow.down")
-                                .frame(maxWidth: .infinity, minHeight: minTouchTarget)
+                            Label(
+                                L10n.Shell.BuildStudio.oxpImportAction.key,
+                                systemImage: LinkpointIcons.Action.save.systemName
+                            )
+                            .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                         }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("build_obj_import_oxp")
