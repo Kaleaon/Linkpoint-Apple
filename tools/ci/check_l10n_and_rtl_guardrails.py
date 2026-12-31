@@ -21,7 +21,9 @@ import re
 import sys
 from pathlib import Path
 
-REQUIRED_LOCALES: tuple[str, ...] = (
+GUARDRAIL_CONTRACT_REL = Path("tools/ci/contracts/guardrail-contracts.v1.json")
+
+_DEFAULT_REQUIRED_LOCALES: tuple[str, ...] = (
     "ar",
     "de",
     "en",
@@ -35,7 +37,7 @@ REQUIRED_LOCALES: tuple[str, ...] = (
     "zh-Hans",
 )
 
-FORBIDDEN_DIRECTIONAL_SYMBOLS: tuple[str, ...] = (
+_DEFAULT_FORBIDDEN_DIRECTIONAL_SYMBOLS: tuple[str, ...] = (
     "chevron.left",
     "chevron.right",
     "rectangle.portrait.and.arrow.right",
@@ -49,13 +51,33 @@ FORBIDDEN_DIRECTIONAL_SYMBOLS: tuple[str, ...] = (
 #   and carries explicit requiresExplicitRTLFlip metadata on every symbol.
 # - WorldMovementPad.swift maps physical 3D left/right turn and strafe controls
 #   that must not mirror in RTL layouts.
-DIRECTIONAL_SYMBOL_ALLOWLIST: frozenset[str] = frozenset(
+_DEFAULT_DIRECTIONAL_SYMBOL_ALLOWLIST: frozenset[str] = frozenset(
     {
         "DirectionalIcon.swift",
         "LinkpointIcons.swift",
         "WorldMovementPad.swift",
     }
 )
+
+
+def load_rtl_contract(repo_root: Path | None = None) -> tuple[tuple[str, ...], tuple[str, ...], frozenset[str]]:
+    root = repo_root if repo_root is not None else Path(__file__).resolve().parents[2]
+    contract_path = root / GUARDRAIL_CONTRACT_REL
+    if not contract_path.is_file():
+        return (
+            _DEFAULT_REQUIRED_LOCALES,
+            _DEFAULT_FORBIDDEN_DIRECTIONAL_SYMBOLS,
+            _DEFAULT_DIRECTIONAL_SYMBOL_ALLOWLIST,
+        )
+    data = json.loads(contract_path.read_text(encoding="utf-8"))
+    apple_rtl = data.get("rtlDirectionalSymbols", {}).get("apple", {}) if isinstance(data, dict) else {}
+    locales = tuple(apple_rtl.get("requiredLocales") or _DEFAULT_REQUIRED_LOCALES)
+    symbols = tuple(apple_rtl.get("bannedUnmirroredSymbols") or _DEFAULT_FORBIDDEN_DIRECTIONAL_SYMBOLS)
+    allowlist = frozenset(apple_rtl.get("allowlistedFiles") or _DEFAULT_DIRECTIONAL_SYMBOL_ALLOWLIST)
+    return locales, symbols, allowlist
+
+
+REQUIRED_LOCALES, FORBIDDEN_DIRECTIONAL_SYMBOLS, DIRECTIONAL_SYMBOL_ALLOWLIST = load_rtl_contract()
 
 RAW_VALUE_TEXT_RE = re.compile(r"\bText\s*\([^)\n]*\.rawValue\b")
 SHEET_CHROME_VERBATIM_RE = re.compile(
@@ -162,7 +184,13 @@ def strip_swift_comments(source: str) -> str:
     return "".join(out)
 
 
-def check_swift_file(path: Path, rel_path: str) -> list[Violation]:
+def check_swift_file(
+    path: Path,
+    rel_path: str,
+    *,
+    directional_symbol_allowlist: frozenset[str] = DIRECTIONAL_SYMBOL_ALLOWLIST,
+    directional_symbol_re: re.Pattern[str] = DIRECTIONAL_SYMBOL_RE,
+) -> list[Violation]:
     violations: list[Violation] = []
     text = path.read_text(encoding="utf-8")
     cleaned = strip_swift_comments(text)
@@ -199,8 +227,8 @@ def check_swift_file(path: Path, rel_path: str) -> list[Violation]:
                 )
             )
 
-        if filename not in DIRECTIONAL_SYMBOL_ALLOWLIST:
-            for match in DIRECTIONAL_SYMBOL_RE.finditer(line):
+        if filename not in directional_symbol_allowlist:
+            for match in directional_symbol_re.finditer(line):
                 symbol = match.group(1)
                 violations.append(
                     Violation(
@@ -221,6 +249,8 @@ def check_xcstrings_parity(
     localized_strings_path: Path,
     xcstrings_path: Path,
     repo_root: Path,
+    *,
+    required_locales: tuple[str, ...] = REQUIRED_LOCALES,
 ) -> list[Violation]:
     violations: list[Violation] = []
 
@@ -287,7 +317,7 @@ def check_xcstrings_parity(
 
         en_placeholders: set[str] | None = None
         locale_placeholders_map: dict[str, set[str]] = {}
-        for locale in REQUIRED_LOCALES:
+        for locale in required_locales:
             loc_entry = localizations.get(locale)
             values: list[str] = []
             if isinstance(loc_entry, dict):
@@ -360,15 +390,28 @@ def check_repo(repo_root: Path) -> list[Violation]:
             )
         ]
 
+    locales, symbols, allowlist = load_rtl_contract(repo_root)
+    symbol_re = re.compile(
+        r'"(' + "|".join(re.escape(sym) for sym in symbols) + r')"'
+    )
+
     for swift_path in sorted(linkpoint_dir.glob("*.swift")):
         rel_path = str(swift_path.relative_to(repo_root))
-        violations.extend(check_swift_file(swift_path, rel_path))
+        violations.extend(
+            check_swift_file(
+                swift_path,
+                rel_path,
+                directional_symbol_allowlist=allowlist,
+                directional_symbol_re=symbol_re,
+            )
+        )
 
     violations.extend(
         check_xcstrings_parity(
             linkpoint_dir / "LocalizedStrings.swift",
             linkpoint_dir / "Localizable.xcstrings",
             repo_root,
+            required_locales=locales,
         )
     )
     return violations
