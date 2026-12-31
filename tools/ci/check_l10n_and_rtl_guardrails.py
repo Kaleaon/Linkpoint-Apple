@@ -47,11 +47,14 @@ _DEFAULT_FORBIDDEN_DIRECTIONAL_SYMBOLS: tuple[str, ...] = (
 
 # Files allowed to reference raw directional SF symbols:
 # - DirectionalIcon.swift defines the shared RTL-aware helper itself.
+# - LinkpointIcons.swift is auto-generated from docs/design-tokens/icon-registry.v1.json
+#   and carries explicit requiresExplicitRTLFlip metadata on every symbol.
 # - WorldMovementPad.swift maps physical 3D left/right turn and strafe controls
 #   that must not mirror in RTL layouts.
 _DEFAULT_DIRECTIONAL_SYMBOL_ALLOWLIST: frozenset[str] = frozenset(
     {
         "DirectionalIcon.swift",
+        "LinkpointIcons.swift",
         "WorldMovementPad.swift",
     }
 )

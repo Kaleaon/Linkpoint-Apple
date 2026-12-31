@@ -75,6 +75,72 @@ final class OutfitsPresentationTests: XCTestCase {
         )
     }
 
+    func testMatchesSearchQueryAndFiltersWornWearablesAndAttachments() {
+        let shirt = WornWearableInfo(
+            slotCode: 4,
+            slotLabel: "Shirt",
+            itemId: UUID(),
+            assetId: UUID(),
+            name: "Vintage Band Tee",
+            isBodyPart: false,
+            isMandatoryBodyPart: false
+        )
+        let jacket = WornWearableInfo(
+            slotCode: 9,
+            slotLabel: "Jacket",
+            itemId: UUID(),
+            assetId: UUID(),
+            name: "Leather Biker Jacket",
+            isBodyPart: false,
+            isMandatoryBodyPart: false
+        )
+        let glasses = OutfitAttachmentInfo(
+            id: UUID(),
+            itemId: UUID(),
+            name: "Aviator Sunglasses",
+            assetType: OutfitsPresentationLogic.assetObject
+        )
+        let hud = OutfitAttachmentInfo(
+            id: UUID(),
+            itemId: UUID(),
+            name: "Firestorm AO HUD",
+            assetType: OutfitsPresentationLogic.assetObject
+        )
+
+        XCTAssertTrue(OutfitsPresentationLogic.matchesSearchQuery("", fields: ["Anything"]))
+        XCTAssertTrue(OutfitsPresentationLogic.matchesSearchQuery("   ", fields: []))
+        XCTAssertTrue(OutfitsPresentationLogic.matchesSearchQuery("biker", fields: ["Leather Biker Jacket"]))
+        XCTAssertFalse(OutfitsPresentationLogic.matchesSearchQuery("hat", fields: ["Leather Biker Jacket", ""]))
+
+        XCTAssertEqual(
+            OutfitsPresentationLogic.filterWornWearables([shirt, jacket], query: "").map(\.slotCode),
+            [4, 9]
+        )
+        XCTAssertEqual(
+            OutfitsPresentationLogic.filterWornWearables([shirt, jacket], query: "band").map(\.slotCode),
+            [4]
+        )
+        XCTAssertEqual(
+            OutfitsPresentationLogic.filterWornWearables([shirt, jacket], query: "jacket").map(\.slotCode),
+            [9]
+        )
+        XCTAssertTrue(
+            OutfitsPresentationLogic.filterWornWearables([shirt, jacket], query: "nonexistent").isEmpty
+        )
+
+        XCTAssertEqual(
+            OutfitsPresentationLogic.filterWornAttachments([glasses, hud], query: "hud").map(\.name),
+            ["Firestorm AO HUD"]
+        )
+        XCTAssertEqual(
+            OutfitsPresentationLogic.filterWornAttachments([glasses, hud], query: "   ").count,
+            2
+        )
+        XCTAssertTrue(
+            OutfitsPresentationLogic.filterWornAttachments([glasses, hud], query: "bracelet").isEmpty
+        )
+    }
+
     func testSavedOutfitsListsChildrenOfMyOutfitsSorted() {
         let rootId = UUID()
         let myOutfitsId = UUID()
