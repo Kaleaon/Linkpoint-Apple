@@ -480,6 +480,7 @@
 		A1B2C3D4E5F6E003 /* LocalizedStringsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */; };
 		D113100000000014 /* AgentPositionPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D113100000000015 /* AgentPositionPolicyTests.swift */; };
 		A1B2C3D4E5F69F00 /* ThemeContrastAuditTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F69F01 /* ThemeContrastAuditTests.swift */; };
+		D9102030405060708090AA01 /* SkinContractsV2PolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9102030405060708090AA02 /* SkinContractsV2PolicyTests.swift */; };
 		C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C466466466466463 /* MaterialBundlePolicyTests.swift */; };
 		C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C467467467467463 /* GltfPbrShadowPolicyTests.swift */; };
 		C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C468468468468463 /* ShellChromePanelPolicyTests.swift */; };
@@ -1647,6 +1648,7 @@
 		A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalizedStringsTests.swift; sourceTree = "<group>"; };
 		D113100000000015 /* AgentPositionPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPositionPolicyTests.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F69F01 /* ThemeContrastAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeContrastAuditTests.swift; sourceTree = "<group>"; };
+		D9102030405060708090AA02 /* SkinContractsV2PolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkinContractsV2PolicyTests.swift; sourceTree = "<group>"; };
 		C466466466466463 /* MaterialBundlePolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialBundlePolicyTests.swift; sourceTree = "<group>"; };
 		C467467467467463 /* GltfPbrShadowPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GltfPbrShadowPolicyTests.swift; sourceTree = "<group>"; };
 		C468468468468463 /* ShellChromePanelPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellChromePanelPolicyTests.swift; sourceTree = "<group>"; };
@@ -3182,6 +3184,7 @@
 				A1B2C3D4E5F6E004 /* LocalizedStringsTests.swift */,
 				D113100000000015 /* AgentPositionPolicyTests.swift */,
 				A1B2C3D4E5F69F01 /* ThemeContrastAuditTests.swift */,
+				D9102030405060708090AA02 /* SkinContractsV2PolicyTests.swift */,
 				C466466466466463 /* MaterialBundlePolicyTests.swift */,
 				C467467467467463 /* GltfPbrShadowPolicyTests.swift */,
 				C468468468468463 /* ShellChromePanelPolicyTests.swift */,
@@ -4423,6 +4426,7 @@
 				A1B2C3D4E5F6E003 /* LocalizedStringsTests.swift in Sources */,
 				D113100000000014 /* AgentPositionPolicyTests.swift in Sources */,
 				A1B2C3D4E5F69F00 /* ThemeContrastAuditTests.swift in Sources */,
+				D9102030405060708090AA01 /* SkinContractsV2PolicyTests.swift in Sources */,
 				C466466466466462 /* MaterialBundlePolicyTests.swift in Sources */,
 				C467467467467462 /* GltfPbrShadowPolicyTests.swift in Sources */,
 				C468468468468462 /* ShellChromePanelPolicyTests.swift in Sources */,
