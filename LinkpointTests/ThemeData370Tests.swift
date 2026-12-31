@@ -216,7 +216,7 @@ final class ThemeData370Tests: XCTestCase {
         for chrome: NavChrome in [.liquidGlass, .frutigerAero, .macAqua, .orbitalHud, .bottomDock, .pspXmb] {
             XCTAssertTrue(chrome.supportsGlassEffects, "\(chrome)")
         }
-        for chrome: NavChrome in [.bottomTerminal, .lcarsSplitFrame, .topPivot, .leftRail, .bottomEditorial, .compactDock, .pipBoy, .stargateCommand, .m3Expressive, .winampClassic, .win95Classic] {
+        for chrome: NavChrome in [.bottomTerminal, .lcarsSplitFrame, .topPivot, .leftRail, .bottomEditorial, .compactDock, .pipBoy, .stargateCommand, .m3Expressive, .winampClassic, .win95Classic, .swissGrid, .brutalist, .skeuomorph, .cyberpunk] {
             XCTAssertFalse(chrome.supportsGlassEffects, "\(chrome)")
         }
     }

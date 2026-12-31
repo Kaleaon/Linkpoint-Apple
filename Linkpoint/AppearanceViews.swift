@@ -471,12 +471,12 @@ struct LayoutWireframePreview: View {
     /// BOTTOM_TERMINAL.)
     private var wireframeCornerRadius: CGFloat {
         switch chrome {
-        case .bottomDock: return 6
+        case .bottomDock, .skeuomorph: return 6
         case .orbitalHud, .liquidGlass: return 10
         case .m3Expressive: return 9
         case .lcarsSplitFrame: return 8
         case .compactDock, .stargateCommand: return 3
-        case .topPivot, .bottomEditorial: return 0
+        case .topPivot, .bottomEditorial, .swissGrid, .brutalist, .cyberpunk: return 0
         default: return 2
         }
     }
@@ -688,9 +688,8 @@ struct LayoutWireframePreview: View {
                     }
                 }
             case .winampClassic, .win95Classic, .frutigerAero,
-                 .pspXmb, .macAqua, .swissGrid, .brutalist,
-                 .skeuomorph, .cyberpunk:
-                // Classic and schema-v6 skins: interim generic wireframe
+                 .pspXmb, .macAqua:
+                // Classic skins: interim generic wireframe
                 // (titlebar + surface + taskbar) pending dedicated
                 // AppearancePicker wireframe arms.
                 VStack(spacing: 2) {
@@ -699,6 +698,38 @@ struct LayoutWireframePreview: View {
                     Rectangle().fill(muted).frame(height: 5)
                 }
                 .padding(3)
+            case .swissGrid:
+                HStack(spacing: 2) {
+                    Rectangle().fill(accent).frame(width: 9)
+                    VStack(spacing: 2) {
+                        Rectangle().fill(muted).frame(height: 4)
+                        Rectangle().fill(surface)
+                    }
+                }
+                .padding(2)
+            case .brutalist:
+                VStack(spacing: 2) {
+                    Rectangle().fill(accent).frame(height: 5)
+                    Rectangle().fill(surface)
+                    Rectangle().fill(muted).frame(height: 4)
+                }
+                .padding(2)
+            case .skeuomorph:
+                VStack(spacing: 2) {
+                    RoundedRectangle(cornerRadius: 4).fill(surface)
+                    RoundedRectangle(cornerRadius: 5).fill(accent).frame(height: 6)
+                }
+                .padding(3)
+            case .cyberpunk:
+                VStack(spacing: 2) {
+                    Rectangle().fill(accent).frame(height: 4)
+                    Rectangle().fill(surface)
+                    HStack(spacing: 2) {
+                        Rectangle().fill(accent).frame(width: 14, height: 4)
+                        Rectangle().fill(muted).frame(height: 4)
+                    }
+                }
+                .padding(2)
             }
         }
         .accessibilityHidden(true)

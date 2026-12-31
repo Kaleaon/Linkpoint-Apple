@@ -8,6 +8,7 @@ import importlib.util
 import json
 import pathlib
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +19,7 @@ SCRIPT_PATH = SCRIPTS_DIR / "generate-design-tokens.py"
 TOKENS_PATH = REPO_ROOT / "LinkpointTests" / "Resources" / "canonical-tokens.json"
 CONTRACTS_V2_PATH = REPO_ROOT / "LinkpointTests" / "Resources" / "skin-contracts.v2.json"
 GENERATED_SWIFT_PATH = REPO_ROOT / "Linkpoint" / "GeneratedDesignTokens.swift"
+SNAPSHOT_V6 = REPO_ROOT / "DesignTokens" / "canonical-tokens.json"
 
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -89,6 +91,41 @@ class GenerateDesignTokensTests(unittest.TestCase):
         self.assertEqual(
             self.v2["adaptiveLayouts"]["adaptiveSplitCockpit"]["wideLayoutMinWidth"], 840
         )
+
+    def test_check_passes_on_clean_tree(self) -> None:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT_PATH), "--check"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stderr + result.stdout)
+        self.assertIn("schema v7", result.stdout)
+        self.assertIn("64 palettes, 21 layouts", result.stdout)
+
+    def test_snapshot_contains_all_64_palettes_and_21_layouts(self) -> None:
+        snapshot = json.loads(SNAPSHOT_V6.read_text(encoding="utf-8"))
+        self.assertEqual(snapshot["schemaVersion"], 6)
+        self.assertEqual(len(snapshot["palettes"]), 64)
+        self.assertEqual(len(snapshot["layouts"]), 21)
+
+        pal_keys = {p["key"] for p in snapshot["palettes"]}
+        for required in [
+            "bauhaus",
+            "cassette",
+            "lcars_blue",
+            "metro_magenta",
+            "midcentury",
+            "retro_os",
+            "vaporwave",
+            "vaulttec",
+        ]:
+            self.assertIn(required, pal_keys)
+
+        layout_keys = {l["key"] for l in snapshot["layouts"]}
+        for required in ["brutalist", "cyberpunk", "skeuomorph", "swiss"]:
+            self.assertIn(required, layout_keys)
 
 
 class CanonicalTokenBundleCodegenTests(unittest.TestCase):

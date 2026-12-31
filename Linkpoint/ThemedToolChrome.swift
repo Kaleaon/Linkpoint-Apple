@@ -912,17 +912,16 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
         Group {
             switch pack.navChrome {
             case .lcarsSplitFrame: lcarsBranch
-            case .bottomTerminal, .pipBoy: terminalBranch
+            case .bottomTerminal, .pipBoy, .brutalist, .cyberpunk: terminalBranch
             case .topPivot: topPivotBranch
-            case .leftRail: leftRailBranch
+            case .leftRail, .swissGrid: leftRailBranch
             case .bottomEditorial: editorialBranch
             case .orbitalHud: orbitalBranch
             case .compactDock: compactDockBranch
             case .stargateCommand: stargateBranch
             case .bottomDock, .liquidGlass, .m3Expressive,
                  .winampClassic, .win95Classic, .frutigerAero,
-                 .pspXmb, .macAqua, .swissGrid, .brutalist,
-                 .skeuomorph, .cyberpunk: dockBranch
+                 .pspXmb, .macAqua, .skeuomorph: dockBranch
                 // Classic skins take the generic dock layout for now;
                 // header colours/fill/border/radii above are already
                 // per-chrome. Dedicated classic branches ride the

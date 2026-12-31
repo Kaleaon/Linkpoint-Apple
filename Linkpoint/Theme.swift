@@ -548,9 +548,10 @@ struct LayoutPack: Equatable {
     var bodyDesign: Font.Design
     var spacingUnit: CGFloat
     var headerLetterSpacing: CGFloat
-    /// Headline weight per Android's `typographyFor`: TOP_PIVOT →
+    /// Headline weight per Android's `typographyFor`: TOP_PIVOT / PSP_XMB →
     /// light, LCARS_SPLIT_FRAME / BOTTOM_TERMINAL / ORBITAL_HUD /
-    /// PIP_BOY / STARGATE_COMMAND / M3_EXPRESSIVE → bold,
+    /// PIP_BOY / STARGATE_COMMAND / M3_EXPRESSIVE / WINAMP_CLASSIC /
+    /// WIN95_CLASSIC / BRUTALIST / CYBERPUNK → bold,
     /// BOTTOM_EDITORIAL / LIQUID_GLASS and the rest → semibold.
     var headlineWeight: Font.Weight
     var canonicalId: String = ""
@@ -711,6 +712,21 @@ struct PaletteDef: Equatable {
         tokens[token].map(LinkpointRGB.init(hex:))
     }
 
+    /// Explicit M3 tonal surface token when present in `surfaceTokens`.
+    func surfaceColor(_ token: String) -> LinkpointRGB? {
+        guard let surfaceTokens else { return nil }
+        switch token {
+        case "surfaceDim": return LinkpointRGB(hex: surfaceTokens.surfaceDim)
+        case "surfaceContainerLowest": return LinkpointRGB(hex: surfaceTokens.surfaceContainerLowest)
+        case "surfaceContainerLow": return LinkpointRGB(hex: surfaceTokens.surfaceContainerLow)
+        case "surfaceContainer": return LinkpointRGB(hex: surfaceTokens.surfaceContainer)
+        case "surfaceContainerHigh": return LinkpointRGB(hex: surfaceTokens.surfaceContainerHigh)
+        case "surfaceContainerHighest": return LinkpointRGB(hex: surfaceTokens.surfaceContainerHighest)
+        case "surfaceBright": return LinkpointRGB(hex: surfaceTokens.surfaceBright)
+        default: return nil
+        }
+    }
+
     /// Canonical palette family (prefers schema v6 `explicitFamily` when
     /// present, falling back to key-set classification for ad-hoc palettes).
     var family: PaletteFamily {
@@ -718,10 +734,10 @@ struct PaletteDef: Equatable {
             return explicitFamily
         }
         if light { return .daylight }
-        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice", "winamp_classic"].contains(key) {
+        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "metro_magenta", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice", "winamp_classic", "vaporwave", "vaulttec"].contains(key) {
             return .terminalNeon
         }
-        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora"].contains(key) {
+        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "lcars_blue", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora", "cassette"].contains(key) {
             return .consoleAmber
         }
         return .metalJewel
@@ -949,8 +965,19 @@ func buildLinkpointScheme(
     let rawSurf2: LinkpointRGB = highContrast
         ? highContrastSurface(baseSurf2, effectiveLight: effectiveLight, headroom: 8.0)
         : baseSurf2
-    let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
-    let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2]
+    func resolveExplicitSurface(_ token: String, fallback: LinkpointRGB, headroom: Double) -> LinkpointRGB {
+        if forceVoid { return fallback }
+        guard let explicit = palette.surfaceColor(token) else { return fallback }
+        return highContrast
+            ? highContrastSurface(explicit, effectiveLight: effectiveLight, headroom: headroom)
+            : explicit
+    }
+
+    let derivedSurfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
+    let surfLow = resolveExplicitSurface("surfaceContainerLow", fallback: derivedSurfLow, headroom: 10.5)
+    let surfDefault = resolveExplicitSurface("surfaceContainer", fallback: rawSurf, headroom: 10.5)
+    let surfHigh = resolveExplicitSurface("surfaceContainerHigh", fallback: rawSurf2, headroom: 8.0)
+    let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2, surfHigh]
 
     let rawInk: LinkpointRGB = (forceVoid && palette.light)
         ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink")
@@ -1025,24 +1052,18 @@ func buildLinkpointScheme(
         rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: chromeMinRatio
     )
 
-    let explicitSurfaces = (!forceVoid && !highContrast) ? palette.surfaceTokens : nil
-    let surfLowest: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceContainerLowest) }
-        ?? (effectiveLight ? .white : rawBg)
-    let surfLowResolved: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceContainerLow) }
-        ?? surfLow
-    let surfDefault: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceContainer) }
-        ?? rawSurf
-    let surfHigh: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceContainerHigh) }
-        ?? rawSurf2
-    let surfHighest: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceContainerHighest) }
-        ?? (effectiveLight
-            ? ColorContrast.blend(rawSurf2, ink, fraction: 0.08)
-            : ColorContrast.blend(rawSurf2, ink, fraction: 0.10))
-    let surfDim: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceDim) }
-        ?? (effectiveLight
-            ? ColorContrast.blend(rawBg, ink, fraction: 0.06) : rawBg)
-    let surfBright: LinkpointRGB = explicitSurfaces.map { LinkpointRGB(hex: $0.surfaceBright) }
-        ?? (effectiveLight ? .white : surfHighest)
+    let derivedSurfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
+    let derivedSurfHighest: LinkpointRGB = effectiveLight
+        ? ColorContrast.blend(rawSurf2, ink, fraction: 0.08)
+        : ColorContrast.blend(rawSurf2, ink, fraction: 0.10)
+    let derivedSurfDim: LinkpointRGB = effectiveLight
+        ? ColorContrast.blend(rawBg, ink, fraction: 0.06) : rawBg
+    let derivedSurfBright: LinkpointRGB = effectiveLight ? .white : derivedSurfHighest
+
+    let surfLowest = resolveExplicitSurface("surfaceContainerLowest", fallback: derivedSurfLowest, headroom: 10.5)
+    let surfHighest = resolveExplicitSurface("surfaceContainerHighest", fallback: derivedSurfHighest, headroom: 8.0)
+    let surfDim = resolveExplicitSurface("surfaceDim", fallback: derivedSurfDim, headroom: 10.5)
+    let surfBright = resolveExplicitSurface("surfaceBright", fallback: derivedSurfBright, headroom: 8.0)
 
     let inverseSurface = ink
     let inverseOnSurface = ColorContrast.bestOnColor(
@@ -1085,7 +1106,7 @@ func buildLinkpointScheme(
         surfaceBright: surfBright,
         surfaceDim: surfDim,
         surfaceContainerLowest: surfLowest,
-        surfaceContainerLow: surfLowResolved,
+        surfaceContainerLow: surfLow,
         surfaceContainer: surfDefault,
         surfaceContainerHigh: surfHigh,
         surfaceContainerHighest: surfHighest

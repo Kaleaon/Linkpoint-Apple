@@ -166,9 +166,9 @@ enum WorldChatBarGeometry {
             return .uniform(6)
         case .orbitalHud, .liquidGlass:
             return .pill
-        case .compactDock, .pspXmb:
+        case .compactDock, .pspXmb, .skeuomorph:
             return .uniform(pack.cornerMedium)
-        case .bottomDock, .m3Expressive, .frutigerAero, .macAqua, .skeuomorph:
+        case .bottomDock, .m3Expressive, .frutigerAero, .macAqua:
             return .uniform(pack.cornerLarge)
         }
     }

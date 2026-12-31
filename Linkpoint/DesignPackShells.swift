@@ -2931,16 +2931,30 @@ struct AdaptiveFallbackShellView<Content: View>: View {
 
 // MARK: - §10. Root dispatch
 
-/// Which R5 shell a navigation chrome routes to — Android
-/// `Main()`'s `when (layout.navChrome)` (Root.kt:308-~510).
-/// The four new chromes route to their shells; the remaining
-/// chromes return nil and fall back to `DefaultTabShellView` in
-/// `DesignPackShellHost`.
+/// Which dedicated shell a navigation chrome routes to — covers all
+/// 21 canonical v4 `NavChrome` cases with bespoke Apple shells.
 enum DesignPackShellKind: String, CaseIterable {
+    case bottomDock
+    case bottomTerminal
+    case lcarsSplitFrame
+    case topPivot
+    case leftRail
+    case bottomEditorial
+    case orbitalHud
+    case compactDock
     case pipBoy
     case stargateCommand
     case liquidGlass
+    case winampClassic
+    case win95Classic
+    case frutigerAero
+    case pspXmb
+    case macAqua
     case m3Expressive
+    case swissGrid
+    case brutalist
+    case skeuomorph
+    case cyberpunk
 }
 
 enum DesignPackShellDispatch {
@@ -2950,22 +2964,34 @@ enum DesignPackShellDispatch {
 
     static func shellKind(for chrome: NavChrome) -> DesignPackShellKind? {
         switch chrome {
+        case .bottomDock: return .bottomDock
+        case .bottomTerminal: return .bottomTerminal
+        case .lcarsSplitFrame: return .lcarsSplitFrame
+        case .topPivot: return .topPivot
+        case .leftRail: return .leftRail
+        case .bottomEditorial: return .bottomEditorial
+        case .orbitalHud: return .orbitalHud
+        case .compactDock: return .compactDock
         case .pipBoy: return .pipBoy
         case .stargateCommand: return .stargateCommand
         case .liquidGlass: return .liquidGlass
+        case .winampClassic: return .winampClassic
+        case .win95Classic: return .win95Classic
+        case .frutigerAero: return .frutigerAero
+        case .pspXmb: return .pspXmb
+        case .macAqua: return .macAqua
         case .m3Expressive: return .m3Expressive
-        default: return nil
+        case .swissGrid: return .swissGrid
+        case .brutalist: return .brutalist
+        case .skeuomorph: return .skeuomorph
+        case .cyberpunk: return .cyberpunk
         }
     }
 }
 
 /// The Root-dispatch equivalent in iOS parameters: renders the
-/// shell for the given layout pack around the host's content.
-/// The host measures its width, sets `context.isWide = width >=
-/// DesignPackShellDispatch.wideWidthThreshold`, supplies the
-/// session facts in the context, and renders this view; non-design-
-/// pack chromes render `DefaultTabShellView` so every layout pack
-/// has working tab/rail navigation and top header actions.
+/// dedicated shell for every canonical v4 layout pack around the
+/// host's content.
 struct DesignPackShellHost<Content: View>: View {
     let layout: LayoutPack
     let context: DesignPackShellContext
@@ -2973,16 +2999,924 @@ struct DesignPackShellHost<Content: View>: View {
 
     var body: some View {
         switch DesignPackShellDispatch.shellKind(for: layout.navChrome) {
+        case .bottomDock:
+            PolishedDockShellView(context: context, content: content)
+        case .bottomTerminal:
+            TerminalCommandShellView(context: context, content: content)
+        case .lcarsSplitFrame:
+            LcarsSplitFrameShellView(context: context, content: content)
+        case .topPivot:
+            MetroTopPivotShellView(context: context, content: content)
+        case .leftRail:
+            ArtDecoLeftRailShellView(context: context, content: content)
+        case .bottomEditorial:
+            PressEditorialShellView(context: context, content: content)
+        case .orbitalHud:
+            OrbitalHudShellView(context: context, content: content)
+        case .compactDock:
+            CompactDockShellView(context: context, content: content)
         case .pipBoy:
             PipBoyConsoleShellView(context: context, content: content)
         case .stargateCommand:
             StargateCommandShellView(context: context, content: content)
         case .liquidGlass:
             LiquidGlassShellView(context: context, content: content)
+        case .winampClassic:
+            WinampClassicShellView(context: context, content: content)
+        case .win95Classic:
+            Win95ClassicShellView(context: context, content: content)
+        case .frutigerAero:
+            FrutigerAeroShellView(context: context, content: content)
+        case .pspXmb:
+            PspXmbShellView(context: context, content: content)
+        case .macAqua:
+            MacAquaShellView(context: context, content: content)
         case .m3Expressive:
             M3ExpressiveShellView(context: context, content: content)
+        case .swissGrid:
+            SwissGridShellView(context: context, content: content)
+        case .brutalist:
+            BrutalistShellView(context: context, content: content)
+        case .skeuomorph:
+            SkeuomorphShellView(context: context, content: content)
+        case .cyberpunk:
+            CyberpunkShellView(context: context, content: content)
         case nil:
             DefaultTabShellView(context: context, content: content)
         }
+    }
+}
+
+// MARK: - §11. Dedicated canonical layout pack shells
+
+/// Structural chrome specification for the 17 canonical v4 pack shells
+/// outside the 4 R5 shells (`PipBoy`, `Stargate`, `LiquidGlass`, `M3Expressive`).
+struct CanonicalPackShellChromeSpec: Equatable {
+    enum NavigationPlacement: Equatable {
+        case bottomBar
+        case topPivotBar
+        case floatingCapsuleDock
+        case lcarsElbowFrame
+        case beveledTaskbar
+        case editorialIndexStrip
+        case commandBar
+        case persistentRailPreferred
+    }
+
+    enum IndicatorStyle: Equatable {
+        case pill
+        case underline
+        case asymmetricLcars
+        case beveledBox
+        case hardBorderBox
+        case glowCapsule
+        case softRounded
+    }
+
+    enum HeaderDecoration: Equatable {
+        case standard
+        case lcarsSweep
+        case win95Titlebar
+        case winampLed
+        case macAquaTrafficLights
+        case editorialMasthead
+        case terminalRule
+        case brutalistRule
+        case cyberpunkHud
+        case aeroGloss
+        case orbitalCanopy
+        case xmbMinimal
+    }
+
+    var rootIdentifier: String
+    var headerIdentifier: String
+    var railIdentifier: String
+    var dockIdentifier: String
+    var navigationPlacement: NavigationPlacement
+    var indicatorStyle: IndicatorStyle
+    var headerDecoration: HeaderDecoration
+    var railWidth: CGFloat
+    var borderWidth: CGFloat
+    var headerPrefix: String?
+    var useVoidBackdrop: Bool
+}
+
+/// Shared HIG-compliant frame that renders each canonical pack's distinct
+/// navigation chrome, indicator geometry, header decoration, 44pt+ touch
+/// targets, safe-area insets, and WCAG contrast tokens.
+private struct CanonicalPackShellFrame<Content: View>: View {
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
+
+    let spec: CanonicalPackShellChromeSpec
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    private var indicatorCornerRadius: CGFloat {
+        let navR = theme.layout.navIndicatorRadius
+        return min(max(navR.topStart, navR.topEnd), 24)
+    }
+
+    private func tabForeground(active: Bool) -> Color {
+        let scheme = theme.scheme
+        switch spec.indicatorStyle {
+        case .underline:
+            return active ? scheme.primary.color : scheme.onSurfaceVariant.color
+        case .asymmetricLcars:
+            return active ? scheme.onPrimary.color : scheme.onSurfaceVariant.color
+        case .hardBorderBox:
+            return active ? scheme.primary.color : scheme.onSurface.color
+        default:
+            return active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color
+        }
+    }
+
+    @ViewBuilder
+    private func tabBackground(active: Bool) -> some View {
+        let scheme = theme.scheme
+        let navR = theme.layout.navIndicatorRadius
+        switch spec.indicatorStyle {
+        case .pill:
+            Capsule()
+                .fill(active ? scheme.primaryContainer.color : .clear)
+        case .underline:
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Rectangle()
+                    .fill(active ? scheme.primary.color : .clear)
+                    .frame(height: 3)
+            }
+        case .asymmetricLcars:
+            UnevenRoundedRectangle(
+                topLeadingRadius: min(navR.topStart, 18),
+                bottomLeadingRadius: min(navR.bottomStart, 18),
+                bottomTrailingRadius: min(navR.bottomEnd, 18),
+                topTrailingRadius: min(navR.topEnd, 18)
+            )
+            .fill(active ? scheme.primary.color : scheme.surfaceContainerHigh.color.opacity(0.65))
+        case .beveledBox:
+            Rectangle()
+                .fill(active ? scheme.primaryContainer.color : scheme.surfaceContainer.color)
+                .overlay {
+                    Rectangle()
+                        .stroke(
+                            active ? scheme.primary.color : scheme.outlineVariant.color,
+                            lineWidth: theme.borderStrokeWidth(
+                                requested: max(spec.borderWidth, 1),
+                                isTransparent: false
+                            )
+                        )
+                }
+        case .hardBorderBox:
+            Rectangle()
+                .fill(active ? scheme.primaryContainer.color : .clear)
+                .overlay {
+                    Rectangle()
+                        .stroke(
+                            active ? scheme.primary.color : scheme.outlineVariant.color,
+                            lineWidth: theme.borderStrokeWidth(
+                                requested: max(spec.borderWidth, 1),
+                                isTransparent: !active
+                            )
+                        )
+                }
+        case .glowCapsule:
+            Capsule()
+                .fill(active ? scheme.primaryContainer.color : .clear)
+                .overlay {
+                    Capsule()
+                        .stroke(
+                            active ? scheme.primary.color.opacity(0.75) : .clear,
+                            lineWidth: theme.borderStrokeWidth(
+                                requested: 1,
+                                isTransparent: !active
+                            )
+                        )
+                }
+        case .softRounded:
+            RoundedRectangle(cornerRadius: indicatorCornerRadius)
+                .fill(active ? scheme.primaryContainer.color : .clear)
+        }
+    }
+
+    private func railButton(_ tab: DesignPackTab, isCompressed: Bool) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab == tab
+        let focusRadius = indicatorCornerRadius
+        return Button {
+            context.onSelectTab(tab)
+        } label: {
+            VStack(spacing: CompressedRailItemLayoutPolicy.verticalSpacingPt(
+                isCompressed: isCompressed,
+                microSpacingPt: 3
+            )) {
+                Image(systemName: tab.systemImage)
+                    .linkpointFont(CompressedRailItemLayoutPolicy.iconSizePt(isCompressed: isCompressed))
+                Text(theme.header(tab.localizedLabel(in: locale)))
+                    .linkpointFont(
+                        11,
+                        weight: active ? .bold : .medium,
+                        design: layout.bodyDesign
+                    )
+                    .multilineTextAlignment(.center)
+                    .accessibleLineLimit(CompressedRailItemLayoutPolicy.labelMaxLines(isCompressed: isCompressed))
+            }
+            .foregroundStyle(tabForeground(active: active))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, isCompressed ? 4 : 6)
+            .padding(.vertical, 4)
+            .background { tabBackground(active: active) }
+            .contentShape(Rectangle())
+        }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout,
+            cornerRadius: focusRadius,
+            strokeColor: scheme.outline.color
+        ))
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: focusRadius))
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
+    }
+
+    private func dockButton(_ tab: DesignPackTab) -> some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let active = context.selectedTab.compactSelection == tab
+        let focusRadius = indicatorCornerRadius
+        return Button {
+            context.onSelectTab(tab)
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tab.systemImage)
+                    .linkpointFont(18)
+                Text(theme.header(tab.localizedLabel(in: locale)))
+                    .linkpointFont(
+                        10,
+                        weight: active ? .bold : .medium,
+                        design: layout.bodyDesign
+                    )
+                    .accessibleLineLimit(1)
+            }
+            .foregroundStyle(tabForeground(active: active))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 4)
+            .background { tabBackground(active: active) }
+            .contentShape(Rectangle())
+        }
+        .modifier(TabInteractiveBorderHostModifier(
+            layout: layout,
+            cornerRadius: focusRadius,
+            strokeColor: scheme.outline.color
+        ))
+        .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: focusRadius))
+        .linkpointSelectableControl(
+            label: tab.localizedLabel(in: locale),
+            isSelected: active,
+            identifier: tab.identifier
+        )
+    }
+
+    @ViewBuilder
+    private var headerBar: some View {
+        let scheme = theme.scheme
+        let layout = theme.layout
+        let isWin95 = layout.navChrome == .win95Classic
+        let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
+        let displayTitle = (spec.headerPrefix ?? "") + theme.header(context.title)
+
+        VStack(spacing: 0) {
+            AccessibleAdaptiveStack(
+                horizontalAlignment: .center,
+                verticalAlignment: .leading,
+                spacing: 8
+            ) {
+                HStack(spacing: 8) {
+                    if spec.headerDecoration == .macAquaTrafficLights {
+                        HStack(spacing: 5) {
+                            Circle().fill(scheme.error.color).frame(width: 10, height: 10)
+                            Circle().fill(scheme.tertiary.color).frame(width: 10, height: 10)
+                            Circle().fill(scheme.primary.color).frame(width: 10, height: 10)
+                        }
+                        .accessibilityHidden(true)
+                    } else if spec.headerDecoration == .lcarsSweep {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 12,
+                            bottomLeadingRadius: 12,
+                            bottomTrailingRadius: 2,
+                            topTrailingRadius: 2
+                        )
+                        .fill(scheme.primary.color)
+                        .frame(width: 18, height: 24)
+                        .accessibilityHidden(true)
+                    } else if spec.headerDecoration == .cyberpunkHud {
+                        Rectangle()
+                            .fill(scheme.primary.color)
+                            .frame(width: 4, height: 22)
+                            .accessibilityHidden(true)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(displayTitle)
+                            .linkpointHeading(.h1)
+                            .linkpointFont(
+                                spec.headerDecoration == .editorialMasthead ? 20 : 18,
+                                weight: layout.headlineWeight,
+                                design: layout.displayDesign
+                            )
+                            .tracking(layout.headerLetterSpacing)
+                            .foregroundStyle(
+                                spec.headerDecoration == .win95Titlebar
+                                    ? scheme.onPrimary.color
+                                    : scheme.onSurface.color
+                            )
+                            .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                            .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
+                        if !context.subtitle.isEmpty {
+                            Text(context.subtitle)
+                                .linkpointFont(11, weight: .medium, design: layout.bodyDesign)
+                                .foregroundStyle(
+                                    spec.headerDecoration == .win95Titlebar
+                                        ? scheme.onPrimary.color.opacity(0.85)
+                                        : scheme.onSurfaceVariant.color
+                                )
+                                .accessibleLineLimit(isWin95 ? menuBarPlan.maxLines : 1)
+                                .truncationMode(isWin95 ? (menuBarPlan.truncatesTail ? .tail : .middle) : .tail)
+                        }
+                    }
+                    .frame(
+                        minWidth: isWin95 ? CGFloat(menuBarPlan.minWidth) : nil,
+                        maxWidth: .infinity,
+                        alignment: .leading
+                    )
+                    .layoutPriority(isWin95 && menuBarPlan.yieldsToHeaderActions ? 0 : 1)
+                }
+
+                DesignPackHeaderActions(context: context)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
+            }
+            .padding(.horizontal, max(layout.spacingUnit, 12))
+            .padding(.vertical, 6)
+            .background(
+                spec.headerDecoration == .win95Titlebar
+                    ? scheme.primary.color
+                    : (spec.headerDecoration == .orbitalCanopy
+                        ? scheme.surfaceContainerHigh.color.opacity(0.92)
+                        : scheme.surfaceContainerLow.color)
+            )
+
+            if spec.headerDecoration == .winampLed {
+                HStack(spacing: 3) {
+                    ForEach(0 ..< 12, id: \.self) { index in
+                        Rectangle()
+                            .fill(index % 3 == 0 ? scheme.primary.color : scheme.tertiary.color.opacity(0.65))
+                            .frame(height: 3)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 2)
+                .background(scheme.surfaceContainerLowest.color)
+                .accessibilityHidden(true)
+            }
+
+            Rectangle()
+                .fill(
+                    spec.headerDecoration == .brutalistRule || spec.headerDecoration == .cyberpunkHud
+                        ? scheme.primary.color.opacity(0.7)
+                        : scheme.outlineVariant.color.opacity(0.6)
+                )
+                .frame(height: max(spec.borderWidth, 0.5))
+        }
+        .accessibilityIdentifier(spec.headerIdentifier)
+    }
+
+    @ViewBuilder
+    private var topPivotStrip: some View {
+        let scheme = theme.scheme
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
+                    dockButton(tab)
+                        .frame(minWidth: 72)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+        }
+        .background(scheme.surfaceContainer.color)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(scheme.outlineVariant.color.opacity(0.5))
+                .frame(height: max(spec.borderWidth, 0.5))
+        }
+        .accessibilityIdentifier(spec.dockIdentifier)
+    }
+
+    @ViewBuilder
+    private var bottomDockBar: some View {
+        let scheme = theme.scheme
+        let isFloating = spec.navigationPlacement == .floatingCapsuleDock
+        HStack(spacing: isFloating ? 4 : 2) {
+            ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
+                dockButton(tab)
+            }
+        }
+        .padding(.horizontal, isFloating ? 10 : 6)
+        .padding(.vertical, 4)
+        .background(
+            spec.navigationPlacement == .beveledTaskbar
+                ? scheme.surfaceContainerHighest.color
+                : scheme.surfaceContainerHigh.color
+        )
+        .clipShape(RoundedRectangle(cornerRadius: isFloating ? min(theme.layout.cornerLarge, 24) : 0))
+        .overlay {
+            if isFloating {
+                RoundedRectangle(cornerRadius: min(theme.layout.cornerLarge, 24))
+                    .stroke(scheme.outlineVariant.color.opacity(0.55), lineWidth: max(spec.borderWidth, 0.75))
+            }
+        }
+        .overlay(alignment: .top) {
+            if !isFloating {
+                Rectangle()
+                    .fill(
+                        spec.navigationPlacement == .commandBar || spec.headerDecoration == .brutalistRule
+                            ? scheme.primary.color.opacity(0.65)
+                            : scheme.outlineVariant.color.opacity(0.6)
+                    )
+                    .frame(height: max(spec.borderWidth, 0.5))
+            }
+        }
+        .padding(.horizontal, isFloating ? 10 : 0)
+        .padding(.bottom, isFloating ? 6 : 0)
+        .accessibilityIdentifier(spec.dockIdentifier)
+    }
+
+    var body: some View {
+        let scheme = theme.scheme
+        let showRail = context.isWide
+        let showTopPivot = !context.isWide && spec.navigationPlacement == .topPivotBar
+        let showBottomDock = !context.isWide && !context.isKeyboardVisible && !showTopPivot
+
+        HStack(spacing: 0) {
+            if showRail {
+                GeometryReader { proxy in
+                    let compressed = CompressedRailItemLayoutPolicy.isCompressed(
+                        availableHeight: proxy.size.height,
+                        itemCount: DesignPackTab.allCases.count,
+                        itemMinHeight: 56,
+                        topSpacing: 8,
+                        itemSpacing: 4
+                    )
+                    VStack(spacing: 4) {
+                        Spacer().frame(height: 8)
+                        ForEach(DesignPackTab.allCases, id: \.self) { tab in
+                            railButton(tab, isCompressed: compressed)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: spec.railWidth, height: proxy.size.height)
+                }
+                .frame(width: spec.railWidth)
+                .background(spec.useVoidBackdrop ? scheme.surfaceContainerLowest.color : scheme.surfaceContainer.color)
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(
+                            spec.headerDecoration == .lcarsSweep || spec.headerDecoration == .brutalistRule
+                                ? scheme.primary.color.opacity(0.75)
+                                : scheme.outlineVariant.color.opacity(0.6)
+                        )
+                        .frame(width: max(spec.borderWidth, 1))
+                }
+                .accessibilityIdentifier(spec.railIdentifier)
+            }
+
+            VStack(spacing: 0) {
+                headerBar
+                if showTopPivot {
+                    topPivotStrip
+                }
+                content()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(scheme.background.color)
+                if showBottomDock {
+                    bottomDockBar
+                }
+            }
+        }
+        .background(spec.useVoidBackdrop ? scheme.background.color : scheme.surfaceContainerLow.color)
+        .accessibilityIdentifier(spec.rootIdentifier)
+    }
+}
+
+/// Dedicated shell for `polished` (`.bottomDock`).
+struct PolishedDockShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_polished_root",
+        headerIdentifier: "shell_polished_header",
+        railIdentifier: "shell_polished_rail",
+        dockIdentifier: "shell_polished_dock",
+        navigationPlacement: .floatingCapsuleDock,
+        indicatorStyle: .softRounded,
+        headerDecoration: .standard,
+        railWidth: 80,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `terminal` (`.bottomTerminal`).
+struct TerminalCommandShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_terminal_root",
+        headerIdentifier: "shell_terminal_header",
+        railIdentifier: "shell_terminal_rail",
+        dockIdentifier: "shell_terminal_dock",
+        navigationPlacement: .commandBar,
+        indicatorStyle: .hardBorderBox,
+        headerDecoration: .terminalRule,
+        railWidth: 84,
+        borderWidth: 1,
+        headerPrefix: "> ",
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `lcars` (`.lcarsSplitFrame`).
+struct LcarsSplitFrameShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_lcars_root",
+        headerIdentifier: "shell_lcars_header",
+        railIdentifier: "shell_lcars_rail",
+        dockIdentifier: "shell_lcars_dock",
+        navigationPlacement: .lcarsElbowFrame,
+        indicatorStyle: .asymmetricLcars,
+        headerDecoration: .lcarsSweep,
+        railWidth: 96,
+        borderWidth: 2,
+        headerPrefix: nil,
+        useVoidBackdrop: true
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `metro` (`.topPivot`).
+struct MetroTopPivotShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_metro_root",
+        headerIdentifier: "shell_metro_header",
+        railIdentifier: "shell_metro_rail",
+        dockIdentifier: "shell_metro_dock",
+        navigationPlacement: .topPivotBar,
+        indicatorStyle: .underline,
+        headerDecoration: .standard,
+        railWidth: 80,
+        borderWidth: 0.5,
+        headerPrefix: nil,
+        useVoidBackdrop: true
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `rule_rail` (`.leftRail`, Art Deco).
+struct ArtDecoLeftRailShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_art_deco_root",
+        headerIdentifier: "shell_art_deco_header",
+        railIdentifier: "shell_art_deco_rail",
+        dockIdentifier: "shell_art_deco_dock",
+        navigationPlacement: .persistentRailPreferred,
+        indicatorStyle: .underline,
+        headerDecoration: .standard,
+        railWidth: 84,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `press` (`.bottomEditorial`).
+struct PressEditorialShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_press_root",
+        headerIdentifier: "shell_press_header",
+        railIdentifier: "shell_press_rail",
+        dockIdentifier: "shell_press_dock",
+        navigationPlacement: .editorialIndexStrip,
+        indicatorStyle: .underline,
+        headerDecoration: .editorialMasthead,
+        railWidth: 84,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `orbital` (`.orbitalHud`).
+struct OrbitalHudShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_orbital_root",
+        headerIdentifier: "shell_orbital_header",
+        railIdentifier: "shell_orbital_rail",
+        dockIdentifier: "shell_orbital_dock",
+        navigationPlacement: .floatingCapsuleDock,
+        indicatorStyle: .glowCapsule,
+        headerDecoration: .orbitalCanopy,
+        railWidth: 80,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `compact` (`.compactDock`).
+struct CompactDockShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_compact_root",
+        headerIdentifier: "shell_compact_header",
+        railIdentifier: "shell_compact_rail",
+        dockIdentifier: "shell_compact_dock",
+        navigationPlacement: .bottomBar,
+        indicatorStyle: .softRounded,
+        headerDecoration: .standard,
+        railWidth: 68,
+        borderWidth: 0.75,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `winamp` (`.winampClassic`).
+struct WinampClassicShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_winamp_root",
+        headerIdentifier: "shell_winamp_header",
+        railIdentifier: "shell_winamp_rail",
+        dockIdentifier: "shell_winamp_dock",
+        navigationPlacement: .beveledTaskbar,
+        indicatorStyle: .beveledBox,
+        headerDecoration: .winampLed,
+        railWidth: 84,
+        borderWidth: 1.5,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `win95` (`.win95Classic`).
+struct Win95ClassicShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_win95_root",
+        headerIdentifier: "shell_win95_header",
+        railIdentifier: "shell_win95_rail",
+        dockIdentifier: "shell_win95_dock",
+        navigationPlacement: .beveledTaskbar,
+        indicatorStyle: .beveledBox,
+        headerDecoration: .win95Titlebar,
+        railWidth: 84,
+        borderWidth: 1.5,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `frutiger_aero` (`.frutigerAero`).
+struct FrutigerAeroShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_frutiger_aero_root",
+        headerIdentifier: "shell_frutiger_aero_header",
+        railIdentifier: "shell_frutiger_aero_rail",
+        dockIdentifier: "shell_frutiger_aero_dock",
+        navigationPlacement: .floatingCapsuleDock,
+        indicatorStyle: .glowCapsule,
+        headerDecoration: .aeroGloss,
+        railWidth: 82,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `psp_xmb` (`.pspXmb`).
+struct PspXmbShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_psp_xmb_root",
+        headerIdentifier: "shell_psp_xmb_header",
+        railIdentifier: "shell_psp_xmb_rail",
+        dockIdentifier: "shell_psp_xmb_dock",
+        navigationPlacement: .bottomBar,
+        indicatorStyle: .glowCapsule,
+        headerDecoration: .xmbMinimal,
+        railWidth: 80,
+        borderWidth: 0.75,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `mac_aqua` (`.macAqua`).
+struct MacAquaShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_mac_aqua_root",
+        headerIdentifier: "shell_mac_aqua_header",
+        railIdentifier: "shell_mac_aqua_rail",
+        dockIdentifier: "shell_mac_aqua_dock",
+        navigationPlacement: .floatingCapsuleDock,
+        indicatorStyle: .pill,
+        headerDecoration: .macAquaTrafficLights,
+        railWidth: 82,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `swiss` (`.swissGrid`).
+struct SwissGridShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_swiss_grid_root",
+        headerIdentifier: "shell_swiss_grid_header",
+        railIdentifier: "shell_swiss_grid_rail",
+        dockIdentifier: "shell_swiss_grid_dock",
+        navigationPlacement: .persistentRailPreferred,
+        indicatorStyle: .underline,
+        headerDecoration: .standard,
+        railWidth: 84,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `brutalist` (`.brutalist`).
+struct BrutalistShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_brutalist_root",
+        headerIdentifier: "shell_brutalist_header",
+        railIdentifier: "shell_brutalist_rail",
+        dockIdentifier: "shell_brutalist_dock",
+        navigationPlacement: .commandBar,
+        indicatorStyle: .hardBorderBox,
+        headerDecoration: .brutalistRule,
+        railWidth: 84,
+        borderWidth: 1,
+        headerPrefix: "// ",
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `skeuomorph` (`.skeuomorph`).
+struct SkeuomorphShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_skeuomorph_root",
+        headerIdentifier: "shell_skeuomorph_header",
+        railIdentifier: "shell_skeuomorph_rail",
+        dockIdentifier: "shell_skeuomorph_dock",
+        navigationPlacement: .bottomBar,
+        indicatorStyle: .softRounded,
+        headerDecoration: .standard,
+        railWidth: 82,
+        borderWidth: 1,
+        headerPrefix: nil,
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
+    }
+}
+
+/// Dedicated shell for `cyberpunk` (`.cyberpunk`).
+struct CyberpunkShellView<Content: View>: View {
+    let context: DesignPackShellContext
+    @ViewBuilder let content: () -> Content
+
+    static let spec = CanonicalPackShellChromeSpec(
+        rootIdentifier: "shell_cyberpunk_root",
+        headerIdentifier: "shell_cyberpunk_header",
+        railIdentifier: "shell_cyberpunk_rail",
+        dockIdentifier: "shell_cyberpunk_dock",
+        navigationPlacement: .commandBar,
+        indicatorStyle: .hardBorderBox,
+        headerDecoration: .cyberpunkHud,
+        railWidth: 84,
+        borderWidth: 1,
+        headerPrefix: ":: ",
+        useVoidBackdrop: false
+    )
+
+    var body: some View {
+        CanonicalPackShellFrame(spec: Self.spec, context: context, content: content)
     }
 }

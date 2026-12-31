@@ -58,6 +58,18 @@ final class DesignTokenContractPolicyTests: XCTestCase {
         XCTAssertTrue(DesignTokenContractPolicy.isCanonicalPalette("cyberv"))
     }
 
+    func testExplicitSurfaceTokensAndForceVoidPrecedence() {
+        let ink = Palettes.byKey("ink")
+        XCTAssertNotNil(ink.surfaceTokens)
+        let normalScheme = buildLinkpointScheme(palette: ink, layout: LayoutPacks.terminal)
+        XCTAssertEqual(normalScheme.surfaceContainer, ink.surfaceColor("surfaceContainer"))
+        XCTAssertEqual(normalScheme.surfaceContainerLowest, ink.surfaceColor("surfaceContainerLowest"))
+
+        let voidScheme = buildLinkpointScheme(palette: ink, layout: LayoutPacks.lcars)
+        XCTAssertEqual(voidScheme.background, .black)
+        XCTAssertEqual(voidScheme.surfaceContainer, LinkpointRGB(hex: 0xFF0E0E14))
+    }
+
     func testSurfacePrecedenceAndExplicitSurfaceTokens() {
         XCTAssertEqual(DesignTokenContractPolicy.surfaceTokenOrder.count, 7)
         for token in DesignTokenContractPolicy.surfaceTokenOrder {

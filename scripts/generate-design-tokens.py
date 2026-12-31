@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
-"""Deterministic Swift design token generator for Linkpoint-Apple.
+"""Deterministic Swift design-token generator for Linkpoint-Apple.
 
-Reads the pinned `linkpoint-design` canonical token schema v7 bundle
-(`LinkpointTests/Resources/canonical-tokens.json`) and emits typed Swift
-constants (`Linkpoint/GeneratedDesignTokens.swift`) consumed by
-`DensityTokenPolicy` and `SkeuomorphBevelEnabledPolicy`.
+Unifies two canonical token codegen targets (Python 3 standard library only):
+  1. Schema v7 density & tactile bevel constants:
+     Reads `LinkpointTests/Resources/canonical-tokens.json` and emits
+     `Linkpoint/GeneratedDesignTokens.swift` consumed by `DensityTokenPolicy`
+     and `SkeuomorphBevelEnabledPolicy`.
+  2. Schema v6 canonical palette & layout catalogs:
+     Delegates to `scripts/generate_design_tokens.py`, reading
+     `DesignTokens/canonical-tokens.json` and emitting
+     `Linkpoint/Palettes.swift` (64 palettes, 27 color keys, 7 explicit M3
+     surfaceTokens, effects, desktopAdaptation, and paletteAliases) and
+     `Linkpoint/LayoutPacks.swift` (21 layouts).
 
-Zero external runtime dependencies (Python 3 standard library only).
+Usage:
+  python3 scripts/generate-design-tokens.py          # write all generated files
+  python3 scripts/generate-design-tokens.py --check  # verify parity (CI mode)
 """
 
 from __future__ import annotations
@@ -18,6 +27,7 @@ import sys
 from typing import Any
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+
 DEFAULT_INPUT = REPO_ROOT / "LinkpointTests" / "Resources" / "canonical-tokens.json"
 DEFAULT_OUTPUT = REPO_ROOT / "Linkpoint" / "GeneratedDesignTokens.swift"
 
@@ -232,44 +242,84 @@ def render_swift(bundle: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="Generate deterministic Swift design tokens from schema v7 canonical-tokens.json."
-    )
-    parser.add_argument("--input", type=pathlib.Path, default=DEFAULT_INPUT)
-    parser.add_argument("--output", type=pathlib.Path, default=DEFAULT_OUTPUT)
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Verify that the checked-in Swift file matches freshly generated output.",
-    )
-    args = parser.parse_args(argv)
-
-    bundle = json.loads(args.input.read_text(encoding="utf-8"))
+def run_v7(
+    input_path: pathlib.Path,
+    output_path: pathlib.Path,
+    check: bool,
+) -> int:
+    bundle = json.loads(input_path.read_text(encoding="utf-8"))
     rendered = render_swift(bundle)
 
-    if args.check:
-        if not args.output.is_file():
+    if check:
+        if not output_path.is_file():
             print(
-                f"[generate-design-tokens] ERROR: Missing generated file {args.output}",
+                f"[generate-design-tokens] ERROR: Missing generated file {output_path}",
                 file=sys.stderr,
             )
             return 1
-        existing = args.output.read_text(encoding="utf-8")
+        existing = output_path.read_text(encoding="utf-8")
         if existing != rendered:
             print(
-                f"[generate-design-tokens] ERROR: {args.output} is out of date. "
+                f"[generate-design-tokens] ERROR: {output_path} is out of date. "
                 "Run `python3 scripts/generate-design-tokens.py` to regenerate.",
                 file=sys.stderr,
             )
             return 1
-        print(f"[generate-design-tokens] OK: {args.output} is up to date (schema v7).")
+        print(f"[generate-design-tokens] OK: {output_path} is up to date (schema v7).")
         return 0
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(rendered, encoding="utf-8")
-    print(f"[generate-design-tokens] Wrote {args.output} from {args.input} (schema v7).")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(rendered, encoding="utf-8")
+    print(f"[generate-design-tokens] Wrote {output_path} from {input_path} (schema v7).")
     return 0
+
+
+def run_v6(repo_root: pathlib.Path, check: bool) -> int:
+    scripts_dir = str(pathlib.Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import generate_design_tokens as v6_gen
+
+    return v6_gen.run_codegen(repo_root, check_only=check)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description=(
+            "Generate deterministic Swift design tokens (schema v7 density/bevel "
+            "constants and schema v6 canonical palette/layout catalogs)."
+        )
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify generated files match canonical token snapshots without modifying them.",
+    )
+    parser.add_argument("--input", type=pathlib.Path, default=None)
+    parser.add_argument("--output", type=pathlib.Path, default=None)
+    parser.add_argument(
+        "--repo-root",
+        type=pathlib.Path,
+        default=None,
+        help="Repository root for schema v6 canonical palette/layout codegen.",
+    )
+    args = parser.parse_args(argv)
+
+    v7_requested = args.input is not None or args.output is not None
+    v6_requested = args.repo_root is not None
+    run_v7_target = v7_requested or not v6_requested
+    run_v6_target = v6_requested or not v7_requested
+
+    rc = 0
+    if run_v7_target:
+        rc |= run_v7(
+            args.input or DEFAULT_INPUT,
+            args.output or DEFAULT_OUTPUT,
+            args.check,
+        )
+    if run_v6_target:
+        rc |= run_v6(args.repo_root or REPO_ROOT, args.check)
+    return 1 if rc else 0
 
 
 if __name__ == "__main__":

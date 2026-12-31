@@ -72,7 +72,7 @@ final class SettingsThemeStyleTests: XCTestCase {
             "winamp": .rectangle, "win95": .rectangle,
             "frutiger_aero": .pill, "psp_xmb": .rounded(8), "mac_aqua": .pill,
             "swiss": .rectangle, "brutalist": .rectangle,
-            "skeuomorph": .rounded(10), "cyberpunk": .rounded(2),
+            "skeuomorph": .rounded(10), "cyberpunk": .rectangle,
         ]
         for layout in LayoutPacks.all {
             XCTAssertEqual(
@@ -112,7 +112,7 @@ final class SettingsThemeStyleTests: XCTestCase {
             "winamp": .rectangle, "win95": .rectangle,
             "frutiger_aero": .pill, "psp_xmb": .pill, "mac_aqua": .pill,
             "swiss": .rectangle, "brutalist": .rectangle,
-            "skeuomorph": .rounded(4), "cyberpunk": .rounded(2),
+            "skeuomorph": .rounded(10), "cyberpunk": .rectangle,
         ]
         for layout in LayoutPacks.all {
             XCTAssertEqual(
@@ -136,7 +136,7 @@ final class SettingsThemeStyleTests: XCTestCase {
         let differing = LayoutPacks.all.filter {
             SettingsThemeStyle.buttonShape($0) != SettingsThemeStyle.badgeShape($0)
         }.map(\.key)
-        XCTAssertEqual(Set(differing), ["polished", "compact", "psp_xmb", "skeuomorph"])
+        XCTAssertEqual(Set(differing), ["polished", "compact", "psp_xmb"])
     }
 
     // MARK: - headerMark (SettingsThemeStyle.kt:320-350)
@@ -161,9 +161,9 @@ final class SettingsThemeStyleTests: XCTestCase {
             "psp_xmb": .shapedSquare(size: 10, shape: .pill),
             "mac_aqua": .shapedSquare(size: 10, shape: .pill),
             "swiss": .verticalBar(width: 3, height: 16),
-            "brutalist": .shapedSquare(size: 10, shape: .rectangle),
-            "skeuomorph": .shapedSquare(size: 10, shape: .rounded(4)),
-            "cyberpunk": .shapedSquare(size: 10, shape: .rounded(2)),
+            "brutalist": .text("//"),
+            "skeuomorph": .shapedSquare(size: 10, shape: .rounded(10)),
+            "cyberpunk": .roundedBar(width: 14, height: 6, cornerRadius: 0),
         ]
         for layout in LayoutPacks.all {
             XCTAssertEqual(
