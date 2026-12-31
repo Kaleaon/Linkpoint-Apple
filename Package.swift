@@ -263,6 +263,8 @@ let package = Package(
                 .copy("Resources/navigation-taxonomy.v1.json"),
                 .copy("Resources/icon-registry.v1.json"),
                 .copy("Resources/screen-catalog.json"),
+                .copy("Resources/canonical-tokens.json"),
+                .copy("Resources/skin-contracts.v2.json"),
             ]
         ),
     ]
