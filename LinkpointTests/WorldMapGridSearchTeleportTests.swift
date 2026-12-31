@@ -1241,8 +1241,17 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             contentsOf: repoRoot.appendingPathComponent("scripts/build-linkpoint-base-xcframework.sh"),
             encoding: .utf8
         )
-        XCTAssertTrue(buildScript.contains("linkpoint-base-directory-discovery.patch"))
-        XCTAssertTrue(buildScript.contains("suspend fun searchGroups("))
+        XCTAssertFalse(buildScript.contains("linkpoint-base-directory-discovery.patch"))
+        XCTAssertFalse(buildScript.contains("linkpoint-base-directory-inspector-verbs.patch"))
+        XCTAssertFalse(buildScript.contains("linkpoint-base-directory-classifieds-land.patch"))
+
+        let gateways = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LinkpointBaseGateways.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(gateways.contains("searchGroups("))
+        XCTAssertTrue(gateways.contains("searchClassifieds("))
+        XCTAssertTrue(gateways.contains("searchLand("))
     }
 
     @MainActor
@@ -1857,14 +1866,18 @@ final class WorldMapGridSearchTeleportTests: XCTestCase {
             XCTFail("Expected transportTeleportNamedRegion and transportTeleportRegionHandle in SessionBridge.swift")
         }
 
-        let patch = try String(
-            contentsOf: repoRoot.appendingPathComponent("docs/linkpoint-base-directory-inspector-verbs.patch"),
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: repoRoot.appendingPathComponent("docs/linkpoint-base-directory-inspector-verbs.patch").path
+            )
+        )
+        let gateways = try String(
+            contentsOf: repoRoot.appendingPathComponent("Linkpoint/LinkpointBaseGateways.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(patch.contains("suspend fun requestParcelInfo("))
-        XCTAssertTrue(patch.contains("suspend fun requestEventInfo("))
-        XCTAssertTrue(patch.contains("suspend fun searchGroups("))
-        XCTAssertTrue(patch.contains("DirGroupsReply"))
+        XCTAssertTrue(gateways.contains("requestParcelInfo("))
+        XCTAssertTrue(gateways.contains("requestEventInfo("))
+        XCTAssertTrue(gateways.contains("searchGroups("))
     }
 
     func testTeleportHistoryRecordDecodeAndRecordClampCoordinates() throws {
