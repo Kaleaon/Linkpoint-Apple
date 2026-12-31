@@ -1,0 +1,85 @@
+name: Set up JDK 17 (local-first)
+description: >-
+  Activate a preinstalled local JDK 17 (JAVA_HOME_17_arm64 or runner toolcache)
+  before falling back to actions/setup-java, and verify Java 17 is active.
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve local JDK 17
+      id: local-jdk
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        is_jdk17() {
+          local dir="$1"
+          local version_out major
+          if [ -z "$dir" ] || [ ! -d "$dir" ] || [ ! -x "${dir}/bin/java" ] || [ ! -x "${dir}/bin/javac" ]; then
+            return 1
+          fi
+          version_out="$("${dir}/bin/java" -version 2>&1 || true)"
+          major="$(printf '%s\n' "$version_out" | sed -nE 's/.*version "([0-9]+).*/\1/p' | head -n 1)"
+          [ "$major" = "17" ]
+        }
+
+        RESOLVED_JAVA_HOME=""
+        SOURCE=""
+
+        if [ -n "${JAVA_HOME_17_arm64:-}" ] && is_jdk17 "${JAVA_HOME_17_arm64}"; then
+          RESOLVED_JAVA_HOME="${JAVA_HOME_17_arm64}"
+          SOURCE="JAVA_HOME_17_arm64"
+        else
+          TOOLCACHE_DIR="${RUNNER_TOOL_CACHE:-${AGENT_TOOLSDIRECTORY:-}}"
+          if [ -n "$TOOLCACHE_DIR" ] && [ -d "${TOOLCACHE_DIR}/Java_Temurin-Hotspot_jdk" ]; then
+            shopt -s nullglob
+            for candidate in \
+              "${TOOLCACHE_DIR}/Java_Temurin-Hotspot_jdk"/17*/arm64/Contents/Home \
+              "${TOOLCACHE_DIR}/Java_Temurin-Hotspot_jdk"/17*/*/Contents/Home; do
+              if is_jdk17 "$candidate"; then
+                RESOLVED_JAVA_HOME="$candidate"
+                SOURCE="runner toolcache"
+                break
+              fi
+            done
+          fi
+        fi
+
+        if [ -n "$RESOLVED_JAVA_HOME" ]; then
+          echo "Using local JDK 17 from ${SOURCE}: ${RESOLVED_JAVA_HOME}"
+          echo "JAVA_HOME=${RESOLVED_JAVA_HOME}" >> "${GITHUB_ENV}"
+          echo "${RESOLVED_JAVA_HOME}/bin" >> "${GITHUB_PATH}"
+          {
+            echo "found=true"
+            echo "java_home=${RESOLVED_JAVA_HOME}"
+          } >> "${GITHUB_OUTPUT}"
+        else
+          echo "No preinstalled local JDK 17 found; falling back to actions/setup-java."
+          echo "found=false" >> "${GITHUB_OUTPUT}"
+        fi
+
+    - name: Fall back to actions/setup-java for JDK 17
+      if: steps.local-jdk.outputs.found != 'true'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: "17"
+
+    - name: Verify JDK 17 is active
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        echo "JAVA_HOME=${JAVA_HOME:-<unset>}"
+        JAVA_OUT="$(java -version 2>&1)"
+        JAVAC_OUT="$(javac -version 2>&1)"
+        printf '%s\n' "$JAVA_OUT"
+        printf '%s\n' "$JAVAC_OUT"
+
+        JAVA_MAJOR="$(printf '%s\n' "$JAVA_OUT" | sed -nE 's/.*version "([0-9]+).*/\1/p' | head -n 1)"
+        JAVAC_MAJOR="$(printf '%s\n' "$JAVAC_OUT" | sed -nE 's/^javac ([0-9]+).*/\1/p' | head -n 1)"
+
+        if [ "$JAVA_MAJOR" != "17" ] || [ "$JAVAC_MAJOR" != "17" ]; then
+          echo "::error::Expected JDK 17 to be active, but found java='${JAVA_MAJOR:-unknown}' and javac='${JAVAC_MAJOR:-unknown}'."
+          exit 1
+        fi
