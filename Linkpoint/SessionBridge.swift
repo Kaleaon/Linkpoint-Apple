@@ -887,10 +887,7 @@ final class SessionBridge {
         let resolvedObjectCommerce: any ObjectCommerceGateway = objectCommerceGateway
             ?? LiveObjectCommerceGateway(
                 hasSessionProvider: { sessionBox.session != nil },
-                supportsBuyProvider: {
-                    guard let session = sessionBox.session else { return false }
-                    return Self.sessionSupportsBuyObject(session)
-                },
+                supportsBuyProvider: { true },
                 buyHandler: { localId, saleType, salePrice in
                     guard let session = sessionBox.session else { return .disconnected }
                     return await Self.invokeBuyObject(
@@ -2579,7 +2576,9 @@ final class SessionBridge {
                 completion(InventoryBridgeError.noSession)
                 return
             }
-            completion(InventoryBridgeError.unsupportedVerb)
+            session.purgeInventoryFolder(folderId: folder) { error in
+                Task { @MainActor in completion(error) }
+            }
         }
         commerceInventoryStore.onAttachInventoryItem = { [weak self] itemId, attachPoint, replace, completion in
             guard let session = self?.session, let item = Uuid.companion.parse(text: itemId.uuidString) else {
@@ -4746,6 +4745,36 @@ final class SessionBridge {
         socialChatStore.onSetPresenceStatus = { [weak self] status in
             self?.syncPresenceToSimulator(status: status)
         }
+        socialChatStore.onUpdatePresenceConfig = { [weak self] config in
+            self?.syncPresenceAutoResponseConfigToCore(config)
+        }
+        socialChatStore.onSnoozeGroup = { [weak self] groupId, durationMs in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { return }
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+            _ = session.conversationStore.snooze(
+                conversationId: uuid,
+                durationMs: durationMs,
+                nowMs: nowMs
+            )
+        }
+        socialChatStore.onUnsnoozeGroup = { [weak self] groupId in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { return }
+            session.conversationStore.clearSnooze(conversationId: uuid)
+        }
+        socialChatStore.onIsGroupSnoozed = { [weak self] groupId in
+            guard let session = self?.session,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { return false }
+            let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+            return session.conversationStore.isSnoozed(
+                conversationId: uuid,
+                nowMs: nowMs
+            )
+        }
         socialChatStore.onSetNotificationDoNotDisturb = { [weak self] enabled in
             self?.lifecycleStore.setDoNotDisturb(enabled)
         }
@@ -6042,6 +6071,8 @@ final class SessionBridge {
                         agentId: result.agentId,
                         displayName: result.fullName
                     )
+                    self.syncPresenceAutoResponseConfigToCore(self.socialChatStore.presenceConfig)
+                    self.syncPersistedGroupSnoozesToCore(session: session)
                     self.commerceInventoryStore.bindSession(
                         gridKey: grid.key,
                         name: name,
@@ -11176,17 +11207,6 @@ final class SessionBridge {
         return true
     }
 
-    private nonisolated static let buyObjectAsyncSelectorName =
-        "buyObjectAsyncLocalId:saleType:salePrice:categoryId:completionHandler:"
-    private nonisolated static let buyObjectSyncSelectorName =
-        "buyObjectLocalId:saleType:salePrice:"
-
-    private nonisolated static func sessionSupportsBuyObject(_ session: ViewerSession) -> Bool {
-        let obj = session as NSObject
-        return obj.responds(to: NSSelectorFromString(buyObjectAsyncSelectorName))
-            || obj.responds(to: NSSelectorFromString(buyObjectSyncSelectorName))
-    }
-
     private nonisolated static func invokeBuyObject(
         on session: ViewerSession,
         localId: Int64,
@@ -11194,94 +11214,34 @@ final class SessionBridge {
         salePrice: Int,
         categoryId: UUID?
     ) async -> BuyObjectResult {
-        let obj = session as NSObject
-        let asyncSelector = NSSelectorFromString(buyObjectAsyncSelectorName)
-        if obj.responds(to: asyncSelector) {
-            let coreCategoryId: AnyObject? = categoryId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
-            let imp = obj.method(for: asyncSelector)
-            typealias BuyObjectAsyncIMP = @convention(c) (
-                AnyObject,
-                Selector,
-                Int64,
-                Int32,
-                Int32,
-                AnyObject?,
-                @escaping @convention(block) (AnyObject?, Error?) -> Void
-            ) -> Void
-            let function = unsafeBitCast(imp, to: BuyObjectAsyncIMP.self)
-            let fallbackFolderId = categoryId ?? UUID()
-            return await withCheckedContinuation { continuation in
-                let lock = NSLock()
-                var resumed = false
-                let finish: (BuyObjectResult) -> Void = { outcome in
-                    lock.lock()
-                    defer { lock.unlock() }
-                    guard !resumed else { return }
-                    resumed = true
-                    continuation.resume(returning: outcome)
-                }
-                let completion: @convention(block) (AnyObject?, Error?) -> Void = { rawResult, error in
-                    if let error {
-                        finish(.invalidSale(reason: error.localizedDescription))
-                        return
-                    }
-                    if let boolNumber = rawResult as? NSNumber, !boolNumber.boolValue {
-                        finish(.invalidSale(reason: "Object purchase could not be completed."))
-                        return
-                    }
-                    if let resultObj = rawResult as? NSObject {
-                        if resultObj.responds(to: NSSelectorFromString("reason")),
-                           let reason = resultObj.value(forKey: "reason") as? String,
-                           !reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            finish(.invalidSale(reason: reason))
-                            return
-                        }
-                        if resultObj.responds(to: NSSelectorFromString("balance")),
-                           resultObj.responds(to: NSSelectorFromString("price")),
-                           let balanceNum = resultObj.value(forKey: "balance") as? NSNumber,
-                           let priceNum = resultObj.value(forKey: "price") as? NSNumber {
-                            finish(.insufficientBalance(balance: balanceNum.intValue, price: priceNum.intValue))
-                            return
-                        }
-                        if resultObj.responds(to: NSSelectorFromString("destinationFolderId")),
-                           let rawFolder = resultObj.value(forKey: "destinationFolderId"),
-                           let parsedFolder = UUID(uuidString: String(describing: rawFolder)) {
-                            finish(.sent(destinationFolderId: parsedFolder, notice: nil))
-                            return
-                        }
-                    }
-                    finish(.sent(destinationFolderId: fallbackFolderId, notice: nil))
-                }
-                function(obj, asyncSelector, localId, Int32(saleType), Int32(salePrice), coreCategoryId, completion)
+        let coreCategoryId = categoryId.flatMap { Uuid.companion.parse(text: $0.uuidString) }
+        do {
+            let result = try await session.buyObjectAsync(
+                localId: localId,
+                saleType: Int32(saleType),
+                salePrice: Int32(salePrice),
+                categoryId: coreCategoryId
+            )
+            if let sent = result as? linkpoint_base.BuyObjectResult.Sent {
+                let folderId = UUID(uuidString: "\(sent.destinationFolderId)") ?? categoryId ?? UUID()
+                return .sent(destinationFolderId: folderId, notice: nil)
             }
+            if let insufficient = result as? linkpoint_base.BuyObjectResult.InsufficientBalance {
+                return .insufficientBalance(
+                    balance: Int(insufficient.balance),
+                    price: Int(insufficient.price)
+                )
+            }
+            if let invalid = result as? linkpoint_base.BuyObjectResult.InvalidSale {
+                return .invalidSale(reason: invalid.reason)
+            }
+            if result is linkpoint_base.BuyObjectResult.Disconnected {
+                return .disconnected
+            }
+            return .invalidSale(reason: "Object purchase could not be completed.")
+        } catch {
+            return .invalidSale(reason: error.localizedDescription)
         }
-
-        let syncSelector = NSSelectorFromString(buyObjectSyncSelectorName)
-        if obj.responds(to: syncSelector) {
-            let imp = obj.method(for: syncSelector)
-            var returnsBool = false
-            if let method = class_getInstanceMethod(type(of: obj), syncSelector) {
-                var returnTypeBuffer = [CChar](repeating: 0, count: 16)
-                method_getReturnType(method, &returnTypeBuffer, returnTypeBuffer.count)
-                let encoding = String(cString: returnTypeBuffer)
-                returnsBool = encoding.hasPrefix("B") || encoding.hasPrefix("c")
-            }
-            if returnsBool {
-                typealias BuyObjectSyncBoolIMP = @convention(c) (AnyObject, Selector, Int64, Int32, Int32) -> ObjCBool
-                let function = unsafeBitCast(imp, to: BuyObjectSyncBoolIMP.self)
-                let ok = function(obj, syncSelector, localId, Int32(saleType), Int32(salePrice)).boolValue
-                guard ok else {
-                    return .invalidSale(reason: "Object purchase could not be sent.")
-                }
-            } else {
-                typealias BuyObjectSyncVoidIMP = @convention(c) (AnyObject, Selector, Int64, Int32, Int32) -> Void
-                let function = unsafeBitCast(imp, to: BuyObjectSyncVoidIMP.self)
-                function(obj, syncSelector, localId, Int32(saleType), Int32(salePrice))
-            }
-            return .sent(destinationFolderId: categoryId ?? UUID(), notice: nil)
-        }
-
-        return .invalidSale(reason: PendingBaseObjectCommerceGateway.pendingBaseNotice)
     }
 
     private nonisolated static func invokeSingleLocalIdBoolSelector(
@@ -13154,8 +13114,8 @@ final class SessionBridge {
     }
 
     /// Syncs Away/Busy posture animations (`PresenceStatus.awayAnimId` and
-    /// `PresenceStatus.busyAnimId`) to the active simulator session and probes
-    /// `linkpoint_base` for an optional presence / `AgentControl.AWAY` selector.
+    /// `PresenceStatus.busyAnimId`) and simulator `AgentControl.AWAY` presence
+    /// state to the active `linkpoint_base.ViewerSession`.
     private func syncPresenceToSimulator(status: PresenceStatus) {
         guard let session else { return }
         let step = PresenceAnimationTransition.transition(
@@ -13171,53 +13131,50 @@ final class SessionBridge {
             session.startAnimation(animId: startUuid)
         }
         activePresenceAnimationId = step.nextActiveAnimId
-        syncOptionalBasePresenceControl(session: session, status: status)
+        session.setPresenceStatus(status: Self.basePresenceStatus(for: status))
     }
 
-    private func syncOptionalBasePresenceControl(session: ViewerSession, status: PresenceStatus) {
-        let sessionObj = session as NSObject
-        let isAwayControl = status != .online
-        let boolAwaySelectors = [
-            "setAgentControlAway:",
-            "setAwayEnabled:",
-            "setAway:",
-            "setPresenceAway:",
-        ]
-        for selectorName in boolAwaySelectors {
-            let selector = NSSelectorFromString(selectorName)
-            guard sessionObj.responds(to: selector),
-                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
-            else {
-                continue
-            }
-            var argType = [CChar](repeating: 0, count: 16)
-            method_getArgumentType(method, 2, &argType, argType.count)
-            let encoding = String(cString: argType)
-            guard encoding.hasPrefix("B") || encoding.hasPrefix("c") else { continue }
-            let imp = sessionObj.method(for: selector)
-            typealias SetAwayIMP = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
-            let function = unsafeBitCast(imp, to: SetAwayIMP.self)
-            function(sessionObj, selector, ObjCBool(isAwayControl))
-            return
-        }
+    private func syncPresenceAutoResponseConfigToCore(_ config: PresenceConfig) {
+        guard let session else { return }
+        session.updatePresenceAutoResponseConfig(
+            config: linkpoint_base.PresenceAutoResponseConfig(
+                awayMessage: config.awayMessage,
+                busyMessage: config.busyMessage,
+                onlineAutoResponseEnabled: config.onlineAutoResponseEnabled,
+                onlineAutoResponseMessage: config.onlineAutoResponseMessage,
+                nonFriendAutoResponseEnabled: config.nonFriendAutoResponseEnabled,
+                nonFriendAutoResponseMessage: config.nonFriendAutoResponseMessage,
+                mutedAutoResponseEnabled: config.mutedAutoResponseEnabled,
+                mutedAutoResponseMessage: config.mutedAutoResponseMessage
+            )
+        )
+    }
 
-        let stringStatusSelectors = [
-            "setPresenceStatus:",
-            "setAgentPresence:",
-        ]
-        for selectorName in stringStatusSelectors {
-            let selector = NSSelectorFromString(selectorName)
-            guard sessionObj.responds(to: selector),
-                  let method = class_getInstanceMethod(type(of: sessionObj), selector)
-            else {
-                continue
-            }
-            var argType = [CChar](repeating: 0, count: 16)
-            method_getArgumentType(method, 2, &argType, argType.count)
-            let encoding = String(cString: argType)
-            guard encoding.hasPrefix("@") else { continue }
-            _ = sessionObj.perform(selector, with: status.rawValue as NSString)
-            return
+    private func syncPersistedGroupSnoozesToCore(session: ViewerSession) {
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
+        for (groupId, expiresAtMs) in socialChatStore.groupSnoozes {
+            guard expiresAtMs == GroupSnooze.indefinite || expiresAtMs > nowMs,
+                  let uuid = Uuid.companion.parse(text: groupId.uuidString.lowercased())
+            else { continue }
+            let durationMs = expiresAtMs == GroupSnooze.indefinite
+                ? GroupSnooze.indefinite
+                : (expiresAtMs - nowMs)
+            _ = session.conversationStore.snooze(
+                conversationId: uuid,
+                durationMs: durationMs,
+                nowMs: nowMs
+            )
+        }
+    }
+
+    private static func basePresenceStatus(for status: PresenceStatus) -> linkpoint_base.PresenceStatus {
+        switch status {
+        case .online:
+            return .online
+        case .away:
+            return .away
+        case .busy:
+            return .busy
         }
     }
 

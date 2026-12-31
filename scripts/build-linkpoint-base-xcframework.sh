@@ -311,32 +311,6 @@ if [ -f "$MOVEMENT_SIT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
   fi
 fi
 
-# Apply staged directory, inspector, and profile group verbs patch
-# (requestParcelInfo, requestEventInfo, searchGroups, and UDP AvatarGroupsReply
-# population on AvatarProfile.groups) if upstream linkpoint-base has not
-# landed it yet (idempotent).
-DIRECTORY_INSPECTOR_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-inspector-verbs.patch"
-if [ -f "$DIRECTORY_INSPECTOR_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
-  if ! grep -q "suspend fun requestParcelInfo(" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged directory/inspector/profile-groups patch to $BASE"
-    git -C "$BASE" apply --check "$DIRECTORY_INSPECTOR_PATCH"
-    git -C "$BASE" apply "$DIRECTORY_INSPECTOR_PATCH"
-  fi
-fi
-
-# Apply staged directory discovery & inspector hydration patch
-# (searchGroups, requestParcelInfo, requestEventInfo, requestGroupProfile)
-# if neither upstream linkpoint-base nor the directory-inspector patch has
-# already provided searchGroups (idempotent).
-DIRECTORY_DISCOVERY_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-discovery.patch"
-if [ -f "$DIRECTORY_DISCOVERY_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
-  if ! grep -q "suspend fun searchGroups(" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged directory discovery patch to $BASE"
-    git -C "$BASE" apply --check "$DIRECTORY_DISCOVERY_PATCH"
-    git -C "$BASE" apply "$DIRECTORY_DISCOVERY_PATCH"
-  fi
-fi
-
 # Apply staged parcel administration patch (updateParcelProperties,
 # updateParcelAccessList, requestParcelAccessList, returnParcelObjects)
 # if upstream linkpoint-base has not landed it yet (idempotent).
@@ -469,18 +443,6 @@ if [ -f "$USER_REPORT_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
     echo "Applying staged UserReport patch to $BASE"
     git -C "$BASE" apply --check "$USER_REPORT_PATCH"
     git -C "$BASE" apply "$USER_REPORT_PATCH"
-  fi
-fi
-
-# Apply staged directory classifieds & land sales patch (searchClassifieds,
-# searchLand, DirClassifiedQuery/Reply, DirLandQuery/Reply) if upstream
-# linkpoint-base has not landed them yet (idempotent).
-DIRECTORY_CLASSIFIEDS_LAND_PATCH="$REPO_ROOT/docs/linkpoint-base-directory-classifieds-land.patch"
-if [ -f "$DIRECTORY_CLASSIFIEDS_LAND_PATCH" ] && [ -f "$VIEWER_SESSION_KT" ]; then
-  if ! grep -q "suspend fun searchClassifieds(" "$VIEWER_SESSION_KT"; then
-    echo "Applying staged directory classifieds and land sales patch to $BASE"
-    git -C "$BASE" apply --check "$DIRECTORY_CLASSIFIEDS_LAND_PATCH"
-    git -C "$BASE" apply "$DIRECTORY_CLASSIFIEDS_LAND_PATCH"
   fi
 fi
 
