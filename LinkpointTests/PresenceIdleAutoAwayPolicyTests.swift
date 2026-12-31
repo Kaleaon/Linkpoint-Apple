@@ -386,6 +386,57 @@ final class PresenceIdleAutoAwayPolicyTests: XCTestCase {
             .setAutoAway
         )
     }
+
+    func testBackgroundAutoAwaySetsAwayAndRestoresOnlineOnForegroundReturn() {
+        var state = PresenceIdleAutoAwayPolicy.State()
+        PresenceIdleAutoAwayPolicy.recordSessionConnected(nowMs: 10_000, state: &state)
+
+        let toBackground = PresenceIdleAutoAwayPolicy.recordScenePhase(
+            isForegroundActive: false,
+            autoAwayOnBackground: true,
+            currentStatus: .online,
+            nowMs: 20_000,
+            state: &state
+        )
+        XCTAssertEqual(toBackground, .setAutoAway)
+        XCTAssertTrue(state.isAutoAwayActive)
+        XCTAssertTrue(state.isBackgroundAutoAwayActive)
+
+        let backToForeground = PresenceIdleAutoAwayPolicy.recordScenePhase(
+            isForegroundActive: true,
+            autoAwayOnBackground: true,
+            currentStatus: .away,
+            nowMs: 40_000,
+            state: &state
+        )
+        XCTAssertEqual(backToForeground, .restoreOnline)
+        XCTAssertFalse(state.isAutoAwayActive)
+        XCTAssertFalse(state.isBackgroundAutoAwayActive)
+    }
+
+    func testBackgroundAutoAwayDoesNotOverrideManualAwayOrBusy() {
+        var state = PresenceIdleAutoAwayPolicy.State()
+        PresenceIdleAutoAwayPolicy.recordSessionConnected(nowMs: 10_000, state: &state)
+        PresenceIdleAutoAwayPolicy.recordManualStatusChange(.away, nowMs: 11_000, state: &state)
+
+        let toBackground = PresenceIdleAutoAwayPolicy.recordScenePhase(
+            isForegroundActive: false,
+            autoAwayOnBackground: true,
+            currentStatus: .away,
+            nowMs: 20_000,
+            state: &state
+        )
+        XCTAssertEqual(toBackground, .none)
+
+        let backToForeground = PresenceIdleAutoAwayPolicy.recordScenePhase(
+            isForegroundActive: true,
+            autoAwayOnBackground: true,
+            currentStatus: .away,
+            nowMs: 40_000,
+            state: &state
+        )
+        XCTAssertEqual(backToForeground, .none)
+    }
 }
 
 final class OfferNotificationAssetTypeLocaleTests: XCTestCase {

@@ -97,9 +97,8 @@ enum SemanticLookPrimitivesPolicy {
         ("win95", LayoutLook(head: .titlebar, card: .bevel, seg: .fill, chips: false, gap: 8)),
     ]
 
-    /// Canonical packs iOS does not ship yet (G-544-1).
-    static let canonicalPacksMissingOnIOS: [String] =
-        ["swiss", "brutalist", "skeuomorph", "cyberpunk"]
+    /// All 14 canonical packs (plus 7 extension packs = 21) now ship on iOS.
+    static let canonicalPacksMissingOnIOS: [String] = []
 
     /// PR #345: metro now forces the pure-black void
     /// background. Theme.swift still carries false; the

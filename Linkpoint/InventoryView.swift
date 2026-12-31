@@ -37,6 +37,7 @@ import SwiftUI
 /// `InventoryPaneView` instances side by side on wide layouts (iPad and
 /// wide macOS windows) while preserving single-pane layout on compact iPhone.
 struct InventoryView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     #if !os(macOS)
@@ -78,7 +79,7 @@ struct InventoryView: View {
     var body: some View {
         Group {
             if let rlvaBlockedNotice {
-                VStack(spacing: 12) {
+                VStack(spacing: theme.spacing(.regular)) {
                     // ThemedInline adoption
                     // (s2111): RLVa-blocked
                     // .warning assertive via
@@ -107,7 +108,7 @@ struct InventoryView: View {
                     .padding(.horizontal)
                     Spacer()
                 }
-                .padding(.top, 12)
+                .linkpointPadding(.top, .regular)
                 .accessibilityIdentifier("rlva_inventory_blocked")
                 .linkpointSheetChrome(
                     verbatimTitle: "Inventory",
@@ -115,7 +116,7 @@ struct InventoryView: View {
                     showsDismissButton: false
                 )
             } else if canShowDualPane && isDualPaneEnabled {
-                HStack(spacing: 0) {
+                HStack(spacing: theme.spacing(.none)) {
                     InventoryPaneView(
                         embeddedInNavigationStack: embeddedInNavigationStack,
                         paneId: paneId,
@@ -469,7 +470,7 @@ private struct InventoryPaneView: View {
     private var bodyStage1: some View {
         Group {
             if let rlvaBlockedNotice {
-                VStack(spacing: 12) {
+                VStack(spacing: theme.spacing(.regular)) {
                     // ThemedInline adoption
                     // (s2112): staged-body
                     // RLVa-blocked twin,
@@ -498,7 +499,7 @@ private struct InventoryPaneView: View {
                     .padding(.horizontal)
                     Spacer()
                 }
-                .padding(.top, 12)
+                .linkpointPadding(.top, .regular)
                 .accessibilityIdentifier("rlva_inventory_blocked")
             } else {
                 inventoryBody
@@ -1316,7 +1317,7 @@ private struct InventoryPaneView: View {
 
     private var inventoryBody: some View {
         let visible = self.visible
-        return VStack(spacing: 0) {
+        return VStack(spacing: theme.spacing(.none)) {
             headerRow(visible: visible)
             if commerceInventoryStore.unpackProgress != .idle {
                 InventoryUnpackStatusBanner(
@@ -1350,8 +1351,8 @@ private struct InventoryPaneView: View {
                     },
                     retryAccessibilityIdentifier: "inventory_retry_load"
                 )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .compact)
             }
             if let actionError = actionErrorFeedback.currentError {
                 ActionErrorBanner(
@@ -1360,8 +1361,8 @@ private struct InventoryPaneView: View {
                     onRetry: actionErrorFeedback.canRetry ? { actionErrorFeedback.retry() } : nil,
                     onDismiss: { actionErrorFeedback.dismiss() }
                 )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .compact)
             }
             if visible.folders.isEmpty && visible.items.isEmpty && !loading && error == nil {
                 emptyState
@@ -1458,7 +1459,7 @@ private struct InventoryPaneView: View {
             }
             if loading || mutationBusy {
                 ProgressView()
-                    .padding(.trailing, 8)
+                    .linkpointPadding(.trailing, .cozy)
                     .linkpointLoadingStatus(mutationBusy ? "Updating inventory" : "Loading inventory")
             }
             Spacer()
@@ -1472,7 +1473,7 @@ private struct InventoryPaneView: View {
                     )
                     .linkpointFont(.subheadline, weight: .semibold)
                     .frame(minHeight: CGFloat(MarketplacePolicy.minTouchHeight))
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
                 }
                 .buttonStyle(.bordered)
                 .disabled(mutationBusy)
@@ -1490,7 +1491,7 @@ private struct InventoryPaneView: View {
                     Label(offer.label, systemImage: offer.symbolName)
                         .linkpointFont(.subheadline, weight: .semibold)
                         .frame(minHeight: CGFloat(offer.minTouchHeight))
-                        .padding(.horizontal, 8)
+                        .linkpointPadding(.horizontal, .cozy)
                 }
                 .buttonStyle(.bordered)
                 .disabled(presentedMarketplace != nil)
@@ -1505,7 +1506,7 @@ private struct InventoryPaneView: View {
                     Label(L10n.Shell.InventoryExt.emptyTrashAction.key, systemImage: "trash.slash")
                         .linkpointFont(.subheadline)
                         .frame(minHeight: 44)
-                        .padding(.horizontal, 8)
+                        .linkpointPadding(.horizontal, .cozy)
                 }
                 .disabled(mutationBusy)
                 .accessibilityLabel(L10n.Shell.InventoryExt.emptyTrashAction.key)
@@ -1579,7 +1580,7 @@ private struct InventoryPaneView: View {
                 Button {
                     showFilterSheet = true
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         Image(
                             systemName: activeCount > 0
                                 ? "line.3.horizontal.decrease.circle.fill"
@@ -1678,7 +1679,7 @@ private struct InventoryPaneView: View {
                         minWidth: CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt),
                         minHeight: CGFloat(InventoryMultiSelectBulkPolicy.touchTargetPt)
                     )
-                    .padding(.horizontal, 4)
+                    .linkpointPadding(.horizontal, .compact)
             }
             .disabled(isBulkRunning)
             .accessibilityLabel(
@@ -1688,13 +1689,13 @@ private struct InventoryPaneView: View {
             )
             .accessibilityIdentifier(InventoryMultiSelectBulkPolicy.multiSelectToggleIdentifier)
         }
-        .padding(.horizontal, 8)
+        .linkpointPadding(.horizontal, .cozy)
     }
 
     private func searchField(isGlobalSearch: Bool) -> some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
-        return VStack(spacing: 4) {
-            HStack(spacing: 8) {
+        return VStack(spacing: theme.spacing(.compact)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 HStack {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(.secondary)
@@ -1715,9 +1716,9 @@ private struct InventoryPaneView: View {
                         .accessibilityLabel(L10n.Inventory.clearSearch.key)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.vertical, .cozy)
+                .background(.secondary.opacity(0.12), in: theme.roundedRectangle(.small))
                 // Bevel per-field adoption
                 // (s2147): the inventory
                 // search well takes the
@@ -1763,7 +1764,7 @@ private struct InventoryPaneView: View {
                         }
                     }
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         Text(searchScopeLabel(filterState.searchScope))
                             .linkpointFont(.caption)
                             .lineLimit(1)
@@ -1771,20 +1772,20 @@ private struct InventoryPaneView: View {
                             .linkpointFont(.caption2)
                             .accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minWidth: minTouch, minHeight: minTouch)
-                    .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                    .background(.secondary.opacity(0.12), in: theme.roundedRectangle(.small))
                 }
                 .accessibilityLabel(L10n.Shell.InventoryExt.filterSearchBySection.key)
                 .accessibilityIdentifier("inventory_search_scope_menu")
             }
-            .padding(.horizontal, 16)
+            .linkpointPadding(.horizontal, .relaxed)
 
             if isGlobalSearch {
                 deepSearchBanner
             }
         }
-        .padding(.bottom, 4)
+        .linkpointPadding(.bottom, .compact)
     }
 
     private func searchScopeLabel(_ scope: InventorySearchScope) -> String {
@@ -1800,7 +1801,7 @@ private struct InventoryPaneView: View {
     private var activeFilterChipsRow: some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 ForEach(
                     [InventoryPermissionFilter.modifiable, .copyable, .transferable].filter {
                         filterState.permissionFilters.contains($0)
@@ -1855,7 +1856,7 @@ private struct InventoryPaneView: View {
                 } label: {
                     Text(L10n.Shell.InventoryExt.filterReset.key)
                         .linkpointFont(.caption, weight: .semibold)
-                        .padding(.horizontal, 12)
+                        .linkpointPadding(.horizontal, .regular)
                         .frame(minHeight: minTouch)
                         .background(theme.scheme.error.color.opacity(0.12), in: Capsule())
                         .foregroundStyle(theme.scheme.error.color)
@@ -1863,9 +1864,9 @@ private struct InventoryPaneView: View {
                 .buttonStyle(.linkpointFocusableCapsule)
                 .accessibilityIdentifier("inventory_filter_reset")
             }
-            .padding(.horizontal, 16)
+            .linkpointPadding(.horizontal, .relaxed)
         }
-        .padding(.bottom, 4)
+        .linkpointPadding(.bottom, .compact)
     }
 
     private func activeFilterChip(
@@ -1875,14 +1876,14 @@ private struct InventoryPaneView: View {
     ) -> some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
         return Button(action: onRemove) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 Text(label)
                     .linkpointFont(.caption)
                 Image(systemName: "xmark.circle.fill")
                     .linkpointFont(.caption)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, 12)
+            .linkpointPadding(.horizontal, .regular)
             .frame(minHeight: minTouch)
             .background(Color.accentColor.opacity(0.16), in: Capsule())
             .foregroundStyle(Color.accentColor)
@@ -1940,10 +1941,10 @@ private struct InventoryPaneView: View {
     @ViewBuilder
     private var deepSearchBanner: some View {
         if isDeepSearching {
-            HStack(spacing: 10) {
+            HStack(spacing: theme.spacing(.regular)) {
                 ProgressView()
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(
                         L10n.Shell.InventoryExt.searchingUnloadedProgress.formatted(
                             in: locale,
@@ -1980,7 +1981,7 @@ private struct InventoryPaneView: View {
                 .accessibilityLabel(L10n.Shell.InventoryExt.cancelDeepSearch.key)
                 .accessibilityIdentifier("inventory_deep_search_cancel")
             }
-            .padding(.horizontal, 16)
+            .linkpointPadding(.horizontal, .relaxed)
             .linkpointPoliteStatus(
                 deepSearchTotal == 0
                     ? L10n.Shell.InventoryExt.searchingUnloadedFolders.localized(in: locale)
@@ -2006,13 +2007,13 @@ private struct InventoryPaneView: View {
                     .accessibilityLabel(unloadedLabel)
                     .accessibilityIdentifier("inventory_deep_search_start")
                 }
-                .padding(.horizontal, 16)
+                .linkpointPadding(.horizontal, .relaxed)
             }
         }
     }
 
     private func bulkSummaryBanner(message: String) -> some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: theme.spacing(.cozy)) {
             Text(message)
                 .linkpointFont(.caption)
                 .foregroundStyle(.primary)
@@ -2025,8 +2026,8 @@ private struct InventoryPaneView: View {
             .frame(minHeight: 44)
             .accessibilityIdentifier("inventory_bulk_summary_dismiss")
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 4)
+        .linkpointPadding(.horizontal, .relaxed)
+        .linkpointPadding(.vertical, .compact)
         .accessibilityIdentifier("inventory_bulk_summary_banner")
     }
 
@@ -2050,10 +2051,10 @@ private struct InventoryPaneView: View {
         )
         let minTouch = CGFloat(plan.touchTargetPt)
 
-        return VStack(spacing: 0) {
+        return VStack(spacing: theme.spacing(.none)) {
             Divider()
             if plan.showsProtectedHint {
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing(.compact)) {
                     Image(systemName: "lock.fill")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -2062,15 +2063,15 @@ private struct InventoryPaneView: View {
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.top, .cozy)
                 .accessibilityIdentifier("inventory_bulk_protected_hint")
             }
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 if plan.isRunning, let progress = bulkProgressText {
                     ProgressView()
                         .accessibilityHidden(true)
-                        .padding(.trailing, 4)
+                        .linkpointPadding(.trailing, .compact)
                     Text(progress)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -2100,7 +2101,7 @@ private struct InventoryPaneView: View {
                 .disabled(!plan.clearEnabled)
                 .accessibilityIdentifier("inventory_bulk_clear")
             }
-            .padding(.horizontal, 16)
+            .linkpointPadding(.horizontal, .relaxed)
             .linkpointPoliteStatus(plan.isRunning ? bulkProgressText : nil)
 
             let capturedCopyItems = InventoryActionLogic.captureSelection(
@@ -2112,7 +2113,7 @@ private struct InventoryPaneView: View {
             )
             if !plan.enabledActions.isEmpty || !capturedCopyItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         if !capturedCopyItems.isEmpty {
                             Button {
                                 handleBulkCopy(capturedCopyItems)
@@ -2122,7 +2123,7 @@ private struct InventoryPaneView: View {
                                     systemImage: "doc.on.doc"
                                 )
                                 .linkpointFont(.subheadline)
-                                .padding(.horizontal, 12)
+                                .linkpointPadding(.horizontal, .regular)
                                 .frame(minWidth: minTouch, minHeight: minTouch)
                                 .background(
                                     Color.secondary.opacity(0.12),
@@ -2153,7 +2154,7 @@ private struct InventoryPaneView: View {
                                     systemImage: "arrow.left.arrow.right.square"
                                 )
                                 .linkpointFont(.subheadline)
-                                .padding(.horizontal, 12)
+                                .linkpointPadding(.horizontal, .regular)
                                 .frame(minWidth: minTouch, minHeight: minTouch)
                                 .background(
                                     Color.secondary.opacity(0.12),
@@ -2172,7 +2173,7 @@ private struct InventoryPaneView: View {
                             } label: {
                                 Label(action.label, systemImage: bulkActionIcon(action))
                                     .linkpointFont(.subheadline)
-                                    .padding(.horizontal, 12)
+                                    .linkpointPadding(.horizontal, .regular)
                                     .frame(minWidth: minTouch, minHeight: minTouch)
                                     .background(
                                         action == .deleteToTrash
@@ -2188,8 +2189,8 @@ private struct InventoryPaneView: View {
                             .accessibilityIdentifier("inventory_bulk_\(action.rawValue)")
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                    .linkpointPadding(.horizontal, .relaxed)
+                    .linkpointPadding(.bottom, .cozy)
                 }
             }
         }
@@ -2249,7 +2250,7 @@ private struct InventoryPaneView: View {
     /// `InventoryRecentGivePolicy` (44pt minimum touch target).
     private var recentAndSortBar: some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
-        return HStack(spacing: 8) {
+        return HStack(spacing: theme.spacing(.cozy)) {
             Picker(L10n.Shell.InventoryExt.inventoryMode.key, selection: viewModeBinding) {
                 Text(L10n.Shell.InventoryExt.modeAll.key).tag(InventoryRecentViewMode.all)
                 Text(L10n.Shell.InventoryExt.modeRecent.key).tag(InventoryRecentViewMode.recent)
@@ -2267,7 +2268,7 @@ private struct InventoryPaneView: View {
                     systemImage: sortOrder == .nameAscending ? "textformat.abc" : "clock"
                 )
                 .linkpointFont(.caption)
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .frame(minHeight: minTouch)
                 .background(.secondary.opacity(0.12), in: Capsule())
             }
@@ -2277,16 +2278,16 @@ private struct InventoryPaneView: View {
             )
             .accessibilityIdentifier("inventory_sort_toggle")
         }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 4)
+        .linkpointPadding(.horizontal, .relaxed)
+        .linkpointPadding(.bottom, .compact)
     }
 
     private var recentWindowBar: some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
         let unloadedCount = commerceInventoryStore.unloadedInventoryFolderCount()
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     ForEach(InventoryRecentTimeWindow.allCases, id: \.self) { window in
                         let selected = recentWindow == window
                         Button {
@@ -2294,7 +2295,7 @@ private struct InventoryPaneView: View {
                         } label: {
                             Text(recentWindowTitle(window))
                                 .linkpointFont(.caption)
-                                .padding(.horizontal, 12)
+                                .linkpointPadding(.horizontal, .regular)
                                 .frame(minHeight: minTouch)
                                 .background(
                                     selected ? Color.accentColor : Color.secondary.opacity(0.12),
@@ -2306,7 +2307,7 @@ private struct InventoryPaneView: View {
                         .accessibilityIdentifier("inventory_recent_window_\(recentWindowIdentifier(window))")
                     }
                 }
-                .padding(.horizontal, 16)
+                .linkpointPadding(.horizontal, .relaxed)
             }
             if unloadedCount > 0 {
                 let unloadedHint = unloadedCount == 1
@@ -2315,17 +2316,17 @@ private struct InventoryPaneView: View {
                 Text(unloadedHint)
                     .linkpointFont(.caption2)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
+                    .linkpointPadding(.horizontal, .relaxed)
                     .accessibilityIdentifier("inventory_recent_unloaded_hint")
             }
         }
-        .padding(.bottom, 4)
+        .linkpointPadding(.bottom, .compact)
     }
 
     private var assetTypeChipsRow: some View {
         let minTouch = CGFloat(InventoryRecentGivePolicy.minimumTouchTargetPoints)
         return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 ForEach(InventoryRecentGivePolicy.assetTypeChips, id: \.assetType) { chip in
                     let isSelected = selectedAssetTypes.contains(chip.assetType)
                     Button {
@@ -2336,7 +2337,7 @@ private struct InventoryPaneView: View {
                     } label: {
                         Text(assetChipLabel(for: chip))
                             .linkpointFont(.caption)
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: minTouch)
                             .background(
                                 isSelected ? Color.accentColor : Color.secondary.opacity(0.12),
@@ -2349,9 +2350,9 @@ private struct InventoryPaneView: View {
                     .accessibilityIdentifier("inventory_chip_\(chip.assetType)")
                 }
             }
-            .padding(.horizontal, 16)
+            .linkpointPadding(.horizontal, .relaxed)
         }
-        .padding(.bottom, 4)
+        .linkpointPadding(.bottom, .compact)
     }
 
     private func recentWindowTitle(_ window: InventoryRecentTimeWindow) -> String {
@@ -2392,15 +2393,15 @@ private struct InventoryPaneView: View {
     /// bordered. 44 pt touch floor throughout.
     private var filterTabRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 ForEach(InventoryFilterTab.allCases) { tab in
                     Button {
                         filterTab = tab
                     } label: {
                         Text(tab.label)
                             .linkpointFont(.subheadline)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .linkpointPadding(.horizontal, .regular)
+                            .linkpointPadding(.vertical, .cozy)
                             .frame(minHeight: 44)
                             .background(
                                 filterTab == tab ? Color.accentColor : Color.secondary.opacity(0.12),
@@ -2413,9 +2414,9 @@ private struct InventoryPaneView: View {
                     .accessibilityAddTraits(filterTab == tab ? [.isButton, .isSelected] : .isButton)
                 }
             }
-            .padding(.horizontal, 16)
+            .linkpointPadding(.horizontal, .relaxed)
         }
-        .padding(.bottom, 4)
+        .linkpointPadding(.bottom, .compact)
     }
 
     private var emptyState: some View {
@@ -2436,13 +2437,13 @@ private struct InventoryPaneView: View {
         } else {
             message = q.isEmpty ? "This folder is empty." : "No loaded folders or items match \"\(q)\"."
         }
-        return VStack(spacing: 12) {
+        return VStack(spacing: theme.spacing(.regular)) {
             Spacer()
             Text(message)
                 .linkpointFont(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, 32)
+                .linkpointPadding(.horizontal, .spacious)
             if viewMode == .received && path.isEmpty,
                let offer = MarketplacePolicy.offer(
                    url: commerceInventoryStore.marketplaceUrl,
@@ -2455,7 +2456,7 @@ private struct InventoryPaneView: View {
                 ) {
                     launchMarketplace(offer)
                 }
-                .padding(.horizontal, 32)
+                .linkpointPadding(.horizontal, .spacious)
             }
             Spacer()
         }
@@ -3774,6 +3775,7 @@ private struct InventoryPaneView: View {
 // MARK: - Rows
 
 private struct InventoryFolderRow: View {
+    @Environment(\.linkpointTheme) private var theme
     let folder: InventoryFolderInfo
     let snapshot: InventorySnapshot
     let showLocation: Bool
@@ -3798,7 +3800,7 @@ private struct InventoryFolderRow: View {
             secondaryAction: isSelecting ? nil : onOpenActions,
             onLongPress: onLongPress,
             content: {
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     if isSelecting {
                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
@@ -3807,8 +3809,8 @@ private struct InventoryFolderRow: View {
                     Image(systemName: "folder.fill")
                         .foregroundStyle(isSelecting && isProtected ? .tertiary : .secondary)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                        HStack(spacing: theme.spacing(.compact)) {
                             Text(folder.name)
                                 .linkpointFont(.body)
                                 .lineLimit(2)
@@ -3836,6 +3838,7 @@ private struct InventoryFolderRow: View {
 }
 
 private struct InventoryItemRow: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.locale) private var locale
     let item: InventoryItemInfo
     let snapshot: InventorySnapshot
@@ -3883,7 +3886,7 @@ private struct InventoryItemRow: View {
             secondaryAction: isSelecting ? nil : onOpenActions,
             onLongPress: onLongPress
         ) {
-            HStack(spacing: 12) {
+            HStack(spacing: theme.spacing(.regular)) {
                 if isSelecting {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
@@ -3894,7 +3897,7 @@ private struct InventoryItemRow: View {
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text((isFavourite ? "★ " : "") + item.name)
                         .linkpointFont(.body)
                         .lineLimit(2)
@@ -3916,6 +3919,7 @@ private struct InventoryItemRow: View {
 /// Rows follow the trunk's sheet order and the capabilities computed
 /// by `InventoryActionLogic.capabilitiesFor`.
 private struct InventoryActionSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     let target: InventoryTarget
     let snapshot: InventorySnapshot
@@ -4022,7 +4026,7 @@ private struct InventoryActionSheetView: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     if let thumbnailId = targetThumbnailId {
                         let fallbackIcon: String = {
                             if case .folder = target { return "folder.fill" }
@@ -4034,10 +4038,10 @@ private struct InventoryActionSheetView: View {
                             outfitFolderId: nil,
                             fallbackSystemImage: fallbackIcon,
                             size: 56,
-                            cornerRadius: 8
+                            cornerRadius: theme.cornerRadius(.small)
                         )
                     }
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(target.name)
                             .linkpointFont(.headline)
                             .lineLimit(2)
@@ -4089,7 +4093,7 @@ private struct InventoryActionSheetView: View {
                             onWear(item)
                         } label: {
                             Label {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(L10n.Shell.InventoryExt.wearAction.key)
                                     if let subtitle = wearableSpec.wearSubtitle {
                                         Text(subtitle)
@@ -4109,7 +4113,7 @@ private struct InventoryActionSheetView: View {
                             onTakeOff(item)
                         } label: {
                             Label {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(L10n.Shell.InventoryExt.takeOffAction.key)
                                     Text(wearableSpec.takeOffSubtitle)
                                         .linkpointFont(.caption)
@@ -4677,7 +4681,7 @@ private struct InventoryMovePickerView: View {
 
     var body: some View {
         let destinations = self.destinations
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             HStack {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
@@ -4685,9 +4689,9 @@ private struct InventoryMovePickerView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .cozy)
+            .background(.secondary.opacity(0.12), in: theme.roundedRectangle(.small))
             // Bevel per-field adoption
             // (c1203): the inventory
             // destination filter well
@@ -4721,8 +4725,8 @@ private struct InventoryMovePickerView: View {
                 enabled: true,
                 isRectangular: theme.layout.cornerSmall == 0,
                 cornerSmallPt: theme.layout.cornerSmall)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .linkpointPadding(.horizontal, .relaxed)
+            .linkpointPadding(.vertical, .cozy)
             if destinations.isEmpty {
                 Text(L10n.Shell.Inventory.noMatchingDestinationFolders.key)
                     .linkpointFont(.body)
@@ -4747,11 +4751,11 @@ private struct InventoryMovePickerView: View {
                         },
                         enabled: !isCurrentParent,
                         content: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: theme.spacing(.regular)) {
                                 Image(systemName: "folder.fill")
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(dest.name.isEmpty ? "My Inventory" : dest.name)
                                         .linkpointFont(.body)
                                         .lineLimit(2)
@@ -4788,8 +4792,8 @@ private struct InventoryMovePickerView: View {
 /// `host.pendingTeleportPrompt = dest` spelled as the bridge's
 /// queueTeleportPrompt (the ConnectedView alert presents it).
 private struct InventoryNotecardReaderView: View {
-    @Environment(\.locale) private var locale
     @Environment(\.linkpointTheme) private var theme
+    @Environment(\.locale) private var locale
     let notecard: InventoryItemInfo
     let bodyText: String?
     let editContext: NotecardEmbeddedItemsPolicy.EditContext?
@@ -4937,13 +4941,13 @@ private struct InventoryNotecardReaderView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("notecard_reader_unreadable_attachments_notice")
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                     ForEach(Array(embeddedItems.enumerated()), id: \.element.id) { index, item in
                         let displayName = item.name.isEmpty
                             ? assetTypeLabel(for: item.assetType)
                             : item.name
                         let typeWord = assetTypeLabel(for: item.assetType)
-                        HStack(spacing: 10) {
+                        HStack(spacing: theme.spacing(.regular)) {
                             Button {
                                 if item.openBehavior == .promptCopyToInventory {
                                     pendingCopyPromptItem = item
@@ -4951,11 +4955,11 @@ private struct InventoryNotecardReaderView: View {
                                     onOpenEmbeddedItem(item)
                                 }
                             } label: {
-                                HStack(spacing: 10) {
+                                HStack(spacing: theme.spacing(.regular)) {
                                     Image(systemName: NotecardEmbeddedItemsPolicy.systemImage(for: item.assetType))
                                         .foregroundStyle(Color.accentColor)
                                         .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 2) {
+                                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                         Text(displayName)
                                             .linkpointFont(.body)
                                             .foregroundStyle(.primary)
@@ -4992,9 +4996,9 @@ private struct InventoryNotecardReaderView: View {
                             )
                             .accessibilityIdentifier("notecard_reader_embedded_copy_\(index)")
                         }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+                        .linkpointPadding(.horizontal, .regular)
+                        .linkpointPadding(.vertical, .compact)
+                        .background(Color.primary.opacity(0.05), in: theme.roundedRectangle(.small))
                     }
                 }
                 .accessibilityIdentifier("notecard_reader_embedded_items_list")
@@ -5004,10 +5008,10 @@ private struct InventoryNotecardReaderView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 if loading {
                     AccessibleLoadingRow("Loading notecard…")
-                        .padding(.vertical, 24)
+                        .linkpointPadding(.vertical, .spacious)
                 } else if let error {
                     // ThemedInline adoption
                     // (c1178): notecard
@@ -5106,11 +5110,12 @@ private struct InventoryNotecardReaderView: View {
 // MARK: - Wearables notice banner
 
 private struct InventoryWearablesNoticeBanner: View {
+    @Environment(\.linkpointTheme) private var theme
     var controller: WearablesController
 
     var body: some View {
         if let notice = controller.lastNotice {
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: theme.spacing(.cozy)) {
                 Text(notice)
                     .linkpointFont(.caption)
                     .foregroundStyle(.primary)
@@ -5123,8 +5128,8 @@ private struct InventoryWearablesNoticeBanner: View {
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("inventory_wearables_notice_dismiss")
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
+            .linkpointPadding(.horizontal, .relaxed)
+            .linkpointPadding(.vertical, .compact)
             .linkpointPoliteStatus(notice)
             .accessibilityIdentifier("inventory_wearables_notice_banner")
         }
@@ -5180,7 +5185,7 @@ private struct InventoryGiveSheetView: View {
     var body: some View {
         List {
             Section(L10n.Shell.InventoryExt.itemSection.key) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     Text(item.name)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
@@ -5219,7 +5224,7 @@ private struct InventoryGiveSheetView: View {
                             selectedRecipientName = recipient.name
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(recipient.name)
                                         .linkpointFont(.body)
                                     Text(recipient.subtitle)
@@ -5375,6 +5380,7 @@ private struct InventoryGiveSheetView: View {
 // MARK: - Bulk Share Resident Picker sheet
 
 private struct InventoryBulkSharePickerSheet: View {
+    @Environment(\.linkpointTheme) private var theme
     let selectedCount: Int
     let friends: [FriendRow]
     let nearbyResidents: [NearbyResidentRow]
@@ -5422,7 +5428,7 @@ private struct InventoryBulkSharePickerSheet: View {
                             onPickRecipient(recipient.id, recipient.name)
                         } label: {
                             HStack {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(recipient.name)
                                         .linkpointFont(.body)
                                     Text(recipient.subtitle)

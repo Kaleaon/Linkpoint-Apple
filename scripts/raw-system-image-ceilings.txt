@@ -1,0 +1,135 @@
+# Fail-closed, zero-slack, downward-only per-file ceiling ratchet for hardcoded
+# SF Symbol literals (`systemImage: "..."` / `Image(systemName: "...")`) under
+# Linkpoint/.
+#
+# Enforced by scripts/check-raw-system-images.py (pass --previous-ceilings
+# <merge-base copy> in CI to reject new entries and raised ceilings as upward
+# re-baselines; a missing ratchet file or unreadable --previous-ceilings file
+# fails closed).
+#
+# Rules:
+#   * Do NOT add new files or raise ceilings here. Use generated
+#     LinkpointIcons.<Category>.<icon> entries from Linkpoint/LinkpointIcons.swift
+#     (generated via scripts/generate-linkpoint-icons.py) instead.
+#   * Ceilings must equal the actual raw SF Symbol literal count exactly: when a
+#     file's count drops, lower its ceiling in the same change; when it reaches
+#     zero, remove the entry.
+#   * Entries must be sorted lexicographically with no duplicates.
+#
+# Format: <repo-relative-path> <max_raw_system_images>
+Linkpoint/AbuseReportSheetView.swift 2
+Linkpoint/AccessibilitySettingsView.swift 1
+Linkpoint/AccessibleControls.swift 4
+Linkpoint/AdaptiveSplitCockpit.swift 1
+Linkpoint/AppContentDispatcher.swift 12
+Linkpoint/AppearanceViews.swift 1
+Linkpoint/AssetUploadViews.swift 1
+Linkpoint/AttachmentPointPickerSheet.swift 1
+Linkpoint/AvatarHealthSheetView.swift 12
+Linkpoint/BackgroundSessionSettingsView.swift 3
+Linkpoint/BeaconsPanelView.swift 1
+Linkpoint/BuildStudioSheetView.swift 22
+Linkpoint/CalendarEventComposerView.swift 8
+Linkpoint/CameraTextureCaptureSheetView.swift 2
+Linkpoint/ChangeThumbnailSheetView.swift 4
+Linkpoint/ChatAutoReplaceSettingsView.swift 8
+Linkpoint/ChatAutoReplaceUndoBanner.swift 1
+Linkpoint/ChatIntelligenceViews.swift 3
+Linkpoint/ChatLogHistoryView.swift 1
+Linkpoint/ChatModernisation.swift 2
+Linkpoint/ChatScreenView.swift 8
+Linkpoint/ClientAoSettings.swift 2
+Linkpoint/ContactSetsViews.swift 8
+Linkpoint/ContactsView.swift 8
+Linkpoint/CrashReportPopup.swift 4
+Linkpoint/CustomThemeStudioView.swift 9
+Linkpoint/DesignPackShells.swift 10
+Linkpoint/DiagnosticsSummary.swift 5
+Linkpoint/DiagnosticsViews.swift 9
+Linkpoint/DirectorViews.swift 3
+Linkpoint/DockedPanelHostViews.swift 49
+Linkpoint/DockedSessionWindow.swift 3
+Linkpoint/EepEditorDrawerView.swift 14
+Linkpoint/EventKitCalendarCoordinator.swift 2
+Linkpoint/ExperiencesViews.swift 3
+Linkpoint/FriendsScreenView.swift 5
+Linkpoint/GamepadMappingView.swift 1
+Linkpoint/GestureEditorSheetView.swift 4
+Linkpoint/GesturesSheet.swift 3
+Linkpoint/GraphicsSettingsView.swift 1
+Linkpoint/GridSearchView.swift 6
+Linkpoint/GroupChatView.swift 30
+Linkpoint/GroupInfoHubView.swift 16
+Linkpoint/GyroCameraController.swift 1
+Linkpoint/HelpAndAboutView.swift 8
+Linkpoint/HudMacroStripOverlayView.swift 3
+Linkpoint/HudPrecisionLoupeOverlayView.swift 1
+Linkpoint/InventoryAssetPickerSheetView.swift 4
+Linkpoint/InventoryItemPropertiesSheetView.swift 6
+Linkpoint/InventoryLandmarkInspectorSheet.swift 4
+Linkpoint/InventoryLinkManagerSheetView.swift 6
+Linkpoint/InventorySharePickerSheetView.swift 4
+Linkpoint/InventoryShoppingToolsViews.swift 11
+Linkpoint/InventoryView.swift 73
+Linkpoint/LSLEditorSheetView.swift 8
+Linkpoint/LanguagePickerSheet.swift 3
+Linkpoint/LindenPaymentModal.swift 3
+Linkpoint/LindenSpendGateCoordinator.swift 1
+Linkpoint/LinkpointApp.swift 48
+Linkpoint/LocalRegionView.swift 3
+Linkpoint/LoginView.swift 15
+Linkpoint/MarketplaceListingsSheetView.swift 8
+Linkpoint/McpControlCenterView.swift 3
+Linkpoint/MediaSettingsSheetView.swift 1
+Linkpoint/MessagesView.swift 7
+Linkpoint/MicSoundRecorderSheetView.swift 1
+Linkpoint/MoreHubStyle.swift 30
+Linkpoint/MuteAndBlacklistView.swift 5
+Linkpoint/NotificationCenterViews.swift 10
+Linkpoint/NotificationPresentationViews.swift 7
+Linkpoint/OfflineCompanionHubView.swift 5
+Linkpoint/OfflineOutboxReviewSheet.swift 2
+Linkpoint/OmnifilterViews.swift 1
+Linkpoint/OnboardingViews.swift 1
+Linkpoint/OutfitLookbookSheetView.swift 9
+Linkpoint/OutfitsView.swift 40
+Linkpoint/ParcelInfoView.swift 34
+Linkpoint/ParcelVideoPlayerSheetView.swift 1
+Linkpoint/PhotoToolsLookControlsView.swift 4
+Linkpoint/PlacesDrawerView.swift 32
+Linkpoint/PresenceViews.swift 1
+Linkpoint/QuickPrefsViews.swift 7
+Linkpoint/RecentPeopleView.swift 7
+Linkpoint/RegionEstateView.swift 11
+Linkpoint/ReliabilityPrimitives.swift 1
+Linkpoint/ResidentProfileSheet.swift 19
+Linkpoint/ResidentSocialActionsSection.swift 20
+Linkpoint/RlvaAuditSheetView.swift 2
+Linkpoint/RoutinesAndRulesView.swift 10
+Linkpoint/SavedAccountsSheet.swift 3
+Linkpoint/ScriptDebugConsoleView.swift 4
+Linkpoint/ScriptInfoView.swift 1
+Linkpoint/SearchActionsViews.swift 12
+Linkpoint/SessionRecoveryBannerView646.swift 2
+Linkpoint/SettingsBackupView.swift 3
+Linkpoint/ShapeStudioSheet.swift 11
+Linkpoint/SharedChatComponents.swift 8
+Linkpoint/SharedMediaSheetView.swift 6
+Linkpoint/ShoppingSheetsViews.swift 7
+Linkpoint/SnapshotPreviewSheetView.swift 6
+Linkpoint/SoundExplorerView.swift 7
+Linkpoint/SoundSettingsView.swift 4
+Linkpoint/ThemedToolChrome.swift 2
+Linkpoint/TranscriptSearchViews.swift 9
+Linkpoint/ViewportParcelStatusPill.swift 2
+Linkpoint/VisualLensCropOverlayView.swift 10
+Linkpoint/VisualLensSheetView.swift 12
+Linkpoint/VoiceLiveCaptionOverlayView.swift 3
+Linkpoint/VoiceMixerView.swift 10
+Linkpoint/VoiceSharedComponents.swift 1
+Linkpoint/WorldBottomEndCluster.swift 13
+Linkpoint/WorldChatBar.swift 2
+Linkpoint/WorldMapView.swift 22
+Linkpoint/WorldMovementPad.swift 6
+Linkpoint/WorldPickActionPolicy.swift 11
+Linkpoint/WorldViewportHostView.swift 27

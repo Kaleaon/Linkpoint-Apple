@@ -461,6 +461,14 @@ enum NavChrome: Equatable, CaseIterable {
     case macAqua
     /// Bold Material Design 3 Expressive geometry with high-contrast pill indicators and expressive typography.
     case m3Expressive
+    /// Strict Swiss Grid left rail with zero corner radius, grotesque typography, and hairline rules.
+    case swissGrid
+    /// Raw 1dp sharp Brutalist grid with hard borders, monospace display headers, and exposed structure.
+    case brutalist
+    /// Soft tactile Skeuomorph rounded chrome with filled segmented controls and physical depth.
+    case skeuomorph
+    /// Chamfered neon Cyberpunk HUD frame with zero-radius cuts and tactical telemetry chrome.
+    case cyberpunk
 }
 
 extension NavChrome {
@@ -475,10 +483,48 @@ extension NavChrome {
     }
 }
 
+/// Four-corner navigation indicator radii (in pt) from canonical-tokens.json v4,
+/// preserving asymmetric shapes such as LCARS.
+struct NavIndicatorRadius: Equatable {
+    var topStart: CGFloat
+    var topEnd: CGFloat
+    var bottomEnd: CGFloat
+    var bottomStart: CGFloat
+
+    static func uniform(_ radius: CGFloat) -> NavIndicatorRadius {
+        NavIndicatorRadius(
+            topStart: radius,
+            topEnd: radius,
+            bottomEnd: radius,
+            bottomStart: radius
+        )
+    }
+}
+
+/// Canonical v4 corner geometry profile for a layout pack.
+enum CornerProfile: String, Equatable, CaseIterable {
+    case sharp
+    case rounded
+    case pilled
+}
+
+/// Canonical v4 spacing density profile for a layout pack.
+enum DensityProfile: String, Equatable, CaseIterable {
+    case compact
+    case standard
+    case comfortable
+}
+
+/// Canonical v4 motion profile for a layout pack.
+enum MotionProfile: String, Equatable, CaseIterable {
+    case standard
+    case expressive
+}
+
 /// Immutable structural geometry & typography contract for a layout
 /// pack — the Android LayoutPack data class, same fields, same
-/// values. Any of the 17 layout packs pairs orthogonally with any of
-/// the 56 Ktheme palettes (design §7: geometry ⊥ colour).
+/// values. Any of the 21 layout packs pairs orthogonally with any of
+/// the 64 Ktheme palettes (design §7: geometry ⊥ colour).
 struct LayoutPack: Equatable {
     var key: String
     var name: String
@@ -494,11 +540,58 @@ struct LayoutPack: Equatable {
     var bodyDesign: Font.Design
     var spacingUnit: CGFloat
     var headerLetterSpacing: CGFloat
-    /// Headline weight per Android's `typographyFor`: TOP_PIVOT →
+    /// Headline weight per Android's `typographyFor`: TOP_PIVOT / PSP_XMB →
     /// light, LCARS_SPLIT_FRAME / BOTTOM_TERMINAL / ORBITAL_HUD /
-    /// PIP_BOY / STARGATE_COMMAND / M3_EXPRESSIVE → bold,
+    /// PIP_BOY / STARGATE_COMMAND / M3_EXPRESSIVE / WINAMP_CLASSIC /
+    /// WIN95_CLASSIC / BRUTALIST / CYBERPUNK → bold,
     /// BOTTOM_EDITORIAL / LIQUID_GLASS and the rest → semibold.
     var headlineWeight: Font.Weight
+    var navIndicatorRadius: NavIndicatorRadius
+    var cornerProfile: CornerProfile
+    var densityProfile: DensityProfile
+    var motionProfile: MotionProfile
+
+    init(
+        key: String,
+        name: String,
+        subtitle: String,
+        navChrome: NavChrome,
+        cornerSmall: CGFloat,
+        cornerMedium: CGFloat,
+        cornerLarge: CGFloat,
+        borderWidth: CGFloat,
+        useVoidBackground: Bool,
+        uppercaseHeaders: Bool,
+        displayDesign: Font.Design,
+        bodyDesign: Font.Design,
+        spacingUnit: CGFloat,
+        headerLetterSpacing: CGFloat,
+        headlineWeight: Font.Weight,
+        navIndicatorRadius: NavIndicatorRadius = .uniform(0),
+        cornerProfile: CornerProfile = .rounded,
+        densityProfile: DensityProfile = .standard,
+        motionProfile: MotionProfile = .standard
+    ) {
+        self.key = key
+        self.name = name
+        self.subtitle = subtitle
+        self.navChrome = navChrome
+        self.cornerSmall = cornerSmall
+        self.cornerMedium = cornerMedium
+        self.cornerLarge = cornerLarge
+        self.borderWidth = borderWidth
+        self.useVoidBackground = useVoidBackground
+        self.uppercaseHeaders = uppercaseHeaders
+        self.displayDesign = displayDesign
+        self.bodyDesign = bodyDesign
+        self.spacingUnit = spacingUnit
+        self.headerLetterSpacing = headerLetterSpacing
+        self.headlineWeight = headlineWeight
+        self.navIndicatorRadius = navIndicatorRadius
+        self.cornerProfile = cornerProfile
+        self.densityProfile = densityProfile
+        self.motionProfile = motionProfile
+    }
 
     /// Semantic look tokens for this layout pack (cycle 544).
     var semanticLook: LayoutLook {
@@ -540,239 +633,120 @@ struct LayoutPack: Equatable {
         )
     }
 
-    /// Resolves a semantic corner token to this layout pack's concrete radius in points.
-    func cornerRadius(_ token: LinkpointCornerRadiusToken) -> CGFloat {
-        token.radius(in: self)
+    /// Resolves a semantic spacing role against this pack's `spacingUnit`.
+    func spacing(_ role: LinkpointSpacingRole) -> CGFloat {
+        role.value(in: self)
     }
 
-    /// Returns a `RoundedRectangle` using this layout pack's semantic corner token.
-    func roundedRectangle(_ token: LinkpointCornerRadiusToken) -> RoundedRectangle {
-        RoundedRectangle(cornerRadius: cornerRadius(token))
+    /// Resolves a semantic corner role against this pack's corner tokens.
+    func cornerRadius(_ role: LinkpointCornerRole) -> CGFloat {
+        role.radius(in: self)
+    }
+
+    /// Returns a `RoundedRectangle` sized to the pack's corner radius for `role`.
+    func roundedRectangle(
+        _ role: LinkpointCornerRole,
+        style: RoundedCornerStyle = .continuous
+    ) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: role.radius(in: self), style: style)
     }
 }
 
-/// Semantic corner radius token mapped to the active `LayoutPack`'s geometry
-/// (`cornerSmall`, `cornerMedium`, or `cornerLarge`).
-enum LinkpointCornerRadiusToken: Equatable, Hashable, Sendable {
+/// Semantic corner-radius roles backed by `LayoutPack.cornerSmall`,
+/// `cornerMedium`, and `cornerLarge`.
+enum LinkpointCornerRole: Equatable, Hashable, CaseIterable {
+    /// Small containers: chips, badges, inline tags, compact controls (`layout.cornerSmall`).
     case small
+    /// Standard containers: cards, input wells, panels (`layout.cornerMedium`).
     case medium
+    /// Prominent containers: sheets, hero cards, floating overlays (`layout.cornerLarge`).
     case large
 
     func radius(in layout: LayoutPack) -> CGFloat {
         switch self {
-        case .small:
-            return layout.cornerSmall
-        case .medium:
-            return layout.cornerMedium
-        case .large:
-            return layout.cornerLarge
+        case .small: return layout.cornerSmall
+        case .medium: return layout.cornerMedium
+        case .large: return layout.cornerLarge
         }
     }
 }
 
-enum LayoutPacks {
-    static let polished = LayoutPack(
-        key: "polished",
-        name: "Polished / Glass",
-        subtitle: "Rounded glass dock, soft surfaces, airy spacing",
-        navChrome: .bottomDock,
-        cornerSmall: 10, cornerMedium: 16, cornerLarge: 22,
-        borderWidth: 1,
-        useVoidBackground: false,
-        uppercaseHeaders: false,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 12,
-        headerLetterSpacing: 0.25,
-        headlineWeight: .semibold
-    )
+/// Semantic spacing and padding roles backed by `LayoutPack.spacingUnit`.
+enum LinkpointSpacingRole: Equatable, Hashable, CaseIterable {
+    /// Zero gap (`0`).
+    case none
+    /// Tight micro gap (`spacingUnit * 0.25`: 3pt @ 12, 2.5pt @ 10, 2pt @ 8).
+    case micro
+    /// Compact gap between tightly paired elements (`spacingUnit * 0.5`: 6pt @ 12, 5pt @ 10, 4pt @ 8).
+    case compact
+    /// Cozy gap for chips, badges, and dense controls (`spacingUnit * 0.75`: 9pt @ 12, 7.5pt @ 10, 6pt @ 8).
+    case cozy
+    /// Base layout unit (`spacingUnit`: 12pt @ 12, 10pt @ 10, 8pt @ 8).
+    case regular
+    /// Comfortable card/section padding (`spacingUnit * 1.25`: 15pt @ 12, 12.5pt @ 10, 10pt @ 8).
+    case comfortable
+    /// Generous section separation (`spacingUnit * 1.5`: 18pt @ 12, 15pt @ 10, 12pt @ 8).
+    case relaxed
+    /// Spacious container/empty-state inset (`spacingUnit * 2.0`: 24pt @ 12, 20pt @ 10, 16pt @ 8).
+    case spacious
 
+    var multiplier: CGFloat {
+        switch self {
+        case .none: return 0
+        case .micro: return 0.25
+        case .compact: return 0.5
+        case .cozy: return 0.75
+        case .regular: return 1.0
+        case .comfortable: return 1.25
+        case .relaxed: return 1.5
+        case .spacious: return 2.0
+        }
+    }
+
+    func value(in layout: LayoutPack) -> CGFloat {
+        let unit = layout.spacingUnit.isFinite ? max(layout.spacingUnit, 0) : 0
+        return unit * multiplier
+    }
+}
+
+// BEGIN GENERATED: LayoutPacks (do not edit by hand — run python3 scripts/generate-design-tokens.py)
+enum LayoutPacks {
     static let terminal = LayoutPack(
         key: "terminal",
         name: "Terminal",
         subtitle: "Sharp 2dp wireframes, monospace telemetry, command bar",
         navChrome: .bottomTerminal,
-        cornerSmall: 2, cornerMedium: 2, cornerLarge: 4,
+        cornerSmall: 4, cornerMedium: 4, cornerLarge: 8,
         borderWidth: 1,
         useVoidBackground: false,
         uppercaseHeaders: true,
         displayDesign: .monospaced, bodyDesign: .monospaced,
-        spacingUnit: 8,
+        spacingUnit: 12,
         headerLetterSpacing: 1.2,
-        headlineWeight: .bold
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 4, topEnd: 4, bottomEnd: 4, bottomStart: 4),
+        cornerProfile: .sharp,
+        densityProfile: .standard,
+        motionProfile: .standard
     )
 
-    static let lcars = LayoutPack(
-        key: "lcars",
-        name: "LCARS",
-        subtitle: "LCARS split-frame elbow rail on pure-black void",
-        navChrome: .lcarsSplitFrame,
-        cornerSmall: 12, cornerMedium: 20, cornerLarge: 28,
-        borderWidth: 0,
-        useVoidBackground: true,
-        uppercaseHeaders: true,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 8,
-        headerLetterSpacing: 1.5,
-        headlineWeight: .bold
-    )
-
-    static let metro = LayoutPack(
-        key: "metro",
-        name: "Metro",
-        subtitle: "Flat 0dp tiles, oversized typography, top pivot strip",
-        navChrome: .topPivot,
-        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
-        borderWidth: 0,
-        useVoidBackground: false,
-        uppercaseHeaders: false,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 12,
-        headerLetterSpacing: -0.25,
-        headlineWeight: .light
-    )
-
-    static let ruleRail = LayoutPack(
-        key: "rule_rail",
-        name: "Art Deco",
-        subtitle: "Architectural side rail, fine hairline rules, crisp corners",
-        navChrome: .leftRail,
-        cornerSmall: 4, cornerMedium: 6, cornerLarge: 8,
-        borderWidth: 1,
-        useVoidBackground: false,
-        uppercaseHeaders: true,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 10,
-        headerLetterSpacing: 1.4,
-        headlineWeight: .semibold
-    )
-
-    static let press = LayoutPack(
-        key: "press",
-        name: "Press",
-        subtitle: "Editorial serif masthead, ink hairlines, ruled index bar",
-        navChrome: .bottomEditorial,
-        cornerSmall: 0, cornerMedium: 2, cornerLarge: 4,
-        borderWidth: 1,
-        useVoidBackground: false,
-        uppercaseHeaders: false,
-        displayDesign: .serif, bodyDesign: .default,
-        spacingUnit: 12,
-        headerLetterSpacing: 0.4,
-        headlineWeight: .semibold
-    )
-
-    static let orbital = LayoutPack(
-        key: "orbital",
-        name: "Orbital HUD",
-        subtitle: "Floating translucent canopy, capsule chips, wide 3D viewport",
-        navChrome: .orbitalHud,
-        cornerSmall: 14, cornerMedium: 20, cornerLarge: 26,
-        borderWidth: 1,
-        useVoidBackground: false,
-        uppercaseHeaders: true,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 10,
-        headerLetterSpacing: 1.0,
-        headlineWeight: .bold
-    )
-
-    static let compact = LayoutPack(
-        key: "compact",
-        name: "Compact Dock",
-        subtitle: "Ultra-slim spatial dock & rail, tight chrome, max world area",
-        navChrome: .compactDock,
-        cornerSmall: 6, cornerMedium: 10, cornerLarge: 14,
-        borderWidth: 0.75,
-        useVoidBackground: false,
-        uppercaseHeaders: false,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 8,
-        headerLetterSpacing: 0.2,
-        headlineWeight: .semibold
-    )
-
-    /// Mirror cycle 337 (Android a60b1d1c, release v2.0.0.106): the
-    /// 4 packs Android gained — values verbatim from LayoutPacks.kt
-    /// @ a60b1d1c, translated to iOS parameters (Font.Design for
-    /// FontFamily, headlineWeight per Android's `typographyFor`).
     static let pipBoy = LayoutPack(
         key: "pipboy",
         name: "Pip-Boy",
         subtitle: "CRT wrist console, notched tabs, scanlines & telemetry bar",
         navChrome: .pipBoy,
-        cornerSmall: 2, cornerMedium: 3, cornerLarge: 4,
+        cornerSmall: 2, cornerMedium: 2, cornerLarge: 2,
         borderWidth: 1.5,
         useVoidBackground: false,
         uppercaseHeaders: true,
         displayDesign: .monospaced, bodyDesign: .monospaced,
-        spacingUnit: 8,
+        spacingUnit: 12,
         headerLetterSpacing: 1.3,
-        headlineWeight: .bold
-    )
-
-    static let stargate = LayoutPack(
-        key: "stargate",
-        name: "Stargate Command",
-        subtitle: "7-chevron telemetry strip, angular frames & tactical dock",
-        navChrome: .stargateCommand,
-        cornerSmall: 4, cornerMedium: 6, cornerLarge: 10,
-        borderWidth: 1.25,
-        useVoidBackground: false,
-        uppercaseHeaders: true,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 10,
-        headerLetterSpacing: 1.4,
-        headlineWeight: .bold
-    )
-
-    static let liquidGlass = LayoutPack(
-        key: "liquid_glass",
-        name: "Liquid Glass",
-        subtitle: "Frosted refractive AGSL glass capsules, specular rims & HUD lenses",
-        navChrome: .liquidGlass,
-        cornerSmall: 16, cornerMedium: 22, cornerLarge: 28,
-        borderWidth: 1,
-        useVoidBackground: false,
-        uppercaseHeaders: false,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 12,
-        headerLetterSpacing: 0.15,
-        headlineWeight: .semibold
-    )
-
-    static let m3Expressive = LayoutPack(
-        key: "m3_expressive",
-        name: "Material 3 Expressive",
-        subtitle: "Bold pill indicators, expressive type & tactile M3 depth",
-        navChrome: .m3Expressive,
-        cornerSmall: 12, cornerMedium: 20, cornerLarge: 28,
-        borderWidth: 1,
-        useVoidBackground: false,
-        uppercaseHeaders: false,
-        displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 12,
-        headerLetterSpacing: 0.1,
-        headlineWeight: .bold
-    )
-
-    /// Mirror cycle 370 (Android 853f4c00, release v2.0.0.107):
-    /// the 5 classic app skin packs — values verbatim from
-    /// LayoutPacks.kt @ 853f4c00, translated to iOS parameters
-    /// (Font.Design for FontFamily, headlineWeight per
-    /// `typographyFor`).
-    static let winamp = LayoutPack(
-        key: "winamp",
-        name: "Winamp Classic",
-        subtitle: "3D beveled gunmetal chassis, LED spectrum EQ & transport dock",
-        navChrome: .winampClassic,
-        cornerSmall: 0, cornerMedium: 1, cornerLarge: 2,
-        borderWidth: 1.5,
-        useVoidBackground: false,
-        uppercaseHeaders: true,
-        displayDesign: .monospaced, bodyDesign: .monospaced,
-        spacingUnit: 8,
-        headerLetterSpacing: 1.1,
-        headlineWeight: .bold
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 2, topEnd: 2, bottomEnd: 2, bottomStart: 2),
+        cornerProfile: .sharp,
+        densityProfile: .standard,
+        motionProfile: .standard
     )
 
     static let win95 = LayoutPack(
@@ -785,9 +759,108 @@ enum LayoutPacks {
         useVoidBackground: false,
         uppercaseHeaders: false,
         displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 12,
+        headerLetterSpacing: 0,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .standard,
+        motionProfile: .standard
+    )
+
+    static let swiss = LayoutPack(
+        key: "swiss",
+        name: "Swiss Grid",
+        subtitle: "Strict left rail, zero corner radius, grotesque type & hairline rules",
+        navChrome: .swissGrid,
+        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 16,
+        headerLetterSpacing: 0.2,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .comfortable,
+        motionProfile: .standard
+    )
+
+    static let brutalist = LayoutPack(
+        key: "brutalist",
+        name: "Brutalist",
+        subtitle: "Raw 1dp sharp grid, hard borders, mono display & exposed structure",
+        navChrome: .brutalist,
+        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .monospaced, bodyDesign: .default,
         spacingUnit: 8,
-        headerLetterSpacing: 0.0,
-        headlineWeight: .bold
+        headerLetterSpacing: 0,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .standard
+    )
+
+    static let skeuomorph = LayoutPack(
+        key: "skeuomorph",
+        name: "Skeuomorph",
+        subtitle: "Soft tactile rounded chrome, filled segmented controls & physical depth",
+        navChrome: .skeuomorph,
+        cornerSmall: 10, cornerMedium: 12, cornerLarge: 18,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 12,
+        headerLetterSpacing: 0.1,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 8, topEnd: 8, bottomEnd: 8, bottomStart: 8),
+        cornerProfile: .rounded,
+        densityProfile: .standard,
+        motionProfile: .standard
+    )
+
+    static let lcars = LayoutPack(
+        key: "lcars",
+        name: "LCARS",
+        subtitle: "LCARS split-frame elbow rail on pure-black void",
+        navChrome: .lcarsSplitFrame,
+        cornerSmall: 999, cornerMedium: 22, cornerLarge: 28,
+        borderWidth: 0,
+        useVoidBackground: true,
+        uppercaseHeaders: true,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 1.5,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 999, bottomEnd: 999, bottomStart: 0),
+        cornerProfile: .pilled,
+        densityProfile: .compact,
+        motionProfile: .standard
+    )
+
+    static let metro = LayoutPack(
+        key: "metro",
+        name: "Metro",
+        subtitle: "Flat 0dp tiles, oversized typography, top pivot strip",
+        navChrome: .topPivot,
+        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
+        borderWidth: 0,
+        useVoidBackground: true,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 14,
+        headerLetterSpacing: -0.25,
+        headlineWeight: .light,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .standard
     )
 
     static let frutigerAero = LayoutPack(
@@ -795,61 +868,301 @@ enum LayoutPacks {
         name: "Frutiger Aero",
         subtitle: "Glossy wet-glass sheen, aurora glow & Vista/7 luminous dock",
         navChrome: .frutigerAero,
-        cornerSmall: 10, cornerMedium: 14, cornerLarge: 18,
+        cornerSmall: 12, cornerMedium: 16, cornerLarge: 18,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 14,
+        headerLetterSpacing: 0.2,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 12, topEnd: 12, bottomEnd: 12, bottomStart: 12),
+        cornerProfile: .rounded,
+        densityProfile: .comfortable,
+        motionProfile: .standard
+    )
+
+    static let ruleRail = LayoutPack(
+        key: "rule_rail",
+        name: "Art Deco",
+        subtitle: "Architectural side rail, fine hairline rules, sharp 0dp corners",
+        navChrome: .leftRail,
+        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 11,
+        headerLetterSpacing: 1.4,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .standard
+    )
+
+    static let press = LayoutPack(
+        key: "press",
+        name: "Press",
+        subtitle: "Editorial serif body, ink hairlines, ruled index bar",
+        navChrome: .bottomEditorial,
+        cornerSmall: 2, cornerMedium: 3, cornerLarge: 6,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .serif,
+        spacingUnit: 14,
+        headerLetterSpacing: 0.4,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 2, topEnd: 2, bottomEnd: 2, bottomStart: 2),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .standard
+    )
+
+    static let liquidGlass = LayoutPack(
+        key: "liquid_glass",
+        name: "Liquid Glass",
+        subtitle: "Frosted refractive AGSL glass capsules, specular rims & HUD lenses",
+        navChrome: .liquidGlass,
+        cornerSmall: 14, cornerMedium: 18, cornerLarge: 22,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 14,
+        headerLetterSpacing: 0.15,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 14, topEnd: 14, bottomEnd: 14, bottomStart: 14),
+        cornerProfile: .rounded,
+        densityProfile: .comfortable,
+        motionProfile: .expressive
+    )
+
+    static let m3Expressive = LayoutPack(
+        key: "m3_expressive",
+        name: "Material 3 Expressive",
+        subtitle: "Bold pill indicators, expressive type & tactile M3 depth",
+        navChrome: .m3Expressive,
+        cornerSmall: 12, cornerMedium: 16, cornerLarge: 24,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 14,
+        headerLetterSpacing: 0.1,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 999, topEnd: 999, bottomEnd: 999, bottomStart: 999),
+        cornerProfile: .rounded,
+        densityProfile: .comfortable,
+        motionProfile: .standard
+    )
+
+    static let cyberpunk = LayoutPack(
+        key: "cyberpunk",
+        name: "Cyberpunk",
+        subtitle: "Wireframe borders, chamfered cuts & HUD telemetry rail",
+        navChrome: .cyberpunk,
+        cornerSmall: 0, cornerMedium: 0, cornerLarge: 0,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .monospaced, bodyDesign: .monospaced,
+        spacingUnit: 10,
+        headerLetterSpacing: 1.2,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .expressive
+    )
+
+    static let polished = LayoutPack(
+        key: "polished",
+        name: "Polished / Glass",
+        subtitle: "Rounded glass dock, soft surfaces, and airy comfortable spacing",
+        navChrome: .bottomDock,
+        cornerSmall: 10, cornerMedium: 16, cornerLarge: 22,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: false,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 14,
+        headerLetterSpacing: 0.2,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 12, topEnd: 12, bottomEnd: 12, bottomStart: 12),
+        cornerProfile: .rounded,
+        densityProfile: .comfortable,
+        motionProfile: .standard
+    )
+
+    static let orbital = LayoutPack(
+        key: "orbital",
+        name: "Orbital HUD",
+        subtitle: "Floating translucent canopy, capsule chips, and wide 3D viewport",
+        navChrome: .orbitalHud,
+        cornerSmall: 14, cornerMedium: 20, cornerLarge: 26,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 12,
+        headerLetterSpacing: 0.8,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 999, topEnd: 999, bottomEnd: 999, bottomStart: 999),
+        cornerProfile: .pilled,
+        densityProfile: .standard,
+        motionProfile: .expressive
+    )
+
+    static let compact = LayoutPack(
+        key: "compact",
+        name: "Compact Dock",
+        subtitle: "Ultra-slim spatial dock and rail with tight chrome for maximum world area",
+        navChrome: .compactDock,
+        cornerSmall: 6, cornerMedium: 10, cornerLarge: 14,
         borderWidth: 1,
         useVoidBackground: false,
         uppercaseHeaders: false,
         displayDesign: .default, bodyDesign: .default,
         spacingUnit: 10,
         headerLetterSpacing: 0.2,
-        headlineWeight: .semibold
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 6, topEnd: 6, bottomEnd: 6, bottomStart: 6),
+        cornerProfile: .rounded,
+        densityProfile: .compact,
+        motionProfile: .standard
+    )
+
+    static let stargate = LayoutPack(
+        key: "stargate",
+        name: "Stargate Command",
+        subtitle: "7-chevron telemetry strip, angular chamfered frames, and tactical sweep dock",
+        navChrome: .stargateCommand,
+        cornerSmall: 4, cornerMedium: 6, cornerLarge: 10,
+        borderWidth: 1,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .default, bodyDesign: .default,
+        spacingUnit: 10,
+        headerLetterSpacing: 1.2,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 4, topEnd: 4, bottomEnd: 4, bottomStart: 4),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .expressive
+    )
+
+    static let winamp = LayoutPack(
+        key: "winamp",
+        name: "Winamp Classic",
+        subtitle: "3D beveled audio chassis with compact monospaced readout and transport dock",
+        navChrome: .winampClassic,
+        cornerSmall: 0, cornerMedium: 1, cornerLarge: 2,
+        borderWidth: 1.5,
+        useVoidBackground: false,
+        uppercaseHeaders: true,
+        displayDesign: .monospaced, bodyDesign: .monospaced,
+        spacingUnit: 8,
+        headerLetterSpacing: 0.9,
+        headlineWeight: .bold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 0, topEnd: 0, bottomEnd: 0, bottomStart: 0),
+        cornerProfile: .sharp,
+        densityProfile: .compact,
+        motionProfile: .standard
     )
 
     static let pspXmb = LayoutPack(
         key: "psp_xmb",
         name: "PSP XMB",
-        subtitle: "Cross-Media icon bar floating over animated silk wave ribbons",
+        subtitle: "Cross-Media icon bar floating over serene wave ribbons with pivot headers",
         navChrome: .pspXmb,
         cornerSmall: 8, cornerMedium: 12, cornerLarge: 16,
-        borderWidth: 0.75,
+        borderWidth: 0,
         useVoidBackground: false,
         uppercaseHeaders: false,
         displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 10,
-        headerLetterSpacing: 0.45,
-        headlineWeight: .light
+        spacingUnit: 12,
+        headerLetterSpacing: 0.4,
+        headlineWeight: .light,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 8, topEnd: 8, bottomEnd: 8, bottomStart: 8),
+        cornerProfile: .rounded,
+        densityProfile: .standard,
+        motionProfile: .expressive
     )
 
     static let macAqua = LayoutPack(
         key: "mac_aqua",
         name: "Mac OS Aqua",
-        subtitle: "Brushed pinstripe chrome, traffic-light gels & floating glass dock",
+        subtitle: "Brushed pinstripe chrome, liquid-gel controls, and floating glass dock",
         navChrome: .macAqua,
         cornerSmall: 8, cornerMedium: 12, cornerLarge: 16,
         borderWidth: 1,
         useVoidBackground: false,
         uppercaseHeaders: false,
         displayDesign: .default, bodyDesign: .default,
-        spacingUnit: 10,
-        headerLetterSpacing: 0.15,
-        headlineWeight: .semibold
+        spacingUnit: 12,
+        headerLetterSpacing: 0.1,
+        headlineWeight: .semibold,
+        navIndicatorRadius: NavIndicatorRadius(topStart: 10, topEnd: 10, bottomEnd: 10, bottomStart: 10),
+        cornerProfile: .rounded,
+        densityProfile: .standard,
+        motionProfile: .standard
     )
 
-    static let all: [LayoutPack] = [polished, terminal, lcars, metro, ruleRail, press, orbital, compact, pipBoy, stargate, liquidGlass, m3Expressive, winamp, win95, frutigerAero, pspXmb, macAqua]
+    /// Backward-compatible layout key aliases from canonical-tokens.json.
+    static let layoutAliases: [String: String] = [
+        "art-deco": "rule_rail",
+        "art_deco": "rule_rail",
+        "frutiger-aero": "frutiger_aero",
+        "glass": "frutiger_aero",
+        "ink-terminal-modern": "terminal",
+        "mac-aqua": "mac_aqua",
+        "material3": "m3_expressive",
+        "modern-glass": "liquid_glass",
+        "modern_glass": "liquid_glass",
+        "psp-xmb": "psp_xmb",
+        "retro-os": "win95",
+        "retro_os": "win95",
+        "rules": "rule_rail",
+        "sweep": "lcars",
+        "tiles": "metro",
+        "windows-phone-metro": "metro",
+    ]
+
+    static let all: [LayoutPack] = [
+        terminal,
+        pipBoy,
+        win95,
+        swiss,
+        brutalist,
+        skeuomorph,
+        lcars,
+        metro,
+        frutigerAero,
+        ruleRail,
+        press,
+        liquidGlass,
+        m3Expressive,
+        cyberpunk,
+        polished,
+        orbital,
+        compact,
+        stargate,
+        winamp,
+        pspXmb,
+        macAqua,
+    ]
     static let `default`: LayoutPack = polished
 
     static func byKey(_ key: String?) -> LayoutPack {
         guard let key else { return `default` }
-        // Alias step (session 1452, Android ALIASES): a
-        // stored alias key ("psp-xmb", "retro_os", ...)
-        // resolves to its registered pack; only a truly
-        // unknown key falls back to the default.
         let trimmed = key.trimmingCharacters(in: .whitespaces)
-        let resolved = SemanticLookPrimitivesPolicy
-            .canonicalAliases[trimmed] ?? trimmed
+        let resolved = layoutAliases[trimmed] ?? SemanticLookPrimitivesPolicy.canonicalAliases[trimmed] ?? trimmed
         return all.first { $0.key == resolved } ?? `default`
     }
 }
+// END GENERATED: LayoutPacks
 
 /// Palette families per NEW-VERSION-DESIGN.md §7 — the Android
 /// PaletteFamily enum, same four families + All.
@@ -931,14 +1244,123 @@ enum PaletteFamily: String, CaseIterable {
     ]
 }
 
+/// Metallic gradient stops from Ktheme palette effects metadata.
+struct PaletteMetallicGradient: Equatable {
+    var base: UInt32
+    var highlight: UInt32
+    var shadow: UInt32
+    var shimmer: UInt32
+}
+
+/// Metallic sheen metadata from canonical-tokens.json v4.
+struct PaletteMetallicEffect: Equatable {
+    var enabled: Bool
+    var variant: String
+    var gradient: PaletteMetallicGradient?
+    var intensity: Double
+}
+
+/// Elevation shadow metadata from canonical-tokens.json v4.
+struct PaletteShadowEffect: Equatable {
+    var enabled: Bool
+    var elevation: Double
+    var blur: Double
+    var color: String
+}
+
+/// Frosted backdrop blur metadata from canonical-tokens.json v4.
+struct PaletteBlurEffect: Equatable {
+    var enabled: Bool
+    var radius: Double
+}
+
+/// Shimmer sweep metadata from canonical-tokens.json v4.
+struct PaletteShimmerEffect: Equatable {
+    var enabled: Bool
+    var speed: Double
+    var intensity: Double
+    var angle: Double
+}
+
+/// Gradient stop from canonical-tokens.json v4.
+struct PaletteGradientStop: Equatable {
+    var offset: Double
+    var color: UInt32
+}
+
+/// Surface gradient metadata from canonical-tokens.json v4.
+struct PaletteGradientEffect: Equatable {
+    var enabled: Bool
+    var angle: Double
+    var stops: [PaletteGradientStop]
+}
+
+/// Screen/surface overlay metadata from canonical-tokens.json v4.
+struct PaletteOverlayEffect: Equatable {
+    var enabled: Bool
+    var color: UInt32
+    var opacity: Double
+    var blendMode: String
+}
+
+/// Ktheme per-palette visual effects metadata from canonical-tokens.json v4.
+struct PaletteEffects: Equatable {
+    var metallic: PaletteMetallicEffect?
+    var shadows: PaletteShadowEffect?
+    var blur: PaletteBlurEffect?
+    var shimmer: PaletteShimmerEffect?
+    var gradients: PaletteGradientEffect?
+    var overlays: PaletteOverlayEffect?
+
+    init(
+        metallic: PaletteMetallicEffect? = nil,
+        shadows: PaletteShadowEffect? = nil,
+        blur: PaletteBlurEffect? = nil,
+        shimmer: PaletteShimmerEffect? = nil,
+        gradients: PaletteGradientEffect? = nil,
+        overlays: PaletteOverlayEffect? = nil
+    ) {
+        self.metallic = metallic
+        self.shadows = shadows
+        self.blur = blur
+        self.shimmer = shimmer
+        self.gradients = gradients
+        self.overlays = overlays
+    }
+}
+
 /// One Ktheme colour pack — the Android PaletteDef class: key,
-/// name, light flag, note, and the token map (0xAARRGGBB).
+/// name, light flag, note, token map (0xAARRGGBB), explicit M3
+/// surface tokens, and Ktheme effects metadata.
 struct PaletteDef: Equatable {
     var key: String
     var name: String
     var light: Bool
     var note: String
     var tokens: [String: UInt32]
+    var canonicalFamily: PaletteFamily?
+    var surfaceTokens: [String: UInt32]
+    var effects: PaletteEffects
+
+    init(
+        key: String,
+        name: String,
+        light: Bool,
+        note: String,
+        tokens: [String: UInt32],
+        canonicalFamily: PaletteFamily? = nil,
+        surfaceTokens: [String: UInt32] = [:],
+        effects: PaletteEffects = PaletteEffects()
+    ) {
+        self.key = key
+        self.name = name
+        self.light = light
+        self.note = note
+        self.tokens = tokens
+        self.canonicalFamily = canonicalFamily
+        self.surfaceTokens = surfaceTokens
+        self.effects = effects
+    }
 
     /// The token as an RGB colour (missing token → black — the
     /// catalogue is pinned complete by the vectors, so this is a
@@ -952,20 +1374,22 @@ struct PaletteDef: Equatable {
         tokens[token].map(LinkpointRGB.init(hex:))
     }
 
-    /// The family rule from LayoutPacks.kt (design D220 + s500
-    /// correction, following the design repo's explicit FAMILIES
-    /// table): light palettes are Daylight; the two named key
-    /// sets are Terminal & Neon / Console & Amber; everything
-    /// else is Metal & Jewel. Groups at 56 keys: 17 / 13 / 13 / 13.
-    /// The three pre-D220 corrections: forest + royalb are
-    /// Console & Amber and slateg is Metal & Jewel (the old sets
-    /// had them the other way round).
+    /// Explicit M3 tonal surface token when present in `surfaceTokens`.
+    func surfaceColor(_ token: String) -> LinkpointRGB? {
+        surfaceTokens[token].map(LinkpointRGB.init(hex:))
+    }
+
+    /// Palette family from canonical-tokens.json when available, falling back
+    /// to key/polarity classification for synthetic or custom palettes.
     var family: PaletteFamily {
+        if let canonicalFamily {
+            return canonicalFamily
+        }
         if light { return .daylight }
-        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice", "winamp_classic"].contains(key) {
+        if ["ink", "metro", "noir", "aurora", "slatec", "cyberv", "phosphor", "metro_cyan", "metro_zune", "metro_magenta", "material_design_dark", "liquid_glass_dark", "pipboy_green", "pipboy_blue", "pipboy_white", "synthwave", "cyber_ice", "winamp_classic", "vaporwave", "vaulttec"].contains(key) {
             return .terminalNeon
         }
-        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora"].contains(key) {
+        if ["lcars", "amber", "crimson", "obsidian_copper", "lcars_tng", "lcars_blue", "stargate_atlantis", "stargate_sg1", "forest", "royalb", "pipboy_amber", "lcars_picard", "stargate_destiny", "aero_aurora", "cassette"].contains(key) {
             return .consoleAmber
         }
         return .metalJewel
@@ -1193,8 +1617,19 @@ func buildLinkpointScheme(
     let rawSurf2: LinkpointRGB = highContrast
         ? highContrastSurface(baseSurf2, effectiveLight: effectiveLight, headroom: 8.0)
         : baseSurf2
-    let surfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
-    let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2]
+    func resolveExplicitSurface(_ token: String, fallback: LinkpointRGB, headroom: Double) -> LinkpointRGB {
+        if forceVoid { return fallback }
+        guard let explicit = palette.surfaceColor(token) else { return fallback }
+        return highContrast
+            ? highContrastSurface(explicit, effectiveLight: effectiveLight, headroom: headroom)
+            : explicit
+    }
+
+    let derivedSurfLow = ColorContrast.blend(rawBg, rawSurf, fraction: 0.55)
+    let surfLow = resolveExplicitSurface("surfaceContainerLow", fallback: derivedSurfLow, headroom: 10.5)
+    let surfDefault = resolveExplicitSurface("surfaceContainer", fallback: rawSurf, headroom: 10.5)
+    let surfHigh = resolveExplicitSurface("surfaceContainerHigh", fallback: rawSurf2, headroom: 8.0)
+    let accentSurfaces = [rawBg, rawSurf, surfLow, rawSurf2, surfHigh]
 
     let rawInk: LinkpointRGB = (forceVoid && palette.light)
         ? LinkpointRGB(hex: 0xFFF4F6FA) : palette.color("ink")
@@ -1269,15 +1704,18 @@ func buildLinkpointScheme(
         rawOutv, backgrounds: [rawBg, rawSurf, surfLow], minRatio: chromeMinRatio
     )
 
-    let surfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
-    let surfDefault = rawSurf
-    let surfHigh = rawSurf2
-    let surfHighest: LinkpointRGB = effectiveLight
+    let derivedSurfLowest: LinkpointRGB = effectiveLight ? .white : rawBg
+    let derivedSurfHighest: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(rawSurf2, ink, fraction: 0.08)
         : ColorContrast.blend(rawSurf2, ink, fraction: 0.10)
-    let surfDim: LinkpointRGB = effectiveLight
+    let derivedSurfDim: LinkpointRGB = effectiveLight
         ? ColorContrast.blend(rawBg, ink, fraction: 0.06) : rawBg
-    let surfBright: LinkpointRGB = effectiveLight ? .white : surfHighest
+    let derivedSurfBright: LinkpointRGB = effectiveLight ? .white : derivedSurfHighest
+
+    let surfLowest = resolveExplicitSurface("surfaceContainerLowest", fallback: derivedSurfLowest, headroom: 10.5)
+    let surfHighest = resolveExplicitSurface("surfaceContainerHighest", fallback: derivedSurfHighest, headroom: 8.0)
+    let surfDim = resolveExplicitSurface("surfaceDim", fallback: derivedSurfDim, headroom: 10.5)
+    let surfBright = resolveExplicitSurface("surfaceBright", fallback: derivedSurfBright, headroom: 8.0)
 
     let inverseSurface = ink
     let inverseOnSurface = ColorContrast.bestOnColor(
@@ -1481,6 +1919,24 @@ struct LinkpointTheme: Equatable {
         highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
     }
 
+    /// Resolves a semantic spacing role against the active layout pack's `spacingUnit`.
+    func spacing(_ role: LinkpointSpacingRole) -> CGFloat {
+        layout.spacing(role)
+    }
+
+    /// Resolves a semantic corner role against the active layout pack.
+    func cornerRadius(_ role: LinkpointCornerRole) -> CGFloat {
+        layout.cornerRadius(role)
+    }
+
+    /// Returns a `RoundedRectangle` sized to the active layout pack's corner radius for `role`.
+    func roundedRectangle(
+        _ role: LinkpointCornerRole,
+        style: RoundedCornerStyle = .continuous
+    ) -> RoundedRectangle {
+        layout.roundedRectangle(role, style: style)
+    }
+
     /// Interactive-control border floor (Android 2248411f:
     /// `controlBorderWidth = layout.borderWidth.coerceAtLeast(
     /// if (highContrast) 2.dp else 1.dp)`). Borderless packs
@@ -1512,16 +1968,6 @@ struct LinkpointTheme: Equatable {
         let width = requested.isFinite ? requested : 0
         guard enforceMinWidth, !isTransparent else { return width }
         return max(width, controlBorderWidth)
-    }
-
-    /// Resolves a semantic corner token from the active layout pack.
-    func cornerRadius(_ token: LinkpointCornerRadiusToken) -> CGFloat {
-        layout.cornerRadius(token)
-    }
-
-    /// Returns a `RoundedRectangle` using the active layout pack's semantic corner token.
-    func roundedRectangle(_ token: LinkpointCornerRadiusToken) -> RoundedRectangle {
-        layout.roundedRectangle(token)
     }
 
     /// Resolves a translucent SwiftUI material to an opaque themed surface
@@ -2087,13 +2533,138 @@ extension View {
     /// themed surface fill, contrasting foreground, layout-pack
     /// corner radius and hairline outline, and primary tint.
     func linkpointCardSurface(cornerRadius: CGFloat? = nil) -> some View {
-        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius))
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius, cornerRole: .medium))
     }
 
-    /// Applies the active `LinkpointTheme` card container style using a
-    /// semantic layout-pack corner token (`.small`, `.medium`, or `.large`).
-    func linkpointCardSurface(_ corner: LinkpointCornerRadiusToken) -> some View {
-        modifier(LinkpointCardSurfaceModifier(cornerToken: corner))
+    /// Applies the active `LinkpointTheme` card container style using a semantic
+    /// `LinkpointCornerRole` (`small`, `medium`, or `large`) instead of a raw radius.
+    func linkpointCardSurface(cornerRole: LinkpointCornerRole) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: nil, cornerRole: cornerRole))
+    }
+
+    /// Applies the active `LinkpointTheme` card container style using a semantic
+    /// `LinkpointCornerRole` (`.small`, `.medium`, or `.large`).
+    func linkpointCardSurface(_ corner: LinkpointCornerRole) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: nil, cornerRole: corner))
+    }
+
+    /// Applies themed padding on `edges` using a semantic `LinkpointSpacingRole`
+    /// resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(
+        _ edges: Edge.Set = .all,
+        _ role: LinkpointSpacingRole = .regular
+    ) -> some View {
+        modifier(LinkpointPaddingModifier(edges: edges, role: role))
+    }
+
+    /// Applies themed uniform padding on all edges using a semantic
+    /// `LinkpointSpacingRole` resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(_ role: LinkpointSpacingRole) -> some View {
+        modifier(LinkpointPaddingModifier(edges: .all, role: role))
+    }
+
+    /// Applies asymmetric horizontal and vertical themed padding using semantic
+    /// `LinkpointSpacingRole` tokens resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(
+        horizontal: LinkpointSpacingRole,
+        vertical: LinkpointSpacingRole
+    ) -> some View {
+        modifier(LinkpointSymmetricPaddingModifier(horizontal: horizontal, vertical: vertical))
+    }
+
+    /// Clips the view to a `RoundedRectangle` whose corner radius is resolved
+    /// from `@Environment(\.linkpointTheme)` for `role`.
+    func linkpointCornerClip(
+        _ role: LinkpointCornerRole = .medium,
+        style: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(LinkpointCornerClipModifier(role: role, style: style))
+    }
+
+    /// Paints a background fill clipped to the active layout pack's corner shape
+    /// for `role`.
+    func linkpointCornerBackground<S: ShapeStyle>(
+        _ style: S,
+        cornerRole role: LinkpointCornerRole = .medium,
+        cornerStyle: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(LinkpointCornerBackgroundModifier(fill: style, role: role, cornerStyle: cornerStyle))
+    }
+
+    /// Draws a rounded border stroke using the active layout pack's corner radius
+    /// for `role`.
+    func linkpointCornerBorder<S: ShapeStyle>(
+        _ style: S,
+        cornerRole role: LinkpointCornerRole = .medium,
+        lineWidth: CGFloat? = nil,
+        cornerStyle: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(
+            LinkpointCornerBorderModifier(
+                stroke: style,
+                role: role,
+                lineWidth: lineWidth,
+                cornerStyle: cornerStyle
+            )
+        )
+    }
+}
+
+private struct LinkpointPaddingModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let edges: Edge.Set
+    let role: LinkpointSpacingRole
+
+    func body(content: Content) -> some View {
+        content.padding(edges, theme.spacing(role))
+    }
+}
+
+private struct LinkpointSymmetricPaddingModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let horizontal: LinkpointSpacingRole
+    let vertical: LinkpointSpacingRole
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, theme.spacing(horizontal))
+            .padding(.vertical, theme.spacing(vertical))
+    }
+}
+
+private struct LinkpointCornerClipModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let role: LinkpointCornerRole
+    let style: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.clipShape(theme.roundedRectangle(role, style: style))
+    }
+}
+
+private struct LinkpointCornerBackgroundModifier<S: ShapeStyle>: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let fill: S
+    let role: LinkpointCornerRole
+    let cornerStyle: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.background(fill, in: theme.roundedRectangle(role, style: cornerStyle))
+    }
+}
+
+private struct LinkpointCornerBorderModifier<S: ShapeStyle>: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let stroke: S
+    let role: LinkpointCornerRole
+    let lineWidth: CGFloat?
+    let cornerStyle: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            theme.roundedRectangle(role, style: cornerStyle)
+                .strokeBorder(stroke, lineWidth: lineWidth ?? theme.effectiveCardBorderWidth)
+        }
     }
 }
 
@@ -2126,18 +2697,10 @@ private struct LinkpointFormSurfaceModifier: ViewModifier {
 private struct LinkpointCardSurfaceModifier: ViewModifier {
     @Environment(\.linkpointTheme) private var theme
     let cornerRadius: CGFloat?
-    let cornerToken: LinkpointCornerRadiusToken
-
-    init(
-        cornerRadius: CGFloat? = nil,
-        cornerToken: LinkpointCornerRadiusToken = .medium
-    ) {
-        self.cornerRadius = cornerRadius
-        self.cornerToken = cornerToken
-    }
+    let cornerRole: LinkpointCornerRole
 
     func body(content: Content) -> some View {
-        let radius = cornerRadius ?? theme.cornerRadius(cornerToken)
+        let radius = cornerRadius ?? theme.cornerRadius(cornerRole)
         content
             .foregroundStyle(theme.scheme.onSurface.color)
             .background(theme.scheme.surface.color, in: RoundedRectangle(cornerRadius: radius))

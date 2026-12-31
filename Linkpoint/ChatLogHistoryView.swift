@@ -356,7 +356,7 @@ struct ChatLogHistoryView: View {
             }
         }
         .padding(8)
-        .linkpointCardSurface(cornerRadius: 10)
+        .linkpointCardSurface(cornerRole: .small)
         // Bevel per-field adoption
         // (s2148): the chat-log
         // history search well

@@ -41,6 +41,7 @@ struct ParcelInfoView: View {
     @State private var showingAccessSheet = false
     @State private var showingObjectOwnersSheet = false
     @State private var buyLandPresentation: BuyLandPresentation?
+    @State private var showingBuyPassSheet = false
     @State private var sellLandPresentation: SellLandPresentation?
     @State private var showingDeedSheet = false
     @State private var showingAbandonConfirm = false
@@ -172,6 +173,11 @@ struct ParcelInfoView: View {
             && canPerform(.buyForGroup)
     }
 
+    private var canBuyPass: Bool {
+        guard let parcel, parcel.canBuyPass else { return false }
+        return capabilities.buyParcelPass && teleportStore.isSessionConnected
+    }
+
     private var canDeedToGroup: Bool {
         guard let parcel, !parcel.isGroupOwned else { return false }
         return capabilities.deedParcel
@@ -292,6 +298,16 @@ struct ParcelInfoView: View {
                         eligibleGroups: eligibleDeedGroups,
                         adminGroups: adminGroups,
                         selfId: lifecycleStore.selfId,
+                        onStatus: { message in
+                            statusMessage = message
+                        }
+                    )
+                }
+            }
+            .sheet(isPresented: $showingBuyPassSheet) {
+                if let parcel {
+                    BuyParcelPassSheetView(
+                        parcel: parcel,
                         onStatus: { message in
                             statusMessage = message
                         }
@@ -1226,6 +1242,25 @@ struct ParcelInfoView: View {
                 .buttonStyle(.bordered)
                 .disabled(!canBuyForGroup)
                 .accessibilityIdentifier("parcel_buy_for_group_button")
+            }
+
+            if parcel.canBuyPass {
+                infoRow("Access Pass", value: "L$ \(max(0, parcel.passPrice ?? 0))")
+                if let passDuration = parcel.formattedPassDuration {
+                    infoRow("Pass Duration", value: passDuration)
+                }
+                Button {
+                    showingBuyPassSheet = true
+                } label: {
+                    Label(
+                        canBuyPass ? "Buy Pass" : "Buy Pass (Unavailable)",
+                        systemImage: LinkpointIcons.World.estateTicket.systemName
+                    )
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!canBuyPass)
+                .accessibilityIdentifier("parcel_buy_pass_button")
             }
 
             if canPerform(.sellLand) {
@@ -2807,6 +2842,9 @@ private enum LandCommerceCopy {
     static let refreshingCovenant = "Refreshing Covenant\u{2026}"
     static let parcelLabel = "Parcel"
     static let priceLabel = "Price"
+    static let passPriceLabel = "Pass Price"
+    static let passDurationLabel = "Duration"
+    static let accessPassSummaryHeader = "Access Pass Summary"
     static let areaLabel = "Area"
     static let objectsIncludedLabel = "Objects Included"
     static let balanceLabel = "Your L$ Balance"
@@ -3967,6 +4005,364 @@ private struct BuyLandSheetView: View {
             return "Land purchase request sent to the simulator."
         default:
             return key
+        }
+    }
+}
+
+/// Confirmation sheet for buying a temporary parcel access pass (`ParcelBuyPass` Low 206),
+/// mirroring `BuyLandSheetView` balance/shortfall, LindeX quote preview, and spend-gate checks.
+private struct BuyParcelPassSheetView: View {
+    let parcel: ParcelSnapshot
+    let onStatus: (String) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
+    @Environment(\.linkpointHighContrast) private var highContrast
+    @Environment(\.linkpointColourblindPreset) private var colourblindPreset
+    @Environment(\.linkpointReduceTransparency) private var reduceTransparency
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(TeleportStore.self) private var teleportStore
+    @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
+    @Environment(SessionLifecycleStore.self) private var lifecycleStore
+
+    @State private var submissionErrorBanner: String?
+    @State private var submitting = false
+    @State private var browserTripOutstanding = false
+    @State private var lindeXQuoteState: LindeXQuoteState = .idle
+    @State private var spendGuardrailConfig = LindenSpendGuardrailConfig()
+    @State private var spendGuardrailAcknowledged = false
+    @State private var showingSpendGuardrails = false
+    @State private var spendGate = LindenSpendGateCoordinator()
+
+    private var passPrice: Int {
+        max(0, parcel.passPrice ?? 0)
+    }
+
+    private var lindenBalance: Int? {
+        commerceInventoryStore.lindenBalance
+    }
+
+    private var shortfallAmount: Int? {
+        BuyLindenShortfallPolicy.shortfall(price: passPrice, balance: lindenBalance)
+    }
+
+    private var isUnaffordable: Bool {
+        shortfallAmount != nil
+    }
+
+    private var buyLindenOffer: BuyLindenOffer? {
+        BuyLindenShortfallPolicy.buyLandOffer(
+            price: passPrice,
+            balance: lindenBalance,
+            rawBuyCurrencyURL: commerceInventoryStore.buyCurrencyUrl?.absoluteString
+        )
+    }
+
+    private var isBusy: Bool {
+        submitting || spendGate.isAuthorizing
+    }
+
+    private var spendGateRequest: LindenSpendGateRequest {
+        LindenSpendGateRequest(
+            amountLinden: passPrice,
+            currentBalance: lindenBalance,
+            targetId: nil,
+            targetName: parcel.displayName,
+            ledger: commerceInventoryStore.spendGuardrailLedger,
+            config: spendGuardrailConfig,
+            acknowledged: spendGuardrailAcknowledged,
+            requireKnownBalance: true,
+            biometricReason: LindenSpendGateCoordinator.biometricPromptReason(
+                amountLinden: passPrice,
+                actionLabel: "parcel pass purchase"
+            )
+        )
+    }
+
+    private var spendGateEvaluation: LindenSpendGateEvaluation {
+        spendGate.evaluate(spendGateRequest)
+    }
+
+    private var spendGuardrailGate: SpendGuardrailSheetGate {
+        spendGateEvaluation.guardrailGate
+    }
+
+    private var canSubmitPassPurchase: Bool {
+        !isBusy
+            && parcel.canBuyPass
+            && teleportStore.isSessionConnected
+            && teleportStore.parcelCapabilities.buyParcelPass
+            && !isUnaffordable
+            && lindenBalance != nil
+            && spendGateEvaluation.canSubmit
+    }
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    Text(LandCommerceCopy.parcelLabel)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(parcel.displayName)
+                        .multilineTextAlignment(.trailing)
+                }
+                .frame(minHeight: 44)
+
+                HStack {
+                    Text(LandCommerceCopy.passPriceLabel)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(ActiveLocaleAmountPolicy.signedLinden(passPrice, locale: locale))
+                        .linkpointFont(.headline)
+                        .foregroundStyle(isUnaffordable ? theme.scheme.error.color : Color.accentColor)
+                }
+                .frame(minHeight: 44)
+
+                if let duration = parcel.formattedPassDuration {
+                    HStack {
+                        Text(LandCommerceCopy.passDurationLabel)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(duration)
+                    }
+                    .frame(minHeight: 44)
+                }
+
+                HStack {
+                    Text(LandCommerceCopy.balanceLabel)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(lindenBalance.map { ActiveLocaleAmountPolicy.signedLinden($0, locale: locale) } ?? "\u{2014}")
+                        .foregroundStyle(isUnaffordable ? theme.scheme.error.color : Color.primary)
+                }
+                .frame(minHeight: 44)
+            } header: {
+                Text(LandCommerceCopy.accessPassSummaryHeader)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            if let shortfallAmount {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: LinkpointIcons.Status.badgeAlert.systemName)
+                                .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
+                                .accessibilityHidden(true)
+                            Text(LandCommerceCopy.shortfallMessage(shortfallAmount, locale: locale))
+                                .linkpointFont(.subheadline)
+                                .foregroundStyle(theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("buy_pass_shortfall_notice")
+
+                        if let offer = buyLindenOffer {
+                            LindeXQuoteInlineView(
+                                state: lindeXQuoteState,
+                                accessibilityIdentifier: "buy_pass_lindex_quote"
+                            )
+                            BuyLindenShortfallButton(
+                                offer: offer,
+                                isDisabled: browserTripOutstanding
+                            ) {
+                                launchBuyLinden(offer)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
+            if spendGuardrailGate.showsCard {
+                Section {
+                    SpendGuardrailBannerCard(
+                        gate: spendGuardrailGate,
+                        acknowledged: $spendGuardrailAcknowledged,
+                        onOpenSettings: { showingSpendGuardrails = true }
+                    )
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            bottomActionArea
+        }
+        .onAppear {
+            reloadSpendGuardrailConfig()
+            commerceInventoryStore.refreshLindenBalance()
+        }
+        .onDisappear {
+            spendGate.invalidate()
+        }
+        .sheet(
+            isPresented: $showingSpendGuardrails,
+            onDismiss: { reloadSpendGuardrailConfig() },
+            content: {
+                LindenSpendGuardrailsSettingsView()
+            }
+        )
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active, browserTripOutstanding {
+                browserTripOutstanding = false
+                if BuyLindenShortfallPolicy.returnPlan.refreshBalance {
+                    commerceInventoryStore.refreshLindenBalance()
+                }
+            }
+        }
+        .task(id: shortfallAmount) {
+            guard let needed = shortfallAmount,
+                  LindeXQuoteService.supportsGrid(commerceInventoryStore.activeGridKey) else {
+                lindeXQuoteState = .idle
+                return
+            }
+            lindeXQuoteState = .loading(lindenAmount: needed)
+            lindeXQuoteState = await commerceInventoryStore.fetchLindeXQuote(amount: needed)
+        }
+        .linkpointSheetChrome(
+            verbatimTitle: "Buy Parcel Pass",
+            showsDismissButton: false
+        )
+        .linkpointCommerceConfirmation(
+            canDismiss: !isBusy,
+            submitting: isBusy,
+            onDismissBlocked: {
+                submissionErrorBanner = spendGate.isAuthorizing
+                    ? LindenSpendGateCoordinator.biometricPromptReason(
+                        amountLinden: passPrice,
+                        actionLabel: "parcel pass purchase"
+                    )
+                    : "Submitting Pass Purchase\u{2026}"
+            }
+        )
+        .accessibilityIdentifier("buy_pass_sheet")
+    }
+
+    private var bottomActionArea: some View {
+        VStack(spacing: 0) {
+            if let submissionErrorBanner {
+                let errorTokens = theme.statusTokens(
+                    for: .error,
+                    colourblindPreset: colourblindPreset,
+                    highContrast: highContrast,
+                    containerAlpha: 0.12
+                )
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: LinkpointIcons.Status.warning.systemName)
+                        .foregroundStyle(errorTokens.containerForeground.color)
+                        .accessibilityHidden(true)
+                    Text(submissionErrorBanner)
+                        .linkpointFont(.footnote, weight: .semibold)
+                        .foregroundStyle(errorTokens.containerForeground.color)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(errorTokens.containerBackground.color)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("buy_pass_error_banner")
+                .linkpointPoliteStatus(submissionErrorBanner)
+            }
+
+            Divider()
+
+            Button {
+                submitPassPurchase()
+            } label: {
+                let priceLabel = ActiveLocaleAmountPolicy.signedLinden(passPrice, locale: locale)
+                let buttonLabel = isBusy
+                    ? "Submitting Pass Purchase\u{2026}"
+                    : "Buy Pass (\(priceLabel))"
+                Text(buttonLabel)
+                    .linkpointFont(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!canSubmitPassPurchase)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .accessibilityIdentifier("buy_pass_confirm_button")
+        }
+        .background(
+            theme.translucentSurfaceStyle(.regularMaterial, reduceTransparency: reduceTransparency)
+        )
+    }
+
+    private func reloadSpendGuardrailConfig() {
+        spendGuardrailConfig = LindenSpendGuardrailStore.load(
+            gridKey: commerceInventoryStore.activeGridKey ?? lifecycleStore.lastGridKey,
+            name: lifecycleStore.signedInDisplayName
+        )
+        spendGuardrailAcknowledged = false
+    }
+
+    private func submitPassPurchase() {
+        guard canSubmitPassPurchase else { return }
+        let request = spendGateRequest
+        submissionErrorBanner = nil
+
+        Task { @MainActor in
+            let outcome = await spendGate.authorize(request)
+            switch outcome {
+            case .authorized:
+                transmitPassPurchase()
+            case .blocked(let message), .cancelled(let message), .failed(let message):
+                submissionErrorBanner = message
+            case .stale, .busy:
+                return
+            }
+        }
+    }
+
+    private func transmitPassPurchase() {
+        submitting = true
+        defer { submitting = false }
+
+        guard teleportStore.isSessionConnected else {
+            let message = "Not connected to the grid."
+            submissionErrorBanner = message
+            onStatus(message)
+            return
+        }
+
+        let request = ParcelBuyPassRequest(
+            parcelLocalId: parcel.localId,
+            passPrice: passPrice,
+            passHours: parcel.passHours ?? 0
+        )
+        let outcome = teleportStore.buyParcelPass(request)
+        switch outcome {
+        case .sent:
+            commerceInventoryStore.recordExternalOutgoingSpend(
+                amount: passPrice,
+                targetId: nil,
+                targetName: parcel.displayName,
+                isResident: false
+            )
+            commerceInventoryStore.refreshLindenBalance()
+            submissionErrorBanner = nil
+            onStatus("Parcel pass purchase request sent to the simulator.")
+            dismiss()
+        case .notAuthorized:
+            let message = ParcelAdminGatingPolicy.notAuthorizedMessage
+            submissionErrorBanner = message
+            onStatus(message)
+        case .unsupported(let message), .failed(let message):
+            submissionErrorBanner = message
+            onStatus(message)
+        }
+    }
+
+    private func launchBuyLinden(_ offer: BuyLindenOffer) {
+        switch BuyLindenShortfallPolicy.launchDecision(
+            offer: offer,
+            browserTripOutstanding: browserTripOutstanding
+        ) {
+        case .open(let url):
+            browserTripOutstanding = true
+            openURL(url)
+        case .ignoreDuplicateTap, .noOffer:
+            break
         }
     }
 }

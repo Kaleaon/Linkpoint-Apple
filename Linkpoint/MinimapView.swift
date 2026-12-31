@@ -195,7 +195,7 @@ struct MinimapView: View {
                 Text(L10n.Shell.Minimap.notConnected.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(8)
+                    .linkpointPadding(.cozy)
             }
         }
         .onAppear {
@@ -221,7 +221,7 @@ struct MinimapView: View {
 
     private var stripBody: some View {
         let content = ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: theme.spacing(.relaxed)) {
                 if let snapshot = teleportStore.minimapSnapshot {
                     let rotated = isRotationActive(for: snapshot)
                     let tileImage = currentTileImage(for: snapshot)
@@ -362,12 +362,12 @@ struct MinimapView: View {
                 draw: L10n.Shell.Minimap.miniDrawLabel
                     .localized(in: locale)),
             locale: locale)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 12) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(alignment: .top, spacing: theme.spacing(.regular)) {
                 miniReadoutCell(readout.cells[0])
                 miniReadoutCell(readout.cells[1])
             }
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: theme.spacing(.regular)) {
                 miniReadoutCell(readout.cells[2])
                 miniReadoutCell(readout.cells[3])
             }
@@ -390,9 +390,9 @@ struct MinimapView: View {
             MapMiniReadoutPolicy.verticalPadding)
         .background(
             .thinMaterial,
-            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+            in: theme.roundedRectangle(.medium))
         .overlay(
-            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
+            theme.roundedRectangle(.medium)
                 .stroke(
                     theme.scheme.outlineVariant.color,
                     lineWidth: 1))
@@ -425,7 +425,7 @@ struct MinimapView: View {
 
     private func zoomRow(snapshot: MinimapSnapshot) -> some View {
         let hasHeading = snapshot.cameraYawRadians != nil
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             Picker(L10n.Shell.Camera.zoom.key, selection: $zoom) {
                 ForEach(MinimapZoom.allCases, id: \.self) { level in
                     Text(level.localizedLabel(in: locale)).tag(level)
@@ -482,7 +482,7 @@ struct MinimapView: View {
             ZStack {
                 // Grid-aware map tile backdrop with clean themed water fallback
                 // on OpenSim/local grids or while loading.
-                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
+                theme.roundedRectangle(.small)
                     .fill(mapPalette.waterRGB.color)
                 if let tileImage {
                     let tileScale = 256.0 / zoom.spanMetres
@@ -500,7 +500,7 @@ struct MinimapView: View {
                                 : .zero
                         )
                         .frame(width: size, height: size)
-                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                        .linkpointCornerClip(.small)
                         .accessibilityHidden(true)
                 }
                 if showPropertyLines || showParcelsForSale,
@@ -513,7 +513,7 @@ struct MinimapView: View {
                         size: size
                     )
                 }
-                RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
+                theme.roundedRectangle(.small)
                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
                 if !hideLocation, let region = snapshot.regionName {
                     // Mirror cycle 725: the region label rides the
@@ -580,7 +580,7 @@ struct MinimapView: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
-            .linkpointFocusableSurface(shape: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+            .linkpointFocusableSurface(shape: theme.roundedRectangle(.small))
             .onTapGesture(count: 2) { point in
                 if let waypoint = tapToSetWaypoint(at: point, snapshot: snapshot, headingDegrees: heading, size: size) {
                     navigation.teleportToWaypoint(waypoint)
@@ -648,7 +648,7 @@ struct MinimapView: View {
                 return CGRect(x: x, y: y, width: w, height: h)
             }
 
-            func hatchPath(in rect: CGRect, spacing: Double, forward: Bool) -> Path {
+            func hatchPath(in rect: CGRect, spacing: Double, forward: Bool) -> Path { // linkpoint-theme-opt-out: 2D minimap parcel hatch pattern spacing
                 var path = Path()
                 let step = max(spacing, 4.0)
                 let height = Double(rect.height)
@@ -673,7 +673,7 @@ struct MinimapView: View {
                     context.drawLayer { layer in
                         layer.clip(to: Path(rect))
                         layer.stroke(
-                            hatchPath(in: rect, spacing: 6.0, forward: true),
+                            hatchPath(in: rect, spacing: 6.0, forward: true), // linkpoint-theme-opt-out: 2D minimap parcel hatch pattern spacing
                             with: .color(forSaleHatch),
                             lineWidth: 1.0
                         )
@@ -685,12 +685,12 @@ struct MinimapView: View {
                     context.drawLayer { layer in
                         layer.clip(to: Path(rect))
                         layer.stroke(
-                            hatchPath(in: rect, spacing: 6.0, forward: true),
+                            hatchPath(in: rect, spacing: 6.0, forward: true), // linkpoint-theme-opt-out: 2D minimap parcel hatch pattern spacing
                             with: .color(auctionHatch),
                             lineWidth: 1.0
                         )
                         layer.stroke(
-                            hatchPath(in: rect, spacing: 6.0, forward: false),
+                            hatchPath(in: rect, spacing: 6.0, forward: false), // linkpoint-theme-opt-out: 2D minimap parcel hatch pattern spacing
                             with: .color(auctionHatch),
                             lineWidth: 1.0
                         )
@@ -705,7 +705,7 @@ struct MinimapView: View {
                     context.drawLayer { layer in
                         layer.clip(to: Path(rect))
                         layer.stroke(
-                            hatchPath(in: rect, spacing: 6.0, forward: false),
+                            hatchPath(in: rect, spacing: 6.0, forward: false), // linkpoint-theme-opt-out: 2D minimap parcel hatch pattern spacing
                             with: .color(restrictedHatch),
                             style: StrokeStyle(lineWidth: 1.0, dash: [3, 2])
                         )
@@ -732,7 +732,7 @@ struct MinimapView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+        .linkpointCornerClip(.small)
         .accessibilityHidden(true)
     }
 
@@ -861,9 +861,9 @@ struct MinimapView: View {
                             .linkpointFont(.caption2)
                             .fontWeight(.bold)
                             .foregroundStyle(mapPalette.badgeForeground.color)
-                            .padding(.horizontal, 4)
+                            .linkpointPadding(.horizontal, .compact)
                             .background(mapPalette.badgeBackground)
-                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                            .linkpointCornerClip(.small)
                             .offset(y: -20)
                     }
                     if let distance = marker.distanceMetres,
@@ -930,7 +930,7 @@ struct MinimapView: View {
         case .pingPin:
             // Pin glyph + the type word (§9).
             shape = AnyView(
-                VStack(spacing: 0) {
+                VStack(spacing: theme.spacing(.none)) {
                     Circle()
                         .fill(pingColor)
                         .frame(width: 10, height: 10)
@@ -958,9 +958,9 @@ struct MinimapView: View {
                         .linkpointFont(.caption2)
                         .fontWeight(.bold)
                         .foregroundStyle(mapPalette.badgeForeground.color)
-                        .padding(.horizontal, 4)
+                        .linkpointPadding(.horizontal, .compact)
                         .background(mapPalette.badgeBackground)
-                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                        .linkpointCornerClip(.small)
                         .offset(y: -20)
                 } else if point.clamped, let distance = marker.distanceMetres,
                           RadarAccessibility.displayRoundedMeters(
@@ -1054,8 +1054,8 @@ struct MinimapView: View {
     /// A flag glyph (pole + triangle) with a label underneath.
     private func flagGlyph(at point: (x: Double, y: Double), label: String) -> some View {
         let mapPalette = theme.mapCartographicPalette
-        return VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 0) {
+        return VStack(spacing: theme.spacing(.none)) {
+            HStack(alignment: .top, spacing: theme.spacing(.none)) {
                 Rectangle()
                     .fill(mapPalette.overlayInk.color)
                     .frame(width: 2, height: 18)
@@ -1066,9 +1066,9 @@ struct MinimapView: View {
                 .linkpointFont(.caption2)
                 .fontWeight(.bold)
                 .foregroundStyle(mapPalette.badgeForeground.color)
-                .padding(.horizontal, 4)
+                .linkpointPadding(.horizontal, .compact)
                 .background(mapPalette.badgeBackground)
-                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                .linkpointCornerClip(.small)
         }
         .position(x: point.x, y: point.y)
         .accessibilityHidden(true)
@@ -1147,7 +1147,7 @@ struct MinimapView: View {
     // MARK: - WAYPOINT row (§6.5)
 
     private func waypointRow(snapshot: MinimapSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             if let waypoint = snapshot.waypoint, let row = snapshot.waypointRowText(hideResidentNames: hideResidentNames, locale: locale) {
                 let canTeleport = waypoint.slurlDestination(
                     currentRegionName: snapshot.regionName,
@@ -1162,7 +1162,7 @@ struct MinimapView: View {
                             placeholders: ["name": row]
                         )
                     )
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Button(L10n.Shell.Minimap.clearWaypoint.key) {
                         teleportStore.clearWaypoint()
                     }
@@ -1204,12 +1204,12 @@ struct MinimapView: View {
     private func waypointCoordinateForm(snapshot: MinimapSnapshot) -> some View {
         let hasInput = !waypointXInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !waypointYInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             Text(AppLocalization.string(.mapWaypointSetByCoords, locale: locale))
                 .linkpointFont(.subheadline)
                 .fontWeight(.semibold)
-            HStack(alignment: .bottom, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: theme.spacing(.regular)) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     Text(AppLocalization.string(.mapWaypointCoordX, locale: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -1217,9 +1217,9 @@ struct MinimapView: View {
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(.horizontal, 12)
+                        .linkpointPadding(.horizontal, .regular)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                        .background(.quaternary, in: theme.roundedRectangle(.small))
                         // Bevel per-field adoption (s2140):
                         // the waypoint X well takes the
                         // s2066 text-field bevel host
@@ -1245,7 +1245,7 @@ struct MinimapView: View {
                         .accessibilityLabel(AppLocalization.string(.mapWaypointCoordXA11y, locale: locale))
                         .accessibilityIdentifier("minimap_waypoint_x_input")
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                     Text(AppLocalization.string(.mapWaypointCoordY, locale: locale))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -1253,9 +1253,9 @@ struct MinimapView: View {
                         .keyboardType(.decimalPad)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(.horizontal, 12)
+                        .linkpointPadding(.horizontal, .regular)
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                        .background(.quaternary, in: theme.roundedRectangle(.small))
                         // Bevel per-field adoption (c1198):
                         // the waypoint Y well takes the
                         // s2066 text-field bevel host
@@ -1308,9 +1308,9 @@ struct MinimapView: View {
     /// The "Go to region or SLurl" row: parses input live through `SlurlParser`
     /// and teleports via `NavigationCoordinator.teleportToSlurl(_:)` when connected.
     private var slurlDestinationRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             AccessibleSectionHeader(L10n.Shell.Minimap.goToRegionOrSlurl.localized(in: locale))
-            HStack(spacing: 12) {
+            HStack(spacing: theme.spacing(.regular)) {
                 TextField(L10n.Shell.Minimap.region12812830Or.key, text: $slurlDestinationInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -1320,9 +1320,9 @@ struct MinimapView: View {
                             navigation.teleportToSlurl(dest)
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
-                    .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+                    .background(.quaternary, in: theme.roundedRectangle(.small))
                     // Bevel per-field adoption (s2141):
                     // the SLurl destination well takes
                     // the s2066 text-field bevel host
@@ -1407,7 +1407,7 @@ struct MinimapView: View {
     /// reports (§11 — a muted avatar's dot dims with the claim;
     /// the row still lists the avatar).
     private func markerList(snapshot: MinimapSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             AccessibleSectionHeader(L10n.Shell.Minimap.markers.localized(in: locale))
             if snapshot.markers.isEmpty {
                 Text(L10n.Shell.Minimap.noOtherAvatarsInThis.key)
@@ -1515,7 +1515,7 @@ private extension View {
         reduceTransparency: Bool
     ) -> some View {
         padding(.horizontal, 4)
-            .padding(.vertical, 1)
+            .linkpointPadding(.vertical, .micro)
             .background(
                 theme.scrimSurfaceColor(
                     palette.overlayScrimRGB,
@@ -1523,6 +1523,6 @@ private extension View {
                     reduceTransparency: reduceTransparency
                 )
             )
-            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
+            .linkpointCornerClip(.small)
     }
 }
