@@ -632,6 +632,81 @@ struct LayoutPack: Equatable {
             cornerSmall: Double(cornerSmall)
         )
     }
+
+    /// Resolves a semantic spacing role against this pack's `spacingUnit`.
+    func spacing(_ role: LinkpointSpacingRole) -> CGFloat {
+        role.value(in: self)
+    }
+
+    /// Resolves a semantic corner role against this pack's corner tokens.
+    func cornerRadius(_ role: LinkpointCornerRole) -> CGFloat {
+        role.radius(in: self)
+    }
+
+    /// Returns a `RoundedRectangle` sized to the pack's corner radius for `role`.
+    func roundedRectangle(
+        _ role: LinkpointCornerRole,
+        style: RoundedCornerStyle = .continuous
+    ) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: role.radius(in: self), style: style)
+    }
+}
+
+/// Semantic corner-radius roles backed by `LayoutPack.cornerSmall`,
+/// `cornerMedium`, and `cornerLarge`.
+enum LinkpointCornerRole: Equatable, Hashable, CaseIterable {
+    /// Small containers: chips, badges, inline tags, compact controls (`layout.cornerSmall`).
+    case small
+    /// Standard containers: cards, input wells, panels (`layout.cornerMedium`).
+    case medium
+    /// Prominent containers: sheets, hero cards, floating overlays (`layout.cornerLarge`).
+    case large
+
+    func radius(in layout: LayoutPack) -> CGFloat {
+        switch self {
+        case .small: return layout.cornerSmall
+        case .medium: return layout.cornerMedium
+        case .large: return layout.cornerLarge
+        }
+    }
+}
+
+/// Semantic spacing and padding roles backed by `LayoutPack.spacingUnit`.
+enum LinkpointSpacingRole: Equatable, Hashable, CaseIterable {
+    /// Zero gap (`0`).
+    case none
+    /// Tight micro gap (`spacingUnit * 0.25`: 3pt @ 12, 2.5pt @ 10, 2pt @ 8).
+    case micro
+    /// Compact gap between tightly paired elements (`spacingUnit * 0.5`: 6pt @ 12, 5pt @ 10, 4pt @ 8).
+    case compact
+    /// Cozy gap for chips, badges, and dense controls (`spacingUnit * 0.75`: 9pt @ 12, 7.5pt @ 10, 6pt @ 8).
+    case cozy
+    /// Base layout unit (`spacingUnit`: 12pt @ 12, 10pt @ 10, 8pt @ 8).
+    case regular
+    /// Comfortable card/section padding (`spacingUnit * 1.25`: 15pt @ 12, 12.5pt @ 10, 10pt @ 8).
+    case comfortable
+    /// Generous section separation (`spacingUnit * 1.5`: 18pt @ 12, 15pt @ 10, 12pt @ 8).
+    case relaxed
+    /// Spacious container/empty-state inset (`spacingUnit * 2.0`: 24pt @ 12, 20pt @ 10, 16pt @ 8).
+    case spacious
+
+    var multiplier: CGFloat {
+        switch self {
+        case .none: return 0
+        case .micro: return 0.25
+        case .compact: return 0.5
+        case .cozy: return 0.75
+        case .regular: return 1.0
+        case .comfortable: return 1.25
+        case .relaxed: return 1.5
+        case .spacious: return 2.0
+        }
+    }
+
+    func value(in layout: LayoutPack) -> CGFloat {
+        let unit = layout.spacingUnit.isFinite ? max(layout.spacingUnit, 0) : 0
+        return unit * multiplier
+    }
 }
 
 // BEGIN GENERATED: LayoutPacks (do not edit by hand — run python3 scripts/generate-design-tokens.py)
@@ -1844,6 +1919,24 @@ struct LinkpointTheme: Equatable {
         highContrast ? max(layout.borderWidth, 2.0) : layout.borderWidth
     }
 
+    /// Resolves a semantic spacing role against the active layout pack's `spacingUnit`.
+    func spacing(_ role: LinkpointSpacingRole) -> CGFloat {
+        layout.spacing(role)
+    }
+
+    /// Resolves a semantic corner role against the active layout pack.
+    func cornerRadius(_ role: LinkpointCornerRole) -> CGFloat {
+        layout.cornerRadius(role)
+    }
+
+    /// Returns a `RoundedRectangle` sized to the active layout pack's corner radius for `role`.
+    func roundedRectangle(
+        _ role: LinkpointCornerRole,
+        style: RoundedCornerStyle = .continuous
+    ) -> RoundedRectangle {
+        layout.roundedRectangle(role, style: style)
+    }
+
     /// Interactive-control border floor (Android 2248411f:
     /// `controlBorderWidth = layout.borderWidth.coerceAtLeast(
     /// if (highContrast) 2.dp else 1.dp)`). Borderless packs
@@ -2440,7 +2533,132 @@ extension View {
     /// themed surface fill, contrasting foreground, layout-pack
     /// corner radius and hairline outline, and primary tint.
     func linkpointCardSurface(cornerRadius: CGFloat? = nil) -> some View {
-        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius))
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: cornerRadius, cornerRole: .medium))
+    }
+
+    /// Applies the active `LinkpointTheme` card container style using a semantic
+    /// `LinkpointCornerRole` (`small`, `medium`, or `large`) instead of a raw radius.
+    func linkpointCardSurface(cornerRole: LinkpointCornerRole) -> some View {
+        modifier(LinkpointCardSurfaceModifier(cornerRadius: nil, cornerRole: cornerRole))
+    }
+
+    /// Applies themed padding on `edges` using a semantic `LinkpointSpacingRole`
+    /// resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(
+        _ edges: Edge.Set = .all,
+        _ role: LinkpointSpacingRole = .regular
+    ) -> some View {
+        modifier(LinkpointPaddingModifier(edges: edges, role: role))
+    }
+
+    /// Applies themed uniform padding on all edges using a semantic
+    /// `LinkpointSpacingRole` resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(_ role: LinkpointSpacingRole) -> some View {
+        modifier(LinkpointPaddingModifier(edges: .all, role: role))
+    }
+
+    /// Applies asymmetric horizontal and vertical themed padding using semantic
+    /// `LinkpointSpacingRole` tokens resolved from `@Environment(\.linkpointTheme)`.
+    func linkpointPadding(
+        horizontal: LinkpointSpacingRole,
+        vertical: LinkpointSpacingRole
+    ) -> some View {
+        modifier(LinkpointSymmetricPaddingModifier(horizontal: horizontal, vertical: vertical))
+    }
+
+    /// Clips the view to a `RoundedRectangle` whose corner radius is resolved
+    /// from `@Environment(\.linkpointTheme)` for `role`.
+    func linkpointCornerClip(
+        _ role: LinkpointCornerRole = .medium,
+        style: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(LinkpointCornerClipModifier(role: role, style: style))
+    }
+
+    /// Paints a background fill clipped to the active layout pack's corner shape
+    /// for `role`.
+    func linkpointCornerBackground<S: ShapeStyle>(
+        _ style: S,
+        cornerRole role: LinkpointCornerRole = .medium,
+        cornerStyle: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(LinkpointCornerBackgroundModifier(fill: style, role: role, cornerStyle: cornerStyle))
+    }
+
+    /// Draws a rounded border stroke using the active layout pack's corner radius
+    /// for `role`.
+    func linkpointCornerBorder<S: ShapeStyle>(
+        _ style: S,
+        cornerRole role: LinkpointCornerRole = .medium,
+        lineWidth: CGFloat? = nil,
+        cornerStyle: RoundedCornerStyle = .continuous
+    ) -> some View {
+        modifier(
+            LinkpointCornerBorderModifier(
+                stroke: style,
+                role: role,
+                lineWidth: lineWidth,
+                cornerStyle: cornerStyle
+            )
+        )
+    }
+}
+
+private struct LinkpointPaddingModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let edges: Edge.Set
+    let role: LinkpointSpacingRole
+
+    func body(content: Content) -> some View {
+        content.padding(edges, theme.spacing(role))
+    }
+}
+
+private struct LinkpointSymmetricPaddingModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let horizontal: LinkpointSpacingRole
+    let vertical: LinkpointSpacingRole
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, theme.spacing(horizontal))
+            .padding(.vertical, theme.spacing(vertical))
+    }
+}
+
+private struct LinkpointCornerClipModifier: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let role: LinkpointCornerRole
+    let style: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.clipShape(theme.roundedRectangle(role, style: style))
+    }
+}
+
+private struct LinkpointCornerBackgroundModifier<S: ShapeStyle>: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let fill: S
+    let role: LinkpointCornerRole
+    let cornerStyle: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.background(fill, in: theme.roundedRectangle(role, style: cornerStyle))
+    }
+}
+
+private struct LinkpointCornerBorderModifier<S: ShapeStyle>: ViewModifier {
+    @Environment(\.linkpointTheme) private var theme
+    let stroke: S
+    let role: LinkpointCornerRole
+    let lineWidth: CGFloat?
+    let cornerStyle: RoundedCornerStyle
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            theme.roundedRectangle(role, style: cornerStyle)
+                .strokeBorder(stroke, lineWidth: lineWidth ?? theme.effectiveCardBorderWidth)
+        }
     }
 }
 
@@ -2473,9 +2691,10 @@ private struct LinkpointFormSurfaceModifier: ViewModifier {
 private struct LinkpointCardSurfaceModifier: ViewModifier {
     @Environment(\.linkpointTheme) private var theme
     let cornerRadius: CGFloat?
+    let cornerRole: LinkpointCornerRole
 
     func body(content: Content) -> some View {
-        let radius = cornerRadius ?? theme.layout.cornerMedium
+        let radius = cornerRadius ?? theme.cornerRadius(cornerRole)
         content
             .foregroundStyle(theme.scheme.onSurface.color)
             .background(theme.scheme.surface.color, in: RoundedRectangle(cornerRadius: radius))
