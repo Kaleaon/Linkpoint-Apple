@@ -348,8 +348,7 @@ final class SessionBridge {
     /// Coordinator for `scenePhaseChanged(_:)` background/foreground
     /// reconciliation.
     private var bridgeLifecycleCoordinator = BridgeLifecycleCoordinator()
-    /// Wave 3: seed-capability gone supervisor and monotonic circuit ping tracker.
-    private var seedGoneSupervisor = SeedGoneSupervisor()
+    /// Wave 3: monotonic circuit ping tracker.
     private var circuitPingTracker = MonotonicCircuitPingPolicy.PingScheduler(now: 0)
     /// G-533-1: monotonic sit-latch, AgentPause parity, and handover coalescing executor.
     private let sitPauseHandoverExecutor = SitLatchPauseHandoverExecutor(
@@ -519,12 +518,6 @@ final class SessionBridge {
 
     static func migratedGridKey(_ key: String) -> String {
         SessionLifecycleStore.migratedGridKey(key)
-    }
-
-    static func allGrids(defaults: UserDefaults = .standard) -> [linkpoint_base.Grid] {
-        builtInGrids + CustomGridStore.load(from: defaults).map {
-            linkpoint_base.Grid(key: $0.key, label: $0.label, loginUrl: $0.loginUrl)
-        }
     }
 
     static func gridOrigin(forKey key: String) -> LocalSimulatorAutoStartPolicy.GridOrigin {
@@ -828,15 +821,7 @@ final class SessionBridge {
         cameraDirectorStore.directorTick()
     }
 
-    // MARK: - Wave 3: Caps Gone & Monotonic Circuit Ping
-
-    func classifySeedCapabilityStatus(_ status: Int) -> CapsGonePolicy.FetchOutcome {
-        let outcome = CapsGonePolicy.classifySeedFetch(status: status)
-        if case .ok = outcome {
-            seedGoneSupervisor.seedFetchSucceeded()
-        }
-        return outcome
-    }
+    // MARK: - Wave 3: Monotonic Circuit Ping
 
     func recordCircuitPacketReceived(nowMs: Int64) {
         circuitPingTracker.onPacketReceived(now: nowMs)
@@ -8969,30 +8954,6 @@ final class SessionBridge {
         commerceInventoryStore.refreshLindenBalance()
     }
 
-    // MARK: - Social Packet Bridge Helpers
-
-    /// Forward a raw Low-321 `ChangeUserRights` packet body into
-    /// `SocialChatStore` for `RadarFriendList.applyingChangeUserRights`
-    /// reconciliation.
-    @discardableResult
-    func handleIncomingChangeUserRightsPacket(_ body: Data) -> Bool {
-        socialChatStore.applyChangeUserRightsPacket(body, selfAgentId: lifecycleStore.selfId)
-    }
-
-    /// Forward a raw Low-300 `TerminateFriendship` packet body into
-    /// `SocialChatStore` for `RadarWire.decodeTerminateFriendship`
-    /// reconciliation.
-    @discardableResult
-    func handleIncomingTerminateFriendshipPacket(_ body: Data) -> Bool {
-        socialChatStore.applyTerminateFriendshipPacket(body, selfAgentId: lifecycleStore.selfId)
-    }
-
-    /// Surface an incoming IM dialog-26 `TeleportRequestOffer` in the
-    /// pending offers flow.
-    func handleIncomingTeleportRequest(_ offer: TeleportRequestOffer) {
-        socialChatStore.receiveTeleportRequest(offer)
-    }
-
     // MARK: - Private Live Social Actions Gateway
 
     private struct LiveSocialActionsGateway: SocialActionsGateway {
@@ -10553,27 +10514,6 @@ final class SessionBridge {
 
     // MARK: - In-World 3D Sound Event Bridging
 
-    /// Bridges Second Life `SoundTrigger` messages into `InWorldAudioEngine`.
-    func handleSoundTrigger(
-        soundId: UUID,
-        objectId: UUID? = nil,
-        ownerId: UUID? = nil,
-        position: HeadTrackedSpatialAudioPolicy.Vec3,
-        gain: Float,
-        isAmbient: Bool = false
-    ) {
-        inWorldAudioEngine.handleEvent(
-            .trigger(
-                soundId: soundId,
-                objectId: objectId ?? UUID(),
-                ownerId: ownerId ?? UUID(),
-                position: BinauralHrtfMixerPolicy.Vec3(x: position.x, y: position.y, z: position.z),
-                gain: gain,
-                channel: isAmbient ? .ambient : .sfx
-            )
-        )
-    }
-
     /// Bridges Second Life `AttachedSound` messages into `InWorldAudioEngine`.
     func handleAttachedSound(
         soundId: UUID,
@@ -10670,17 +10610,6 @@ final class SessionBridge {
             objectName: resolvedObjectName,
             isAvatar: resolvedIsAvatar
         )
-    }
-
-    /// Bridges Second Life `PreloadSound` messages into `InWorldAudioEngine`.
-    func handlePreloadSound(soundId: UUID, objectId: UUID? = nil) {
-        _ = objectId
-        inWorldAudioEngine.handleEvent(.preload(soundIds: [soundId]))
-    }
-
-    /// Plays a non-spatial UI cue through `InWorldAudioEngine`.
-    func playInWorldUiCue(soundId: UUID, gain: Float = 1.0) {
-        inWorldAudioEngine.handleEvent(.uiCue(soundId: soundId, gain: gain))
     }
 
     private func currentInWorldAvatarPositionBinaural() -> BinauralHrtfMixerPolicy.Vec3 {
