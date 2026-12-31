@@ -28,17 +28,22 @@ final class DesignPackShellsTests: XCTestCase {
              "inventory", "outfits", "objects", "parcel",
              "transactions", "muteList", "more"]
         )
-        XCTAssertEqual(DesignPackTab.compactTabs.count, 6)
+        XCTAssertEqual(DesignPackTab.wideRailTabs.count, 5)
+        XCTAssertEqual(
+            DesignPackTab.wideRailTabs.map(\.rawValue),
+            ["chat", "people", "map", "world", "more"]
+        )
+        XCTAssertEqual(DesignPackTab.compactTabs.count, 5)
         XCTAssertEqual(
             DesignPackTab.compactTabs.map(\.rawValue),
-            ["chat", "people", "radar", "map", "world", "more"]
+            ["chat", "people", "map", "world", "more"]
         )
     }
 
     func testTabLabelsAreVerbatim() {
         XCTAssertEqual(
             DesignPackTab.allCases.map(\.label),
-            ["Chat", "People", "Radar", "Map", "World",
+            ["Chat", "Friends", "Radar", "Map", "3D View",
              "Inventory", "Outfits", "Objects", "Parcel",
              "Transactions", "Mute List", "More"]
         )

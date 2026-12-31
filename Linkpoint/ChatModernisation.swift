@@ -214,18 +214,33 @@ enum MentionCompletion {
 
 // MARK: - Group snooze (Catznip pattern)
 
-/// Per-group notification snooze — a pure-Swift mirror of the
-/// pc's `GroupSnooze` (ChatModern.kt): while a group is snoozed
-/// its chat still renders in the transcript, but it does not
-/// raise unread / notification surfaces. Durations follow the
-/// Catznip pattern: 1 hour, 8 hours, or until turned back on.
+/// Per-group notification snooze backed by `linkpoint-base`
+/// `ConversationStore` with local persistence fallback: while a
+/// group is snoozed its chat still renders in the transcript, but
+/// it does not raise unread / notification surfaces. Default
+/// duration is 15 minutes (900 seconds, matching Firestorm), with
+/// custom presets for 30 minutes, 1 hour, 8 hours, or indefinite.
 enum GroupSnooze {
+    /// 15 minutes in milliseconds (Firestorm default group chat snooze duration).
+    static let fifteenMinutesMs: Int64 = 900_000
+    /// Default group chat snooze duration (15 minutes).
+    static let defaultDurationMs: Int64 = fifteenMinutesMs
+    /// 30 minutes in milliseconds.
+    static let thirtyMinutesMs: Int64 = 1_800_000
     /// 1 hour in milliseconds.
     static let oneHourMs: Int64 = 3_600_000
     /// 8 hours in milliseconds.
     static let eightHoursMs: Int64 = 28_800_000
     /// Snoozed with no expiry (until unsnoozed).
     static let indefinite: Int64 = Int64.max
+    /// Ordered Firestorm-aligned snooze duration presets.
+    static let presetDurationsMs: [Int64] = [
+        fifteenMinutesMs,
+        thirtyMinutesMs,
+        oneHourMs,
+        eightHoursMs,
+        indefinite,
+    ]
 
     /// True when `groupId` is snoozed at `nowMs`.
     static func isSnoozed(_ snoozes: [UUID: Int64], groupId: UUID, nowMs: Int64) -> Bool {

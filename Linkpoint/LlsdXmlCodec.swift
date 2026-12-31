@@ -121,19 +121,7 @@ enum LlsdXmlCodec {
     }
 
     static func xmlEscape(_ text: String) -> String {
-        var out = ""
-        out.reserveCapacity(text.count)
-        for char in text {
-            switch char {
-            case "&": out.append("&amp;")
-            case "<": out.append("&lt;")
-            case ">": out.append("&gt;")
-            case "\"": out.append("&quot;")
-            case "'": out.append("&apos;")
-            default: out.append(char)
-            }
-        }
-        return out
+        XmlSupportPolicy.escapeXml(text, escapeQuotes: true)
     }
 
     static func parseIntValue(_ raw: String?) -> Int? {
@@ -482,16 +470,28 @@ enum LlsdXmlCodec {
         return nil
     }
 
-    /// Parses an LLSD XML payload into a recursive Foundation tree of
-    /// `[String: Any]`, `[Any]`, `String`, and `NSNull`, with external entity
-    /// resolution disabled.
-    static func parseLlsdTree(_ data: Data) -> Any? {
-        let delegate = LlsdTreeParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
+    /// Parses an LLSD XML payload into a typed `LlsdValue` tree using
+    /// `XmlSupportPolicy.hardenedParser`, rejecting `<!DOCTYPE` / `<!ENTITY`
+    /// declarations and aborting on DTD or entity callbacks.
+    static func parseLlsdValue(
+        _ data: Data,
+        requireLlsdRoot: Bool = false
+    ) -> LlsdValue? {
+        guard !data.isEmpty, let parser = XmlSupportPolicy.hardenedParser(data: data) else {
+            return nil
+        }
+        let delegate = LlsdValueParserDelegate(requireLlsdRoot: requireLlsdRoot)
+        parser.shouldProcessNamespaces = false
         parser.delegate = delegate
-        guard parser.parse() else { return nil }
+        guard parser.parse(), !delegate.abortedForSecurity else { return nil }
         return delegate.rootValue
+    }
+
+    /// Parses an LLSD XML payload into a recursive Foundation tree of
+    /// `[String: Any]`, `[Any]`, `String`, and `NSNull`, with DOCTYPE/ENTITY
+    /// rejection and external entity resolution disabled.
+    static func parseLlsdTree(_ data: Data) -> Any? {
+        parseLlsdValue(data)?.toFoundationValue()
     }
 
     static func parseLlsdXmlRootMap(_ data: Data) -> [String: Any]? {
@@ -563,298 +563,348 @@ enum LlsdXmlCodec {
     }
 
     /// Parses the top-level `<llsd><map>...</map></llsd>` into a flat
-    /// `[key: value]` dictionary with external entity resolution disabled.
+    /// `[key: value]` dictionary with DOCTYPE/ENTITY rejection and external
+    /// entity resolution disabled.
     static func parseTopLevelMap(
         _ data: Data,
         options: MapParseOptions = .default
     ) -> [String: String]? {
-        let delegate = LlsdMapParserDelegate(options: options, targetArrayKey: nil)
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        return delegate.entries
+        guard case .map(let pairs) = parseLlsdValue(data) else { return nil }
+        return projectFlatMap(from: pairs, options: options)
     }
 
     /// Parses the top-level `<llsd><map>...</map></llsd>` plus any nested
     /// `<map>` elements inside `<key>\(arrayKey)</key><array>...</array>`,
-    /// with external entity resolution disabled.
+    /// with DOCTYPE/ENTITY rejection and external entity resolution disabled.
     static func parseTopLevelMapWithArrayOfMaps(
         _ data: Data,
         arrayKey: String,
         options: MapParseOptions = .default
     ) -> MapWithArrayOfMapsResult? {
-        let delegate = LlsdMapParserDelegate(options: options, targetArrayKey: arrayKey)
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.delegate = delegate
-        guard parser.parse(), delegate.foundRootMap else { return nil }
-        return MapWithArrayOfMapsResult(
-            entries: delegate.entries,
-            arrayMaps: delegate.arrayMaps
-        )
-    }
-}
+        guard case .map(let pairs) = parseLlsdValue(data) else { return nil }
+        let entries = projectFlatMap(from: pairs, options: options)
+        var arrayMaps: [[String: String]] = []
 
-private final class LlsdMapParserDelegate: NSObject, XMLParserDelegate {
-    private static let baseScalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date",
-    ]
-    private static let scalarTagsWithBinary: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date", "binary",
-    ]
-
-    private let options: LlsdXmlCodec.MapParseOptions
-    private let scalarTags: Set<String>
-    private let targetArrayKey: String?
-
-    var foundRootMap = false
-    var entries: [String: String] = [:]
-    var arrayMaps: [[String: String]] = []
-
-    private var mapDepth = 0
-    private var inTargetArray = false
-    private var targetArrayDepth = 0
-    private var currentTopKey: String?
-    private var currentNestedKey: String?
-    private var currentNestedMap: [String: String] = [:]
-    private var capturingKey = false
-    private var capturingValue = false
-    private var buffer = ""
-
-    init(options: LlsdXmlCodec.MapParseOptions, targetArrayKey: String?) {
-        self.options = options
-        self.scalarTags = options.includeBinaryScalarTag
-            ? Self.scalarTagsWithBinary
-            : Self.baseScalarTags
-        self.targetArrayKey = targetArrayKey
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            mapDepth += 1
-            if mapDepth == 1 {
-                foundRootMap = true
-            } else if mapDepth == 2 {
-                if inTargetArray, targetArrayDepth == 1 {
-                    currentNestedMap = [:]
-                    currentNestedKey = nil
-                } else {
-                    currentTopKey = nil
+        for (rawKey, value) in pairs {
+            let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard key == arrayKey, case .array(let items) = value else { continue }
+            for item in items {
+                guard case .map(let nestedPairs) = item else { continue }
+                var nestedMap: [String: String] = [:]
+                for (rawNestedKey, nestedValue) in nestedPairs {
+                    let nestedKey = rawNestedKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if let scalar = projectedScalar(from: nestedValue, options: options) {
+                        nestedMap[nestedKey] = scalar
+                    }
                 }
+                arrayMaps.append(nestedMap)
             }
-            return
         }
-        if tag == "array" {
-            if inTargetArray {
-                targetArrayDepth += 1
-            } else if mapDepth == 1, let targetArrayKey, currentTopKey == targetArrayKey {
-                inTargetArray = true
-                targetArrayDepth = 1
-                currentTopKey = nil
-            } else if mapDepth == 1 {
-                currentTopKey = nil
-            }
-            return
-        }
-        if mapDepth == 1 {
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if currentTopKey != nil, scalarTags.contains(tag) {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef", let key = currentTopKey {
+
+        return MapWithArrayOfMapsResult(entries: entries, arrayMaps: arrayMaps)
+    }
+
+    private static func projectFlatMap(
+        from pairs: [(String, LlsdValue)],
+        options: MapParseOptions
+    ) -> [String: String] {
+        var entries: [String: String] = [:]
+        for (rawKey, value) in pairs {
+            let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+            switch value {
+            case .undef:
                 if options.storeEmptyStringForUndef {
                     entries[key] = ""
                 }
-                currentTopKey = nil
-            }
-        } else if mapDepth == 2, inTargetArray, targetArrayDepth == 1 {
-            if tag == "key" {
-                capturingKey = true
-                buffer = ""
-            } else if currentNestedKey != nil, scalarTags.contains(tag) {
-                capturingValue = true
-                buffer = ""
-            } else if tag == "undef" {
-                currentNestedKey = nil
-            }
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingValue {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "map" {
-            if mapDepth == 2, inTargetArray, targetArrayDepth == 1 {
-                arrayMaps.append(currentNestedMap)
-                currentNestedMap = [:]
-                currentNestedKey = nil
-            }
-            mapDepth = max(0, mapDepth - 1)
-            return
-        }
-        if tag == "array", inTargetArray {
-            targetArrayDepth = max(0, targetArrayDepth - 1)
-            if targetArrayDepth == 0 {
-                inTargetArray = false
-            }
-            return
-        }
-        if mapDepth == 1 {
-            if tag == "key", capturingKey {
-                currentTopKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if scalarTags.contains(tag), capturingValue {
-                if let key = currentTopKey {
-                    let value = options.trimValues
-                        ? buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                        : buffer
-                    if !options.preserveNonEmptyOnDuplicateKey || entries[key] == nil || !value.isEmpty {
-                        entries[key] = value
+            default:
+                if let scalar = projectedScalar(from: value, options: options) {
+                    if !options.preserveNonEmptyOnDuplicateKey || entries[key] == nil || !scalar.isEmpty {
+                        entries[key] = scalar
                     }
                 }
-                capturingValue = false
-                currentTopKey = nil
-                buffer = ""
             }
-        } else if mapDepth == 2, inTargetArray, targetArrayDepth == 1 {
-            if tag == "key", capturingKey {
-                currentNestedKey = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingKey = false
-                buffer = ""
-            } else if scalarTags.contains(tag), capturingValue {
-                if let key = currentNestedKey {
-                    let value = options.trimValues
-                        ? buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                        : buffer
-                    currentNestedMap[key] = value
-                }
-                capturingValue = false
-                currentNestedKey = nil
-                buffer = ""
-            }
+        }
+        return entries
+    }
+
+    private static func projectedScalar(
+        from value: LlsdValue,
+        options: MapParseOptions
+    ) -> String? {
+        switch value {
+        case .string(let raw), .scalar(let raw):
+            return options.trimValues ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : raw
+        case .binary(let raw):
+            guard options.includeBinaryScalarTag else { return nil }
+            return options.trimValues ? raw.trimmingCharacters(in: .whitespacesAndNewlines) : raw
+        case .map, .array, .undef:
+            return nil
         }
     }
 }
 
-/// Recursive LLSD XML parser supporting nested `<map>` and `<array>` containers
-/// for AISv3 `GET /category/{folderId}` responses.
-private final class LlsdTreeParserDelegate: NSObject, XMLParserDelegate {
+/// Typed LLSD XML value tree preserving ordered map entries, untrimmed `<key>`
+/// and scalar text, and distinct `<binary>` and `<undef/>` nodes so every
+/// caller can project its exact runtime semantics.
+enum LlsdValue: Equatable, Sendable {
+    case map([(String, LlsdValue)])
+    case array([LlsdValue])
+    case string(String)
+    case scalar(String)
+    case binary(String)
+    case undef
+
+    static func == (lhs: LlsdValue, rhs: LlsdValue) -> Bool {
+        switch (lhs, rhs) {
+        case (.map(let lhsPairs), .map(let rhsPairs)):
+            guard lhsPairs.count == rhsPairs.count else { return false }
+            return zip(lhsPairs, rhsPairs).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+        case (.array(let lhsItems), .array(let rhsItems)):
+            return lhsItems == rhsItems
+        case (.string(let lhsText), .string(let rhsText)):
+            return lhsText == rhsText
+        case (.scalar(let lhsText), .scalar(let rhsText)):
+            return lhsText == rhsText
+        case (.binary(let lhsText), .binary(let rhsText)):
+            return lhsText == rhsText
+        case (.undef, .undef):
+            return true
+        default:
+            return false
+        }
+    }
+
+    func toFoundationValue() -> Any {
+        switch self {
+        case .map(let pairs):
+            var dict: [String: Any] = [:]
+            dict.reserveCapacity(pairs.count)
+            for (rawKey, value) in pairs {
+                let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                dict[key] = value.toFoundationValue()
+            }
+            return dict
+        case .array(let items):
+            return items.map { $0.toFoundationValue() }
+        case .string(let raw), .scalar(let raw), .binary(let raw):
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .undef:
+            return NSNull()
+        }
+    }
+}
+
+/// Single shared LLSD XML parser delegate producing a typed `LlsdValue` tree
+/// while aborting immediately on DTD or entity declaration callbacks.
+private final class LlsdValueParserDelegate: NSObject, XMLParserDelegate {
     private enum Container {
-        case map([String: Any], pendingKey: String?)
-        case array([Any])
+        case map(entries: [(String, LlsdValue)], pendingKey: String?)
+        case array(items: [LlsdValue])
+    }
+
+    private enum CapturedScalarKind {
+        case string
+        case scalar
+        case binary
     }
 
     private static let scalarTags: Set<String> = [
-        "string", "integer", "real", "uuid", "uri", "boolean", "date", "binary",
+        "integer", "real", "uuid", "uri", "boolean", "date",
     ]
 
-    var rootValue: Any?
+    private let requireLlsdRoot: Bool
 
-    private var stack: [Container] = []
+    var rootValue: LlsdValue?
+    var abortedForSecurity = false
+
+    private var insideLlsd: Bool
+    private var containerStack: [Container] = []
     private var capturingKey = false
-    private var capturingScalar = false
+    private var capturingScalarKind: CapturedScalarKind?
+    private var capturingScalarTag: String?
     private var buffer = ""
 
+    init(requireLlsdRoot: Bool) {
+        self.requireLlsdRoot = requireLlsdRoot
+        self.insideLlsd = !requireLlsdRoot
+    }
+
     func parser(
-        _ parser: XMLParser,
+        _: XMLParser,
         didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
+        namespaceURI _: String?,
+        qualifiedName _: String?,
+        attributes _: [String: String] = [:]
     ) {
         let tag = elementName.lowercased()
+        if tag == "llsd" {
+            insideLlsd = true
+            return
+        }
+        guard insideLlsd else { return }
+
         switch tag {
         case "map":
-            stack.append(.map([:], pendingKey: nil))
+            containerStack.append(.map(entries: [], pendingKey: nil))
         case "array":
-            stack.append(.array([]))
+            containerStack.append(.array(items: []))
         case "key":
             capturingKey = true
             buffer = ""
+        case "string":
+            capturingScalarKind = .string
+            capturingScalarTag = tag
+            buffer = ""
+        case "binary":
+            capturingScalarKind = .binary
+            capturingScalarTag = tag
+            buffer = ""
         case "undef":
-            commitValue(NSNull())
+            appendValue(.undef)
         default:
             if Self.scalarTags.contains(tag) {
-                capturingScalar = true
+                capturingScalarKind = .scalar
+                capturingScalarTag = tag
                 buffer = ""
             }
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingScalar {
+    func parser(_: XMLParser, foundCharacters string: String) {
+        if capturingKey || capturingScalarKind != nil {
             buffer.append(string)
         }
     }
 
     func parser(
-        _ parser: XMLParser,
+        _: XMLParser,
         didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
+        namespaceURI _: String?,
+        qualifiedName _: String?
     ) {
         let tag = elementName.lowercased()
+        if tag == "llsd", requireLlsdRoot {
+            insideLlsd = false
+            return
+        }
+        guard insideLlsd else { return }
+
         switch tag {
-        case "map":
-            if case .map(let dict, _) = stack.popLast() {
-                commitValue(dict)
-            }
-        case "array":
-            if case .array(let arr) = stack.popLast() {
-                commitValue(arr)
-            }
         case "key":
-            let key = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-            capturingKey = false
-            buffer = ""
-            if case .map(let dict, _) = stack.last {
-                stack[stack.count - 1] = .map(dict, pendingKey: key)
-            }
-        default:
-            if capturingScalar, Self.scalarTags.contains(tag) {
-                let value = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
-                capturingScalar = false
+            if capturingKey {
+                setPendingKey(buffer)
+                capturingKey = false
                 buffer = ""
-                commitValue(value)
+            }
+        case "map":
+            guard let top = containerStack.popLast(), case .map(let entries, _) = top else { return }
+            appendValue(.map(entries))
+        case "array":
+            guard let top = containerStack.popLast(), case .array(let items) = top else { return }
+            appendValue(.array(items))
+        default:
+            if let kind = capturingScalarKind, capturingScalarTag == tag {
+                let text = buffer
+                capturingScalarKind = nil
+                capturingScalarTag = nil
+                buffer = ""
+                switch kind {
+                case .string:
+                    appendValue(.string(text))
+                case .scalar:
+                    appendValue(.scalar(text))
+                case .binary:
+                    appendValue(.binary(text))
+                }
             }
         }
     }
 
-    private func commitValue(_ value: Any) {
-        guard let top = stack.last else {
-            rootValue = value
+    func parser(
+        _ parser: XMLParser,
+        foundElementDeclarationWithName _: String,
+        model _: String
+    ) {
+        abortedForSecurity = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundAttributeDeclarationWithName _: String,
+        forElement _: String,
+        type _: String?,
+        defaultValue _: String?
+    ) {
+        abortedForSecurity = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundInternalEntityDeclarationWithName _: String,
+        value _: String?
+    ) {
+        abortedForSecurity = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundExternalEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        abortedForSecurity = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundUnparsedEntityDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?,
+        notationName _: String?
+    ) {
+        abortedForSecurity = true
+        parser.abortParsing()
+    }
+
+    func parser(
+        _ parser: XMLParser,
+        foundNotationDeclarationWithName _: String,
+        publicID _: String?,
+        systemID _: String?
+    ) {
+        abortedForSecurity = true
+        parser.abortParsing()
+    }
+
+    private func setPendingKey(_ key: String) {
+        guard !containerStack.isEmpty else { return }
+        let idx = containerStack.count - 1
+        if case .map(let entries, _) = containerStack[idx] {
+            containerStack[idx] = .map(entries: entries, pendingKey: key)
+        }
+    }
+
+    private func appendValue(_ node: LlsdValue) {
+        if containerStack.isEmpty {
+            if rootValue == nil {
+                rootValue = node
+            }
             return
         }
-        switch top {
-        case .map(var dict, let pendingKey):
+        let idx = containerStack.count - 1
+        switch containerStack[idx] {
+        case .map(var entries, let pendingKey):
             if let key = pendingKey {
-                dict[key] = value
+                entries.append((key, node))
             }
-            stack[stack.count - 1] = .map(dict, pendingKey: nil)
-        case .array(var arr):
-            arr.append(value)
-            stack[stack.count - 1] = .array(arr)
+            containerStack[idx] = .map(entries: entries, pendingKey: nil)
+        case .array(var items):
+            items.append(node)
+            containerStack[idx] = .array(items: items)
         }
     }
 }
