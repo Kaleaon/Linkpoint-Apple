@@ -42,6 +42,7 @@ struct MacroConsoleView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var scriptText: String = ""
     @State private var commandLine: String = ""
@@ -97,6 +98,47 @@ struct MacroConsoleView: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .accessibilityLabel(L10n.Shell.Macro.automationScriptEditorA11y.key)
+                    // Bevel per-field adoption
+                    // (mirror c1276): the macro
+                    // console script editor
+                    // takes the s2066 text-field
+                    // bevel host (sunken,
+                    // rimless), applied on the
+                    // editor control, section
+                    // header outside. One
+                    // hundred ninety-third
+                    // per-field adoption site,
+                    // twenty-sixth plain-field
+                    // census gap after the
+                    // labeled census completed
+                    // at 144 opt-in call sites
+                    // (s2257 login custom-start
+                    // twenty-fifth; AO rename,
+                    // Graphics preset-name and
+                    // inventory alert fields
+                    // deferred, system alert
+                    // chrome; crash share editor
+                    // is macOS fallback; chat
+                    // local input already
+                    // adopted past census
+                    // window). No disabled gate
+                    // on this editor, so enabled
+                    // is true; theme env already
+                    // present on MacroConsole-
+                    // View. The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // overlay decorative and
+                    // hit-test-transparent,
+                    // binding, font, frame,
+                    // capitalization,
+                    // autocorrection and
+                    // accessibility untouched.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                 HStack {
                     Button(L10n.Shell.Macro.saveScript.key) {
                         saveScript()
@@ -235,15 +277,67 @@ struct MacroConsoleView: View {
             }
 
             Section {
+                // Bevel per-field adoption
+                // (s2209): the macro command
+                // prefix well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the section body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // autocapitalization /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Macro.commandPrefix.key,
-                    text: $settings.commandPrefix
+                    text: $settings.commandPrefix,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                // Bevel per-field adoption
+                // (mirror c1242): the macro
+                // script file name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the section body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // autocapitalization /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Macro.scriptFileName.key,
-                    text: $settings.automationScriptName
+                    text: $settings.automationScriptName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -260,9 +354,35 @@ struct MacroConsoleView: View {
                         ? L10n.Shell.Macro.allowLslCommandsOnSummary.formatted(in: locale, values: ["prefix": settings.lslCommandPrefix])
                         : L10n.Shell.Macro.offIsTheSafeDefault.localized(in: locale)
                 )
+                // Bevel per-field adoption
+                // (s2210): the macro LSL
+                // prefix well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the section body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // autocapitalization /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Macro.lslPrefix.key,
-                    text: $settings.lslCommandPrefix
+                    text: $settings.lslCommandPrefix,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

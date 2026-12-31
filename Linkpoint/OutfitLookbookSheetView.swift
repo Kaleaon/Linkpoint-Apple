@@ -548,12 +548,39 @@ struct OutfitLookbookSheetView: View {
     private var saveAsSheetContent: some View {
         Form {
             Section(L10n.Shell.Outfits.outfitName.key) {
+                // Bevel per-field adoption
+                // (mirror c1249): the outfit
+                // lookbook save-as name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself; the save
+                // button name/busy gate
+                // stays separate), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the form body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Outfits.outfitName.key,
                     text: $saveAsName,
                     prompt: L10n.Shell.Outfits.newOutfitPlaceholder.key,
                     accessibilityLabel: L10n.Shell.Outfits.newOutfitNameA11y.key,
-                    accessibilityIdentifier: "outfit_lookbook_save_name_field"
+                    accessibilityIdentifier: "outfit_lookbook_save_name_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .linkpointFont(.body)
             }

@@ -1446,6 +1446,7 @@ struct DockedAreaSearchPanelHost: View {
     var showCloseButton: Bool = false
     var showsDoneButton: Bool = false
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(RenderingSettingsStore.self) private var renderingSettingsStore
     @Environment(TeleportStore.self) private var teleportStore
@@ -1640,11 +1641,38 @@ struct DockedAreaSearchPanelHost: View {
 
     private var filterSection: some View {
         Section {
+            // Bevel per-field
+            // adoption (s2236): the
+            // area search query well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled is true:
+            // the area search query
+            // field has no disabled
+            // gate. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host
+            // nil on shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding, prompt
+            // and identifier
+            // untouched.
             AccessibleLabeledTextField(
                 "Search",
                 text: $queryText,
                 prompt: "Search name, creator, owner, ID, or UUID",
-                accessibilityIdentifier: "area_search_query_field"
+                accessibilityIdentifier: "area_search_query_field",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -1744,34 +1772,152 @@ struct DockedAreaSearchPanelHost: View {
     private var boundsFilterRows: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
+                // Bevel per-field
+                // adoption (c1262): the
+                // area search min-price
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // min-price field has no
+                // disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMinPrice.localized(in: locale),
                     text: $minPriceText,
                     prompt: "0",
-                    accessibilityIdentifier: "area_search_min_price_field"
+                    accessibilityIdentifier: "area_search_min_price_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.numberPad)
+                // Bevel per-field
+                // adoption (s2237): the
+                // area search max-price
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // max-price field has no
+                // disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMaxPrice.localized(in: locale),
                     text: $maxPriceText,
                     prompt: "1000",
-                    accessibilityIdentifier: "area_search_max_price_field"
+                    accessibilityIdentifier: "area_search_max_price_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.numberPad)
             }
             HStack(spacing: 8) {
+                // Bevel per-field
+                // adoption (s2238): the
+                // area search
+                // min-distance well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // min-distance field has
+                // no disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMinDistance.localized(in: locale),
                     text: $minDistanceText,
                     prompt: "0",
-                    accessibilityIdentifier: "area_search_min_distance_field"
+                    accessibilityIdentifier: "area_search_min_distance_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.decimalPad)
+                // Bevel per-field
+                // adoption (c1263): the
+                // area search
+                // max-distance well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the area search
+                // max-distance field has
+                // no disabled gate. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // keyboard type
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.areaMaxDistance.localized(in: locale),
                     text: $maxDistanceText,
                     prompt: "256",
-                    accessibilityIdentifier: "area_search_max_distance_field"
+                    accessibilityIdentifier: "area_search_max_distance_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .keyboardType(.decimalPad)
             }
@@ -2245,6 +2391,7 @@ struct DockedPoserPanelHost: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var selectedGroup: SelfPoserJointGroup = .headSpine
     @State private var selectedJoint: SelfPoserJoint = .mHead
     @State private var poseName: String = ""
@@ -2396,9 +2543,37 @@ struct DockedPoserPanelHost: View {
 
             Section {
                 HStack(spacing: 8) {
+                    // Bevel per-field
+                    // adoption (s2239): the
+                    // poser custom preset
+                    // name well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken,
+                    // rimless), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not
+                    // to the form body.
+                    // bevelEnabled is true:
+                    // the poser custom
+                    // preset name field has
+                    // no disabled gate. The
+                    // s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Docked.poserCustomPresetNamePlaceholder.localized(in: locale),
-                        text: $customPresetName
+                        text: $customPresetName,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .linkpointFont(.body)
                     .frame(minHeight: minTouchTarget)
@@ -2570,9 +2745,35 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
+                // Bevel per-field
+                // adoption (c1264): the
+                // poser pose name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the poser pose name
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // identifier untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Docked.poserPoseNamePlaceholder.localized(in: locale),
-                    text: $poseName
+                    text: $poseName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .linkpointFont(.body)
                 .frame(minHeight: minTouchTarget)

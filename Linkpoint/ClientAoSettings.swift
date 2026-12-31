@@ -135,10 +135,39 @@ struct ClientAoSettingsView: View {
                 .accessibilityLabel(L10n.Shell.Ao.renameSet.localized(in: locale))
                 .accessibilityIdentifier("ao_rename_set_button")
                 HStack(alignment: .bottom) {
+                    // Bevel per-field adoption
+                    // (mirror cycle 1224 iOS
+                    // leg): the AO new-set-name
+                    // well takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, the
+                    // field carries no disabled
+                    // gate; the Create button
+                    // gate is untouched), host
+                    // on the field control
+                    // inside the min-height
+                    // frame, caption label
+                    // outside the overlay, per
+                    // field not to the section.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label, newSetName binding,
+                    // minHeight, onSubmit and
+                    // the animation-name and
+                    // asset-UUID siblings
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Ao.newSetName.key,
                         text: $newSetName,
-                        minHeight: 48
+                        minHeight: 48,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .onSubmit { createSet() }
                     Button(L10n.Shell.Common.create.key) { createSet() }
@@ -431,15 +460,72 @@ struct ClientAoSettingsView: View {
                     isExpanded: $showManualUuidEntry
                 ) {
                     VStack(alignment: .leading, spacing: 8) {
+                        // Bevel per-field adoption
+                        // (session 2182): the AO
+                        // animation-name well takes
+                        // the s2157
+                        // AccessibleLabeledTextField
+                        // opt-in (sunken, rimless,
+                        // bevelEnabled true, the
+                        // field carries no disabled
+                        // gate; the Add button gate
+                        // is untouched), host on
+                        // the field control inside
+                        // the min-height frame,
+                        // caption label outside
+                        // the overlay, per field
+                        // not to the section. The
+                        // s2063 gate keeps
+                        // non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // the overlay is decorative
+                        // and hit-test-transparent,
+                        // label, newAnimName
+                        // binding, minHeight and
+                        // the asset-UUID sibling
+                        // untouched.
                         AccessibleLabeledTextField(
                             L10n.Shell.Ao.animationName.key,
                             text: $newAnimName,
-                            minHeight: 48
+                            minHeight: 48,
+                            bevelEnabled: true,
+                            bevelIsRectangular: theme.layout.cornerSmall == 0,
+                            bevelCornerSmallPt: theme.layout.cornerSmall
                         )
+                        // Bevel per-field adoption
+                        // (mirror cycle 1225): the
+                        // AO asset-UUID well takes
+                        // the s2157
+                        // AccessibleLabeledTextField
+                        // opt-in (sunken, rimless,
+                        // bevelEnabled true, the
+                        // field carries no disabled
+                        // gate; the Add button gate
+                        // is untouched), host on
+                        // the field control inside
+                        // the min-height frame,
+                        // caption label outside
+                        // the overlay, per field
+                        // not to the section. The
+                        // s2063 gate keeps
+                        // non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // the overlay is decorative
+                        // and hit-test-transparent,
+                        // label, newAnimAssetId
+                        // binding, minHeight,
+                        // autocapitalization,
+                        // autocorrection and
+                        // onSubmit untouched.
                         AccessibleLabeledTextField(
                             L10n.Shell.Ao.assetUuid.key,
                             text: $newAnimAssetId,
-                            minHeight: 48
+                            minHeight: 48,
+                            bevelEnabled: true,
+                            bevelIsRectangular: theme.layout.cornerSmall == 0,
+                            bevelCornerSmallPt: theme.layout.cornerSmall
                         )
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

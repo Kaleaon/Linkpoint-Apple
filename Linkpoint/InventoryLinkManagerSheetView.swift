@@ -883,6 +883,7 @@ struct InventoryLinkManagerSheetView: View {
 // MARK: - Searchable Item Picker Sheet
 
 private struct LinkManagerItemPickerSheetView: View {
+    @Environment(\.linkpointTheme) private var theme
     let mode: LinkManagerPickerMode
     let snapshot: InventorySnapshot
     let excludingItemId: UUID?
@@ -920,11 +921,38 @@ private struct LinkManagerItemPickerSheetView: View {
     var body: some View {
         List {
             Section {
+                // Bevel per-field adoption
+                // (mirror cycle 1238): the
+                // link-manager picker
+                // search well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the picker sheet. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.LinkManager.pickerSearchLabel.key,
                     text: $query,
                     prompt: L10n.Shell.LinkManager.pickerSearchPrompt.key,
-                    accessibilityIdentifier: "link_manager_picker_search"
+                    accessibilityIdentifier: "link_manager_picker_search",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
             }
 

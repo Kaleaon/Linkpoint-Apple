@@ -807,6 +807,7 @@ private extension Array {
         @Environment(SessionLifecycleStore.self) private var lifecycleStore
         @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
         @Environment(\.locale) private var locale
+        @Environment(\.linkpointTheme) private var theme
         @Environment(\.openURL) private var openURL
         @Environment(\.scenePhase) private var scenePhase
         let target: PaymentTarget
@@ -1276,11 +1277,40 @@ private extension Array {
                     }
                 }
                 if customVisible {
+                    // Bevel per-field adoption
+                    // (mirror cycle 1240): the
+                    // Linden payment custom-
+                    // amount well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself), host on
+                    // the field control,
+                    // caption label outside
+                    // the overlay, per field
+                    // not to the entry body.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, binding, hint,
+                    // identifier, keyboard,
+                    // rounded-border style,
+                    // focus and sanitising
+                    // onChange untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Payment.customLAmount.key,
                         text: $customInput,
                         accessibilityHint: validationText,
-                        accessibilityIdentifier: "payment_custom_amount_input"
+                        accessibilityIdentifier: "payment_custom_amount_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .keyboardType(.numberPad)
                     .textFieldStyle(.roundedBorder)
@@ -1299,10 +1329,38 @@ private extension Array {
                     }
                 }
                 if target.isResident {
+                    // Bevel per-field adoption
+                    // (s2207): the Linden
+                    // payment note well takes
+                    // the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself), host on
+                    // the field control,
+                    // caption label outside
+                    // the overlay, per field
+                    // not to the entry body.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, binding,
+                    // identifier,
+                    // rounded-border style,
+                    // focus and sanitising
+                    // onChange untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Payment.paymentNoteOptional.key,
                         text: $paymentNote,
-                        accessibilityIdentifier: "payment_description_input"
+                        accessibilityIdentifier: "payment_description_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
@@ -1966,11 +2024,39 @@ private extension Array {
 
         private var historyFilterControls: some View {
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field adoption
+                // (mirror cycle 1241): the
+                // Linden payment history
+                // search well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the entry body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, prompt,
+                // identifier and
+                // autocapitalisation /
+                // autocorrection untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Payment.historySearchLabel.key,
                     text: $historyFilter.searchQuery,
                     prompt: L10n.Shell.Payment.historySearchPlaceholder.key,
-                    accessibilityIdentifier: "balance_dialog_history_search"
+                    accessibilityIdentifier: "balance_dialog_history_search",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()

@@ -312,6 +312,48 @@ struct InventoryItemPropertiesSheetView: View {
                         .frame(minHeight: minTouchTarget)
                         .accessibilityLabel(L10n.InventoryProperties.name.key)
                         .accessibilityIdentifier("inventory_properties_name_field")
+                        // Bevel per-field adoption
+                        // (session 2247): the
+                        // inventory properties name
+                        // field takes the s2066
+                        // text-field bevel host
+                        // (sunken, rimless), applied
+                        // on the field control,
+                        // caption outside. One
+                        // hundred seventy-sixth
+                        // per-field adoption site,
+                        // ninth plain-TextField
+                        // census gap after the
+                        // labeled census completed
+                        // at 144 opt-in call sites
+                        // (c1266 abuse coordinate,
+                        // s2243 radar IM, c1267 local
+                        // chat input, s2244 custom
+                        // channel, s2245 crash notes,
+                        // c1268 EEP preset name, s2246
+                        // inventory picker search,
+                        // c1269 Director focus-
+                        // distance first; AO rename
+                        // and Graphics preset-name
+                        // alert fields deferred,
+                        // system alert chrome).
+                        // Enabled true: the field
+                        // only renders when
+                        // canEditMetadata, no
+                        // disabled gate; theme env
+                        // already present. The s2063
+                        // gate keeps non-skeuomorph
+                        // packs unchanged (host nil
+                        // on shipped packs, G-544-1);
+                        // overlay decorative and hit-
+                        // test-transparent, label,
+                        // binding, font, style,
+                        // frame and accessibility
+                        // untouched.
+                        .textFieldWellBevelHost(
+                            enabled: true,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                     } else {
                         Text(currentItem.name)
                             .linkpointFont(.body, weight: .medium)
@@ -335,6 +377,51 @@ struct InventoryItemPropertiesSheetView: View {
                         .frame(minHeight: minTouchTarget)
                         .accessibilityLabel(L10n.InventoryProperties.description.key)
                         .accessibilityIdentifier("inventory_properties_description_field")
+                        // Bevel per-field adoption
+                        // (mirror cycle 1270): the
+                        // inventory properties
+                        // description field takes
+                        // the s2066 text-field
+                        // bevel host (sunken,
+                        // rimless), applied on the
+                        // field control, caption
+                        // outside. One hundred
+                        // seventy-seventh per-field
+                        // adoption site, tenth
+                        // plain-TextField census
+                        // gap after the labeled
+                        // census completed at 144
+                        // opt-in call sites (c1266
+                        // abuse coordinate, s2243
+                        // radar IM, c1267 local chat
+                        // input, s2244 custom
+                        // channel, s2245 crash
+                        // notes, c1268 EEP preset
+                        // name, s2246 inventory
+                        // picker search, c1269
+                        // Director focus-distance,
+                        // s2247 inventory properties
+                        // name first; AO rename and
+                        // Graphics preset-name alert
+                        // fields deferred, system
+                        // alert chrome). Enabled
+                        // true: the field only
+                        // renders when
+                        // canEditMetadata, no
+                        // disabled gate; theme env
+                        // already present. The s2063
+                        // gate keeps non-skeuomorph
+                        // packs unchanged (host nil
+                        // on shipped packs, G-544-1);
+                        // overlay decorative and hit-
+                        // test-transparent, label,
+                        // binding, font, style,
+                        // frame and accessibility
+                        // untouched.
+                        .textFieldWellBevelHost(
+                            enabled: true,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                     } else {
                         let desc = currentItem.description.trimmingCharacters(in: .whitespacesAndNewlines)
                         Text(desc.isEmpty ? L10n.InventoryProperties.unknownValue.localized(in: locale) : desc)
@@ -506,6 +593,54 @@ struct InventoryItemPropertiesSheetView: View {
                         .disabled(!canEditPermissionsAndSale)
                         .accessibilityLabel(L10n.InventoryProperties.salePrice.key)
                         .accessibilityIdentifier("inventory_properties_sale_price_field")
+                        // Bevel per-field adoption
+                        // (session 2248): the
+                        // inventory properties sale
+                        // price field takes the
+                        // s2066 text-field bevel
+                        // host (sunken, rimless),
+                        // applied on the field
+                        // control, caption outside.
+                        // One hundred seventy-
+                        // eighth per-field adoption
+                        // site, eleventh plain-
+                        // TextField census gap after
+                        // the labeled census
+                        // completed at 144 opt-in
+                        // call sites (c1266 abuse
+                        // coordinate, s2243 radar
+                        // IM, c1267 local chat
+                        // input, s2244 custom
+                        // channel, s2245 crash
+                        // notes, c1268 EEP preset
+                        // name, s2246 inventory
+                        // picker search, c1269
+                        // Director focus-distance,
+                        // s2247 inventory properties
+                        // name, c1270 inventory
+                        // properties description
+                        // first; AO rename and
+                        // Graphics preset-name alert
+                        // fields deferred, system
+                        // alert chrome). Enabled
+                        // forwarded from
+                        // canEditPermissionsAndSale,
+                        // matching the field's
+                        // disabled gate; theme env
+                        // already present. The s2063
+                        // gate keeps non-skeuomorph
+                        // packs unchanged (host nil
+                        // on shipped packs, G-544-1);
+                        // overlay decorative and
+                        // hit-test-transparent,
+                        // label, binding, font,
+                        // style, alignment, frame,
+                        // keyboard, disabled and
+                        // accessibility untouched.
+                        .textFieldWellBevelHost(
+                            enabled: canEditPermissionsAndSale,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                     }
                 }
             }

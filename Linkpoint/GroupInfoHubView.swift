@@ -477,13 +477,42 @@ struct GroupInfoHubSheet: View {
                                     .linkpointFont(.headline)
                                     .linkpointHeading(.h2)
 
+                                // Bevel per-field adoption
+                                // (mirror cycle 1235): the
+                                // group charter well takes
+                                // the s2157
+                                // AccessibleLabeledTextField
+                                // opt-in (sunken, rimless,
+                                // bevelEnabled true -- this
+                                // field has no disabled
+                                // gate; editing itself is
+                                // gated by
+                                // canEditGroupIdentity and
+                                // isEditingSettings), host
+                                // on the field control,
+                                // caption label outside
+                                // the overlay, per field
+                                // not to the settings
+                                // section. The s2063 gate
+                                // keeps non-skeuomorph
+                                // packs unchanged (host
+                                // nil on shipped packs,
+                                // G-544-1); the overlay is
+                                // decorative and
+                                // hit-test-transparent,
+                                // label, prompt, binding,
+                                // axis, identifier and
+                                // minHeight untouched.
                                 AccessibleLabeledTextField(
                                     L10n.Shell.Groups.charterHeading.key,
                                     text: $charterDraft,
                                     prompt: L10n.Shell.Groups.charterPlaceholder.key,
                                     axis: .vertical,
                                     accessibilityIdentifier: "group_info_charter_field",
-                                    minHeight: 48
+                                    minHeight: 48,
+                                    bevelEnabled: true,
+                                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                                    bevelCornerSmallPt: theme.layout.cornerSmall
                                 )
 
                                 AccessibleSwitchRow(
@@ -494,12 +523,41 @@ struct GroupInfoHubSheet: View {
                                     accessibilityIdentifier: "group_info_open_enrollment_toggle"
                                 )
 
+                                // Bevel per-field adoption
+                                // (session 2198): the
+                                // group membership fee
+                                // well takes the s2157
+                                // AccessibleLabeledTextField
+                                // opt-in (sunken, rimless,
+                                // bevelEnabled true -- this
+                                // field has no disabled
+                                // gate; editing itself is
+                                // gated by
+                                // canEditGroupIdentity and
+                                // isEditingSettings), host
+                                // on the field control,
+                                // caption label outside
+                                // the overlay, per field
+                                // not to the settings
+                                // section. The s2063 gate
+                                // keeps non-skeuomorph
+                                // packs unchanged (host
+                                // nil on shipped packs,
+                                // G-544-1); the overlay is
+                                // decorative and
+                                // hit-test-transparent,
+                                // label, prompt, binding,
+                                // identifier and
+                                // minHeight untouched.
                                 AccessibleLabeledTextField(
                                     L10n.Shell.Groups.feeLabel.key,
                                     text: $membershipFeeText,
                                     prompt: L10n.Shell.Groups.membershipFeePlaceholder.key,
                                     accessibilityIdentifier: "group_info_fee_field",
-                                    minHeight: 48
+                                    minHeight: 48,
+                                    bevelEnabled: true,
+                                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                                    bevelCornerSmallPt: theme.layout.cornerSmall
                                 )
 
                                 HStack(spacing: 10) {
@@ -1301,12 +1359,40 @@ struct GroupInfoHubSheet: View {
             .accessibilityIdentifier("group_info_land_quota_summary")
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field adoption
+                // (mirror cycle 1236): the
+                // group land contribution
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true -- this
+                // field has no disabled
+                // gate; submission itself
+                // is gated by connection
+                // and updating state), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the quota card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, prompt, binding,
+                // identifier and
+                // minHeight untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Groups.contributionInputLabel.key,
                     text: $contributionDraft,
                     prompt: L10n.Shell.Groups.contributionInputPlaceholder.key,
                     accessibilityIdentifier: "group_info_contribution_field",
-                    minHeight: 48
+                    minHeight: 48,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
 
                 if let contributionValidationError {
@@ -1992,6 +2078,7 @@ private struct GroupMemberDetailSheet: View {
 
 private struct GroupBatchInviteSheet: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -2081,7 +2168,36 @@ private struct GroupBatchInviteSheet: View {
             .accessibilityIdentifier("group_batch_invite_role_picker")
 
             HStack(spacing: 8) {
-                AccessibleLabeledTextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $customUuidInput)
+                // Bevel per-field adoption
+                // (session 2199): the
+                // group batch-invite UUID
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true -- this
+                // field has no disabled
+                // gate), host on the field
+                // control, caption label
+                // outside the overlay, per
+                // field not to the invite
+                // sheet. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.addResidentUuidPlaceholder.key,
+                    text: $customUuidInput,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_batch_invite_uuid_field")
@@ -2165,6 +2281,7 @@ private struct GroupBatchInviteSheet: View {
 
 private struct GroupRoleEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
 
     let groupId: UUID
@@ -2221,19 +2338,118 @@ private struct GroupRoleEditorSheet: View {
                     )
                 }
 
-                AccessibleLabeledTextField(L10n.Shell.Groups.roleNamePlaceholder.key, text: $draft.name)
+                // Bevel per-field adoption
+                // (session 2200): the
+                // group role name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from canEditProperties
+                // && isConnected, matching
+                // .disabled(!canEditProperties
+                // || !isConnected)), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the role-editor
+                // sheet. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // disabled gate,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.roleNamePlaceholder.key,
+                    text: $draft.name,
+                    bevelEnabled: canEditProperties && isConnected,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_role_name_field")
 
-                AccessibleLabeledTextField(L10n.Shell.Groups.roleTitlePlaceholder.key, text: $draft.title)
+                // Bevel per-field adoption
+                // (mirror cycle 1237): the
+                // group role title well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from canEditProperties
+                // && isConnected, matching
+                // .disabled(!canEditProperties
+                // || !isConnected)), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the role-editor
+                // sheet. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // disabled gate,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.roleTitlePlaceholder.key,
+                    text: $draft.title,
+                    bevelEnabled: canEditProperties && isConnected,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_role_title_field")
 
-                AccessibleLabeledTextField(L10n.Shell.Groups.roleDescriptionPlaceholder.key, text: $draft.description)
+                // Bevel per-field adoption
+                // (session 2201): the
+                // group role description
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from canEditProperties
+                // && isConnected, matching
+                // .disabled(!canEditProperties
+                // || !isConnected)), host
+                // on the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the role-editor
+                // sheet. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // disabled gate,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.roleDescriptionPlaceholder.key,
+                    text: $draft.description,
+                    bevelEnabled: canEditProperties && isConnected,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEditProperties || !isConnected)
                     .frame(minHeight: 48)
@@ -2293,6 +2509,7 @@ private struct GroupRoleEditorSheet: View {
 private struct GroupBanAddSheet: View {
     @Environment(\.locale) private var locale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.linkpointTheme) private var theme
     @Environment(SocialChatStore.self) private var socialChatStore
 
     let groupId: UUID
@@ -2318,7 +2535,37 @@ private struct GroupBanAddSheet: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
-                AccessibleLabeledTextField(L10n.Shell.Groups.addResidentUuidPlaceholder.key, text: $uuidInput)
+                // Bevel per-field adoption
+                // (session 2202): the
+                // group ban UUID well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the ban-add sheet.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // rounded-border style,
+                // identifier and minHeight
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Groups.addResidentUuidPlaceholder.key,
+                    text: $uuidInput,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .textFieldStyle(.roundedBorder)
                     .frame(minHeight: 48)
                     .accessibilityIdentifier("group_ban_uuid_field")

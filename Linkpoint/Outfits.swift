@@ -171,6 +171,36 @@ enum OutfitsPresentationLogic {
     ) -> Int {
         wornWearables.count + attachments.count
     }
+
+    /// True when `query` is blank or matches at least one non-empty value in `fields`
+    /// using a case-insensitive substring comparison.
+    static func matchesSearchQuery(_ query: String, fields: [String]) -> Bool {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return true }
+        return fields.contains { field in
+            !field.isEmpty && field.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+
+    /// Filters worn wearables by display name or slot label.
+    static func filterWornWearables(
+        _ wearables: [WornWearableInfo],
+        query: String
+    ) -> [WornWearableInfo] {
+        wearables.filter { wearable in
+            matchesSearchQuery(query, fields: [wearable.displayName, wearable.slotLabel])
+        }
+    }
+
+    /// Filters worn attachments by item name.
+    static func filterWornAttachments(
+        _ attachments: [OutfitAttachmentInfo],
+        query: String
+    ) -> [OutfitAttachmentInfo] {
+        attachments.filter { attachment in
+            matchesSearchQuery(query, fields: [attachment.name])
+        }
+    }
 }
 
 /// Android 8477cc33: currently-worn wearable subtitle

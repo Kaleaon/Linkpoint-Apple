@@ -960,11 +960,38 @@ struct ParcelInfoView: View {
                     .foregroundStyle(.secondary)
                 } else {
                     HStack(spacing: 8) {
+                        // Bevel per-field adoption
+                        // (mirror c1250): the parcel
+                        // experiences add-by-UUID
+                        // well takes the s2157
+                        // AccessibleLabeledTextField
+                        // opt-in (sunken, rimless,
+                        // bevelEnabled true, no
+                        // disabled gate on the
+                        // field itself; the add
+                        // button empty-draft gate
+                        // stays separate), host on
+                        // the field control,
+                        // caption label outside
+                        // the overlay, per field
+                        // not to the form body.
+                        // The s2063 gate keeps
+                        // non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // the overlay is
+                        // decorative and
+                        // hit-test-transparent,
+                        // label, binding and
+                        // identifier untouched.
                         AccessibleLabeledTextField(
                             L10n.Shell.Ao.addByUuid
                                 .localized(in: locale),
                             text: $experiencesDraft,
-                            accessibilityIdentifier: "parcel_experiences_add_field"
+                            accessibilityIdentifier: "parcel_experiences_add_field",
+                            bevelEnabled: true,
+                            bevelIsRectangular: theme.layout.cornerSmall == 0,
+                            bevelCornerSmallPt: theme.layout.cornerSmall
                         )
                         Button(
                             L10n.Shell.Common.add
@@ -1054,16 +1081,69 @@ struct ParcelInfoView: View {
     private func parcelIdentitySection(_ parcel: ParcelSnapshot) -> some View {
         Section {
             if canEditIdentity {
+                // Bevel per-field adoption
+                // (s2221): the parcel name
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself; the
+                // canEditIdentity section
+                // gate stays separate),
+                // host on the field
+                // control, caption label
+                // outside the overlay, per
+                // field not to the form
+                // body. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // identifier untouched.
                 AccessibleLabeledTextField(
                     "Parcel Name",
                     text: $draftName,
-                    accessibilityIdentifier: "parcel_name_input"
+                    accessibilityIdentifier: "parcel_name_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
+                // Bevel per-field adoption
+                // (c1251): the parcel
+                // description well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself; the
+                // canEditIdentity section
+                // gate stays separate),
+                // host on the field
+                // control, caption label
+                // outside the overlay, per
+                // field not to the form
+                // body. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding, axis and
+                // identifier untouched.
                 AccessibleLabeledTextField(
                     "Description",
                     text: $draftDescription,
                     axis: .vertical,
-                    accessibilityIdentifier: "parcel_description_input"
+                    accessibilityIdentifier: "parcel_description_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .lineLimit(2 ... 5)
             } else {
@@ -1300,17 +1380,68 @@ struct ParcelInfoView: View {
         if canEditMedia || parcel.musicUrl != nil || parcel.mediaUrl != nil {
             Section {
                 if canEditMedia {
+                    // Bevel per-field adoption
+                    // (s2222): the parcel audio
+                    // stream URL well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditMedia section gate
+                    // stays separate), host on
+                    // the field control,
+                    // caption label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         "Audio Stream URL",
                         text: $draftMusicUrl,
-                        accessibilityIdentifier: "parcel_music_url_input"
+                        accessibilityIdentifier: "parcel_music_url_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                    // Bevel per-field adoption
+                    // (c1252): the parcel media
+                    // URL well takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditMedia section gate
+                    // stays separate), host on
+                    // the field control,
+                    // caption label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         "Parcel Media URL",
                         text: $draftMediaUrl,
-                        accessibilityIdentifier: "parcel_media_url_input"
+                        accessibilityIdentifier: "parcel_media_url_input",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -2092,6 +2223,7 @@ private struct ParcelAccessListSheetView: View {
     @Environment(TeleportStore.self) private var teleportStore
     @Environment(SessionLifecycleStore.self) private var lifecycleStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var selectedTab: AccessTab = .allowed
     @State private var newResidentUuid = ""
@@ -2132,10 +2264,73 @@ private struct ParcelAccessListSheetView: View {
 
             if canEditCurrentTab {
                 Section {
-                    AccessibleLabeledTextField("Resident UUID", text: $newResidentUuid)
+                    // Bevel per-field adoption
+                    // (s2223): the parcel access
+                    // list resident UUID well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditCurrentTab section
+                    // gate and the add-button
+                    // UUID-validity gate stay
+                    // separate), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label and binding
+                    // untouched.
+                    AccessibleLabeledTextField(
+                        "Resident UUID",
+                        text: $newResidentUuid,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    AccessibleLabeledTextField("Display Name", text: $newResidentName, prompt: "Display Name (optional)")
+                    // Bevel per-field adoption
+                    // (s2224): the parcel access
+                    // list display name well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the
+                    // canEditCurrentTab section
+                    // gate and the add-button
+                    // UUID-validity gate stay
+                    // separate), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not to
+                    // the form body. The s2063
+                    // gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // label, binding and
+                    // prompt untouched.
+                    AccessibleLabeledTextField(
+                        "Display Name",
+                        text: $newResidentName,
+                        prompt: "Display Name (optional)",
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
+                    )
                     Button(L10n.Shell.Ui.addToList.formatted(in: locale, ["v1": selectedTab.labelKey.localized(in: locale)])) {
                         addEntry()
                     }

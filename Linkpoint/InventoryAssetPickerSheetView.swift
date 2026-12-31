@@ -12,6 +12,7 @@ struct InventoryAssetPickerSheetView: View {
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let filterMode: InventoryAssetPickerLogic.FilterMode
     let title: String
@@ -251,6 +252,52 @@ struct InventoryAssetPickerSheetView: View {
             #endif
                 .accessibilityLabel(L10n.Shell.Ui.searchLoadedInventory.key)
                 .accessibilityIdentifier("inventory_picker_search")
+                // Bevel per-field
+                // adoption (s2246): the
+                // inventory picker
+                // search field takes
+                // the s2066 text-field
+                // bevel host (sunken,
+                // rimless), applied on
+                // the field control.
+                // Seventh plain-
+                // TextField census gap
+                // after the labeled
+                // census completed at
+                // 144 opt-in call
+                // sites (c1266 abuse
+                // coordinate, s2243
+                // radar IM, c1267 local
+                // chat input, s2244
+                // custom channel,
+                // s2245 crash notes,
+                // c1268 EEP preset
+                // name first; the AO
+                // rename and Graphics
+                // preset-name alert
+                // fields are deferred,
+                // system alert
+                // chrome). Enabled
+                // true, no disabled
+                // gate on the field;
+                // theme env added to
+                // the sheet. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil
+                // on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, font,
+                // autocorrection,
+                // capitalization and
+                // accessibility
+                // untouched.
+                .textFieldWellBevelHost(
+                    enabled: true,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
 
             if !searchQuery.isEmpty {
                 Button {

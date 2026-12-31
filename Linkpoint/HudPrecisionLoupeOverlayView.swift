@@ -277,9 +277,35 @@ struct HudMacroNamePromptSheet: View {
             .linkpointFont(.footnote)
             .foregroundStyle(theme.onSurfaceVariant)
 
+            // Bevel per-field adoption
+            // (session 2203): the HUD
+            // macro name well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the macro-name sheet.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, binding, font
+            // and identifier
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.World.hudMacroNamePlaceholder.key,
-                text: $labelDraft
+                text: $labelDraft,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .linkpointFont(.body)
             .accessibilityIdentifier("world_hud_macro_name_field")

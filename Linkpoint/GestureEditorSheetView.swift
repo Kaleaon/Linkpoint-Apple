@@ -57,6 +57,7 @@ enum GestureWaitSecondsFormatter {
 /// Native SwiftUI Gesture Editor for creating and editing Second Life v2 gestures.
 struct GestureEditorSheetView: View {
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @Environment(CommerceInventoryStore.self) private var commerceInventoryStore
     @Environment(SocialChatStore.self) private var socialChatStore
 
@@ -399,23 +400,103 @@ struct GestureEditorSheetView: View {
 
     private var detailsSection: some View {
         Section {
+            // Bevel per-field adoption
+            // (mirror cycle 1230): the
+            // gesture-editor description
+            // well takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control inside the
+            // min-height frame, caption
+            // label outside the
+            // overlay, per field not to
+            // the section. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, description
+            // binding, disabled gate
+            // and onChange untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorDescriptionLabel.key,
-                text: $descriptionText
+                text: $descriptionText,
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: descriptionText) { hasUnsavedChanges = true }
 
+            // Bevel per-field adoption
+            // (session 2190): the
+            // gesture-editor trigger
+            // well takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the section. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, trigger binding,
+            // disabled gate and
+            // onChange untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorTriggerLabel.key,
-                text: $document.trigger
+                text: $document.trigger,
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: document.trigger) { hasUnsavedChanges = true }
 
+            // Bevel per-field adoption
+            // (session 2191): the
+            // gesture-editor
+            // replace-with well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the section. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, replace-with
+            // binding, disabled gate
+            // and onChange untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorReplaceWithLabel.key,
-                text: $document.replaceWith
+                text: $document.replaceWith,
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
             .onChange(of: document.replaceWith) { hasUnsavedChanges = true }
@@ -603,6 +684,30 @@ struct GestureEditorSheetView: View {
     private func stepFields(at index: Int) -> some View {
         switch document.steps[index].kind {
         case .animation(let name, let assetId, let stop):
+            // Bevel per-field adoption
+            // (mirror cycle 1231): the
+            // gesture-editor animation
+            // step asset-name well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, asset-name
+            // binding and disabled
+            // gate untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetNameLabel.key,
                 text: Binding(
@@ -610,10 +715,37 @@ struct GestureEditorSheetView: View {
                     set: { updated in
                         updateStep(at: index, to: .animation(name: updated, assetId: assetId, stop: stop))
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
 
+            // Bevel per-field adoption
+            // (session 2192): the
+            // gesture-editor animation
+            // step asset-id well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, asset-id binding,
+            // monospaced font and
+            // disabled gate untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetIdLabel.key,
                 text: Binding(
@@ -623,7 +755,10 @@ struct GestureEditorSheetView: View {
                             updateStep(at: index, to: .animation(name: name, assetId: parsed, stop: stop))
                         }
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .linkpointMonospacedFont(.caption)
             .disabled(!item.canOwnerModify)
@@ -640,6 +775,30 @@ struct GestureEditorSheetView: View {
             )
 
         case .sound(let name, let assetId, let flags):
+            // Bevel per-field adoption
+            // (mirror cycle 1232): the
+            // gesture-editor sound step
+            // asset-name well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, asset-name binding
+            // and disabled gate
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetNameLabel.key,
                 text: Binding(
@@ -647,10 +806,37 @@ struct GestureEditorSheetView: View {
                     set: { updated in
                         updateStep(at: index, to: .sound(name: updated, assetId: assetId, flags: flags))
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
 
+            // Bevel per-field adoption
+            // (session 2193): the
+            // gesture-editor sound step
+            // asset-id well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, asset-id binding,
+            // monospaced font and
+            // disabled gate untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorAssetIdLabel.key,
                 text: Binding(
@@ -660,12 +846,39 @@ struct GestureEditorSheetView: View {
                             updateStep(at: index, to: .sound(name: name, assetId: parsed, flags: flags))
                         }
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .linkpointMonospacedFont(.caption)
             .disabled(!item.canOwnerModify)
 
         case .chat(let text, let flags):
+            // Bevel per-field adoption
+            // (session 2194): the
+            // gesture-editor chat step
+            // message well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, message binding
+            // and disabled gate
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorChatMessageLabel.key,
                 text: Binding(
@@ -673,11 +886,38 @@ struct GestureEditorSheetView: View {
                     set: { updated in
                         updateStep(at: index, to: .chat(text: updated, flags: flags))
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
 
         case .wait(let seconds, let waitForTime, let waitForAnimations):
+            // Bevel per-field adoption
+            // (mirror cycle 1233): the
+            // gesture-editor wait step
+            // seconds well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled forwarded
+            // from item.canOwnerModify,
+            // matching the disabled
+            // gate below), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the step section. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label, seconds binding
+            // and disabled gate
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Gestures.editorWaitSecondsLabel.key,
                 text: Binding(
@@ -694,7 +934,10 @@ struct GestureEditorSheetView: View {
                             )
                         }
                     }
-                )
+                ),
+                bevelEnabled: item.canOwnerModify,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!item.canOwnerModify)
 

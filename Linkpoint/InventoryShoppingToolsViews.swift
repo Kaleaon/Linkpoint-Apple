@@ -835,10 +835,37 @@ struct NotecardEditorView: View {
                 .accessibilityIdentifier("notecard_editor_draft_restored_banner")
             }
             if mode.isCreate {
+                // Bevel per-field adoption
+                // (session 2204): the
+                // notecard title well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from !saving, matching
+                // the disabled gate
+                // below), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the notecard editor.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding,
+                // identifier and disabled
+                // gate untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Inventory.notecardTitle.key,
                     text: $title,
-                    accessibilityIdentifier: "notecard_editor_title_input"
+                    accessibilityIdentifier: "notecard_editor_title_input",
+                    bevelEnabled: !saving,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .disabled(saving)
@@ -853,6 +880,59 @@ struct NotecardEditorView: View {
                 }
                 .disabled(saving)
                 .accessibilityIdentifier("notecard_editor_body_input")
+                // Bevel per-field adoption
+                // (session 2250): the
+                // notecard editor body
+                // editor takes the s2066
+                // text-field bevel host
+                // (sunken, rimless),
+                // applied on the editor
+                // control, title well and
+                // attachments outside.
+                // One hundred eighty-first
+                // per-field adoption site,
+                // fourteenth plain-field
+                // census gap after the
+                // labeled census completed
+                // at 144 opt-in call sites
+                // (c1266 abuse coordinate,
+                // s2243 radar IM, c1267
+                // local chat input, s2244
+                // custom channel, s2245
+                // crash notes, c1268 EEP
+                // preset name, s2246
+                // inventory picker search,
+                // c1269 Director focus-
+                // distance, s2247 inventory
+                // properties name, c1270
+                // inventory properties
+                // description, s2248
+                // inventory properties
+                // sale price, s2249 abuse
+                // report details, c1271
+                // manual report detail
+                // first; AO rename and
+                // Graphics preset-name
+                // alert fields deferred,
+                // system alert chrome).
+                // Enabled forwarded from
+                // !saving, matching the
+                // disabled gate above;
+                // theme env already
+                // present. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); overlay
+                // decorative and hit-test-
+                // transparent, binding,
+                // font, frame, border
+                // overlay, disabled gate
+                // and identifier untouched.
+                .textFieldWellBevelHost(
+                    enabled: !saving,
+                    isRectangular: theme.layout.cornerSmall == 0,
+                    cornerSmallPt: theme.layout.cornerSmall)
             HStack {
                 Text(
                     L10n.Shell.Inventory.notecardBytesCounter.formatted(

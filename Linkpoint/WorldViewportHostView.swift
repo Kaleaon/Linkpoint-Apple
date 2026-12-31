@@ -2763,104 +2763,51 @@ struct WorldViewportHostView: View {
         switch controller.lifecycleState {
         case .ready:
             if let engine = controller.engine, let focus = controller.focusController {
-                #if canImport(AppKit)
-                    MetalWorldViewportRepresentable(
-                        engine: engine,
-                        focusController: focus,
-                        suppressHudForSnapshot: suppressWornHudsForSnapshot,
-                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
-                        onPickResult: { pick in
-                            handlePrimaryPick(pick)
-                        },
-                        onActivateHudPrim: { pick in activateHudPrim(pick) },
-                        onGizmoTransformChanged: { localId, transform, isFinal in
-                            controller.handleGizmoTransformChanged(
-                                localId: localId,
-                                transform: transform,
-                                isFinal: isFinal
-                            )
-                        },
-                        onGizmoAlignHandleTapped: { handle in
-                            let op: WorldGizmoAlignOperation = controller.alignPackMode ? .pack : handle.operation
-                            _ = controller.performAlign(axis: handle.axis, operation: op)
-                        },
-                        onTerrainTap: { point in
-                            if let preset = controller.pendingRezPreset {
-                                rezPendingPreset(preset, at: point)
-                                return true
-                            }
-                            return false
-                        },
-                        onSurfaceDoubleTap: { pick, terrainPoint in
-                            handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
-                        },
-                        onSecondaryPick: { pick, point, sourceView in
-                            presentDesktopObjectContextMenu(
-                                for: pick,
-                                at: point,
-                                in: sourceView
-                            )
+                MetalWorldViewportRepresentable(
+                    engine: engine,
+                    focusController: focus,
+                    suppressHudForSnapshot: suppressWornHudsForSnapshot,
+                    suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
+                    onPickResult: { pick in
+                        handlePrimaryPick(pick)
+                    },
+                    onActivateHudPrim: { pick in activateHudPrim(pick) },
+                    onGizmoTransformChanged: { localId, transform, isFinal in
+                        controller.handleGizmoTransformChanged(
+                            localId: localId,
+                            transform: transform,
+                            isFinal: isFinal
+                        )
+                    },
+                    onGizmoAlignHandleTapped: { handle in
+                        let op: WorldGizmoAlignOperation = controller.alignPackMode ? .pack : handle.operation
+                        _ = controller.performAlign(axis: handle.axis, operation: op)
+                    },
+                    onTerrainTap: { point in
+                        if let preset = controller.pendingRezPreset {
+                            rezPendingPreset(preset, at: point)
+                            return true
                         }
-                    )
-                    .ignoresSafeArea()
-                    .background {
-                        snapshotCaptureBackground
+                        return false
+                    },
+                    onSurfaceDoubleTap: { pick, terrainPoint in
+                        handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
+                    },
+                    onSecondaryPick: secondaryPickHandler
+                )
+                .ignoresSafeArea()
+                .background {
+                    snapshotCaptureBackground
+                }
+                .simultaneousGesture(hudLoupeLongPressGesture)
+                .overlay {
+                    if (hudLoupeModeEnabled || hudRecordMacroModeEnabled)
+                        && HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput) {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(hudLoupeDirectDragGesture)
                     }
-                    .simultaneousGesture(hudLoupeLongPressGesture)
-                    .overlay {
-                        if (hudLoupeModeEnabled || hudRecordMacroModeEnabled)
-                            && HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput) {
-                            Color.clear
-                                .contentShape(Rectangle())
-                                .gesture(hudLoupeDirectDragGesture)
-                        }
-                    }
-                #else
-                    MetalWorldViewportRepresentable(
-                        engine: engine,
-                        focusController: focus,
-                        suppressHudForSnapshot: suppressWornHudsForSnapshot,
-                        suppressNameTagsForSnapshot: suppressNameTagsForSnapshot,
-                        onPickResult: { pick in
-                            handlePrimaryPick(pick)
-                        },
-                        onActivateHudPrim: { pick in activateHudPrim(pick) },
-                        onGizmoTransformChanged: { localId, transform, isFinal in
-                            controller.handleGizmoTransformChanged(
-                                localId: localId,
-                                transform: transform,
-                                isFinal: isFinal
-                            )
-                        },
-                        onGizmoAlignHandleTapped: { handle in
-                            let op: WorldGizmoAlignOperation = controller.alignPackMode ? .pack : handle.operation
-                            _ = controller.performAlign(axis: handle.axis, operation: op)
-                        },
-                        onTerrainTap: { point in
-                            if let preset = controller.pendingRezPreset {
-                                rezPendingPreset(preset, at: point)
-                                return true
-                            }
-                            return false
-                        },
-                        onSurfaceDoubleTap: { pick, terrainPoint in
-                            handleSurfaceDoubleTap(pick: pick, terrainPoint: terrainPoint)
-                        }
-                    )
-                    .ignoresSafeArea()
-                    .background {
-                        snapshotCaptureBackground
-                    }
-                    .simultaneousGesture(hudLoupeLongPressGesture)
-                    .overlay {
-                        if (hudLoupeModeEnabled || hudRecordMacroModeEnabled)
-                            && HudLoupeGeometryPolicy.canActivateLoupe(hudLoupeVisibilityInput) {
-                            Color.clear
-                                .contentShape(Rectangle())
-                                .gesture(hudLoupeDirectDragGesture)
-                        }
-                    }
-                #endif
+                }
             } else {
                 initializingViewportFallback
             }
@@ -2869,6 +2816,20 @@ struct WorldViewportHostView: View {
         case .failed(let reason):
             failedViewportFallback(reason: reason)
         }
+    }
+
+    private var secondaryPickHandler: ((WorldPickResult, CGPoint, MetalWorldViewportPlatformView) -> Void)? {
+        #if canImport(AppKit)
+            return { pick, point, sourceView in
+                presentDesktopObjectContextMenu(
+                    for: pick,
+                    at: point,
+                    in: sourceView
+                )
+            }
+        #else
+            return nil
+        #endif
     }
 
     @ViewBuilder

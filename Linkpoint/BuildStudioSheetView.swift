@@ -919,22 +919,74 @@ struct BuildStudioSheetView: View {
             localTextureSection
 
             HStack(alignment: .bottom, spacing: 8) {
+                // Bevel per-field adoption
+                // (session s2171): the build
+                // legacy texture Repeat U
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled true; no disabled
+                // gate on the field), host
+                // on the field control
+                // inside the min-height
+                // frame, caption label
+                // outside the overlay, per
+                // field not to the form.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // repeat binding, prompt,
+                // decimal-pad keyboard and
+                // Repeat V sibling
+                // untouched.
                 AccessibleLabeledTextField(
                     "Repeat U",
                     text: $repeatU,
                     prompt: "1.00",
-                    accessibilityIdentifier: "build_legacy_repeat_u"
+                    accessibilityIdentifier: "build_legacy_repeat_u",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 #if os(iOS)
                     .keyboardType(.decimalPad)
                 #endif
 
+                // Bevel per-field adoption
+                // (session s2172): the build
+                // legacy texture Repeat V
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // enabled true; no disabled
+                // gate on the field), host
+                // on the field control
+                // inside the min-height
+                // frame, caption label
+                // outside the overlay, per
+                // field not to the form.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // repeat binding, prompt,
+                // decimal-pad keyboard and
+                // Repeat U sibling
+                // untouched.
                 AccessibleLabeledTextField(
                     "Repeat V",
                     text: $repeatV,
                     prompt: "1.00",
-                    accessibilityIdentifier: "build_legacy_repeat_v"
+                    accessibilityIdentifier: "build_legacy_repeat_v",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 #if os(iOS)
@@ -1979,10 +2031,35 @@ struct BuildStudioSheetView: View {
 
             if isExpanded || pbrSlotErrors[slot] != nil {
                 HStack(alignment: .bottom, spacing: 8) {
+                    // Bevel per-field adoption
+                    // (session s2174): the PBR
+                    // texture slot manual UUID
+                    // well takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled forwarded
+                    // from the pbrControlsEnabled
+                    // section gate), host on
+                    // the field control inside
+                    // the min-height frame,
+                    // caption label outside the
+                    // overlay, per field not to
+                    // the form. The s2063 gate
+                    // keeps non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // draft binding, Set apply,
+                    // errors and siblings
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Typed.BuildStudio.textureUuid.formatted(in: locale, ["slot": slot.label]),
                         text: draftBinding,
-                        accessibilityIdentifier: "\(slot.accessibilityIdentifier)_uuid"
+                        accessibilityIdentifier: "\(slot.accessibilityIdentifier)_uuid",
+                        bevelEnabled: pbrControlsEnabled,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled(true)
@@ -2140,6 +2217,28 @@ struct BuildStudioSheetView: View {
             }
 
             if manualExpanded.wrappedValue || errorText != nil {
+                // Bevel per-field adoption
+                // (mirror c1221): the shared
+                // asset-selector manual UUID
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the overlay,
+                // per field not to the card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // uuid binding, trim,
+                // onUuidEdited, error row
+                // and siblings untouched.
                 AccessibleLabeledTextField(
                     fieldLabel,
                     text: Binding(
@@ -2149,7 +2248,10 @@ struct BuildStudioSheetView: View {
                             onUuidEdited()
                         }
                     ),
-                    accessibilityIdentifier: fieldIdentifier
+                    accessibilityIdentifier: fieldIdentifier,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled(true)
@@ -2413,20 +2515,72 @@ struct BuildStudioSheetView: View {
                     BuildStudioStatusBanner(status: editDenial)
                 }
 
+                // Bevel per-field adoption
+                // (session s2175): the
+                // BuildStudio general object
+                // name well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from the canEdit gate),
+                // host on the field control
+                // inside the min-height
+                // frame, caption label
+                // outside the overlay, per
+                // field not to the card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // name binding, prompt,
+                // disabled gate and
+                // description sibling
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.BuildStudio.objectName.localized(in: locale),
                     text: $generalDraft.name,
                     prompt: L10n.Shell.BuildStudio.objectNamePrompt.localized(in: locale),
-                    accessibilityIdentifier: "build_general_name"
+                    accessibilityIdentifier: "build_general_name",
+                    bevelEnabled: canEdit,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .disabled(!canEdit)
 
+                // Bevel per-field adoption
+                // (session s2176): the
+                // BuildStudio general object
+                // description well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled forwarded
+                // from the canEdit gate),
+                // host on the field control
+                // inside the min-height
+                // frame, caption label
+                // outside the overlay, per
+                // field not to the card.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // description binding,
+                // prompt, disabled gate and
+                // name sibling untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.BuildStudio.objectDescription.localized(in: locale),
                     text: $generalDraft.descriptionText,
                     prompt: L10n.Shell.BuildStudio.objectDescriptionPrompt.localized(in: locale),
-                    accessibilityIdentifier: "build_general_description"
+                    accessibilityIdentifier: "build_general_description",
+                    bevelEnabled: canEdit,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 .disabled(!canEdit)
@@ -2510,11 +2664,39 @@ struct BuildStudioSheetView: View {
                     .disabled(!canEdit)
                     .accessibilityIdentifier("build_general_sale_type")
 
+                    // Bevel per-field adoption
+                    // (mirror cycle 1222): the
+                    // BuildStudio general sale
+                    // price well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled forwarded
+                    // from the canEdit gate),
+                    // host on the field control
+                    // inside the min-height
+                    // frame, caption label
+                    // outside the overlay, per
+                    // field not to the card.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is decorative
+                    // and hit-test-transparent,
+                    // sale price binding,
+                    // prompt, disabled gate,
+                    // number-pad keyboard and
+                    // description sibling
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.BuildStudio.salePrice.localized(in: locale),
                         text: $salePriceText,
                         prompt: "0",
-                        accessibilityIdentifier: "build_general_sale_price"
+                        accessibilityIdentifier: "build_general_sale_price",
+                        bevelEnabled: canEdit,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textFieldStyle(.roundedBorder)
                     .disabled(!canEdit)
@@ -3160,11 +3342,98 @@ struct BuildStudioSheetView: View {
                 .linkpointFont(.caption, weight: .semibold)
                 .foregroundStyle(.secondary)
             HStack(spacing: 8) {
-                AccessibleLabeledTextField("X", text: xText, accessibilityIdentifier: "\(prefix)_x")
+                // Bevel per-field adoption
+                // (session s2177): the
+                // BuildStudio vector triple
+                // X well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // row carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not
+                // to the card. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // X binding, identifier,
+                // rounded-border style and
+                // Y/Z siblings untouched.
+                AccessibleLabeledTextField(
+                    "X", text: xText,
+                    accessibilityIdentifier: "\(prefix)_x",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall)
                     .textFieldStyle(.roundedBorder)
-                AccessibleLabeledTextField("Y", text: yText, accessibilityIdentifier: "\(prefix)_y")
+                // Bevel per-field adoption
+                // (mirror c1223): the
+                // BuildStudio vector triple
+                // Y well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // row carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not
+                // to the card. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // Y binding, identifier,
+                // rounded-border style and
+                // X/Z siblings untouched.
+                AccessibleLabeledTextField(
+                    "Y", text: yText,
+                    accessibilityIdentifier: "\(prefix)_y",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall)
                     .textFieldStyle(.roundedBorder)
-                AccessibleLabeledTextField("Z", text: zText, accessibilityIdentifier: "\(prefix)_z")
+                // Bevel per-field adoption
+                // (session s2178): the
+                // BuildStudio vector triple
+                // Z well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // row carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not
+                // to the card. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // Z binding, identifier,
+                // rounded-border style and
+                // X/Y siblings untouched.
+                // This completes the
+                // labeled fields in
+                // BuildStudioSheetView.
+                AccessibleLabeledTextField(
+                    "Z", text: zText,
+                    accessibilityIdentifier: "\(prefix)_z",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall)
                     .textFieldStyle(.roundedBorder)
             }
         }

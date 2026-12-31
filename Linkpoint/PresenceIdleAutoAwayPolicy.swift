@@ -149,17 +149,19 @@ enum PresenceOfferAutoDeclinePolicy {
     }
 }
 
-/// Pure idle auto-away policy: tracks foreground interaction timestamps,
-/// pauses while backgrounded/inactive, transitions `.online` -> `.away` after
-/// the configured timeout, and restores `.online` on the next foreground
-/// interaction only when Away was set automatically (never overwriting manual
-/// Away or Busy).
+/// Pure idle and background auto-away policy: tracks foreground interaction
+/// timestamps, optionally transitions `.online` -> `.away` on backgrounding
+/// when enabled, transitions `.online` -> `.away` after the configured
+/// foreground inactivity timeout, and restores `.online` on foreground return
+/// or next interaction only when Away was set automatically (never overwriting
+/// manual Away or Busy).
 enum PresenceIdleAutoAwayPolicy {
     struct State: Equatable {
         var isConnected: Bool = false
         var isForegroundActive: Bool = true
         var lastInteractionMs: Int64 = 0
         var isAutoAwayActive: Bool = false
+        var isBackgroundAutoAwayActive: Bool = false
     }
 
     enum Action: Equatable {
@@ -172,22 +174,47 @@ enum PresenceIdleAutoAwayPolicy {
         state.isConnected = true
         state.lastInteractionMs = nowMs
         state.isAutoAwayActive = false
+        state.isBackgroundAutoAwayActive = false
     }
 
     static func recordSessionDisconnected(state: inout State) {
         state.isConnected = false
         state.isAutoAwayActive = false
+        state.isBackgroundAutoAwayActive = false
     }
 
+    @discardableResult
     static func recordScenePhase(
         isForegroundActive: Bool,
+        autoAwayOnBackground: Bool = false,
+        currentStatus: PresenceStatus = .online,
         nowMs: Int64,
         state: inout State
-    ) {
+    ) -> Action {
         state.isForegroundActive = isForegroundActive
-        if isForegroundActive && !state.isAutoAwayActive {
+        if isForegroundActive {
             state.lastInteractionMs = nowMs
+            guard state.isAutoAwayActive else {
+                return .none
+            }
+            state.isAutoAwayActive = false
+            state.isBackgroundAutoAwayActive = false
+            return currentStatus == .away ? .restoreOnline : .none
         }
+
+        guard state.isConnected, autoAwayOnBackground else {
+            return .none
+        }
+        if currentStatus == .away && state.isAutoAwayActive {
+            state.isBackgroundAutoAwayActive = true
+            return .none
+        }
+        guard currentStatus == .online else {
+            return .none
+        }
+        state.isAutoAwayActive = true
+        state.isBackgroundAutoAwayActive = true
+        return .setAutoAway
     }
 
     static func recordManualStatusChange(
@@ -197,6 +224,7 @@ enum PresenceIdleAutoAwayPolicy {
     ) {
         _ = status
         state.isAutoAwayActive = false
+        state.isBackgroundAutoAwayActive = false
         state.lastInteractionMs = nowMs
     }
 
@@ -209,7 +237,11 @@ enum PresenceIdleAutoAwayPolicy {
         guard state.isAutoAwayActive else {
             return .none
         }
+        if !state.isForegroundActive && state.isBackgroundAutoAwayActive {
+            return .none
+        }
         state.isAutoAwayActive = false
+        state.isBackgroundAutoAwayActive = false
         guard currentStatus == .away else {
             return .none
         }

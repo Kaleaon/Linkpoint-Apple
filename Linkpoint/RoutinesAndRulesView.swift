@@ -680,6 +680,7 @@ struct RoutinesAndRulesView: View {
 // MARK: - Routine Builder Sheet
 
 struct RoutineBuilderSheet: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
 
@@ -735,7 +736,34 @@ struct RoutineBuilderSheet: View {
     var body: some View {
         Form {
             Section(L10n.Shell.Automation.routineDetailsHeader.key) {
-                AccessibleLabeledTextField(L10n.Shell.Automation.routineNamePlaceholder.key, text: $name)
+                // Bevel per-field adoption
+                // (s2226): the routine
+                // builder name well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not to
+                // the form body. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label, binding and
+                // identifier untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Automation.routineNamePlaceholder.key,
+                    text: $name,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .linkpointFont(.body)
                     .accessibilityIdentifier("routine_builder_name_field")
 
@@ -891,11 +919,65 @@ struct RoutineBuilderSheet: View {
     private var stepParameterInputs: some View {
         switch selectedKind {
         case .outfit:
-            AccessibleLabeledTextField(L10n.Shell.Automation.outfitPlaceholder.key, text: $outfitQuery)
+            // Bevel per-field adoption
+            // (c1255): the routine
+            // builder outfit well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the form body. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label and binding
+            // untouched.
+            AccessibleLabeledTextField(
+                L10n.Shell.Automation.outfitPlaceholder.key,
+                text: $outfitQuery,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
+            )
                 .linkpointFont(.body)
         case .aoSet:
             if availableAoSetNames.isEmpty {
-                AccessibleLabeledTextField(L10n.Shell.Automation.aoSetPlaceholder.key, text: $aoSetName)
+                // Bevel per-field adoption
+                // (s2227): the routine
+                // builder AO-set well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not to
+                // the form body. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label and binding
+                // untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Automation.aoSetPlaceholder.key,
+                    text: $aoSetName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .linkpointFont(.body)
             } else {
                 Picker(L10n.Shell.Automation.aoSetLabel.key, selection: $aoSetName) {
@@ -915,7 +997,34 @@ struct RoutineBuilderSheet: View {
                 }
             }
         case .landmark:
-            AccessibleLabeledTextField(L10n.Shell.Automation.landmarkPlaceholder.key, text: $landmarkDestination)
+            // Bevel per-field adoption
+            // (c1256): the routine
+            // builder landmark well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not to
+            // the form body. The s2063
+            // gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is decorative
+            // and hit-test-transparent,
+            // label and binding
+            // untouched.
+            AccessibleLabeledTextField(
+                L10n.Shell.Automation.landmarkPlaceholder.key,
+                text: $landmarkDestination,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
+            )
                 .linkpointFont(.body)
         case .presence:
             Picker(L10n.Shell.Automation.statusLabel.key, selection: $presenceChoice) {
@@ -953,9 +1062,38 @@ struct RoutineBuilderSheet: View {
             )
         case .hudTap:
             if savedHudMacros.isEmpty {
+                // Bevel per-field
+                // adoption (s2228): the
+                // routine builder
+                // HUD-macro well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless, bevelEnabled
+                // true, no disabled gate
+                // on the field itself;
+                // the saved-macros empty
+                // branch stays the host
+                // gate), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // identifier untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Automation.hudMacroPlaceholder.key,
-                    text: $hudMacroLabelDraft
+                    text: $hudMacroLabelDraft,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .linkpointFont(.body)
                 .accessibilityIdentifier("routine_builder_hud_macro_field")
@@ -1085,7 +1223,37 @@ struct RuleEditorSheet: View {
     var body: some View {
         Form {
             Section(L10n.Shell.Automation.ruleHeader.key) {
-                AccessibleLabeledTextField(L10n.Shell.Automation.ruleNamePlaceholder.key, text: $name)
+                // Bevel per-field
+                // adoption (s2229): the
+                // rule editor name well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless, bevelEnabled
+                // true, no disabled gate
+                // on the field itself;
+                // canSave stays the host
+                // gate), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // identifier untouched.
+                AccessibleLabeledTextField(
+                    L10n.Shell.Automation.ruleNamePlaceholder.key,
+                    text: $name,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
+                )
                     .linkpointFont(.body)
                     .accessibilityIdentifier("rule_editor_name_field")
 
@@ -1109,11 +1277,38 @@ struct RuleEditorSheet: View {
                 }
 
                 if triggerType.requiresLocationMatch {
+                    // Bevel per-field
+                    // adoption (c1257): the
+                    // rule editor match well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken,
+                    // rimless, bevelEnabled
+                    // true, no disabled gate
+                    // on the field itself;
+                    // canSave stays the host
+                    // gate), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not
+                    // to the form body. The
+                    // s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding and
+                    // identifier untouched.
                     AccessibleLabeledTextField(
                         triggerType == .regionEnter
                             ? L10n.Shell.Automation.regionMatchPlaceholder.key
                             : L10n.Shell.Automation.parcelMatchPlaceholder.key,
-                        text: $matchValue
+                        text: $matchValue,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .linkpointFont(.body)
                     .accessibilityIdentifier("rule_editor_match_field")

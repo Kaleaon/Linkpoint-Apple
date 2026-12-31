@@ -184,9 +184,38 @@ struct DirectorView: View {
                     .foregroundStyle(.secondary)
             }
             HStack(alignment: .bottom) {
+                // Bevel per-field adoption
+                // (mirror cycle 1229): the
+                // Director new-track name
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no disabled
+                // gate; only the New Track
+                // button beside it is
+                // disabled on an empty
+                // name), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not to
+                // the row. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host nil
+                // on shipped packs,
+                // G-544-1); the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, new-track-name
+                // binding and the New Track
+                // button untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Director.newTrackName.key,
-                    text: $newTrackName
+                    text: $newTrackName,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.Director.newTrack.key) {
                     cameraDirectorStore.directorNewTrack(name: newTrackName)
@@ -532,18 +561,84 @@ struct DirectorView: View {
                     ), format: .number)
                         .keyboardType(.decimalPad)
                         .textFieldStyle(.roundedBorder)
+                        // Bevel per-field adoption
+                        // (mirror cycle 1269): the
+                        // Director focus-distance
+                        // value field takes the s2066
+                        // text-field bevel host
+                        // (sunken, rimless), applied
+                        // on the field control inside
+                        // AccessibleLabeledField,
+                        // caption outside. One hundred
+                        // seventy-fifth per-field
+                        // adoption site, eighth plain-
+                        // TextField census gap after
+                        // the labeled census completed
+                        // at 144 opt-in call sites
+                        // (c1266 abuse coordinate,
+                        // s2243 radar IM, c1267 local
+                        // chat input, s2244 custom
+                        // channel, s2245 crash notes,
+                        // c1268 EEP preset name, s2246
+                        // inventory picker search
+                        // first; AO rename and
+                        // Graphics preset-name alert
+                        // fields deferred, system
+                        // alert chrome). Enabled true,
+                        // no disabled gate on the
+                        // field; theme env already
+                        // present. The s2063 gate
+                        // keeps non-skeuomorph packs
+                        // unchanged (host nil on
+                        // shipped packs, G-544-1);
+                        // overlay decorative and hit-
+                        // test-transparent, label,
+                        // value binding, format,
+                        // keyboard and style
+                        // untouched.
+                        .textFieldWellBevelHost(
+                            enabled: true,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                 }
                 // Blank focus distance follows lock target (D66.13); overlays need 3D view.
                 Text(LocalizedStringKey("director.track.focus_note"))
                     .linkpointFont(.caption)
                     .foregroundStyle(.secondary)
+                // Bevel per-field adoption
+                // (session 2189): the
+                // Director key-color well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no
+                // disabled gate), host on
+                // the field control inside
+                // the min-height frame,
+                // caption label outside
+                // the overlay, per field
+                // not to the section. The
+                // s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, key-color binding,
+                // prompt and rounded-border
+                // style untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Director.keyColor.key,
                     text: Binding(
                         get: { track.isolation.keyColor },
                         set: { cameraDirectorStore.directorSetKeyColor($0) }
                     ),
-                    prompt: "#00FF00"
+                    prompt: "#00FF00",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 .textFieldStyle(.roundedBorder)
                 // Isolation stored for round-trip; applying it is M3 renderer work.

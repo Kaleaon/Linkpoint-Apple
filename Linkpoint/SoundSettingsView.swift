@@ -438,12 +438,43 @@ struct SoundSettingsView: View {
                 "sound_settings_keyword_alerts_toggle"
             )
 
+            // Bevel per-field
+            // adoption (s2231): the
+            // sound settings keyword
+            // list well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled forwards
+            // the keyword-alert
+            // enabled gate that also
+            // drives the field's
+            // disabled modifier, so
+            // the well dims with the
+            // field. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host
+            // nil on shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding, axis
+            // and identifier
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Sound.keywordList.key,
                 text: keywordBinding(\.rawKeywords),
                 prompt: L10n.Shell.Sound.keywordListPrompt.key,
                 axis: .vertical,
-                accessibilityIdentifier: "sound_settings_keyword_alerts_list"
+                accessibilityIdentifier: "sound_settings_keyword_alerts_list",
+                bevelEnabled: voiceStore.keywordAlertConfig.enabled,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .disabled(!voiceStore.keywordAlertConfig.enabled)
 
@@ -509,11 +540,39 @@ struct SoundSettingsView: View {
             )
             .disabled(!voiceStore.keywordAlertConfig.enabled)
 
+            // Bevel per-field
+            // adoption (s2232): the
+            // sound settings keyword
+            // preview well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled is true:
+            // the preview field has
+            // no disabled gate. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding, prompt
+            // and identifier
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Sound.keywordPreviewMessage.key,
                 text: $keywordPreviewSample,
                 prompt: L10n.Shell.Sound.keywordPreviewPrompt.key,
-                accessibilityIdentifier: "sound_settings_keyword_alerts_preview_input"
+                accessibilityIdentifier: "sound_settings_keyword_alerts_preview_input",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
 
             Text(keywordPreviewText)
@@ -609,11 +668,39 @@ struct SoundSettingsView: View {
             .accessibilityIdentifier("sound_settings_media_filter_toggle")
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (c1259): the
+                // sound settings media
+                // filter allowed-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the allowed-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.MediaFilter.allowedDomainLabel.key,
                     text: $newMediaFilterAllowedDomainInput,
                     prompt: L10n.Shell.MediaFilter.allowedDomainPrompt.key,
-                    accessibilityIdentifier: "sound_settings_media_filter_allow_input"
+                    accessibilityIdentifier: "sound_settings_media_filter_allow_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.MediaFilter.addAllowed.key) {
                     if parcelMediaFilterStore.addAllowedDomain(newMediaFilterAllowedDomainInput) {
@@ -651,11 +738,39 @@ struct SoundSettingsView: View {
             .padding(.vertical, 4)
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (s2233): the
+                // sound settings media
+                // filter blocked-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the blocked-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.MediaFilter.blockedDomainLabel.key,
                     text: $newMediaFilterBlockedDomainInput,
                     prompt: L10n.Shell.MediaFilter.blockedDomainPrompt.key,
-                    accessibilityIdentifier: "sound_settings_media_filter_block_input"
+                    accessibilityIdentifier: "sound_settings_media_filter_block_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.MediaFilter.addBlocked.key) {
                     if parcelMediaFilterStore.addBlockedDomain(newMediaFilterBlockedDomainInput) {
@@ -745,11 +860,39 @@ struct SoundSettingsView: View {
             .accessibilityIdentifier("sound_settings_shared_media_autoplay_toggle")
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (c1260): the
+                // sound settings shared
+                // media allowed-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the allowed-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     "Allowed domain pattern",
                     text: $newAllowedDomainInput,
                     prompt: "e.g. *.example.com",
-                    accessibilityIdentifier: "sound_settings_shared_media_allow_input"
+                    accessibilityIdentifier: "sound_settings_shared_media_allow_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.SharedMedia.addAllowedDomain.key) {
                     if sharedMediaStore.addAllowedDomain(newAllowedDomainInput) {
@@ -779,11 +922,39 @@ struct SoundSettingsView: View {
             .padding(.vertical, 4)
 
             VStack(alignment: .leading, spacing: 8) {
+                // Bevel per-field
+                // adoption (s2234): the
+                // sound settings shared
+                // media blocked-domain
+                // well takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken,
+                // rimless), host on the
+                // field control, caption
+                // label outside the
+                // overlay, per field not
+                // to the form body.
+                // bevelEnabled is true:
+                // the blocked-domain
+                // field has no disabled
+                // gate. The s2063 gate
+                // keeps non-skeuomorph
+                // packs unchanged (host
+                // nil on shipped packs,
+                // G-544-1); the overlay
+                // is decorative and
+                // hit-test-transparent,
+                // label, binding, prompt
+                // and identifier
+                // untouched.
                 AccessibleLabeledTextField(
                     "Blocked domain pattern",
                     text: $newBlockedDomainInput,
                     prompt: "e.g. tracker.example",
-                    accessibilityIdentifier: "sound_settings_shared_media_block_input"
+                    accessibilityIdentifier: "sound_settings_shared_media_block_input",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Button(L10n.Shell.SharedMedia.addBlockedDomain.key) {
                     if sharedMediaStore.addBlockedDomain(newBlockedDomainInput) {

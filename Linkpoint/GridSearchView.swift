@@ -668,6 +668,7 @@ struct GridSearchView: View {
 struct GridSearchFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     let onApply: (GridSearchRequest) -> Void
 
@@ -813,34 +814,146 @@ struct GridSearchFilterSheet: View {
     @ViewBuilder
     private var priceAndAreaFields: some View {
         #if os(iOS)
+            // Bevel per-field adoption
+            // (session 2195): the
+            // grid-search filter
+            // max-price well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true -- this
+            // field has no disabled
+            // gate), host on the field
+            // control, caption label
+            // outside the overlay, per
+            // field not to the filter
+            // section. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host nil
+            // on shipped packs,
+            // G-544-1); the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, prompt, binding,
+            // identifier and keyboard
+            // type untouched. Same
+            // logical field in both
+            // platform branches below.
             AccessibleLabeledTextField(
                 AppLocalization.string(.searchFiltersMaxPrice, locale: locale),
                 text: $maxPriceText,
                 prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
-                accessibilityIdentifier: "grid_search_filter_max_price"
+                accessibilityIdentifier: "grid_search_filter_max_price",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .keyboardType(.numberPad)
 
+            // Bevel per-field adoption
+            // (mirror cycle 1234): the
+            // grid-search filter
+            // min-area well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true -- this
+            // field has no disabled
+            // gate), host on the field
+            // control, caption label
+            // outside the overlay, per
+            // field not to the filter
+            // section. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host nil
+            // on shipped packs,
+            // G-544-1); the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, prompt, binding,
+            // identifier and keyboard
+            // type untouched. Same
+            // logical field in both
+            // platform branches below.
             AccessibleLabeledTextField(
                 AppLocalization.string(.searchFiltersMinArea, locale: locale),
                 text: $minAreaText,
                 prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
-                accessibilityIdentifier: "grid_search_filter_min_area"
+                accessibilityIdentifier: "grid_search_filter_min_area",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .keyboardType(.numberPad)
         #else
+            // Bevel per-field adoption
+            // (session 2195): the
+            // grid-search filter
+            // max-price well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true -- this
+            // field has no disabled
+            // gate), host on the field
+            // control, caption label
+            // outside the overlay, per
+            // field not to the filter
+            // section. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host nil
+            // on shipped packs,
+            // G-544-1); the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, prompt, binding,
+            // identifier and keyboard
+            // type untouched. Same
+            // logical field in both
+            // platform branches below.
             AccessibleLabeledTextField(
                 AppLocalization.string(.searchFiltersMaxPrice, locale: locale),
                 text: $maxPriceText,
                 prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
-                accessibilityIdentifier: "grid_search_filter_max_price"
+                accessibilityIdentifier: "grid_search_filter_max_price",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
 
+            // Bevel per-field adoption
+            // (mirror cycle 1234): the
+            // grid-search filter
+            // min-area well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true -- this
+            // field has no disabled
+            // gate), host on the field
+            // control, caption label
+            // outside the overlay, per
+            // field not to the filter
+            // section. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host nil
+            // on shipped packs,
+            // G-544-1); the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, prompt, binding,
+            // identifier and keyboard
+            // type untouched. Same
+            // logical field in both
+            // platform branches below.
             AccessibleLabeledTextField(
                 AppLocalization.string(.searchFiltersMinArea, locale: locale),
                 text: $minAreaText,
                 prompt: AppLocalization.string(.searchFiltersNoLimit, locale: locale),
-                accessibilityIdentifier: "grid_search_filter_min_area"
+                accessibilityIdentifier: "grid_search_filter_min_area",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
         #endif
     }

@@ -41,6 +41,7 @@ struct OmnifilterSettingsView: View {
     @Environment(SocialChatStore.self) private var socialChatStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     @State private var tab: Tab = .rules
     @State private var draft: OmnifilterPreferences?
@@ -219,9 +220,35 @@ struct OmnifilterSettingsView: View {
                     }
                 }
                 HStack(alignment: .bottom) {
+                    // Bevel per-field adoption
+                    // (c1245): the omnifilter
+                    // new-rule-set name well
+                    // takes the s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true, no
+                    // disabled gate on the
+                    // field itself; the Add
+                    // button gate is separate),
+                    // host on the field
+                    // control, caption label
+                    // outside the overlay, per
+                    // field not to the form
+                    // body. The s2063 gate
+                    // keeps non-skeuomorph
+                    // packs unchanged (host
+                    // nil on shipped packs,
+                    // G-544-1); the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label and binding
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Ao.newSetName.key,
-                        text: $newSetName
+                        text: $newSetName,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     Button(L10n.Shell.Omnifilter.addSet.key) {
                         let name = newSetName.trimmingCharacters(in: .whitespaces)
@@ -430,12 +457,37 @@ struct OmnifilterSettingsView: View {
 
     private func ruleEditorSection() -> some View {
         Section {
+            // Bevel per-field adoption
+            // (s2215): the omnifilter
+            // rule-editor name well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Common.name.key,
                 text: Binding(
                     get: { ruleDraft?.name ?? "" },
                     set: { ruleDraft?.name = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             AccessibleSwitchRow(
                 title: L10n.Shell.Common.enabled.localized(in: locale),
@@ -448,12 +500,38 @@ struct OmnifilterSettingsView: View {
             // checked (K-U65-3): the stored flag is case_insensitive,
             // so the checkbox is its negation. Sender regex is a FULL
             // match (K-U65-4).
+            // Bevel per-field adoption
+            // (mirror c1246): the
+            // omnifilter rule-editor
+            // sender well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.sender.key,
                 text: Binding(
                     get: { ruleDraft?.sender ?? "" },
                     set: { ruleDraft?.sender = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             Picker(L10n.Shell.Omnifilter.senderMatch.key, selection: Binding(
                 get: { ruleDraft?.senderMatch ?? .substring },
@@ -471,12 +549,37 @@ struct OmnifilterSettingsView: View {
                 accessibilityLabelOverride: L10n.Shell.Omnifilter.senderCaseSensitiveA11y.localized(in: locale)
             )
             // Content — content regex is a partial/search match (K-U65-4).
+            // Bevel per-field adoption
+            // (s2216): the omnifilter
+            // rule-editor content well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.content.key,
                 text: Binding(
                     get: { ruleDraft?.content ?? "" },
                     set: { ruleDraft?.content = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             Picker(L10n.Shell.Omnifilter.contentMatch.key, selection: Binding(
                 get: { ruleDraft?.contentMatch ?? .substring },
@@ -493,19 +596,70 @@ struct OmnifilterSettingsView: View {
                 summary: L10n.Shell.Omnifilter.regexMatchesAnywhereInThe.localized(in: locale),
                 accessibilityLabelOverride: L10n.Shell.Omnifilter.contentCaseSensitiveA11y.localized(in: locale)
             )
+            // Bevel per-field adoption
+            // (s2217): the omnifilter
+            // rule-editor region well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.regionExactEmptyAny.key,
                 text: Binding(
                     get: { ruleDraft?.region ?? "" },
                     set: { ruleDraft?.region = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
+            // Bevel per-field adoption
+            // (mirror c1247): the
+            // omnifilter rule-editor
+            // owner-UUID well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.ownerUuidEmptyAny.key,
                 text: Binding(
                     get: { ruleDraft?.ownerId ?? "" },
                     set: { ruleDraft?.ownerId = $0 }
-                )
+                ),
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
@@ -543,35 +697,113 @@ struct OmnifilterSettingsView: View {
             }
             switch ruleAction {
             case .chatReplace:
+                // Bevel per-field adoption
+                // (session 2218): the
+                // omnifilter rule-editor
+                // replacement-text well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the form body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label and binding
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Omnifilter.replacementTextEmptyDropsThe.key,
                     text: Binding(
                         get: { ruleDraft?.chatReplace ?? "" },
                         set: { ruleDraft?.chatReplace = $0 }
-                    )
+                    ),
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Text(L10n.Shell.Omnifilter.emptyReplacementDropsTheMessage.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .buttonReply:
+                // Bevel per-field adoption
+                // (mirror c1248): the
+                // omnifilter rule-editor
+                // button-label well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the form body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label and binding
+                // untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Omnifilter.buttonLabelEGIgnore.key,
                     text: Binding(
                         get: { ruleDraft?.buttonReply ?? "" },
                         set: { ruleDraft?.buttonReply = $0 }
-                    )
+                    ),
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Text(L10n.Shell.Omnifilter.answersTheDialogButtonWith.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             case .textReply:
+                // Bevel per-field adoption
+                // (session 2219): the
+                // omnifilter rule-editor
+                // reply-text well takes
+                // the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, no
+                // disabled gate on the
+                // field itself), host on
+                // the field control,
+                // caption label outside
+                // the overlay, per field
+                // not to the form body.
+                // The s2063 gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is
+                // decorative and
+                // hit-test-transparent,
+                // label, binding and
+                // vertical axis untouched.
                 AccessibleLabeledTextField(
                     L10n.Shell.Omnifilter.replyTextEmptySubmitsBlank.key,
                     text: Binding(
                         get: { ruleDraft?.textBoxReply ?? "" },
                         set: { ruleDraft?.textBoxReply = $0 }
                     ),
-                    axis: .vertical
+                    axis: .vertical,
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
                 Text(L10n.Shell.Omnifilter.emptySubmitsBlankNotIgnore.key)
                     .linkpointFont(.footnote)
@@ -671,9 +903,35 @@ struct OmnifilterSettingsView: View {
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                 }
             }
+            // Bevel per-field adoption
+            // (session 2220): the
+            // omnifilter import-as
+            // rule-set name well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the form body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.Omnifilter.importAsRuleSetNamed.key,
-                text: $importName
+                text: $importName,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             TextEditor(text: $importBody)
                 .frame(minHeight: 120)

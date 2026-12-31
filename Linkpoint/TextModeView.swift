@@ -443,14 +443,70 @@ struct TextModeView: View {
 
     private var landmarksSection: some View {
         Section {
+            // Bevel per-field
+            // adoption (s2235): the
+            // text mode landmark
+            // name well takes the
+            // s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled is true:
+            // the landmark name
+            // field has no disabled
+            // gate. The s2063 gate
+            // keeps non-skeuomorph
+            // packs unchanged (host
+            // nil on shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label, binding and
+            // autocapitalization
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.TextMode.landmarkName.key,
-                text: $landmarkName
+                text: $landmarkName,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             .textInputAutocapitalization(.words)
+            // Bevel per-field
+            // adoption (c1261): the
+            // text mode landmark
+            // description well takes
+            // the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken,
+            // rimless), host on the
+            // field control, caption
+            // label outside the
+            // overlay, per field not
+            // to the form body.
+            // bevelEnabled is true:
+            // the landmark
+            // description field has
+            // no disabled gate. The
+            // s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs,
+            // G-544-1); the overlay
+            // is decorative and
+            // hit-test-transparent,
+            // label and binding
+            // untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.TextMode.descriptionOptional.key,
-                text: $landmarkDescription
+                text: $landmarkDescription,
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             Button(L10n.Shell.TextMode.createLandmarkHere.key) {
                 let name = landmarkName.trimmingCharacters(in: .whitespaces)

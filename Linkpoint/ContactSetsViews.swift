@@ -448,10 +448,37 @@ struct ContactSetEditorSheet: View {
     var body: some View {
         Form {
             Section {
+                // Bevel per-field adoption
+                // (session 2183): the contact
+                // set-name well takes the
+                // s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not to
+                // the section. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label, name binding,
+                // accessibilityIdentifier
+                // and the alias sibling
+                // untouched.
                 AccessibleLabeledTextField(
                     "Set Name",
                     text: $name,
-                    accessibilityIdentifier: "contact_set_name_field"
+                    accessibilityIdentifier: "contact_set_name_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
             } header: {
                 Text(verbatim: "Contact Set")
@@ -702,6 +729,7 @@ struct ResidentContactSetPickerSheet: View {
 
 /// Sheet for setting or clearing a local per-resident alias (pseudonym).
 struct ResidentAliasEditorSheet: View {
+    @Environment(\.linkpointTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(ContactSetsStore.self) private var contactSetsStore
 
@@ -713,10 +741,36 @@ struct ResidentAliasEditorSheet: View {
     var body: some View {
         Form {
             Section {
+                // Bevel per-field adoption
+                // (mirror c1226): the
+                // resident local-alias well
+                // takes the s2157
+                // AccessibleLabeledTextField
+                // opt-in (sunken, rimless,
+                // bevelEnabled true, the
+                // field carries no disabled
+                // gate), host on the field
+                // control inside the
+                // min-height frame, caption
+                // label outside the
+                // overlay, per field not to
+                // the section. The s2063
+                // gate keeps
+                // non-skeuomorph packs
+                // unchanged (host nil on
+                // shipped packs, G-544-1);
+                // the overlay is decorative
+                // and hit-test-transparent,
+                // label, alias binding and
+                // accessibilityIdentifier
+                // untouched.
                 AccessibleLabeledTextField(
                     "Local Alias (Pseudonym)",
                     text: $aliasText,
-                    accessibilityIdentifier: "resident_alias_field"
+                    accessibilityIdentifier: "resident_alias_field",
+                    bevelEnabled: true,
+                    bevelIsRectangular: theme.layout.cornerSmall == 0,
+                    bevelCornerSmallPt: theme.layout.cornerSmall
                 )
             } header: {
                 Text(verbatim: residentName)

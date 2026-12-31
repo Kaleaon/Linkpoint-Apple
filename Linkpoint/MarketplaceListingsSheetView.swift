@@ -513,10 +513,36 @@ struct MarketplaceListingsSheetView: View {
 
     private func associateListingSheet(for target: MarketplaceListingTuple) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            // Bevel per-field adoption
+            // (c1243): the marketplace
+            // associate listing ID well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the sheet body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, binding,
+            // identifier and keyboard
+            // type untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.MarketplaceListings.associateFieldLabel.localized(in: locale),
                 text: $associateListingIdText,
-                accessibilityIdentifier: "marketplace_associate_id_field"
+                accessibilityIdentifier: "marketplace_associate_id_field",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             #if canImport(UIKit)
             .keyboardType(.numberPad)
@@ -602,10 +628,35 @@ struct MarketplaceListingsSheetView: View {
 
     private var createListingFolderSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
+            // Bevel per-field adoption
+            // (s2211): the marketplace
+            // create-folder name well
+            // takes the s2157
+            // AccessibleLabeledTextField
+            // opt-in (sunken, rimless,
+            // bevelEnabled true, no
+            // disabled gate on the
+            // field itself), host on
+            // the field control,
+            // caption label outside
+            // the overlay, per field
+            // not to the sheet body.
+            // The s2063 gate keeps
+            // non-skeuomorph packs
+            // unchanged (host nil on
+            // shipped packs, G-544-1);
+            // the overlay is
+            // decorative and
+            // hit-test-transparent,
+            // label, binding and
+            // identifier untouched.
             AccessibleLabeledTextField(
                 L10n.Shell.MarketplaceListings.createFolderNameLabel.localized(in: locale),
                 text: $newListingFolderName,
-                accessibilityIdentifier: "marketplace_new_folder_name_field"
+                accessibilityIdentifier: "marketplace_new_folder_name_field",
+                bevelEnabled: true,
+                bevelIsRectangular: theme.layout.cornerSmall == 0,
+                bevelCornerSmallPt: theme.layout.cornerSmall
             )
             Button {
                 let trimmed = newListingFolderName.trimmingCharacters(in: .whitespacesAndNewlines)

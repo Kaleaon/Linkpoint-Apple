@@ -1,14 +1,11 @@
 // AutoReplaceLlsdCodec.swift — Pure-Foundation Firestorm `autoreplace.xml` LLSD
 // import/export codec for `LinkpointCore`.
 //
-// Reuses `LlsdXmlCodec.xmlEscape` and Foundation `XMLParser` with external entity
-// resolution disabled and a 2 MiB safety cap. Supports both Firestorm full
-// (`Order` + `Lists`) and single-list (`Name` + `List`) schemas.
+// Reuses `LlsdXmlCodec.xmlEscape` and `LlsdXmlCodec.parseLlsdValue` (backed by
+// `XmlSupportPolicy.hardenedParser`) with a 2 MiB safety cap. Supports both
+// Firestorm full (`Order` + `Lists`) and single-list (`Name` + `List`) schemas.
 
 import Foundation
-#if canImport(FoundationXML)
-    import FoundationXML
-#endif
 
 /// High-level failure category when importing a Firestorm `autoreplace.xml` LLSD file.
 enum AutoReplaceImportError: Equatable, Sendable {
@@ -141,29 +138,14 @@ enum AutoReplaceLlsdCodec {
             )
         }
 
-        // Fail closed on DTD / entity declarations before invoking XMLParser.
-        let upper = xml.uppercased()
-        if upper.contains("<!DOCTYPE") || upper.contains("<!ENTITY") {
+        guard let rootValue = LlsdXmlCodec.parseLlsdValue(
+            Data(xml.utf8),
+            requireLlsdRoot: true
+        ) else {
             return .failure(
                 error: .malformedXml,
                 reason: .malformedXml,
-                debugMessage: "DTD and entity declarations are disallowed in auto-replace XML."
-            )
-        }
-
-        let data = Data(xml.utf8)
-        let delegate = LlsdValueParserDelegate()
-        let parser = XMLParser(data: data)
-        parser.shouldResolveExternalEntities = false
-        parser.shouldProcessNamespaces = false
-        parser.delegate = delegate
-
-        guard parser.parse(), !delegate.rejectedDtd, let rootValue = delegate.rootValue else {
-            let detail = parser.parserError?.localizedDescription ?? "Malformed LLSD XML"
-            return .failure(
-                error: .malformedXml,
-                reason: .malformedXml,
-                debugMessage: detail
+                debugMessage: "Malformed or disallowed LLSD XML"
             )
         }
 
@@ -245,7 +227,7 @@ enum AutoReplaceLlsdCodec {
     }
 
     private static func extractStringEntries(
-        from pairs: [(String, LlsdNode)]
+        from pairs: [(String, LlsdValue)]
     ) -> [String: String] {
         var entries: [String: String] = [:]
         entries.reserveCapacity(pairs.count)
@@ -256,178 +238,5 @@ enum AutoReplaceLlsdCodec {
             }
         }
         return entries
-    }
-}
-
-// MARK: - Recursive LLSD XML value tree parser
-
-private enum LlsdNode {
-    case map([(String, LlsdNode)])
-    case array([LlsdNode])
-    case string(String)
-    case other
-}
-
-private final class LlsdValueParserDelegate: NSObject, XMLParserDelegate {
-    private enum Container {
-        case map(entries: [(String, LlsdNode)], pendingKey: String?)
-        case array(items: [LlsdNode])
-    }
-
-    private static let scalarTags: Set<String> = [
-        "integer", "real", "uuid", "uri", "boolean", "date", "binary", "undef",
-    ]
-
-    var rootValue: LlsdNode?
-    var rejectedDtd = false
-
-    private var insideLlsd = false
-    private var containerStack: [Container] = []
-    private var capturingKey = false
-    private var capturingString = false
-    private var buffer = ""
-
-    func parser(
-        _ parser: XMLParser,
-        didStartElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?,
-        attributes attributeDict: [String: String] = [:]
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "llsd" {
-            insideLlsd = true
-            return
-        }
-        guard insideLlsd else { return }
-
-        switch tag {
-        case "map":
-            containerStack.append(.map(entries: [], pendingKey: nil))
-        case "array":
-            containerStack.append(.array(items: []))
-        case "key":
-            capturingKey = true
-            buffer = ""
-        case "string":
-            capturingString = true
-            buffer = ""
-        default:
-            if Self.scalarTags.contains(tag) {
-                appendValue(.other)
-            }
-        }
-    }
-
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if capturingKey || capturingString {
-            buffer.append(string)
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        didEndElement elementName: String,
-        namespaceURI: String?,
-        qualifiedName qName: String?
-    ) {
-        let tag = elementName.lowercased()
-        if tag == "llsd" {
-            insideLlsd = false
-            return
-        }
-        guard insideLlsd else { return }
-
-        switch tag {
-        case "key":
-            if capturingKey {
-                setPendingKey(buffer)
-                capturingKey = false
-                buffer = ""
-            }
-        case "string":
-            if capturingString {
-                let value = buffer
-                capturingString = false
-                buffer = ""
-                appendValue(.string(value))
-            }
-        case "map":
-            guard let top = containerStack.popLast(), case .map(let entries, _) = top else { return }
-            appendValue(.map(entries))
-        case "array":
-            guard let top = containerStack.popLast(), case .array(let items) = top else { return }
-            appendValue(.array(items))
-        default:
-            break
-        }
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundInternalEntityDeclarationWithName name: String,
-        value: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundExternalEntityDeclarationWithName name: String,
-        publicID: String?,
-        systemID: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundUnparsedEntityDeclarationWithName name: String,
-        publicID: String?,
-        systemID: String?,
-        notationName: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    func parser(
-        _ parser: XMLParser,
-        foundNotationDeclarationWithName name: String,
-        publicID: String?,
-        systemID: String?
-    ) {
-        rejectedDtd = true
-        parser.abortParsing()
-    }
-
-    private func setPendingKey(_ key: String) {
-        guard !containerStack.isEmpty else { return }
-        let idx = containerStack.count - 1
-        if case .map(let entries, _) = containerStack[idx] {
-            containerStack[idx] = .map(entries: entries, pendingKey: key)
-        }
-    }
-
-    private func appendValue(_ node: LlsdNode) {
-        if containerStack.isEmpty {
-            if rootValue == nil {
-                rootValue = node
-            }
-            return
-        }
-        let idx = containerStack.count - 1
-        switch containerStack[idx] {
-        case .map(var entries, let pendingKey):
-            if let key = pendingKey {
-                entries.append((key, node))
-            }
-            containerStack[idx] = .map(entries: entries, pendingKey: nil)
-        case .array(var items):
-            items.append(node)
-            containerStack[idx] = .array(items: items)
-        }
     }
 }

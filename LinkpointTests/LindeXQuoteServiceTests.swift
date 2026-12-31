@@ -154,6 +154,41 @@ final class LindeXQuoteServiceTests: XCTestCase {
         }
     }
 
+    func testParseResponseRejectsDoctypeAndEntityPayloads() {
+        let xxe = """
+        <?xml version="1.0"?>
+        <!DOCTYPE methodResponse [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+        <methodResponse>
+          <params>
+            <param>
+              <value>
+                <struct>
+                  <member><name>success</name><value><boolean>1</boolean></value></member>
+                  <member><name>estimatedCost</name><value><int>410</int></value></member>
+                  <member><name>estimatedLocalCost</name><value><string>&xxe;</string></value></member>
+                </struct>
+              </value>
+            </param>
+          </params>
+        </methodResponse>
+        """
+        if case .unavailable = LindeXQuoteXMLRPC.parseResponse(data: Data(xxe.utf8), requestedAmount: 1_000) {
+            // Expected hardenedParser rejection.
+        } else {
+            XCTFail("Expected .unavailable for DOCTYPE/ENTITY XML-RPC payload")
+        }
+
+        let lowercaseDoctype = "<!doctype methodResponse><methodResponse/>"
+        if case .unavailable = LindeXQuoteXMLRPC.parseResponse(
+            data: Data(lowercaseDoctype.utf8),
+            requestedAmount: 1_000
+        ) {
+            // Expected hardenedParser rejection.
+        } else {
+            XCTFail("Expected .unavailable for lowercase DOCTYPE XML-RPC payload")
+        }
+    }
+
     func testQuoteServiceCachesPerAmountAndSkipsNonSecondLifeGrids() async {
         final class Counter: @unchecked Sendable {
             var count = 0

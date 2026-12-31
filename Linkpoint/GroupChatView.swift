@@ -835,6 +835,12 @@ struct GroupSessionView: View {
                                 socialChatStore.unsnoozeGroup(groupId: groupId)
                             }
                         } else {
+                            Button(L10n.Shell.Groups.snoozeFor15Minutes.key) {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.fifteenMinutesMs)
+                            }
+                            Button(L10n.Shell.Groups.snoozeFor30Minutes.key) {
+                                socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.thirtyMinutesMs)
+                            }
                             Button(L10n.Shell.Groups.snoozeFor1Hour.key) {
                                 socialChatStore.snoozeGroup(groupId: groupId, durationMs: GroupSnooze.oneHourMs)
                             }
@@ -2036,12 +2042,42 @@ struct GroupNoticeComposerSheetView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
+                    // Bevel per-field adoption
+                    // (session 2196): the
+                    // group-notice composer
+                    // subject well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true -- this
+                    // field has no disabled
+                    // gate; only the send
+                    // button gates on draft
+                    // validity), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not
+                    // to the composer section.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, prompt, binding,
+                    // identifier, minHeight
+                    // and rounded-border style
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Groups.noticeSubjectLabel.key,
                         text: $subject,
                         prompt: L10n.Shell.Groups.noticeSubjectPlaceholder.key,
                         accessibilityIdentifier: "group_notice_subject_field",
-                        minHeight: 48
+                        minHeight: 48,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .textFieldStyle(.roundedBorder)
                     HStack {
@@ -2057,13 +2093,44 @@ struct GroupNoticeComposerSheetView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
+                    // Bevel per-field adoption
+                    // (session 2197): the
+                    // group-notice composer
+                    // message well takes the
+                    // s2157
+                    // AccessibleLabeledTextField
+                    // opt-in (sunken, rimless,
+                    // bevelEnabled true -- this
+                    // field has no disabled
+                    // gate; only the send
+                    // button gates on draft
+                    // validity), host on the
+                    // field control, caption
+                    // label outside the
+                    // overlay, per field not
+                    // to the composer section.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil on
+                    // shipped packs, G-544-1);
+                    // the overlay is
+                    // decorative and
+                    // hit-test-transparent,
+                    // label, prompt, binding,
+                    // axis, identifier,
+                    // minHeight, line limit
+                    // and rounded-border style
+                    // untouched.
                     AccessibleLabeledTextField(
                         L10n.Shell.Groups.noticeMessageLabel.key,
                         text: $messageBody,
                         prompt: L10n.Shell.Groups.noticeMessagePlaceholder.key,
                         axis: .vertical,
                         accessibilityIdentifier: "group_notice_message_field",
-                        minHeight: 96
+                        minHeight: 96,
+                        bevelEnabled: true,
+                        bevelIsRectangular: theme.layout.cornerSmall == 0,
+                        bevelCornerSmallPt: theme.layout.cornerSmall
                     )
                     .lineLimit(4 ... 8)
                     .textFieldStyle(.roundedBorder)

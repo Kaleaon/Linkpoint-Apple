@@ -528,6 +528,10 @@ final class SocialChatStore {
     @ObservationIgnored private var visibleGroupIds: Set<UUID> = []
     @ObservationIgnored private var sendTypingAccountKey: String?
     @ObservationIgnored var onSetPresenceStatus: ((PresenceStatus) -> Void)?
+    @ObservationIgnored var onUpdatePresenceConfig: ((PresenceConfig) -> Void)?
+    @ObservationIgnored var onSnoozeGroup: ((UUID, Int64) -> Void)?
+    @ObservationIgnored var onUnsnoozeGroup: ((UUID) -> Void)?
+    @ObservationIgnored var onIsGroupSnoozed: ((UUID) -> Bool)?
     @ObservationIgnored var onSetNotificationDoNotDisturb: ((Bool) -> Void)?
     @ObservationIgnored var onClearFilterLog: (() -> Void)?
     @ObservationIgnored var onExportOmnifilterRuleSet: ((String) -> String?)?
@@ -991,8 +995,6 @@ final class SocialChatStore {
                 recordOfflineOutboxImPeer(partnerId: entry.partnerId, displayName: partnerName)
             }
             ingestRecentPeopleFromImEntries(filtered)
-            var pendingAutoReplies: [(partnerId: UUID, text: String)] = []
-            let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
             for entry in filtered where entry.id > lastAutoReplyChatId {
                 lastAutoReplyChatId = entry.id
                 guard !entry.outgoing, !entry.history else { continue }
@@ -1017,19 +1019,6 @@ final class SocialChatStore {
                     entry.timestampMs,
                     false
                 )
-                if let reply = presenceAutoReplyPolicy.evaluateReply(
-                    config: presenceConfig,
-                    senderId: senderId,
-                    selfId: signedInAgentId,
-                    fromGroup: false,
-                    isStandardAgentIm: true,
-                    nowMs: nowMs
-                ) {
-                    pendingAutoReplies.append((partnerId: entry.partnerId, text: reply))
-                }
-            }
-            for autoReply in pendingAutoReplies {
-                _ = sendInstantMessage(partnerId: autoReply.partnerId, text: autoReply.text)
             }
             var livePartners = Set(rows.map(\.partnerId))
             if let targetId = imTarget?.partnerId {
@@ -1115,6 +1104,13 @@ final class SocialChatStore {
         busyAutoDeclineFriend: Bool? = nil,
         busyAutoDeclineGroupInvite: Bool? = nil,
         autoAwayTimeoutSeconds: Int? = nil,
+        autoAwayOnBackground: Bool? = nil,
+        onlineAutoResponseEnabled: Bool? = nil,
+        onlineAutoResponseMessage: String? = nil,
+        nonFriendAutoResponseEnabled: Bool? = nil,
+        nonFriendAutoResponseMessage: String? = nil,
+        mutedAutoResponseEnabled: Bool? = nil,
+        mutedAutoResponseMessage: String? = nil,
         sendTyping: Bool? = nil
     ) {
         let effectiveSendTyping = sendTyping ?? presenceConfig.sendTyping
@@ -1127,6 +1123,13 @@ final class SocialChatStore {
             busyAutoDeclineFriend: busyAutoDeclineFriend ?? presenceConfig.busyAutoDeclineFriend,
             busyAutoDeclineGroupInvite: busyAutoDeclineGroupInvite ?? presenceConfig.busyAutoDeclineGroupInvite,
             autoAwayTimeoutSeconds: autoAwayTimeoutSeconds ?? presenceConfig.autoAwayTimeoutSeconds,
+            autoAwayOnBackground: autoAwayOnBackground ?? presenceConfig.autoAwayOnBackground,
+            onlineAutoResponseEnabled: onlineAutoResponseEnabled ?? presenceConfig.onlineAutoResponseEnabled,
+            onlineAutoResponseMessage: onlineAutoResponseMessage ?? presenceConfig.onlineAutoResponseMessage,
+            nonFriendAutoResponseEnabled: nonFriendAutoResponseEnabled ?? presenceConfig.nonFriendAutoResponseEnabled,
+            nonFriendAutoResponseMessage: nonFriendAutoResponseMessage ?? presenceConfig.nonFriendAutoResponseMessage,
+            mutedAutoResponseEnabled: mutedAutoResponseEnabled ?? presenceConfig.mutedAutoResponseEnabled,
+            mutedAutoResponseMessage: mutedAutoResponseMessage ?? presenceConfig.mutedAutoResponseMessage,
             sendTyping: effectiveSendTyping
         )
         presenceConfig = updated
@@ -1139,6 +1142,7 @@ final class SocialChatStore {
         if !effectiveSendTyping {
             flushActiveOutgoingTypingStops()
         }
+        onUpdatePresenceConfig?(updated)
         let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
         rescheduleIdleAutoAwayTimer(nowMs: nowMs)
     }
@@ -1265,11 +1269,21 @@ final class SocialChatStore {
 
     func handleIdleScenePhaseChanged(isForegroundActive: Bool, nowMs: Int64? = nil) {
         let timestampMs = nowMs ?? Int64(Date().timeIntervalSince1970 * 1_000)
-        PresenceIdleAutoAwayPolicy.recordScenePhase(
+        let action = PresenceIdleAutoAwayPolicy.recordScenePhase(
             isForegroundActive: isForegroundActive,
+            autoAwayOnBackground: presenceConfig.autoAwayOnBackground,
+            currentStatus: presenceConfig.status,
             nowMs: timestampMs,
             state: &idleAutoAwayState
         )
+        switch action {
+        case .setAutoAway:
+            applyPresenceStatus(.away, isAutomatic: true, nowMs: timestampMs)
+        case .restoreOnline:
+            applyPresenceStatus(.online, isAutomatic: true, nowMs: timestampMs)
+        case .none:
+            break
+        }
         if isForegroundActive {
             rescheduleIdleAutoAwayTimer(nowMs: timestampMs)
         } else {
@@ -3443,13 +3457,17 @@ final class SocialChatStore {
     }
 
     func isGroupSnoozed(groupId: UUID) -> Bool {
+        if let coreSnoozed = onIsGroupSnoozed?(groupId) {
+            return coreSnoozed
+        }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         return GroupSnooze.isSnoozed(groupSnoozes, groupId: groupId, nowMs: nowMs)
     }
 
-    func snoozeGroup(groupId: UUID, durationMs: Int64) {
+    func snoozeGroup(groupId: UUID, durationMs: Int64 = GroupSnooze.defaultDurationMs) {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         groupSnoozes = GroupSnooze.snooze(groupSnoozes, groupId: groupId, durationMs: durationMs, nowMs: nowMs)
+        onSnoozeGroup?(groupId, durationMs)
         if let account = groupSnoozeAccount {
             GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
         }
@@ -3457,6 +3475,7 @@ final class SocialChatStore {
 
     func unsnoozeGroup(groupId: UUID) {
         groupSnoozes = GroupSnooze.unsnooze(groupSnoozes, groupId: groupId)
+        onUnsnoozeGroup?(groupId)
         if let account = groupSnoozeAccount {
             GroupSnoozeStore.save(GroupSnooze.serialize(groupSnoozes), gridKey: account.gridKey, name: account.name)
         }

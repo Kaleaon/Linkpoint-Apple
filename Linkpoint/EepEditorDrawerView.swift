@@ -829,6 +829,44 @@ struct EepEditorDrawerView: View {
                     .focusEffectDisabled()
                     .focused($isAssetNameFocused)
                     .linkpointFocusRing(isFocused: isAssetNameFocused)
+                    // Bevel per-field
+                    // adoption (c1268): the
+                    // EEP preset name field
+                    // takes the s2066
+                    // text-field bevel host
+                    // (sunken, rimless),
+                    // applied on the field
+                    // control. Sixth
+                    // plain-TextField census
+                    // gap after the labeled
+                    // census completed at
+                    // 144 opt-in call sites
+                    // (s2245 crash notes
+                    // fifth; AO rename alert
+                    // field deferred, system
+                    // alert chrome). No
+                    // disabled gate on this
+                    // field (the save
+                    // buttons' own gates are
+                    // separate), so enabled
+                    // is true; theme env
+                    // already present in
+                    // EepEditorDrawerView.
+                    // The s2063 gate keeps
+                    // non-skeuomorph packs
+                    // unchanged (host nil
+                    // on shipped packs,
+                    // G-544-1); the overlay
+                    // is decorative and
+                    // hit-test-transparent,
+                    // label, binding, style,
+                    // font, focus and
+                    // accessibility
+                    // untouched.
+                    .textFieldWellBevelHost(
+                        enabled: true,
+                        isRectangular: theme.layout.cornerSmall == 0,
+                        cornerSmallPt: theme.layout.cornerSmall)
                 }
 
                 Button {
