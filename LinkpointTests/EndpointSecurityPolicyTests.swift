@@ -3069,4 +3069,206 @@ final class GridSluaAndLimits1759Tests: XCTestCase {
             opted.capabilityTransportRoute(for: ftpCap), .blocked
         )
     }
+
+    func testDisallowedIpv6Nat64AndTunnelPrefixes() {
+        let disallowedHosts = [
+            // 64:ff9b::/96 well-known NAT64 with non-public IPv4 (dotted-quad & hex)
+            "64:ff9b::127.0.0.1",
+            "64:ff9b::7f00:1",
+            "64:ff9b::169.254.169.254",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b::10.0.0.1",
+            "64:ff9b::a00:1",
+            "64:ff9b::172.16.0.1",
+            "64:ff9b::ac10:1",
+            "64:ff9b::192.168.1.1",
+            "64:ff9b::c0a8:101",
+            "64:ff9b::100.64.0.1",
+            "64:ff9b::6440:1",
+            "64:ff9b::0.0.0.0",
+            "64:ff9b::",
+            // 64:ff9b:1::/48 local-use NAT64 (dotted-quad & hex)
+            "64:ff9b:1::10.0.0.1",
+            "64:ff9b:1::a00:1",
+            "64:ff9b:1::127.0.0.1",
+            "64:ff9b:1::7f00:1",
+            "64:ff9b:1::8.8.8.8",
+            "64:ff9b:1::808:808",
+            // ::/96 deprecated IPv4-compatible (dotted-quad & hex)
+            "::127.0.0.1",
+            "::7f00:1",
+            "::169.254.169.254",
+            "::a9fe:a9fe",
+            "::10.0.0.1",
+            "::a00:1",
+            "::8.8.8.8",
+            "::808:808",
+            // ::ffff:0:0:0/96 IPv4-translated (dotted-quad & hex)
+            "::ffff:0:127.0.0.1",
+            "::ffff:0:7f00:1",
+            "::ffff:0:169.254.169.254",
+            "::ffff:0:a9fe:a9fe",
+            "::ffff:0:10.0.0.1",
+            "::ffff:0:a00:1",
+            "::ffff:0:8.8.8.8",
+            "::ffff:0:808:808",
+            // 2002::/16 6to4 (hex & dotted-quad)
+            "2002:7f00:0001::",
+            "2002:7f00:1::1",
+            "2002:c0a8:0101::1",
+            "2002:0808:0808::",
+            "2002::127.0.0.1",
+            // 2001:0000::/32 Teredo (hex & dotted-quad)
+            "2001:0000::",
+            "2001:0000:4136:e378:8000:63bf:3fff:fdd2",
+            "2001:0::1",
+            "2001:0::127.0.0.1",
+        ]
+        for host in disallowedHosts {
+            guard let bytes = P.parseIpv6(host) else {
+                XCTFail("Expected parseIpv6 to parse \(host)")
+                continue
+            }
+            XCTAssertTrue(P.isDisallowedIpv6(bytes), "Expected \(host) to be disallowed")
+            XCTAssertFalse(P.publicOnly.isAllowed(addressBytes: bytes), "Expected \(host) to be blocked under .publicOnly")
+        }
+
+        // Public IPv4 targets under 64:ff9b::/96 (iOS NAT64/DNS64) and global unicast IPv6 stay allowed.
+        let allowedHosts = [
+            "64:ff9b::8.8.8.8",
+            "64:ff9b::808:808",
+            "64:ff9b::93.184.216.34",
+            "64:ff9b::5db8:d822",
+            "2606:4700:4700::1111",
+            "2001:4860:4860::8888",
+        ]
+        for host in allowedHosts {
+            guard let bytes = P.parseIpv6(host) else {
+                XCTFail("Expected parseIpv6 to parse \(host)")
+                continue
+            }
+            XCTAssertFalse(P.isDisallowedIpv6(bytes), "Expected \(host) to be allowed")
+            XCTAssertTrue(P.publicOnly.isAllowed(addressBytes: bytes), "Expected \(host) to be allowed under .publicOnly")
+        }
+    }
+
+    func testIpv6Nat64AndTunnelEnforcementAcrossPolicyCallers() throws {
+        let blockedUrls = [
+            "https://[64:ff9b::127.0.0.1]/",
+            "https://[64:ff9b::7f00:1]/",
+            "https://[64:ff9b::169.254.169.254]/",
+            "https://[64:ff9b:1::10.0.0.1]/",
+            "https://[::127.0.0.1]/",
+            "https://[::ffff:0:127.0.0.1]/",
+            "https://[2002:7f00:0001::]/",
+            "https://[2001:0000:4136:e378:8000:63bf:3fff:fdd2]/",
+        ]
+        let allowedUrls = [
+            "https://[64:ff9b::8.8.8.8]/",
+            "https://[64:ff9b::808:808]/",
+            "https://[64:ff9b::93.184.216.34]/",
+            "https://[2606:4700:4700::1111]/",
+        ]
+
+        let delegate = EndpointPolicyRedirectDelegate(policy: .publicOnly)
+        let initialRequest = URLRequest(url: URL(string: "https://sim.example.com/start")!)
+
+        for (index, rawUrl) in blockedUrls.enumerated() {
+            XCTAssertThrowsError(try P.publicOnly.validateUrl(rawUrl), rawUrl) { error in
+                XCTAssertTrue(error is EndpointBlockedError, "Expected EndpointBlockedError for \(rawUrl)")
+            }
+            XCTAssertNoThrow(try P.allowLocal.validateUrl(rawUrl), "Expected .allowLocal to allow \(rawUrl)")
+
+            let targetUrl = URL(string: rawUrl)!
+            let redirectResp = makeHttpResponse(
+                url: "https://sim.example.com/start",
+                statusCode: 302,
+                location: rawUrl
+            )
+            XCTAssertNil(
+                delegate.resolveRedirect(
+                    taskIdentifier: 1000 + index,
+                    response: redirectResp,
+                    originalRequest: initialRequest,
+                    newRequest: URLRequest(url: targetUrl)
+                ),
+                "Expected redirect delegate to block \(rawUrl)"
+            )
+
+            let sharedDecision = SharedMediaUrlValidator.validate(
+                rawUrl,
+                face: nil,
+                endpointPolicy: .publicOnly,
+                preferences: .default
+            )
+            XCTAssertFalse(sharedDecision.isAllowed, "Expected SharedMediaUrlValidator to block \(rawUrl)")
+
+            if case .blocked = ParcelStreamUrlValidation.validate(rawUrl, policy: .publicOnly) {
+                // expected
+            } else {
+                XCTFail("Expected ParcelStreamUrlValidation to block \(rawUrl)")
+            }
+
+            if case .blocked = ParcelMediaUrlValidation.validate(rawUrl, policy: .publicOnly) {
+                // expected
+            } else {
+                XCTFail("Expected ParcelMediaUrlValidation to block \(rawUrl)")
+            }
+
+            let host = targetUrl.host!
+            let bytes = P.parseIpv6(host)!
+            let pinned = PinnedAddress(bytes: bytes)!
+            let pinPolicy = DnsRebindingPinPolicy(endpointPolicy: .publicOnly) { _ in [pinned] }
+            XCTAssertThrowsError(try pinPolicy.resolveAndValidate(host: "evil.example"), rawUrl) { error in
+                XCTAssertTrue(error is EndpointBlockedError, "Expected DNS pin policy to block \(rawUrl)")
+            }
+        }
+
+        for (index, rawUrl) in allowedUrls.enumerated() {
+            XCTAssertNoThrow(try P.publicOnly.validateUrl(rawUrl), "Expected .publicOnly to allow \(rawUrl)")
+
+            let targetUrl = URL(string: rawUrl)!
+            let redirectResp = makeHttpResponse(
+                url: "https://sim.example.com/start",
+                statusCode: 302,
+                location: rawUrl
+            )
+            XCTAssertNotNil(
+                delegate.resolveRedirect(
+                    taskIdentifier: 2000 + index,
+                    response: redirectResp,
+                    originalRequest: initialRequest,
+                    newRequest: URLRequest(url: targetUrl)
+                ),
+                "Expected redirect delegate to allow \(rawUrl)"
+            )
+
+            let sharedDecision = SharedMediaUrlValidator.validate(
+                rawUrl,
+                face: nil,
+                endpointPolicy: .publicOnly,
+                preferences: .default
+            )
+            XCTAssertTrue(sharedDecision.isAllowed, "Expected SharedMediaUrlValidator to allow \(rawUrl)")
+
+            if case .allowed = ParcelStreamUrlValidation.validate(rawUrl, policy: .publicOnly) {
+                // expected
+            } else {
+                XCTFail("Expected ParcelStreamUrlValidation to allow \(rawUrl)")
+            }
+
+            if case .allowed = ParcelMediaUrlValidation.validate(rawUrl, policy: .publicOnly) {
+                // expected
+            } else {
+                XCTFail("Expected ParcelMediaUrlValidation to allow \(rawUrl)")
+            }
+
+            let host = targetUrl.host!
+            let bytes = P.parseIpv6(host)!
+            let pinned = PinnedAddress(bytes: bytes)!
+            let pinPolicy = DnsRebindingPinPolicy(endpointPolicy: .publicOnly) { _ in [pinned] }
+            let validated = try pinPolicy.resolveAndValidate(host: "public.example")
+            XCTAssertEqual(validated, [pinned], "Expected DNS pin policy to allow \(rawUrl)")
+        }
+    }
 }
