@@ -172,6 +172,21 @@ class AppleSyncDesignReleaseTest(unittest.TestCase):
             )
             self.assertEqual(rc_drift, 1)
 
+            rc_report_only = sdr.main(
+                [
+                    "check-drift",
+                    "--manifest",
+                    str(manifest),
+                    "--canonical-tokens",
+                    str(tokens),
+                    "--latest-tag",
+                    "v2.0.0",
+                    "--latest-head",
+                    "b" * 40,
+                ]
+            )
+            self.assertEqual(rc_report_only, 0)
+
             rc_invalid = sdr.main(
                 [
                     "check-drift",
@@ -215,6 +230,8 @@ class AppleSyncDesignReleaseTest(unittest.TestCase):
 
         self.assertIn("verify-manifest", drift_wf)
         self.assertIn("--fail-on-drift", drift_wf)
+        self.assertIn("EVENT_NAME: ${{ github.event_name }}", drift_wf)
+        self.assertIn('if [ "${EVENT_NAME}" != "pull_request" ]; then', drift_wf)
         self.assertIn("Design-Sync-Origin: linkpoint-design", sync_wf)
         self.assertIn("Design-Sync-Direction: downstream", sync_wf)
         self.assertIn("Skip-Design-Upstream-Sync: true", sync_wf)
