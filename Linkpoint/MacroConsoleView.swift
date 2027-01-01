@@ -199,6 +199,38 @@ struct MacroConsoleView: View {
                         .autocorrectionDisabled()
                         .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
                         .accessibilityLabel(L10n.Shell.Macro.singleMacroCommandA11y.key)
+                        // Bevel per-field adoption
+                        // (rotation 2027-01-01): the
+                        // macro command-line field
+                        // takes the s2066 text-field
+                        // bevel host (sunken,
+                        // rimless), applied on the
+                        // field control, run button
+                        // and section header outside.
+                        // One hundred ninety-fourth
+                        // per-field adoption site,
+                        // twenty-seventh plain-field
+                        // census gap after the
+                        // labeled census completed
+                        // at 144 opt-in call sites
+                        // (mirror c1276 macro script
+                        // editor twenty-sixth). No
+                        // disabled gate on this
+                        // field, so enabled is true;
+                        // theme env already present
+                        // on MacroConsoleView. The
+                        // s2063 gate keeps non-
+                        // skeuomorph packs unchanged
+                        // (host nil on shipped packs,
+                        // G-544-1); overlay decorative
+                        // and hit-test-transparent,
+                        // binding, capitalization,
+                        // autocorrection, frame and
+                        // accessibility untouched.
+                        .textFieldWellBevelHost(
+                            enabled: true,
+                            isRectangular: theme.layout.cornerSmall == 0,
+                            cornerSmallPt: theme.layout.cornerSmall)
                     Button(L10n.Shell.Macro.run.key) {
                         runCommandLine()
                     }
