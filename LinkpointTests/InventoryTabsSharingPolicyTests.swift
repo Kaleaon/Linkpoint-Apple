@@ -1002,9 +1002,11 @@ final class InventoryUndoStateTests: XCTestCase {
         // Order preserved, duplicate id and root dropped,
         // already-in-destination target dropped.
         XCTAssertEqual(
-            InventoryUndoCommand.bulkMoveCommand(
+            InventoryUndoCommand.bulkCommand(
+                action: .move,
                 targets: [itemTarget, folderTarget,
                           itemTarget, rootTarget],
+                succeededIds: [itemId, folderA, root],
                 destinationFolderId: folderB,
                 destinationName: "B"),
             .move(entries: [
@@ -1015,12 +1017,17 @@ final class InventoryUndoStateTests: XCTestCase {
                       name: "A", previousParentId: root),
             ], destinationFolderId: folderB,
                destinationName: "B"))
-        XCTAssertNil(InventoryUndoCommand.bulkMoveCommand(
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .move,
             targets: [itemTarget],
+            succeededIds: [itemId],
             destinationFolderId: folderA,
             destinationName: "A"))
-        XCTAssertNil(InventoryUndoCommand.bulkMoveCommand(
-            targets: [], destinationFolderId: folderB,
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .move,
+            targets: [],
+            succeededIds: [],
+            destinationFolderId: folderB,
             destinationName: "B"))
     }
 
@@ -1031,20 +1038,32 @@ final class InventoryUndoStateTests: XCTestCase {
         let itemTarget = InventoryTarget.item(item)
         let rootTarget = InventoryTarget.folder(
             folder(root, parent: nil, "Inventory"))
-        let command = InventoryUndoCommand.bulkTrashCommand(
-            targets: [rootTarget, itemTarget, itemTarget])
+        let command = InventoryUndoCommand.bulkCommand(
+            action: .deleteToTrash,
+            targets: [rootTarget, itemTarget, itemTarget],
+            succeededIds: [root, itemId],
+            destinationFolderId: nil,
+            destinationName: "")
         XCTAssertEqual(command, .trash(entries: [
             .init(id: itemId, isFolder: false,
                   name: "Thing", previousParentId: folderA),
         ]))
-        XCTAssertNil(InventoryUndoCommand.bulkTrashCommand(
-            targets: [rootTarget]))
+        XCTAssertNil(InventoryUndoCommand.bulkCommand(
+            action: .deleteToTrash,
+            targets: [rootTarget],
+            succeededIds: [root],
+            destinationFolderId: nil,
+            destinationName: ""))
         // A recorded bulk command plans as one bulk action
         // on redo when 2+ entries survive.
         let folderTarget = InventoryTarget.folder(
             folder(folderB, parent: root, "B"))
-        let bulk = InventoryUndoCommand.bulkTrashCommand(
-            targets: [itemTarget, folderTarget])!
+        let bulk = InventoryUndoCommand.bulkCommand(
+            action: .deleteToTrash,
+            targets: [itemTarget, folderTarget],
+            succeededIds: [itemId, folderB],
+            destinationFolderId: nil,
+            destinationName: "")!
         let plan = InventoryUndoState().record(bulk)
             .planRedo(snapshot())
         XCTAssertEqual(plan?.actions, [.trashBulk(

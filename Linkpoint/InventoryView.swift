@@ -1402,7 +1402,7 @@ private struct InventoryPaneView: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!navigationHistory.canGoBack || isBulkRunning)
-            .accessibilityLabel(L10n.Shell.Common.back.key)
+            .accessibilityLabel(L10n.Common.back.key)
             .accessibilityIdentifier("inventory_nav_back")
             Button {
                 stepNavigationHistory(backward: false)
@@ -1411,7 +1411,7 @@ private struct InventoryPaneView: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .disabled(!navigationHistory.canGoForward || isBulkRunning)
-            .accessibilityLabel(L10n.Shell.Common.forward.key)
+            .accessibilityLabel(L10n.Common.forward.key)
             .accessibilityIdentifier("inventory_nav_forward")
             // Session 1853: undo/redo, disabled-not-hidden,
             // gated on mutation/bulk like Android

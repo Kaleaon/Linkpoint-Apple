@@ -75,9 +75,13 @@ if [ -n "$MERGE_BASE" ]; then
   TMP_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/static-guardrails.XXXXXX")"
 fi
 
+FAILED_COUNT=0
+FAILED_LABELS=""
+
 run_guardrail() {
   label="$1"
   shift
+  status=0
   if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
     printf '::group::%s\n' "$label"
     if "$@"; then
@@ -85,11 +89,24 @@ run_guardrail() {
     else
       status=$?
       printf '::endgroup::\n'
-      return "$status"
     fi
   else
     echo "  - $label"
-    "$@"
+    if "$@"; then
+      status=0
+    else
+      status=$?
+    fi
+  fi
+  if [ "$status" -ne 0 ]; then
+    echo "FAIL: $label (exit $status)" >&2
+    FAILED_COUNT=$((FAILED_COUNT + 1))
+    if [ -z "$FAILED_LABELS" ]; then
+      FAILED_LABELS="$label"
+    else
+      FAILED_LABELS="${FAILED_LABELS}
+${label}"
+    fi
   fi
 }
 
@@ -198,5 +215,14 @@ run_guardrail "Verify canonical schema v6 design-token codegen parity" \
 
 run_guardrail "Run design-token codegen unit tests" \
   python3 -m unittest scripts/test_generate_design_tokens.py
+
+if [ "$FAILED_COUNT" -gt 0 ]; then
+  echo "FAIL: $FAILED_COUNT of 26 static guardrail(s) failed:" >&2
+  printf '%s\n' "$FAILED_LABELS" | while IFS= read -r failed_label; do
+    [ -n "$failed_label" ] || continue
+    echo "  - $failed_label" >&2
+  done
+  exit 1
+fi
 
 echo "OK: all 26 static guardrails passed."

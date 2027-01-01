@@ -703,7 +703,7 @@ struct InventoryNavigationStepResult: Equatable, Sendable {
 /// Session-scoped back/forward folder navigation history.
 /// Pure value type; every transition returns a new state.
 struct InventoryNavigationHistoryState: Equatable, Sendable {
-    static let defaultMaxHistory = 50
+    private static let defaultMaxHistory = 50
 
     private(set) var backStack: [InventoryNavigationLocation]
     private(set) var forwardStack: [InventoryNavigationLocation]
@@ -975,7 +975,7 @@ enum InventoryUndoResolution: Equatable, Sendable {
 /// Bounded session-scoped undo/redo stacks (Android
 /// InventoryUndoState + coordinator transitions).
 struct InventoryUndoState: Equatable, Sendable {
-    static let defaultMaxCapacity = 20
+    private static let defaultMaxCapacity = 20
 
     private(set) var undoStack: [InventoryUndoCommand]
     private(set) var redoStack: [InventoryUndoCommand]
@@ -1358,7 +1358,7 @@ extension InventoryUndoCommand {
 
 extension InventoryUndoCommand {
     /// Bulk move captured before execution.
-    static func bulkMoveCommand(
+    private static func bulkMoveCommand(
         targets: [InventoryTarget],
         destinationFolderId: UUID, destinationName: String
     ) -> InventoryUndoCommand? {
@@ -1383,7 +1383,7 @@ extension InventoryUndoCommand {
 
     /// Bulk move-to-Trash captured before execution.
     /// Permanent deletion is never recorded (Android).
-    static func bulkTrashCommand(
+    private static func bulkTrashCommand(
         targets: [InventoryTarget]
     ) -> InventoryUndoCommand? {
         var seen: Set<UUID> = []

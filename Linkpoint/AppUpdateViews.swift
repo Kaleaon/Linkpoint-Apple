@@ -310,7 +310,7 @@ struct UpdateSettingsView: View {
                         // Enabled Cancel while checking (Android
                         // 8041a326 replaced the disabled
                         // Please-wait button the same way).
-                        Button("Cancel check") {
+                        Button(L10n.Shell.Updates.cancelCheck.key) {
                             controller.cancelCheck()
                         }
                         .buttonStyle(.bordered)

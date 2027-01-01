@@ -1445,13 +1445,13 @@ enum TrustedGridDomains {
 // sheet/badge surface -- denial is silent in the
 // existing parcel-media scope.
 enum HttpsOnlyDomains {
-    static let updateDomains: [String] = [
+    fileprivate static let updateDomains: [String] = [
         "github.com",
         "api.github.com",
         "githubusercontent.com",
     ]
 
-    static func isHttpsOnlyHost(_ rawHost: String?) -> Bool {
+    fileprivate static func isHttpsOnlyHost(_ rawHost: String?) -> Bool {
         if TrustedGridDomains.isTrustedHost(rawHost) {
             return true
         }
