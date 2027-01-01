@@ -446,7 +446,7 @@ struct ResidentProfileSheet: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Color.accentColor.opacity(0.2))
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         }
                     }
 

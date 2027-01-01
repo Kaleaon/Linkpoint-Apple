@@ -992,7 +992,7 @@ public struct ThemedSegmentedSubViewBar: View {
                     .padding(.horizontal, 10)
                     .background(selected ? theme.scheme.primary.color.opacity(0.25)
                         : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("subview_tab_\(entry.id)")

@@ -460,7 +460,7 @@ struct MediaSettingsSheetView: View {
                             .padding(.vertical, 4)
                             .background(
                                 Color.primary.opacity(0.05),
-                                in: RoundedRectangle(cornerRadius: 8)
+                                in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                             )
                         }
                     }

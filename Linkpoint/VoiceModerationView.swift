@@ -183,7 +183,7 @@ struct VoiceModerationView: View {
                     .frame(maxWidth: .infinity, minHeight: AccessibleControlsDefaults.minControlRowHeight)
                     .background(
                         voiceStore.isPushToTalkActive ? Color.accentColor : Color.secondary.opacity(0.18),
-                        in: RoundedRectangle(cornerRadius: 10)
+                        in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     )
                     .foregroundStyle(voiceStore.isPushToTalkActive ? theme.scheme.onPrimary.color : Color.primary)
                     .opacity(isPushToTalkDisabled ? 0.5 : 1.0)

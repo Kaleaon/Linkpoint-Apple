@@ -28,6 +28,8 @@
 #  22. SF Symbol ratchet unit tests (python3 -m unittest scripts/test_sf_symbol_ratchet.py)
 #  23. macOS/visionOS form-factor token parity (python3 tools/ci/check_form_factor_tokens_parity.py)
 #  24. Form-factor & guardrail contract adapter unit tests (python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py)
+#  25. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
+#  26. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -208,8 +210,14 @@ run_guardrail "Verify macOS/visionOS form-factor token parity" \
 run_guardrail "Run form-factor and guardrail contract adapter unit tests" \
   python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py
 
+run_guardrail "Verify canonical schema v6 design-token codegen parity" \
+  python3 scripts/generate_design_tokens.py --check
+
+run_guardrail "Run design-token codegen unit tests" \
+  python3 -m unittest scripts/test_generate_design_tokens.py
+
 if [ "$FAILED_COUNT" -gt 0 ]; then
-  echo "FAIL: $FAILED_COUNT of 24 static guardrail(s) failed:" >&2
+  echo "FAIL: $FAILED_COUNT of 26 static guardrail(s) failed:" >&2
   printf '%s\n' "$FAILED_LABELS" | while IFS= read -r failed_label; do
     [ -n "$failed_label" ] || continue
     echo "  - $failed_label" >&2
@@ -217,4 +225,4 @@ if [ "$FAILED_COUNT" -gt 0 ]; then
   exit 1
 fi
 
-echo "OK: all 24 static guardrails passed."
+echo "OK: all 26 static guardrails passed."

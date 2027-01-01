@@ -526,7 +526,7 @@ struct WorldMapView: View {
                     .foregroundStyle(mapPalette.badgeForeground.color)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 2)
-                    .background(mapPalette.badgeBackground, in: RoundedRectangle(cornerRadius: 4))
+                    .background(mapPalette.badgeBackground, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     .padding(3)
             }
         }
@@ -900,7 +900,7 @@ struct WorldMapView: View {
                     .autocorrectionDisabled()
                     .padding(.horizontal, 12)
                     .frame(minHeight: 44)
-                    .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 8))
+                    .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)) // linkpoint-theme-opt-out: bevel-hosted text field well
                     // Bevel per-field adoption (c1199):
                     // the World Map quick-SLurl well
                     // takes the s2066 text-field bevel
@@ -1587,7 +1587,7 @@ struct MapDestinationGuideSectionView: View {
     private func destinationThumbnail(for destination: DestinationGuideItem) -> some View {
         _ = thumbnailLoader.revision
         return ZStack {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .fill(.quaternary)
             #if canImport(UIKit)
                 if let image = thumbnailLoader.cachedImage(for: destination.thumbnailURL) {
@@ -1606,7 +1606,7 @@ struct MapDestinationGuideSectionView: View {
             #endif
         }
         .frame(width: 76, height: 76)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityHidden(true)
         .onAppear {
             if scenePhase == .active {

@@ -314,7 +314,7 @@ struct InventoryAssetPickerSheetView: View {
         }
         .padding(.horizontal, 10)
         .frame(minHeight: minTouchTarget)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
     }
 
     private func breadcrumbBar(activeFolderId: UUID) -> some View {
@@ -413,7 +413,7 @@ struct InventoryAssetPickerSheetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityIdentifier("inventory_picker_empty")
     }
 
@@ -445,7 +445,7 @@ struct InventoryAssetPickerSheetView: View {
                             minHeight: minTouchTarget,
                             alignment: .leading
                         )
-                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.Ui.folder.formatted(in: locale, ["v1": "\(folder.name.isEmpty ? "Folder" : folder.name)"]))
@@ -498,7 +498,7 @@ struct InventoryAssetPickerSheetView: View {
                         minHeight: minTouchTarget,
                         alignment: .leading
                     )
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(item.name), \(assetTypeLabel)")
@@ -547,7 +547,7 @@ struct InventoryAssetPickerSheetView: View {
                         minHeight: minTouchTarget,
                         alignment: .leading
                     )
-                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(resolvedItem.name), \(typeWord)")

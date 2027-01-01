@@ -97,7 +97,7 @@ enum SemanticLookPrimitivesPolicy {
         ("win95", LayoutLook(head: .titlebar, card: .bevel, seg: .fill, chips: false, gap: 8)),
     ]
 
-    /// All 14 canonical packs (plus 7 extension packs = 21) now ship on iOS.
+    /// All canonical packs now ship on iOS via schema v6 codegen.
     static let canonicalPacksMissingOnIOS: [String] = []
 
     /// PR #345: metro now forces the pure-black void

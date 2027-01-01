@@ -352,10 +352,7 @@ struct DiagnosticsSummaryView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(theme.scheme.surfaceContainerLow.color)
-        )
+        .linkpointCardSurface(.medium)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             isHistory

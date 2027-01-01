@@ -2267,7 +2267,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
             .padding(10)
             .background(
                 theme.translucentSurfaceStyle(.ultraThinMaterial, reduceTransparency: reduceTransparency),
-                in: RoundedRectangle(cornerRadius: 10)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
             )
             .accessibilityElement(children: .contain)
             .linkpointPoliteStatus(message)
@@ -3617,13 +3617,13 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 .foregroundStyle(foregroundColor)
                 .background(
                     backgroundColor,
-                    in: RoundedRectangle(cornerRadius: 10)
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 10)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                         .stroke(borderColor, lineWidth: isSelected ? 2 : 1)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 10))
+                .contentShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             }
             .buttonStyle(LinkpointFocusableButtonStyle(cornerRadius: 10))
             .accessibilityElement(children: .combine)
@@ -4490,7 +4490,7 @@ struct AccessibleHoldOrToggleAction: Equatable {
                 hint: hint,
                 activeAnnouncement: activeAnnouncement,
                 inactiveAnnouncement: inactiveAnnouncement,
-                focusShape: RoundedRectangle(cornerRadius: 10),
+                focusShape: RoundedRectangle(cornerRadius: 10), // linkpoint-theme-opt-out: default focus ring shape
                 onActiveChanged: onActiveChanged
             )
         }

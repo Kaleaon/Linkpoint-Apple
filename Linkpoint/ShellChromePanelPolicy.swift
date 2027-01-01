@@ -96,14 +96,14 @@ struct PanelChromeStyle: Equatable {
 }
 
 enum ShellChromePanelPolicy {
-    /// All 17 packs, Android LayoutPacks order is not assumed;
-    /// this is the iOS NavChrome declaration order.
+    /// All 21 packs in iOS NavChrome declaration order.
     static let allNavChrome: [NavChrome] = [
         .bottomDock, .bottomTerminal, .lcarsSplitFrame, .topPivot,
         .leftRail, .bottomEditorial, .orbitalHud, .compactDock,
         .pipBoy, .stargateCommand, .liquidGlass, .winampClassic,
         .win95Classic, .frutigerAero, .pspXmb, .macAqua,
-        .m3Expressive,
+        .m3Expressive, .swissGrid, .brutalist, .skeuomorph,
+        .cyberpunk,
     ]
 
     /// panelChromeStyle(pack:) token resolution, exact values
@@ -121,20 +121,20 @@ enum ShellChromePanelPolicy {
         let containerAlpha: Double
         switch navChrome {
         case .lcarsSplitFrame: containerAlpha = 0.94
-        case .bottomTerminal, .pipBoy: containerAlpha = 0.95
+        case .bottomTerminal, .pipBoy, .cyberpunk: containerAlpha = 0.95
         case .stargateCommand: containerAlpha = 0.95
-        case .topPivot: containerAlpha = 0.97
+        case .topPivot, .brutalist: containerAlpha = 0.97
         case .winampClassic: containerAlpha = 0.96
         case .win95Classic: containerAlpha = 0.98
         case .frutigerAero: containerAlpha = 0.86
         case .pspXmb: containerAlpha = 0.82
-        case .macAqua: containerAlpha = 0.96
+        case .macAqua, .skeuomorph: containerAlpha = 0.96
         case .orbitalHud: containerAlpha = 0.89
         case .liquidGlass: containerAlpha = 0
         case .m3Expressive: containerAlpha = 0.96
         case .compactDock: containerAlpha = 0.94
         case .bottomDock: containerAlpha = 0.92
-        case .leftRail, .bottomEditorial: containerAlpha = 0.96
+        case .leftRail, .bottomEditorial, .swissGrid: containerAlpha = 0.96
         }
 
         let borderWidth: Double?

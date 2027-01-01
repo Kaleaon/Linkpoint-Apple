@@ -273,11 +273,11 @@ private struct FeaturedDesignComboChip: View {
             HStack(spacing: 6) {
                 HStack(spacing: 2) {
                     ForEach(FeaturedDesignCombos.chipSwatchTokens, id: \.self) { token in
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: theme preview swatch
                             .fill(comboPalette.color(token).color)
                             .frame(width: 10, height: 10)
                             .overlay {
-                                RoundedRectangle(cornerRadius: 3)
+                                RoundedRectangle(cornerRadius: 3) // linkpoint-theme-opt-out: theme preview swatch
                                     .stroke(theme.scheme.outlineVariant.color, lineWidth: 0.5)
                             }
                     }

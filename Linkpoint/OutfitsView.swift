@@ -1807,7 +1807,7 @@ private struct OutfitMiniThumbnailView: View {
                     .resizable()
                     .scaledToFill()
                     .frame(width: 36, height: 48)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .linkpointCornerClip(.small)
             } else {
                 placeholder
             }
@@ -1818,7 +1818,7 @@ private struct OutfitMiniThumbnailView: View {
 
     private var placeholder: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 6)
+            theme.roundedRectangle(.small)
                 .fill(theme.scheme.surfaceContainerHigh.color)
             Image(systemName: "hanger")
                 .linkpointFont(.subheadline)
@@ -1867,14 +1867,14 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                     Button(action: onSelect) {
                         thumbnailSurface
                             .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .linkpointCornerClip(.medium)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(L10n.Shell.Outfits.openActionsA11y.formatted(in: locale, values: ["name": entry.folder.name]))
                 } else {
                     thumbnailSurface
                         .aspectRatio(3.0 / 4.0, contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .linkpointCornerClip(.medium)
                 }
 
                 HStack(spacing: 4) {

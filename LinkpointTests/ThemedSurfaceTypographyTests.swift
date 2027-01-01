@@ -66,6 +66,118 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         }
     }
 
+    // MARK: - Semantic corner roles & sheet presentation chrome
+
+    func testSemanticCornerTokensResolveAcrossLayoutPacks() {
+        let polished = LayoutPacks.polished
+        XCTAssertEqual(polished.cornerRadius(.small), polished.cornerSmall)
+        XCTAssertEqual(polished.cornerRadius(.medium), polished.cornerMedium)
+        XCTAssertEqual(polished.cornerRadius(.large), polished.cornerLarge)
+
+        for zeroRadiusPack in [LayoutPacks.metro, LayoutPacks.win95] {
+            XCTAssertEqual(zeroRadiusPack.cornerRadius(.small), 0)
+            XCTAssertEqual(zeroRadiusPack.cornerRadius(.medium), 0)
+            XCTAssertEqual(zeroRadiusPack.cornerRadius(.large), 0)
+        }
+
+        for sharpPack in [
+            LayoutPacks.winamp,
+            LayoutPacks.terminal,
+            LayoutPacks.press,
+            LayoutPacks.pipboy,
+        ] {
+            XCTAssertLessThanOrEqual(sharpPack.cornerRadius(.large), 4)
+            XCTAssertLessThanOrEqual(sharpPack.cornerRadius(.small), sharpPack.cornerRadius(.medium))
+            XCTAssertLessThanOrEqual(sharpPack.cornerRadius(.medium), sharpPack.cornerRadius(.large))
+        }
+
+        let metroTheme = LinkpointTheme(
+            palette: Palettes.default,
+            layout: LayoutPacks.metro
+        )
+        XCTAssertEqual(metroTheme.cornerRadius(.small), 0)
+        XCTAssertEqual(metroTheme.cornerRadius(.medium), 0)
+        XCTAssertEqual(metroTheme.cornerRadius(.large), 0)
+    }
+
+    func testSheetChromePresentationAppliesOnlyToModalSheets() {
+        XCTAssertTrue(
+            SheetChromeModifier.shouldApplyModalPresentationChrome(
+                override: nil,
+                environment: .modalSheet,
+                embeddedInNavigationStack: false
+            )
+        )
+        XCTAssertTrue(
+            SheetChromeModifier.shouldApplyModalPresentationChrome(
+                override: .modalSheet,
+                environment: .dockedPanel,
+                embeddedInNavigationStack: false
+            )
+        )
+        XCTAssertFalse(
+            SheetChromeModifier.shouldApplyModalPresentationChrome(
+                override: nil,
+                environment: .dockedPanel,
+                embeddedInNavigationStack: false
+            )
+        )
+        XCTAssertFalse(
+            SheetChromeModifier.shouldApplyModalPresentationChrome(
+                override: .dockedPanel,
+                environment: .modalSheet,
+                embeddedInNavigationStack: false
+            )
+        )
+        XCTAssertFalse(
+            SheetChromeModifier.shouldApplyModalPresentationChrome(
+                override: .modalSheet,
+                environment: .modalSheet,
+                embeddedInNavigationStack: true
+            )
+        )
+
+        XCTAssertEqual(
+            SheetChromeModifier.resolvedPresentationCornerRadius(
+                layout: LayoutPacks.metro,
+                override: nil,
+                environment: .modalSheet
+            ),
+            0
+        )
+        XCTAssertEqual(
+            SheetChromeModifier.resolvedPresentationCornerRadius(
+                layout: LayoutPacks.win95,
+                override: nil,
+                environment: .modalSheet
+            ),
+            0
+        )
+        XCTAssertEqual(
+            SheetChromeModifier.resolvedPresentationCornerRadius(
+                layout: LayoutPacks.polished,
+                override: nil,
+                environment: .modalSheet
+            ),
+            LayoutPacks.polished.cornerLarge
+        )
+        XCTAssertNil(
+            SheetChromeModifier.resolvedPresentationCornerRadius(
+                layout: LayoutPacks.polished,
+                override: .dockedPanel,
+                environment: .modalSheet
+            )
+        )
+        XCTAssertNil(
+            SheetChromeModifier.resolvedPresentationCornerRadius(
+                layout: LayoutPacks.polished,
+                override: nil,
+                environment: .modalSheet,
+                embeddedInNavigationStack: true
+            )
+        )
+    }
+
     // MARK: - Semantic spacing and corner roles
 
     func testGeometrySpacingAndCornerRolesResolveForKeyLayoutPacks() {
@@ -164,15 +276,63 @@ final class ThemedSurfaceTypographyTests: XCTestCase {
         let systemBgPattern = try NSRegularExpression(
             pattern: #"Color\s*\(\s*\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\s*\)|UIColor\.(?:systemBackground|secondarySystemBackground|tertiarySystemBackground)\b"#
         )
+        let hardcodedCornerPattern = try NSRegularExpression(
+            pattern: #"\bRoundedRectangle\s*\(\s*cornerRadius\s*:\s*[0-9]+(?:\.[0-9]+)?\b"#
+        )
+        let sheetPresentationCornerPattern = try NSRegularExpression(
+            pattern: #"\.presentationCornerRadius\("#
+        )
+        let sheetPresentationBgPattern = try NSRegularExpression(
+            pattern: #"\.presentationBackground\("#
+        )
+        let sheetPaneTitlePattern = try NSRegularExpression(
+            pattern: #"\.linkpointSheetPaneTitle\("#
+        )
 
         var violations: [String] = []
+        var sawSheetChromeFile = false
+        var sawSheetPresentationCorner = false
+        var sawSheetPresentationBg = false
+        var sawSheetPaneTitle = false
+
         try scanLinkpointSwiftFiles(excluding: ["UiFontScale.swift": true]) { fileName, lineNumber, line, trimmed in
             let nsRange = NSRange(line.startIndex ..< line.endIndex, in: line)
+            if fileName == "SheetChromeModifier.swift" {
+                sawSheetChromeFile = true
+                if sheetPresentationCornerPattern.firstMatch(in: line, range: nsRange) != nil {
+                    sawSheetPresentationCorner = true
+                }
+                if sheetPresentationBgPattern.firstMatch(in: line, range: nsRange) != nil {
+                    sawSheetPresentationBg = true
+                }
+                if sheetPaneTitlePattern.firstMatch(in: line, range: nsRange) != nil {
+                    sawSheetPaneTitle = true
+                }
+            }
             if fixedFontPattern.firstMatch(in: line, range: nsRange) != nil {
                 violations.append("\(fileName):\(lineNumber): fixed-point font (\(trimmed))")
             }
             if systemBgPattern.firstMatch(in: line, range: nsRange) != nil {
                 violations.append("\(fileName):\(lineNumber): system background (\(trimmed))")
+            }
+            let isCornerExempt = fileName == "Theme.swift"
+                || fileName == "Palettes.swift"
+                || fileName == "ThemedToolChrome.swift"
+            if !isCornerExempt,
+               hardcodedCornerPattern.firstMatch(in: line, range: nsRange) != nil {
+                violations.append("\(fileName):\(lineNumber): hardcoded corner radius (\(trimmed))")
+            }
+        }
+
+        if sawSheetChromeFile {
+            if !sawSheetPresentationCorner {
+                violations.append("SheetChromeModifier.swift: missing .presentationCornerRadius(...)")
+            }
+            if !sawSheetPresentationBg {
+                violations.append("SheetChromeModifier.swift: missing .presentationBackground(...)")
+            }
+            if !sawSheetPaneTitle {
+                violations.append("SheetChromeModifier.swift: missing .linkpointSheetPaneTitle(...)")
             }
         }
 

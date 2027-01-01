@@ -132,10 +132,10 @@ struct BuildStudioStatusBanner: View {
         .padding(.vertical, 10)
         .background(
             status.isError ? theme.scheme.error.color.opacity(0.12) : Color.accentColor.opacity(0.14),
-            in: RoundedRectangle(cornerRadius: 10)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .stroke(
                     status.isError ? theme.scheme.error.color.opacity(0.35) : Color.accentColor.opacity(0.35),
                     lineWidth: 1
@@ -874,7 +874,7 @@ struct BuildStudioSheetView: View {
                 )
                 .background(
                     isSelected ? Color.accentColor : Color.primary.opacity(0.08),
-                    in: RoundedRectangle(cornerRadius: 10)
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 )
         }
         .buttonStyle(.plain)
@@ -1163,7 +1163,7 @@ struct BuildStudioSheetView: View {
             }
         }
         .padding(12)
-        .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: 12))
+        .linkpointCardSurface(.medium)
         .accessibilityIdentifier("build_local_texture_section")
     }
 
@@ -1579,7 +1579,7 @@ struct BuildStudioSheetView: View {
         .padding(12)
         .background(
             Color.primary.opacity(0.05),
-            in: RoundedRectangle(cornerRadius: 10)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
         )
     }
 
@@ -1877,7 +1877,7 @@ struct BuildStudioSheetView: View {
                     .foregroundStyle(.secondary)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     .accessibilityIdentifier("build_pbr_apply_base_prompt")
             }
 
@@ -2097,7 +2097,7 @@ struct BuildStudioSheetView: View {
             }
         }
         .padding(12)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityIdentifier(slot.accessibilityIdentifier)
     }
 
@@ -2282,7 +2282,7 @@ struct BuildStudioSheetView: View {
             }
         }
         .padding(12)
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityIdentifier(cardIdentifier)
     }
 
@@ -4534,7 +4534,7 @@ struct BuildStudioSheetView: View {
             .accessibilityIdentifier("build_go_to_create_tab")
         }
         .padding(12)
-        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
     }
 }
 

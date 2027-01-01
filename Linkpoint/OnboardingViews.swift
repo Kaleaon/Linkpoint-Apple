@@ -107,14 +107,7 @@ struct FirstRunWelcomeSheetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
-                .fill(theme.scheme.surfaceContainer.color)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
-                .strokeBorder(theme.scheme.outlineVariant.color, lineWidth: 1)
-        )
+        .linkpointCardSurface(.medium)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }

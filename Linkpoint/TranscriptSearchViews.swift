@@ -205,7 +205,7 @@ struct InlineTranscriptSearchBar: View {
         .padding(.trailing, query.isEmpty ? 10 : 0)
         .frame(minHeight: 48)
         .background(theme.scheme.surfaceContainerHigh.color)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         // Bevel per-field adoption (c1202):
         // the inline transcript search well
         // takes the s2066 text-field bevel
@@ -230,7 +230,7 @@ struct InlineTranscriptSearchBar: View {
             isRectangular: theme.layout.cornerSmall == 0,
             cornerSmallPt: theme.layout.cornerSmall)
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(
                     hasQuery ? theme.scheme.secondary.color : theme.scheme.outlineVariant.color,
                     lineWidth: 1
@@ -317,7 +317,7 @@ struct ImInboxFilterBar: View {
         .padding(.trailing, query.isEmpty ? 12 : 0)
         .frame(minHeight: 48)
         .background(theme.scheme.surfaceContainerHigh.color)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         // Bevel per-field adoption
         // (s2146): the IM inbox filter
         // well takes the s2066
@@ -346,7 +346,7 @@ struct ImInboxFilterBar: View {
             isRectangular: theme.layout.cornerSmall == 0,
             cornerSmallPt: theme.layout.cornerSmall)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
         )
         .padding(.horizontal, 12)

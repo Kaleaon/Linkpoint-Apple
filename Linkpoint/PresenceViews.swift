@@ -400,9 +400,9 @@ struct PresenceStatusChip: View {
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
-            .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+            .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
             .overlay {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                     .stroke(tint.opacity(0.55), lineWidth: 1)
             }
             .foregroundStyle(tint)
@@ -868,7 +868,7 @@ struct PresenceSettingsView: View {
             .frame(minHeight: 44)
             .background(
                 active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
-                in: RoundedRectangle(cornerRadius: 10)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
             )
             .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
         }
@@ -923,7 +923,7 @@ struct AltSwitcherPresenceSection: View {
                         .frame(minHeight: 44)
                         .background(
                             active ? theme.scheme.primaryContainer.color : theme.scheme.surface.color,
-                            in: RoundedRectangle(cornerRadius: 10)
+                            in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                         )
                         .foregroundStyle(active ? theme.scheme.onPrimaryContainer.color : theme.scheme.onSurface.color)
                     }

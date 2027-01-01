@@ -76,10 +76,10 @@ struct VoiceLiveCaptionOverlayView: View {
         .frame(maxWidth: 520, alignment: .leading)
         .background(
             surfaceBackground,
-            in: RoundedRectangle(cornerRadius: 14)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: theme.layout.cornerLarge)
                 .stroke(borderColor, lineWidth: effectiveHighContrast ? 2 : 1)
         }
         .accessibilityElement(children: .contain)

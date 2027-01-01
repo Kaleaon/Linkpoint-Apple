@@ -20,8 +20,8 @@ final class SemanticLookPrimitivesPolicyTests: XCTestCase {
         XCTAssertEqual(
             Set(P.canonicalLooks.map(\.key)).count, 14
         )
-        XCTAssertEqual(P.canonicalPacksMissingOnIOS, [])
-        // All 14 canonical + 7 extension = 21 shipped on iOS.
+        XCTAssertTrue(P.canonicalPacksMissingOnIOS.isEmpty)
+        // All 21 canonical packs now ship on iOS via schema v6 codegen.
         XCTAssertEqual(LayoutPacks.all.count, 21)
         for pack in P.canonicalLooks.map(\.key) {
             XCTAssertTrue(

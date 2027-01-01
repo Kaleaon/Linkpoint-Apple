@@ -342,7 +342,7 @@ final class AccessibilityMotionTests: XCTestCase {
         for pack in LayoutPacks.all {
             let expected: MotionProfile
             switch pack.key {
-            case "liquid_glass", "cyberpunk", "orbital", "stargate", "psp_xmb":
+            case "liquid_glass", "m3_expressive", "cyberpunk", "orbital", "stargate", "psp_xmb":
                 expected = .expressive
             default:
                 expected = .standard

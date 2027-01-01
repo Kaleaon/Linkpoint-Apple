@@ -1039,7 +1039,7 @@ struct MoreSectionTitleView: View {
     private func sectionMark(_ chrome: NavChrome) -> some View {
         switch MoreHubStyle.sectionMark(chrome) {
         case .pill:
-            RoundedRectangle(cornerRadius: 999)
+            Capsule()
                 .fill(theme.scheme.secondary.color)
                 .frame(width: 18, height: 8)
         case .dot:

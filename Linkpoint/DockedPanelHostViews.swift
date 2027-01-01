@@ -1754,10 +1754,10 @@ struct DockedAreaSearchPanelHost: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .background(
                     isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.10),
-                    in: RoundedRectangle(cornerRadius: 8)
+                    in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .stroke(
                             isSelected ? Color.accentColor : Color.secondary.opacity(0.30),
                             lineWidth: isSelected ? 1.5 : 1
@@ -3238,6 +3238,7 @@ private struct FaceCaptureSheetView: View {
 
     @Environment(CameraDirectorStore.self) private var cameraDirectorStore
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var bridge = FaceCaptureBridge()
     #if canImport(PhotosUI)
         @State private var selectedPhotoItem: PhotosPickerItem?
@@ -3256,7 +3257,7 @@ private struct FaceCaptureSheetView: View {
                     #if os(iOS) && canImport(ARKit) && canImport(SceneKit) && canImport(UIKit)
                         FaceCaptureARPreviewView(session: bridge.activeARSession)
                             .frame(height: 220)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                             .accessibilityIdentifier("poser_face_capture_ar_preview")
                     #endif
 
@@ -4498,6 +4499,7 @@ private struct DesktopFloaterWindowView<Content: View>:
         (DesktopFloaterHostEntry) -> Content
 
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
     @State private var dragOffset: CGSize = .zero
     @State private var resizeDelta: CGSize = .zero
 
@@ -4530,7 +4532,7 @@ private struct DesktopFloaterWindowView<Content: View>:
         .frame(width: width, height: height)
         .background(.regularMaterial)
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                 .stroke(
                     Color.primary.opacity(
                         entry.isFocused ? 0.45 : 0.18
@@ -4538,7 +4540,7 @@ private struct DesktopFloaterWindowView<Content: View>:
                     lineWidth: entry.isFocused ? 2 : 1
                 )
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
         .overlay(alignment: .bottomTrailing) {
             if !entry.shaded {
                 resizeHandle
@@ -4746,7 +4748,7 @@ struct DesktopModalOverlayView<Content: View>: View {
                 )
                 .background(.regularMaterial)
                 .clipShape(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 )
                 .padding(24)
             }
@@ -4787,7 +4789,7 @@ struct DesktopLoginModalContainerView<Content: View>:
                 )
                 .background(.regularMaterial)
                 .clipShape(
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 )
                 .accessibilityIdentifier(
                     DesktopFloaterCompositionPolicy
@@ -5301,6 +5303,7 @@ struct DesktopTaskbarView: View {
         (DesktopDockButtonId) -> Void = { _ in }
     var onTextInputFocusChanged: (Bool) -> Void = { _ in }
 
+    @Environment(\.linkpointTheme) private var theme
     @State private var chatDraft: String = ""
     @FocusState private var chatFocused: Bool
 
@@ -5427,7 +5430,7 @@ struct DesktopTaskbarView: View {
         )
         .background(
             Color.secondary.opacity(0.12),
-            in: RoundedRectangle(cornerRadius: 4)
+            in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
         )
         .accessibilityIdentifier(
             DesktopChromePresentation.chatFormIdentifier
@@ -5538,7 +5541,7 @@ struct DesktopTaskbarView: View {
                 state.camHudActive
                     ? Color.accentColor.opacity(0.35)
                     : Color.secondary.opacity(0.18),
-                in: RoundedRectangle(cornerRadius: 4)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
             )
             // Session 2065: taskbar-toggle bevel
             // (raised when inactive, sunken when
@@ -6234,7 +6237,7 @@ struct RezStudioPlanWizardSheetView: View {
                    alignment: .leading)
             .background(
                 tone.opacity(0.15),
-                in: RoundedRectangle(cornerRadius: 8)
+                in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
             )
     }
 
@@ -6838,6 +6841,7 @@ struct PrivacyShieldScreenshotBannerView: View {
     let onEnable: () -> Void
     let onDismiss: () -> Void
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -6884,11 +6888,11 @@ struct PrivacyShieldScreenshotBannerView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: 460)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .fill(.regularMaterial)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .stroke(
                     Color.accentColor.opacity(0.65),
                     lineWidth: 1
@@ -6908,6 +6912,7 @@ struct PrivacyShieldScreenshotBannerView: View {
 struct PrivacyShieldRecordingLockedView: View {
     let onDismiss: () -> Void
     @Environment(\.locale) private var locale
+    @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
@@ -6936,7 +6941,7 @@ struct PrivacyShieldRecordingLockedView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: 460)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 .fill(.regularMaterial)
         )
         .accessibilityElement(children: .contain)
@@ -8542,6 +8547,7 @@ struct HopItineraryHudPillView: View {
     let onExit: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -8649,7 +8655,7 @@ struct HopItineraryHudPillView: View {
         .padding(.vertical, HopHudPresentation.verticalPadding)
         .frame(maxWidth: HopHudPresentation.maxWidth)
         .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerLarge))
         .animation(
             reduceMotion ? nil : .easeInOut(duration: 0.2),
             value: collapsed)

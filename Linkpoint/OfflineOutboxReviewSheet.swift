@@ -53,7 +53,7 @@ struct OfflineOutboxReadyBannerView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+        .linkpointCardSurface(.medium)
         .padding(.horizontal, 12)
         .padding(.top, 6)
         .accessibilityIdentifier("offline_outbox_ready_banner")

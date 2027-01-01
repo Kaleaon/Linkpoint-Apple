@@ -356,6 +356,12 @@ struct MinimapMarker: Identifiable, Equatable {
     var isLeader: Bool
     /// The ping type word, for a ping pin (§9). Nil otherwise.
     var pingType: String?
+    /// Timestamp when this resident was first seen in the current region, if tracked.
+    var firstSeenAt: Date? = nil
+    /// Whether this resident is currently playing the typing animation.
+    var isTyping: Bool = false
+    /// Whether this resident is currently seated.
+    var isSitting: Bool = false
     // NOTE: whether the marker is clamped to the edge circle is
     // NOT stored here — it depends on the view's zoom span, so the
     // view computes it at render time from `clampedPoint` (§5.5).

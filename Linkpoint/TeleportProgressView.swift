@@ -296,9 +296,9 @@ struct TeleportProgressView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(minHeight: AccessibleControlsDefaults.minControlRowHeight)
-                .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: 8))
+                .background(colors.itemBackground.color, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 8).stroke(colors.borderColor.color, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: theme.layout.cornerSmall).stroke(colors.borderColor.color, lineWidth: 1)
                 }
                 .foregroundStyle(colors.textTint.color)
                 .accessibilityElement(children: .combine)
@@ -588,7 +588,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                 )
                 .background(.background)
                 .frame(maxWidth: 500)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous))
                 .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
                 .padding()
                 .zIndex(101)
@@ -604,7 +604,7 @@ struct TeleportProgressOverlayModifier: ViewModifier {
                     onDismiss: { navigation.cancelTeleport() }
                 )
                 .frame(maxWidth: 500, maxHeight: 580)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerLarge, style: .continuous))
                 .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
                 .padding()
                 .transition(

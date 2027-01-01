@@ -147,11 +147,11 @@ struct ParcelMediaFilterPromptCard: View {
         }
         .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
                 .fill(isInline ? theme.scheme.surfaceContainer.color : theme.scheme.surface.color.opacity(0.95))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: theme.layout.cornerMedium, style: .continuous)
                 .stroke(theme.scheme.outlineVariant.color, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)

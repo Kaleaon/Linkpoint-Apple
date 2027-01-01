@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/generate-design-tokens.py (schema v7 & v4 codegen + contract parity)."""
+"""Unit tests for scripts/generate-design-tokens.py (schema v7 / v2 contracts) and scripts/generate_design_tokens.py (canonical schema v6 palettes & layouts)."""
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import pathlib
@@ -12,18 +13,22 @@ import sys
 import tempfile
 import unittest
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
-SCRIPT_PATH = REPO_ROOT / "scripts" / "generate-design-tokens.py"
+SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent
+REPO_ROOT = SCRIPTS_DIR.parent
+SCRIPT_PATH = SCRIPTS_DIR / "generate-design-tokens.py"
 TOKENS_PATH = REPO_ROOT / "LinkpointTests" / "Resources" / "canonical-tokens.json"
 CONTRACTS_V2_PATH = REPO_ROOT / "LinkpointTests" / "Resources" / "skin-contracts.v2.json"
 GENERATED_SWIFT_PATH = REPO_ROOT / "Linkpoint" / "GeneratedDesignTokens.swift"
-SNAPSHOT = REPO_ROOT / "design-tokens" / "canonical-tokens.json"
-PALETTES_SWIFT = REPO_ROOT / "Linkpoint" / "Palettes.swift"
-THEME_SWIFT = REPO_ROOT / "Linkpoint" / "Theme.swift"
+SNAPSHOT_V6 = REPO_ROOT / "DesignTokens" / "canonical-tokens.json"
+
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import generate_design_tokens as v6_gen  # noqa: E402
 
 
-def _load_generator():
-    spec = importlib.util.spec_from_file_location("generate_design_tokens", SCRIPT_PATH)
+def _load_v7_generator():
+    spec = importlib.util.spec_from_file_location("generate_design_tokens_v7", SCRIPT_PATH)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -32,7 +37,7 @@ def _load_generator():
 
 class GenerateDesignTokensTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.gen = _load_generator()
+        self.gen = _load_v7_generator()
         self.bundle = json.loads(TOKENS_PATH.read_text(encoding="utf-8"))
         self.v2 = json.loads(CONTRACTS_V2_PATH.read_text(encoding="utf-8"))
 
@@ -99,85 +104,13 @@ class GenerateDesignTokensTests(unittest.TestCase):
         self.assertIn("schema v7", result.stdout)
         self.assertIn("64 palettes, 21 layouts", result.stdout)
 
-    def test_check_fails_when_palettes_file_drifts(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = pathlib.Path(tmp)
-            pal_copy = tmp_dir / "Palettes.swift"
-            theme_copy = tmp_dir / "Theme.swift"
-            shutil.copy2(PALETTES_SWIFT, pal_copy)
-            shutil.copy2(THEME_SWIFT, theme_copy)
-
-            # Simulate a hand edit to a palette hex value.
-            text = pal_copy.read_text(encoding="utf-8")
-            drifted = text.replace("0xFF0A1112", "0xFF0A1113", 1)
-            self.assertNotEqual(text, drifted)
-            pal_copy.write_text(drifted, encoding="utf-8")
-
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT_PATH),
-                    "--check",
-                    "--snapshot",
-                    str(SNAPSHOT),
-                    "--palettes-out",
-                    str(pal_copy),
-                    "--theme-out",
-                    str(theme_copy),
-                ],
-                cwd=REPO_ROOT,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Palettes.swift", result.stderr)
-
-    def test_check_fails_when_theme_layout_block_drifts(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_dir = pathlib.Path(tmp)
-            pal_copy = tmp_dir / "Palettes.swift"
-            theme_copy = tmp_dir / "Theme.swift"
-            shutil.copy2(PALETTES_SWIFT, pal_copy)
-            shutil.copy2(THEME_SWIFT, theme_copy)
-
-            # Simulate a hand edit to a layout corner value.
-            text = theme_copy.read_text(encoding="utf-8")
-            drifted = text.replace(
-                "cornerSmall: 4, cornerMedium: 4, cornerLarge: 8",
-                "cornerSmall: 5, cornerMedium: 4, cornerLarge: 8",
-                1,
-            )
-            self.assertNotEqual(text, drifted)
-            theme_copy.write_text(drifted, encoding="utf-8")
-
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT_PATH),
-                    "--check",
-                    "--snapshot",
-                    str(SNAPSHOT),
-                    "--palettes-out",
-                    str(pal_copy),
-                    "--theme-out",
-                    str(theme_copy),
-                ],
-                cwd=REPO_ROOT,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Theme.swift", result.stderr)
-
     def test_snapshot_contains_all_64_palettes_and_21_layouts(self) -> None:
-        snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-        self.assertEqual(snapshot["schemaVersion"], 4)
+        snapshot = json.loads(SNAPSHOT_V6.read_text(encoding="utf-8"))
+        self.assertEqual(snapshot["schemaVersion"], 6)
         self.assertEqual(len(snapshot["palettes"]), 64)
         self.assertEqual(len(snapshot["layouts"]), 21)
 
-        pal_keys = {p["androidKey"] for p in snapshot["palettes"]}
+        pal_keys = {p["key"] for p in snapshot["palettes"]}
         for required in [
             "bauhaus",
             "cassette",
@@ -190,9 +123,57 @@ class GenerateDesignTokensTests(unittest.TestCase):
         ]:
             self.assertIn(required, pal_keys)
 
-        layout_keys = {l["androidKey"] for l in snapshot["layouts"]}
+        layout_keys = {l["key"] for l in snapshot["layouts"]}
         for required in ["brutalist", "cyberpunk", "skeuomorph", "swiss"]:
             self.assertIn(required, layout_keys)
+
+
+class CanonicalTokenBundleCodegenTests(unittest.TestCase):
+    def test_vendored_snapshot_validates_and_matches_generated_swift(self) -> None:
+        self.assertEqual(v6_gen.run_codegen(REPO_ROOT, check_only=True), 0)
+
+    def test_content_hash_detects_tampering(self) -> None:
+        snapshot = json.loads(
+            (REPO_ROOT / "DesignTokens" / "canonical-tokens.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(v6_gen.validate_bundle(snapshot), [])
+        tampered = copy.deepcopy(snapshot)
+        tampered["palettes"][0]["colors"]["pri"] = "#123456"
+        errors = v6_gen.validate_bundle(tampered)
+        self.assertTrue(any("contentHash mismatch" in err for err in errors))
+
+    def test_check_fails_on_hand_edited_palettes_or_layout_packs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = pathlib.Path(tmp)
+            (tmp_root / "DesignTokens").mkdir()
+            (tmp_root / "Linkpoint").mkdir()
+            shutil.copy2(
+                REPO_ROOT / "DesignTokens" / "canonical-tokens.json",
+                tmp_root / "DesignTokens" / "canonical-tokens.json",
+            )
+            self.assertEqual(v6_gen.run_codegen(tmp_root, check_only=False), 0)
+            self.assertEqual(v6_gen.run_codegen(tmp_root, check_only=True), 0)
+
+            palettes_file = tmp_root / "Linkpoint" / "Palettes.swift"
+            original_palettes = palettes_file.read_text(encoding="utf-8")
+            palettes_file.write_text(
+                original_palettes.replace("0xFF6CFF9A", "0xFF000001", 1),
+                encoding="utf-8",
+            )
+            self.assertNotEqual(v6_gen.run_codegen(tmp_root, check_only=True), 0)
+            palettes_file.write_text(original_palettes, encoding="utf-8")
+
+            layouts_file = tmp_root / "Linkpoint" / "LayoutPacks.swift"
+            original_layouts = layouts_file.read_text(encoding="utf-8")
+            layouts_file.write_text(
+                original_layouts.replace('key: "skeuomorph"', 'key: "drifted"', 1),
+                encoding="utf-8",
+            )
+            self.assertNotEqual(v6_gen.run_codegen(tmp_root, check_only=True), 0)
+            layouts_file.write_text(original_layouts, encoding="utf-8")
+            self.assertEqual(v6_gen.run_codegen(tmp_root, check_only=True), 0)
 
 
 if __name__ == "__main__":

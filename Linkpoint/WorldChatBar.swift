@@ -81,7 +81,7 @@
                         .foregroundStyle(scheme.onSurfaceVariant.color)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(fill.color, in: RoundedRectangle(cornerRadius: 8))
+                        .background(fill.color, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .linkpointPoliteStatus(statusMessage)
                 }
 

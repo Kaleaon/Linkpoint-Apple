@@ -109,7 +109,7 @@
       }
     ]
   },
-  "max_unwired_policy_symbols": 1908,
+  "max_unwired_policy_symbols": 1906,
   "unwired_policy_symbols": {
     "Linkpoint/AgentWearablesCofSyncPolicy.swift": [
       "AgentWearablesCofSyncPolicy.decodedEntryCount",
@@ -1344,7 +1344,6 @@
       "OverlayAlertAccessibilityPolicy.isCriticalOrErrorAlert",
       "OverlayAlertAccessibilityPolicy.paneSemantics",
       "OverlayAlertAccessibilityPolicy.paneSortPriority",
-      "OverlayAlertAccessibilityPolicy.paneTitle",
       "OverlayAlertAccessibilityPolicy.politeToastSortPriority",
       "OverlayAlertAccessibilityPolicy.toastAnnouncement",
       "OverlayAlertAccessibilityPolicy.toastPriority",
@@ -1769,7 +1768,6 @@
       "DesktopMenuNavigationReducer.onKeyDown",
       "DesktopMenuNavigationReducer.openMenu",
       "DesktopModeGate.floatersWorkspaceEligible",
-      "SemanticLookPrimitivesPolicy.canonicalLook",
       "SemanticLookPrimitivesPolicy.canonicalPacksMissingOnIOS",
       "SemanticLookPrimitivesPolicy.isCanonical",
       "SemanticLookPrimitivesPolicy.metroUseVoidBackground",

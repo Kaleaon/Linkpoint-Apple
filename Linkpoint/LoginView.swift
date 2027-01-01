@@ -1432,7 +1432,7 @@ struct LoginView: View {
             }
         }
         .padding(12)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
+        .linkpointCardSurface(.medium)
         .padding(.top, 4)
     }
 

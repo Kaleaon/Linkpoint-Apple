@@ -285,7 +285,7 @@ struct ObjectBuySheetView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .background(.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .linkpointPoliteStatus(
             "Remaining: \(ObjectBuySheetLogic.remainingFormatted(balance: balance, price: price))"
         )
@@ -338,7 +338,7 @@ struct ObjectBuySheetView: View {
                                 .foregroundStyle(.secondary)
                                 .frame(width: 32, height: 32)
                                 .background(.secondary.opacity(0.12),
-                                            in: RoundedRectangle(cornerRadius: 8))
+                                            in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                                 .accessibilityLabel(item.localizedTypeLabel(
                                     assetTypeLabels: AssetTypeLabels
                                         .localized(
@@ -402,7 +402,7 @@ struct ObjectBuySheetView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(errorTokens.containerBackground.color, in: RoundedRectangle(cornerRadius: 8))
+            .background(errorTokens.containerBackground.color, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .linkpointPoliteStatus(
                 ObjectBuySheetLogic.insufficientBalanceText(price: price, balance: balance)
             )
@@ -534,7 +534,7 @@ struct ContentsActionsView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                     .linkpointPoliteStatus(capabilityNotice)
                     .accessibilityIdentifier("contents_capability_notice")
             }

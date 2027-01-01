@@ -271,7 +271,7 @@ struct DirectorView: View {
                                         ? Color.accentColor.opacity(0.25)
                                         : Color.secondary.opacity(0.15)
                                 )
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(L10n.Shell.Ui.keyframeAt.formatted(in: locale, ["v1": "\(track.keyframes.firstIndex(where: { $0.id == kf.id }) ?? 0)", "v2": "\(formatTime(kf.timeSeconds))", "v3": "\(kf.stop ? ", hold" : "")"]))

@@ -519,7 +519,7 @@ struct AbuseReportSheetView: View {
                         .resizable()
                         .scaledToFit()
                         .frame(maxHeight: 180)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                         .accessibilityLabel(L10n.Shell.AbuseReport.frozenScreenshotA11y.key)
                         .accessibilityIdentifier("abuse_report_screenshot_preview")
                 }
