@@ -74,7 +74,7 @@ sh scripts/run-static-guardrails.sh
 
 ### Cross-platform SwiftPM & guardrail checks (Linux & macOS)
 
-Mirrors `.github/workflows/lint.yml` (`Run static guardrails`), `.github/workflows/appetize.yml` (`Run static guardrails (Ubuntu)` and `Run SwiftPM unit tests (LinkpointCore)`), `.github/workflows/release.yml` (`Run static guardrails`), and `.github/workflows/swift-lint.yml` (`swiftformat --lint .` and `swiftlint lint --strict`):
+Mirrors `.github/workflows/lint.yml` (`Run static guardrails`), `.github/workflows/appetize.yml` (`Run static guardrails (Ubuntu)` and the dedicated `swiftpm-tests` job `Run SwiftPM unit tests (LinkpointCore)`), `.github/workflows/release.yml` (`Run static guardrails` and `Run SwiftPM unit tests (LinkpointCore)` in `verify`, which run before JDK 17 / `linkpoint-base` setup), and `.github/workflows/swift-lint.yml` (`swiftformat --lint .` and `swiftlint lint --strict`):
 
 ```sh
 sh scripts/local-ci-check.sh
@@ -123,7 +123,7 @@ swift test
 
 ### Full macOS Xcode Simulator & Appetize checks (macOS + Xcode 16+ + JDK 17)
 
-Mirrors `.github/workflows/appetize.yml` (`Build linkpoint_base XCFramework`, `Build and zip for Appetize`, `Verify the zip`, and `Run Xcode simulator unit tests (LinkpointTests)`). The XCFramework build uses the commit pinned in `linkpoint-base.rev` and applies the staged Kotlin patches in `docs/linkpoint-base-*.patch` before compiling `linkpoint_base.xcframework` (see Section 7). Verify any changes to `docs/linkpoint-base-*.patch` locally with `sh scripts/build-linkpoint-base-xcframework.sh`:
+Mirrors `.github/workflows/appetize.yml` (`Build linkpoint_base XCFramework`, `Build and zip for Appetize`, `Verify the zip`, and `Run Xcode simulator unit tests (LinkpointTests)`). JDK 17 is required only for the Kotlin/Native `linkpoint_base` XCFramework build (CI resolves the preinstalled runner JDK 17 locally first via `.github/actions/setup-jdk-17`, while pure-Swift `swiftpm-tests` runs independently without Java). The XCFramework build uses the commit pinned in `linkpoint-base.rev` and applies the staged Kotlin patches in `docs/linkpoint-base-*.patch` before compiling `linkpoint_base.xcframework` (see Section 7). Verify any changes to `docs/linkpoint-base-*.patch` locally with `sh scripts/build-linkpoint-base-xcframework.sh`:
 
 ```sh
 # Run SwiftPM checks + XCFramework build (if needed) + Xcode simulator unit tests:

@@ -38,6 +38,7 @@ on:
       - "scripts/**"
       - "tools/**"
       - "materials/**"
+      - ".github/actions/**"
       - ".github/workflows/appetize.yml"
   pull_request:
 
@@ -94,7 +95,7 @@ jobs:
           if [ -n "${CHANGED_FILES}" ]; then
             while IFS= read -r file; do
               case "${file}" in
-                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|docs/linkpoint-base-*.patch|scripts/*|tools/*|materials/*|.github/workflows/appetize.yml)
+                Linkpoint/*|LinkpointTestContracts/*|LinkpointTests/*|Package.swift|linkpoint-base.rev|docs/linkpoint-base-*.patch|scripts/*|tools/*|materials/*|.github/actions/*|.github/workflows/appetize.yml)
                   should_build="true"
                   break
                   ;;
@@ -125,6 +126,49 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: sh scripts/run-static-guardrails.sh
+
+  swiftpm-tests:
+    name: Run SwiftPM unit tests (LinkpointCore)
+    needs: detect-changes
+    if: needs.detect-changes.outputs.should_build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Show Swift version
+        id: toolchain
+        run: |
+          SWIFT_OUT=$(swift --version)
+          printf '%s\n' "$SWIFT_OUT"
+
+          SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | sed -nE 's/.*Swift version ([0-9A-Za-z._-]+).*/\1/p')
+          if [ -z "$SWIFT_VER" ]; then
+            SWIFT_VER=$(printf '%s\n' "$SWIFT_OUT" | head -n 1 | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-//; s/-$//')
+          fi
+
+          echo "swift_version=$SWIFT_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SwiftPM build (.build)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-${{ hashFiles('Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
+
+      - name: Run SwiftPM unit tests (LinkpointCore)
+        run: |
+          set -o pipefail
+          if ! swift test 2>&1 | tee /tmp/swift-test.log; then
+            grep -E "error:|failed -|FAIL:" /tmp/swift-test.log | head -n 40 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
 
   package:
     name: Build simulator .app, run tests, and zip for Appetize
@@ -249,10 +293,7 @@ jobs:
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
+        uses: ./Linkpoint-Apple/.github/actions/setup-jdk-17
 
       - name: Cache Gradle & Kotlin/Native toolchain
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
@@ -265,25 +306,6 @@ jobs:
           key: ${{ runner.os }}-konan-gradle-${{ hashFiles('linkpoint-base/gradle/**', 'linkpoint-base/*.gradle.kts') }}
           restore-keys: |
             ${{ runner.os }}-konan-gradle-
-
-      - name: Cache SwiftPM build (.build)
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: Linkpoint-Apple/.build
-          key: ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-${{ hashFiles('Linkpoint-Apple/Package.swift') }}
-          restore-keys: |
-            ${{ runner.os }}-swiftpm-${{ steps.toolchain.outputs.swift_version }}-
-
-      - name: Run SwiftPM unit tests (LinkpointCore)
-        working-directory: Linkpoint-Apple
-        run: |
-          set -o pipefail
-          if ! swift test 2>&1 | tee /tmp/swift-test.log; then
-            grep -E "error:|failed -|FAIL:" /tmp/swift-test.log | head -n 40 | while IFS= read -r line; do
-              echo "::error::$line"
-            done
-            exit 1
-          fi
 
       - name: Build linkpoint_base XCFramework (simulator arm64)
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
@@ -414,7 +436,7 @@ jobs:
 
   attest-and-publish:
     name: Verify checksum, attest provenance, and publish to Appetize
-    needs: [static-guardrails, package]
+    needs: [static-guardrails, swiftpm-tests, package]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -597,10 +619,7 @@ jobs:
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
+        uses: ./Linkpoint-Apple/.github/actions/setup-jdk-17
 
       - name: Cache Gradle & Kotlin/Native toolchain
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
@@ -828,10 +847,7 @@ jobs:
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
+        uses: ./Linkpoint-Apple/.github/actions/setup-jdk-17
 
       - name: Cache Gradle & Kotlin/Native toolchain
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
@@ -1010,10 +1026,7 @@ jobs:
 
       - name: Set up JDK 17 (Kotlin/Native in linkpoint-base)
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
+        uses: ./Linkpoint-Apple/.github/actions/setup-jdk-17
 
       - name: Cache Gradle & Kotlin/Native toolchain
         if: steps.xcframework_cache.outputs.cache-hit != 'true'
@@ -1164,7 +1177,7 @@ jobs:
     name: CI gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [detect-changes, static-guardrails, package, device-release, macos, visionos]
+    needs: [detect-changes, static-guardrails, swiftpm-tests, package, device-release, macos, visionos]
     if: always()
     steps:
       - name: Verify required checks
@@ -1173,6 +1186,7 @@ jobs:
           DETECT_RESULT: ${{ needs.detect-changes.result }}
           SHOULD_BUILD: ${{ needs.detect-changes.outputs.should_build }}
           STATIC_GUARDRAILS_RESULT: ${{ needs.static-guardrails.result }}
+          SWIFTPM_TESTS_RESULT: ${{ needs.swiftpm-tests.result }}
           PACKAGE_RESULT: ${{ needs.package.result }}
           DEVICE_RELEASE_RESULT: ${{ needs.device-release.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
@@ -1181,6 +1195,7 @@ jobs:
           set -euo pipefail
           echo "detect-changes result: ${DETECT_RESULT} (should_build=${SHOULD_BUILD})"
           echo "static-guardrails result: ${STATIC_GUARDRAILS_RESULT}"
+          echo "swiftpm-tests result: ${SWIFTPM_TESTS_RESULT}"
           echo "package result: ${PACKAGE_RESULT}"
           echo "device-release result: ${DEVICE_RELEASE_RESULT}"
           echo "macos result: ${MACOS_RESULT}"
@@ -1193,25 +1208,30 @@ jobs:
 
           if [ "${SHOULD_BUILD}" = "false" ] \
             && [ "${STATIC_GUARDRAILS_RESULT}" = "skipped" ] \
+            && [ "${SWIFTPM_TESTS_RESULT}" = "skipped" ] \
             && [ "${PACKAGE_RESULT}" = "skipped" ] \
             && [ "${DEVICE_RELEASE_RESULT}" = "skipped" ] \
             && [ "${MACOS_RESULT}" = "skipped" ] \
             && [ "${VISIONOS_RESULT}" = "skipped" ]; then
-            echo "No build-impacting files changed; static-guardrails, package, device-release, macos, and visionos jobs intentionally skipped."
+            echo "No build-impacting files changed; static-guardrails, swiftpm-tests, package, device-release, macos, and visionos jobs intentionally skipped."
             exit 0
           fi
 
           if [ "${STATIC_GUARDRAILS_RESULT}" = "success" ] \
+            && [ "${SWIFTPM_TESTS_RESULT}" = "success" ] \
             && [ "${PACKAGE_RESULT}" = "success" ] \
             && [ "${DEVICE_RELEASE_RESULT}" = "success" ] \
             && [ "${MACOS_RESULT}" = "success" ] \
             && [ "${VISIONOS_RESULT}" = "success" ]; then
-            echo "static-guardrails, package, device-release, macos, and visionos jobs all succeeded."
+            echo "static-guardrails, swiftpm-tests, package, device-release, macos, and visionos jobs all succeeded."
             exit 0
           fi
 
           if [ "${STATIC_GUARDRAILS_RESULT}" != "success" ]; then
             echo "::error::static-guardrails job did not succeed (${STATIC_GUARDRAILS_RESULT})."
+          fi
+          if [ "${SWIFTPM_TESTS_RESULT}" != "success" ]; then
+            echo "::error::swiftpm-tests job did not succeed (${SWIFTPM_TESTS_RESULT})."
           fi
           if [ "${PACKAGE_RESULT}" != "success" ]; then
             echo "::error::package job did not succeed (${PACKAGE_RESULT})."
