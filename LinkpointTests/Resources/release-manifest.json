@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "sourceRepository": "Kaleaon/linkpoint-design",
+  "sourceCommit": "7a0fdb05924e1dd635cb783a8eebf8e997f3fb7d",
+  "releaseTag": null,
+  "bundles": {
+    "screen-catalog.json": {
+      "file": "screen-catalog.json",
+      "schemaVersion": 1,
+      "sha256": "febfea1edab2c9f5ffed794a35c09b24b8fcd7a6ea678c2df360a88e3bfa3153",
+      "bytes": 98595
+    }
+  }
+}
