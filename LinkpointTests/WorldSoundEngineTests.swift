@@ -201,6 +201,316 @@ final class WorldSoundEngineTests: XCTestCase {
         }
     }
 
+    func testOggVorbisDecoderRejectsOversizedSparseCodebooks() {
+        var ogg = Self.makeOggVorbisIdAndCommentPages()
+        var pageSeq: UInt32 = 2
+
+        var bw = VorbisBitWriter()
+        bw.appendBytes([5, 0x76, 0x6F, 0x72, 0x62, 0x69, 0x73]) // "\x05vorbis"
+        bw.writeBits(3, count: 8) // 4 codebooks
+        for _ in 0 ..< 4 {
+            bw.writeBits(0x564342, count: 24) // sync
+            bw.writeBits(256, count: 16) // dimensions = 256
+            bw.writeBits(65_536, count: 24) // entries = 65536 (64 MiB per codebook if unbounded)
+            bw.writeBits(0, count: 1) // ordered = 0
+            bw.writeBits(1, count: 1) // sparse = 1
+            bw.writeZeroBits(65_536) // all entries unused (active == 0)
+            bw.writeBits(1, count: 4) // lookup_type = 1
+            bw.writeBits(0, count: 32) // min
+            bw.writeBits(0, count: 32) // delta
+            bw.writeBits(0, count: 4) // value_bits = 1
+            bw.writeBits(0, count: 1) // sequence_p = 0
+            bw.writeBits(0, count: 1) // 1 quant bit (lookup1_values(65536, 256) == 1)
+        }
+        Self.appendOggPacket(bw.finish(), to: &ogg, headerType: 0x00, pageSeq: &pageSeq)
+
+        let result = OggVorbisDecoder.decode(soundId: UUID(), data: ogg)
+        if case .failure(.invalidHeader) = result {
+            // Expected: rejected with LP_VORBIS_ERR_BAD_HEADER before allocating VQ tables.
+        } else {
+            XCTFail("Expected .invalidHeader for crafted oversized sparse codebooks, got \(result)")
+        }
+    }
+
+    func testOggVorbisDecoderRejectsAggregateCodebookBudgetOverflow() {
+        var ogg = Self.makeOggVorbisIdAndCommentPages()
+        var pageSeq: UInt32 = 2
+
+        var bw = VorbisBitWriter()
+        bw.appendBytes([5, 0x76, 0x6F, 0x72, 0x62, 0x69, 0x73]) // "\x05vorbis"
+        bw.writeBits(8, count: 8) // 9 codebooks (9 MiB > 8 MiB aggregate stream budget)
+        for _ in 0 ..< 9 {
+            bw.writeBits(0x564342, count: 24)
+            bw.writeBits(256, count: 16) // dimensions = 256
+            bw.writeBits(1024, count: 24) // entries = 1024 (262,144 floats = 1 MiB per codebook)
+            bw.writeBits(0, count: 1) // ordered = 0
+            bw.writeBits(1, count: 1) // sparse = 1
+            bw.writeBits(1, count: 1) // entry 0 active
+            bw.writeBits(0, count: 5) // length = 1
+            bw.writeZeroBits(1023) // remaining entries unused
+            bw.writeBits(1, count: 4) // lookup_type = 1
+            bw.writeBits(0, count: 32) // min
+            bw.writeBits(0, count: 32) // delta
+            bw.writeBits(0, count: 4) // value_bits = 1
+            bw.writeBits(0, count: 1) // sequence_p = 0
+            bw.writeBits(0, count: 1) // 1 quant bit
+        }
+        Self.appendOggPacket(bw.finish(), to: &ogg, headerType: 0x00, pageSeq: &pageSeq)
+
+        let result = OggVorbisDecoder.decode(soundId: UUID(), data: ogg)
+        if case .failure(.invalidHeader) = result {
+            // Expected: 9th codebook exceeds aggregate VQ budget.
+        } else {
+            XCTFail("Expected .invalidHeader when aggregate codebook VQ budget is exceeded, got \(result)")
+        }
+    }
+
+    func testOggVorbisDecoderPreservesBitAlignmentAcrossEmptySparseCodebook() {
+        var ogg = Self.makeOggVorbisIdAndCommentPages()
+        var pageSeq: UInt32 = 2
+
+        var bw = VorbisBitWriter()
+        bw.appendBytes([5, 0x76, 0x6F, 0x72, 0x62, 0x69, 0x73]) // "\x05vorbis"
+        bw.writeBits(2, count: 8) // 3 codebooks
+
+        // Codebook 0: active == 0, sparse, lookup_type == 1 with 3-bit quant values.
+        bw.writeBits(0x564342, count: 24)
+        bw.writeBits(2, count: 16)
+        bw.writeBits(4, count: 24)
+        bw.writeBits(0, count: 1) // ordered = 0
+        bw.writeBits(1, count: 1) // sparse = 1
+        bw.writeZeroBits(4) // active == 0
+        bw.writeBits(1, count: 4) // lookup_type = 1
+        bw.writeBits(0, count: 32) // min
+        bw.writeBits(0, count: 32) // delta
+        bw.writeBits(2, count: 4) // value_bits = 3 (non-byte-aligned)
+        bw.writeBits(0, count: 1) // sequence_p = 0
+        bw.writeBits(5, count: 3) // quant[0]
+        bw.writeBits(5, count: 3) // quant[1]
+
+        // Codebook 1: active == 1, lookup_type == 0 (scalar book for floor + residue classbook).
+        bw.writeBits(0x564342, count: 24)
+        bw.writeBits(1, count: 16)
+        bw.writeBits(2, count: 24)
+        bw.writeBits(0, count: 1)
+        bw.writeBits(1, count: 1)
+        bw.writeBits(1, count: 1) // entry 0 active
+        bw.writeBits(0, count: 5) // length = 1
+        bw.writeBits(0, count: 1) // entry 1 unused
+        bw.writeBits(0, count: 4) // lookup_type = 0
+
+        // Codebook 2: active == 1, lookup_type == 1 (VQ book with min = 0.5).
+        bw.writeBits(0x564342, count: 24)
+        bw.writeBits(1, count: 16)
+        bw.writeBits(2, count: 24)
+        bw.writeBits(0, count: 1)
+        bw.writeBits(1, count: 1)
+        bw.writeBits(1, count: 1) // entry 0 active
+        bw.writeBits(0, count: 5) // length = 1
+        bw.writeBits(0, count: 1) // entry 1 unused
+        bw.writeBits(1, count: 4) // lookup_type = 1
+        bw.writeBits((787 << 21) | 1, count: 32) // min = 0.5
+        bw.writeBits(0, count: 32) // delta = 0
+        bw.writeBits(0, count: 4) // value_bits = 1
+        bw.writeBits(0, count: 1) // sequence_p = 0
+        bw.writeBits(0, count: 1) // quant[0]
+        bw.writeBits(0, count: 1) // quant[1]
+
+        // Minimal time, floor 1, residue 1, mapping, mode, and framing bit.
+        bw.writeBits(0, count: 6)
+        bw.writeBits(0, count: 16)
+        bw.writeBits(0, count: 6) // 1 floor
+        bw.writeBits(1, count: 16) // floor type 1
+        bw.writeBits(1, count: 5) // partitions = 1
+        bw.writeBits(0, count: 4) // class 0
+        bw.writeBits(0, count: 3) // dim = 1
+        bw.writeBits(0, count: 2) // subclasses = 0
+        bw.writeBits(2, count: 8) // subclass_book = codebook 1 (+1)
+        bw.writeBits(0, count: 2) // multiplier = 1
+        bw.writeBits(5, count: 4) // rangebits = 5
+        bw.writeBits(16, count: 5) // x_list[2] = 16
+        bw.writeBits(0, count: 6) // 1 residue
+        bw.writeBits(1, count: 16) // residue type 1
+        bw.writeBits(0, count: 24) // begin = 0
+        bw.writeBits(32, count: 24) // end = 32
+        bw.writeBits(31, count: 24) // partition_size = 32
+        bw.writeBits(0, count: 6) // classifications = 1
+        bw.writeBits(1, count: 8) // classbook = codebook 1
+        bw.writeBits(1, count: 3) // cascade low = 1
+        bw.writeBits(0, count: 1) // cascade high = 0
+        bw.writeBits(2, count: 8) // vqbook = codebook 2
+        bw.writeBits(0, count: 6) // 1 mapping
+        bw.writeBits(0, count: 16)
+        bw.writeBits(0, count: 1)
+        bw.writeBits(0, count: 1)
+        bw.writeBits(0, count: 2)
+        bw.writeBits(0, count: 8)
+        bw.writeBits(0, count: 8)
+        bw.writeBits(0, count: 8)
+        bw.writeBits(0, count: 6) // 1 mode
+        bw.writeBits(0, count: 1) // blockflag = 0 (N = 64)
+        bw.writeBits(0, count: 16)
+        bw.writeBits(0, count: 16)
+        bw.writeBits(0, count: 8)
+        bw.writeBits(1, count: 1) // framing bit
+        Self.appendOggPacket(bw.finish(), to: &ogg, headerType: 0x00, pageSeq: &pageSeq)
+
+        for index in 0 ..< 4 {
+            var abw = VorbisBitWriter()
+            abw.writeBits(0, count: 1) // audio packet
+            abw.writeBits(1, count: 1) // floor nonzero
+            abw.writeBits(255, count: 8) // y[0]
+            abw.writeBits(255, count: 8) // y[1]
+            let headerType: UInt8 = index == 3 ? 0x04 : 0x00
+            Self.appendOggPacket(abw.finish(), to: &ogg, headerType: headerType, pageSeq: &pageSeq)
+        }
+
+        switch OggVorbisDecoder.decode(soundId: UUID(), data: ogg) {
+        case .success(let clip):
+            XCTAssertEqual(clip.samples.count, 96)
+            let peak = clip.samples.map { abs($0) }.max() ?? 0
+            XCTAssertGreaterThan(peak, 0.01)
+            XCTAssertTrue(clip.samples.allSatisfy { $0.isFinite && $0 >= -1.0 && $0 <= 1.0 })
+        case .failure(let error):
+            XCTFail("Expected stream with empty sparse codebook to decode cleanly, got \(error)")
+        }
+    }
+
+    private struct VorbisBitWriter {
+        private var bytes: [UInt8] = []
+        private var currentByte: UInt8 = 0
+        private var bitPos = 0
+
+        mutating func appendBytes(_ raw: [UInt8]) {
+            bytes.append(contentsOf: raw)
+        }
+
+        mutating func writeBits(_ value: UInt32, count: Int) {
+            for bitIndex in 0 ..< count {
+                if ((value >> bitIndex) & 1) != 0 {
+                    currentByte |= UInt8(1 << bitPos)
+                }
+                bitPos += 1
+                if bitPos == 8 {
+                    bytes.append(currentByte)
+                    currentByte = 0
+                    bitPos = 0
+                }
+            }
+        }
+
+        mutating func writeZeroBits(_ count: Int) {
+            var remaining = count
+            while remaining > 0 && bitPos != 0 {
+                writeBits(0, count: 1)
+                remaining -= 1
+            }
+            let fullBytes = remaining / 8
+            if fullBytes > 0 {
+                bytes.append(contentsOf: repeatElement(0 as UInt8, count: fullBytes))
+                remaining -= fullBytes * 8
+            }
+            if remaining > 0 {
+                writeBits(0, count: remaining)
+            }
+        }
+
+        mutating func finish() -> Data {
+            if bitPos > 0 {
+                bytes.append(currentByte)
+                currentByte = 0
+                bitPos = 0
+            }
+            return Data(bytes)
+        }
+    }
+
+    private static func makeOggVorbisIdAndCommentPages() -> Data {
+        var ogg = Data()
+        var pageSeq: UInt32 = 0
+
+        var id = [UInt8](repeating: 0, count: 30)
+        id[0] = 1
+        let vorbisTag: [UInt8] = [0x76, 0x6F, 0x72, 0x62, 0x69, 0x73]
+        for i in 0 ..< vorbisTag.count {
+            id[1 + i] = vorbisTag[i]
+        }
+        id[11] = 1 // channels = 1
+        let sampleRate: UInt32 = 44_100
+        id[12] = UInt8(sampleRate & 0xFF)
+        id[13] = UInt8((sampleRate >> 8) & 0xFF)
+        id[14] = UInt8((sampleRate >> 16) & 0xFF)
+        id[15] = UInt8((sampleRate >> 24) & 0xFF)
+        id[28] = 0x86 // blocksize_0 = 64, blocksize_1 = 256
+        id[29] = 1 // framing
+        appendOggPacket(Data(id), to: &ogg, headerType: 0x02, pageSeq: &pageSeq)
+
+        var comment = [UInt8](repeating: 0, count: 16)
+        comment[0] = 3
+        for i in 0 ..< vorbisTag.count {
+            comment[1 + i] = vorbisTag[i]
+        }
+        comment[15] = 1 // framing
+        appendOggPacket(Data(comment), to: &ogg, headerType: 0x00, pageSeq: &pageSeq)
+
+        return ogg
+    }
+
+    private static func appendOggPacket(
+        _ packet: Data,
+        to ogg: inout Data,
+        headerType: UInt8,
+        pageSeq: inout UInt32
+    ) {
+        let serial: UInt32 = 0x3433_2211
+        var offset = 0
+        var isFirstPage = true
+        while offset < packet.count || (isFirstPage && packet.isEmpty) {
+            var remaining = packet.count - offset
+            var segments: [UInt8] = []
+            var bodyLen = 0
+            while segments.count < 255 {
+                if remaining >= 255 {
+                    segments.append(255)
+                    bodyLen += 255
+                    remaining -= 255
+                    if remaining == 0 && segments.count < 255 {
+                        segments.append(0)
+                        break
+                    }
+                } else {
+                    segments.append(UInt8(remaining))
+                    bodyLen += remaining
+                    remaining = 0
+                    break
+                }
+            }
+            ogg.append(contentsOf: [0x4F, 0x67, 0x67, 0x53]) // "OggS"
+            ogg.append(0) // version
+            ogg.append(isFirstPage ? headerType : (headerType | 0x01))
+            ogg.append(contentsOf: repeatElement(0 as UInt8, count: 8)) // granule_position
+            appendLE32(serial, to: &ogg)
+            appendLE32(pageSeq, to: &ogg)
+            pageSeq += 1
+            appendLE32(0, to: &ogg) // CRC
+            ogg.append(UInt8(segments.count))
+            ogg.append(contentsOf: segments)
+            ogg.append(packet[offset ..< (offset + bodyLen)])
+            offset += bodyLen
+            isFirstPage = false
+            if remaining == 0 && (segments.last ?? 0) < 255 {
+                break
+            }
+        }
+    }
+
+    private static func appendLE32(_ value: UInt32, to data: inout Data) {
+        data.append(UInt8(value & 0xFF))
+        data.append(UInt8((value >> 8) & 0xFF))
+        data.append(UInt8((value >> 16) & 0xFF))
+        data.append(UInt8((value >> 24) & 0xFF))
+    }
+
     // MARK: - 4. 48-Entry / 24 MB PCM LRU Cache
 
     func testSoundPcmCacheEnforces48EntryCapAndLruOrder() {
