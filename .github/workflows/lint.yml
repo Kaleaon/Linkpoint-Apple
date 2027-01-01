@@ -6,6 +6,7 @@ on:
     branches:
       - main
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
@@ -30,7 +31,7 @@ jobs:
 
       - name: Check shell syntax (sh -n / bash -n)
         run: |
-          for script in scripts/*.sh .githooks/*; do
+          for script in scripts/*.sh tools/ci/*.sh .githooks/*; do
             [ -f "$script" ] || continue
             shebang="$(head -n 1 "$script")"
             case "$shebang" in
@@ -40,7 +41,7 @@ jobs:
           done
 
       - name: Run ShellCheck on scripts and hooks
-        run: shellcheck -S warning scripts/*.sh .githooks/*
+        run: shellcheck -S warning scripts/*.sh tools/ci/*.sh .githooks/*
 
       - name: Install actionlint
         env:
