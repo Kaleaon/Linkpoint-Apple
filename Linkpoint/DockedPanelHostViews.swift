@@ -149,7 +149,7 @@ struct DockedNoticesPanelHost: View {
                     Button {
                         socialChatStore.refreshGroupChat()
                     } label: {
-                        Label(L10n.Shell.Groups.refreshNotices.key, systemImage: "arrow.clockwise")
+                        Label(L10n.Shell.Groups.refreshNotices.key, systemImage: LinkpointIcons.Action.refresh.systemName)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 44)
@@ -160,7 +160,7 @@ struct DockedNoticesPanelHost: View {
                         Button {
                             showNoticeComposer = true
                         } label: {
-                            Label(L10n.Shell.Groups.newNotice.key, systemImage: "square.and.pencil")
+                            Label(L10n.Shell.Groups.newNotice.key, systemImage: LinkpointIcons.Action.renameAnnotate.systemName)
                         }
                         .buttonStyle(.borderedProminent)
                         .frame(minHeight: 44)
@@ -170,7 +170,7 @@ struct DockedNoticesPanelHost: View {
 
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 2)
+                .linkpointPadding(.vertical, .micro)
 
                 if !lifecycleStore.hasLiveSession {
                     // Mirror cycle 1162: ThemedInline
@@ -664,7 +664,7 @@ struct ObjectInteractionSheetView: View {
                         )
                 )
                 if !resolvedDescriptionText.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(L10n.Shell.Docked.description.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -672,7 +672,7 @@ struct ObjectInteractionSheetView: View {
                             .linkpointFont(.body)
                             .textSelection(.enabled)
                     }
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
                 }
                 if let creator = effectiveMetadata.creatorName, !creator.isEmpty {
                     LabeledContent(L10n.Shell.Docked.creator.key, value: creator)
@@ -714,7 +714,7 @@ struct ObjectInteractionSheetView: View {
 
             if let banner = pendingCapabilityBanner {
                 Section {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: theme.spacing(.regular)) {
                         Image(systemName: "info.circle")
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
@@ -729,7 +729,7 @@ struct ObjectInteractionSheetView: View {
 
             Section {
                 if !object.isAvatar {
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Button(L10n.Shell.Docked.touch.key) {
                             commerceInventoryStore.touchObject(localId: object.localId)
                             actionFeedback = L10n.Shell.Docked.touchedName.formatted(
@@ -751,7 +751,7 @@ struct ObjectInteractionSheetView: View {
                         .frame(maxWidth: .infinity, minHeight: 48)
                     }
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Button {
                             let accepted = commerceInventoryStore.deRezObjects(
                                 localIds: [object.localId],
@@ -783,7 +783,7 @@ struct ObjectInteractionSheetView: View {
                         .accessibilityIdentifier("object_interaction_take_copy_button")
                     }
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Button {
                             let accepted = commerceInventoryStore.duplicateObjects(localIds: [object.localId])
                             actionFeedback = accepted
@@ -802,7 +802,7 @@ struct ObjectInteractionSheetView: View {
                                 ? "Unlinked \(objectTitle)."
                                 : "Could not unlink \(objectTitle)."
                         } label: {
-                            Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                            Label(L10n.Shell.BuildStudio.unlink.key, systemImage: LinkpointIcons.Action.unlink.systemName)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .buttonStyle(.bordered)
@@ -830,7 +830,7 @@ struct ObjectInteractionSheetView: View {
                         } label: {
                             Label(
                                 L10n.Settings.sharedMedia.localized(in: locale),
-                                systemImage: "globe"
+                                systemImage: LinkpointIcons.System.language.systemName
                             )
                             .frame(maxWidth: .infinity, minHeight: 48)
                         }
@@ -841,7 +841,7 @@ struct ObjectInteractionSheetView: View {
 
                 if object.isAvatar, let uuid = objectUUID {
                     let isSelfAvatar = socialChatStore.signedInAgentId == uuid
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Button {
                             socialChatStore.openProfile(id: uuid, name: objectTitle)
                             dismiss()
@@ -896,7 +896,7 @@ struct ObjectInteractionSheetView: View {
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity, minHeight: 48)
                     if object.isAvatar, uuid != lifecycleStore.selfId {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                             Text(L10n.Shell.QuickPrefs.avatarRender.key)
                                 .linkpointFont(.subheadline)
                                 .fontWeight(.semibold)
@@ -928,9 +928,9 @@ struct ObjectInteractionSheetView: View {
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.vertical, .micro)
                     }
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Button(L10n.Shell.Docked.derenderSession.key) {
                             let entry = AssetBlacklistEntry(
                                 id: uuid,
@@ -1007,7 +1007,7 @@ struct ObjectInteractionSheetView: View {
                 .accessibilityIdentifier("object_interaction_mute_button")
 
                 if takeEligibility.canTake || takeEligibility.canTakeCopy {
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         if takeEligibility.canTake {
                             Button {
                                 Task {
@@ -1063,7 +1063,7 @@ struct ObjectInteractionSheetView: View {
                     Button(role: .destructive) {
                         showingDeleteConfirm = true
                     } label: {
-                        Label(L10n.Shell.Docked.deleteObject.key, systemImage: "trash")
+                        Label(L10n.Shell.Docked.deleteObject.key, systemImage: LinkpointIcons.Action.deleteOutline.systemName)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
@@ -1379,7 +1379,7 @@ struct DockedObjectsPanelHost: View {
                                 .frame(minHeight: 44)
                             }
                         }
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.vertical, .micro)
                     }
                 }
             } header: {
@@ -1714,7 +1714,7 @@ struct DockedAreaSearchPanelHost: View {
     }
 
     private var permissionFilterBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing(.cozy)) {
             permissionChip(
                 labelKey: L10n.Shell.Docked.areaPermCopy,
                 isSelected: permissionFilter.requireCopy,
@@ -1770,8 +1770,8 @@ struct DockedAreaSearchPanelHost: View {
     }
 
     private var boundsFilterRows: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 // Bevel per-field
                 // adoption (c1262): the
                 // area search min-price
@@ -1845,7 +1845,7 @@ struct DockedAreaSearchPanelHost: View {
                 )
                 .keyboardType(.numberPad)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 // Bevel per-field
                 // adoption (s2238): the
                 // area search
@@ -2433,7 +2433,7 @@ struct DockedPoserPanelHost: View {
     var body: some View {
         List {
             Section {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Image(systemName: "person.crop.circle.badge.checkmark")
                         .foregroundStyle(.tint)
                         .accessibilityHidden(true)
@@ -2488,13 +2488,13 @@ struct DockedPoserPanelHost: View {
                     accessibilityIdentifier: "poser_mirror_symmetry_toggle"
                 )
 
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Button {
                         cameraDirectorStore.undoSelfPoser()
                     } label: {
                         Label(
                             L10n.Shell.Docked.poserUndo.localized(in: locale),
-                            systemImage: "arrow.uturn.backward"
+                            systemImage: LinkpointIcons.Action.undo.systemName
                         )
                         .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
@@ -2507,7 +2507,7 @@ struct DockedPoserPanelHost: View {
                     } label: {
                         Label(
                             L10n.Shell.Docked.poserRedo.localized(in: locale),
-                            systemImage: "arrow.uturn.forward"
+                            systemImage: LinkpointIcons.Action.redo.systemName
                         )
                         .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
@@ -2522,7 +2522,7 @@ struct DockedPoserPanelHost: View {
 
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SelfPoserPreset.allCases) { preset in
                             AccessibleFilterChip(
                                 label: presetLabel(preset).localized(in: locale),
@@ -2534,7 +2534,7 @@ struct DockedPoserPanelHost: View {
                             .accessibilityIdentifier("poser_preset_\(preset.rawValue)")
                         }
                     }
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.vertical, .micro)
                 }
             } header: {
                 Text(L10n.Shell.Docked.poserPresets.key)
@@ -2542,7 +2542,7 @@ struct DockedPoserPanelHost: View {
             }
 
             Section {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     // Bevel per-field
                     // adoption (s2239): the
                     // poser custom preset
@@ -2597,7 +2597,7 @@ struct DockedPoserPanelHost: View {
                 if !cameraDirectorStore.customSelfPoserPresets.isEmpty {
                     ForEach(cameraDirectorStore.customSelfPoserPresets) { preset in
                         let isSelected = cameraDirectorStore.activeCustomSelfPoserPresetId == preset.id
-                        HStack(spacing: 8) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             Button {
                                 cameraDirectorStore.applyCustomSelfPoserPreset(preset)
                             } label: {
@@ -2606,7 +2606,7 @@ struct DockedPoserPanelHost: View {
                                         .linkpointFont(.subheadline)
                                     Spacer()
                                     if isSelected {
-                                        Image(systemName: "checkmark")
+                                        Image(systemName: LinkpointIcons.Status.confirm.systemName)
                                             .foregroundStyle(.tint)
                                             .accessibilityHidden(true)
                                     }
@@ -2619,7 +2619,7 @@ struct DockedPoserPanelHost: View {
                             Button(role: .destructive) {
                                 cameraDirectorStore.deleteCustomSelfPoserPreset(id: preset.id)
                             } label: {
-                                Image(systemName: "trash")
+                                Image(systemName: LinkpointIcons.Action.deleteOutline.systemName)
                                     .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                             }
                             .buttonStyle(.borderless)
@@ -2635,7 +2635,7 @@ struct DockedPoserPanelHost: View {
 
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SelfPoserJointGroup.allCases) { group in
                             AccessibleFilterChip(
                                 label: groupLabel(group).localized(in: locale),
@@ -2650,11 +2650,11 @@ struct DockedPoserPanelHost: View {
                             .accessibilityIdentifier("poser_tab_\(group.rawValue)")
                         }
                     }
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.vertical, .micro)
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SelfPoserJoint.joints(in: selectedGroup)) { joint in
                             AccessibleFilterChip(
                                 label: jointDisplayTitle(joint),
@@ -2666,7 +2666,7 @@ struct DockedPoserPanelHost: View {
                             .accessibilityIdentifier("poser_joint_\(joint.rawValue)")
                         }
                     }
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.vertical, .micro)
                 }
             } header: {
                 Text(L10n.Shell.Docked.poserJointSection.key)
@@ -2802,7 +2802,7 @@ struct DockedPoserPanelHost: View {
                 } label: {
                     Label(
                         L10n.Shell.Docked.poserExportAnimButton.localized(in: locale),
-                        systemImage: "square.and.arrow.up"
+                        systemImage: LinkpointIcons.Action.share.systemName
                     )
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                 }
@@ -2814,7 +2814,7 @@ struct DockedPoserPanelHost: View {
                     requestPublishLivePoseQuote()
                 } label: {
                     let isBusy = cameraDirectorStore.livePoserPublishPhase.isBusy
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         if isBusy {
                             ProgressView()
                                 .accessibilityHidden(true)
@@ -3267,7 +3267,7 @@ private struct FaceCaptureSheetView: View {
                     )
                     .accessibilityIdentifier("poser_face_capture_active_count")
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         if bridge.isFrozen {
                             Button(L10n.Shell.Docked.poserFaceCaptureResume.key) {
                                 bridge.startARSession()
@@ -3337,12 +3337,12 @@ private struct FaceCaptureSheetView: View {
                         matching: .images,
                         photoLibrary: .shared()
                     ) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             if isProcessingPhoto {
                                 ProgressView()
                                     .accessibilityHidden(true)
                             } else {
-                                Image(systemName: "photo.on.rectangle.angled")
+                                Image(systemName: LinkpointIcons.Media.photoLibrary.systemName)
                                     .accessibilityHidden(true)
                             }
                             Text(L10n.Shell.Docked.poserFaceCapturePickPhoto.key)
@@ -3460,14 +3460,14 @@ private struct PublishLivePoseConfirmationSheet: View {
     var body: some View {
         List {
             Section {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                HStack(alignment: .top, spacing: theme.spacing(.regular)) {
+                    Image(systemName: LinkpointIcons.Status.warning.systemName)
                         .foregroundStyle(theme.extra.warn.color)
                         .accessibilityHidden(true)
                     Text(L10n.Shell.Docked.poserPublishConfirmWarning.key)
                         .linkpointFont(.footnote)
                 }
-                .padding(.vertical, 4)
+                .linkpointPadding(.vertical, .micro)
 
                 LabeledContent(
                     L10n.Shell.Docked.poserPoseNameLabel.key,
@@ -3495,7 +3495,7 @@ private struct PublishLivePoseConfirmationSheet: View {
                 Button {
                     confirmUpload()
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         if uploading {
                             ProgressView()
                                 .accessibilityHidden(true)
@@ -3756,7 +3756,7 @@ struct DockedPhotoToolsPanelHost: View {
                         #endif
                     }
                 } label: {
-                    Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: "camera")
+                    Label(L10n.Shell.Docked.captureSnapshot.key, systemImage: LinkpointIcons.Media.camera.systemName)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
@@ -3769,7 +3769,7 @@ struct DockedPhotoToolsPanelHost: View {
                         _ = renderingSettingsStore.requestOpenVisualLens()
                     }
                 } label: {
-                    Label(L10n.Shell.VisualLens.launchFromPhotoTools.key, systemImage: "viewfinder")
+                    Label(L10n.Shell.VisualLens.launchFromPhotoTools.key, systemImage: LinkpointIcons.World.focusCamera.systemName)
                         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                 }
                 .disabled(!renderingSettingsStore.viewportPhotoToolsAvailable)
@@ -3827,7 +3827,7 @@ struct DockedPhotoToolsPanelHost: View {
                 Button {
                     showingCameraSheet = true
                 } label: {
-                    Label(L10n.Shell.Docked.cameraPresets.key, systemImage: "camera")
+                    Label(L10n.Shell.Docked.cameraPresets.key, systemImage: LinkpointIcons.Media.camera.systemName)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .accessibilityIdentifier("photo_tools_open_camera")
@@ -3854,7 +3854,7 @@ struct DockedPhotoToolsPanelHost: View {
                                 .linkpointFont(.body)
                             Spacer()
                             if renderingSettingsStore.quickPrefsSkyPreset == preset {
-                                Image(systemName: "checkmark")
+                                Image(systemName: LinkpointIcons.Status.confirm.systemName)
                                     .foregroundStyle(Color.accentColor)
                             }
                         }
@@ -4586,7 +4586,7 @@ private struct DesktopFloaterWindowView<Content: View>:
             ) { onClose(panelId) }
         }
         .frame(height: 44)
-        .padding(.leading, 12)
+        .linkpointPadding(.leading, .regular)
     }
 
     private func titleButton(
@@ -4630,7 +4630,7 @@ private struct DesktopFloaterWindowView<Content: View>:
     }
 
     private var resizeHandle: some View {
-        Image(systemName: "arrow.up.left.and.arrow.down.right")
+        Image(systemName: LinkpointIcons.Layout.fullscreen.systemName)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
             .accessibilityLabel(
@@ -4705,8 +4705,8 @@ struct DesktopModalOverlayView<Content: View>: View {
                     .ignoresSafeArea()
                     .onTapGesture { onDismiss() }
                     .accessibilityHidden(true)
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
+                VStack(spacing: theme.spacing(.none)) {
+                    HStack(spacing: theme.spacing(.none)) {
                         Text(title)
                             .fontWeight(.semibold)
                             .lineLimit(1)
@@ -4717,7 +4717,7 @@ struct DesktopModalOverlayView<Content: View>: View {
                         Button {
                             onDismiss()
                         } label: {
-                            Image(systemName: "xmark")
+                            Image(systemName: LinkpointIcons.Action.close.systemName)
                                 .frame(
                                     width: 44, height: 44
                                 )
@@ -4726,7 +4726,7 @@ struct DesktopModalOverlayView<Content: View>: View {
                         .accessibilityLabel(closeLabel)
                     }
                     .frame(height: 44)
-                    .padding(.leading, 12)
+                    .linkpointPadding(.leading, .regular)
                     content()
                         .frame(
                             maxWidth: .infinity,
@@ -4750,7 +4750,7 @@ struct DesktopModalOverlayView<Content: View>: View {
                 .clipShape(
                     RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
                 )
-                .padding(24)
+                .linkpointPadding(.spacious)
             }
             .accessibilityIdentifier(
                 DesktopFloaterCompositionPolicy
@@ -4895,7 +4895,7 @@ struct DesktopMenuBarView: View {
 
     private var menuButtonsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: theme.spacing(.micro)) {
                 ForEach(
                     DesktopMenuId.allCases, id: \.self
                 ) { menu in
@@ -4912,7 +4912,7 @@ struct DesktopMenuBarView: View {
                     } label: {
                         Text(menu.labelKey.key)
                             .lineLimit(1)
-                            .padding(.horizontal, 8)
+                            .linkpointPadding(.horizontal, .cozy)
                             .frame(
                                 minHeight: CGFloat(
                                     DesktopChromePresentation
@@ -4950,15 +4950,15 @@ struct DesktopMenuBarView: View {
                     )
                 }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     if item.checked != nil {
                         if item.checked == true {
-                            Image(systemName: "checkmark")
+                            Image(systemName: LinkpointIcons.Status.confirm.systemName)
                                 .accessibilityLabel(
                                     labels.floaterOpen
                                 )
                         } else {
-                            Image(systemName: "checkmark")
+                            Image(systemName: LinkpointIcons.Status.confirm.systemName)
                                 .opacity(0)
                                 .accessibilityHidden(true)
                         }
@@ -5017,8 +5017,8 @@ struct DesktopMenuBarView: View {
                         )
                     )
                     .lineLimit(1)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.horizontal, .micro)
+                    .linkpointPadding(.vertical, .micro)
             }
             .accessibilityIdentifier(
                 DesktopChromePresentation.balanceIdentifier
@@ -5066,8 +5066,8 @@ struct DesktopMenuBarView: View {
                     .accessibilityLabel(
                         telemetry.themeStudioLabel
                     )
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.horizontal, .micro)
+                    .linkpointPadding(.vertical, .micro)
             }
             .accessibilityIdentifier(
                 DesktopChromePresentation
@@ -5087,13 +5087,13 @@ struct DesktopMenuBarView: View {
     private func desktopParcelStrip(
         _ parcelStatus: ParcelStatusBarPresentation
     ) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: theme.spacing(.micro)) {
             Button {
                 guard parcelStatus.canOpenParcelInfo,
                       !parcelStatus.isLocationHidden else { return }
                 onOpenParcelInfo()
             } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing(.micro)) {
                     if parcelStatus.isLocationHidden {
                         Image(systemName: "lock.shield")
                             .linkpointFont(.caption2, weight: .semibold)
@@ -5111,8 +5111,8 @@ struct DesktopMenuBarView: View {
                             alignment: .leading
                         )
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+                .linkpointPadding(.horizontal, .micro)
+                .linkpointPadding(.vertical, .micro)
             }
             .buttonStyle(.linkpointFocusable)
             .disabled(
@@ -5132,12 +5132,12 @@ struct DesktopMenuBarView: View {
             )
 
             if !parcelStatus.restrictions.isEmpty {
-                HStack(spacing: 2) {
+                HStack(spacing: theme.spacing(.micro)) {
                     ForEach(parcelStatus.restrictions) { badge in
                         Button {
                             selectedRestriction = badge
                         } label: {
-                            HStack(spacing: 2) {
+                            HStack(spacing: theme.spacing(.micro)) {
                                 Image(systemName: badge.systemImage)
                                     .linkpointFont(
                                         .caption2, weight: .semibold
@@ -5151,8 +5151,8 @@ struct DesktopMenuBarView: View {
                                         .lineLimit(1)
                                 }
                             }
-                            .padding(.horizontal, 3)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .micro)
+                            .linkpointPadding(.vertical, .micro)
                         }
                         .buttonStyle(.linkpointFocusable)
                         .accessibilityLabel(badge.accessibilityLabel)
@@ -5219,8 +5219,8 @@ struct DesktopMenuBarView: View {
                             ? theme.statusColor(.positive)
                             : theme.scheme.primary.color
                     )
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.horizontal, .micro)
+                    .linkpointPadding(.vertical, .micro)
                 } primaryAction: {
                     if let primary = parcelStatus.primaryCopySlurl {
                         triggerDesktopCopy(
@@ -5365,7 +5365,7 @@ struct DesktopTaskbarView: View {
     }
 
     private var chatForm: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             ZStack(alignment: .leading) {
                 if DesktopChromePresentation
                     .showsNearbyChatPlaceholder(
@@ -5391,14 +5391,14 @@ struct DesktopTaskbarView: View {
                             .chatInputIdentifier
                     )
             }
-            .padding(.horizontal, 8)
+            .linkpointPadding(.horizontal, .cozy)
             Button(action: submitChat) {
                 Text(labels.sayButton)
                     .font(
                         .system(size: 11, weight: .bold)
                     )
                     .lineLimit(1)
-                    .padding(.horizontal, 10)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(
                         maxHeight: .infinity
                     )
@@ -5472,7 +5472,7 @@ struct DesktopTaskbarView: View {
                             .italic(pill.isItalic)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .padding(.horizontal, 8)
+                            .linkpointPadding(.horizontal, .cozy)
                             .frame(
                                 minHeight: CGFloat(
                                     DesktopChromePresentation
@@ -5524,14 +5524,14 @@ struct DesktopTaskbarView: View {
                     DesktopChromePresentation.pillSpacingPt
                 )
             ) {
-                Image(systemName: "video.fill")
+                Image(systemName: LinkpointIcons.Media.video.systemName)
                     .linkpointFont(.subheadline)
                     .accessibilityHidden(true)
                 Text(labels.camHud)
                     .linkpointFont(.caption2, weight: .semibold)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 8)
+            .linkpointPadding(.horizontal, .cozy)
             .frame(
                 minHeight: CGFloat(
                     DesktopChromePresentation.camHudHeightPt
@@ -5586,7 +5586,7 @@ struct DesktopTaskbarView: View {
                                 )
                             )
                             .lineLimit(1)
-                            .padding(.horizontal, 7)
+                            .linkpointPadding(.horizontal, .cozy)
                             .frame(
                                 minHeight: CGFloat(
                                     DesktopChromePresentation
@@ -6030,7 +6030,7 @@ struct RezStudioPlanWizardSheetView: View {
     }
 
     private var pickerSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Text(labels.sectionPlan)
                 .linkpointFont(.headline)
             if let plan {
@@ -6055,7 +6055,7 @@ struct RezStudioPlanWizardSheetView: View {
                     plan == nil
                         ? labels.pickFile
                         : labels.changeFile,
-                    systemImage: "folder"
+                    systemImage: LinkpointIcons.Inventory.folderOpen.systemName
                 )
             }
             .buttonStyle(.bordered)
@@ -6075,7 +6075,7 @@ struct RezStudioPlanWizardSheetView: View {
     private func preflightSection(
         _ preflight: StudioPlanPreflightResult
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Divider()
             Text(labels.sectionPreflight)
                 .linkpointFont(.headline)
@@ -6118,7 +6118,7 @@ struct RezStudioPlanWizardSheetView: View {
     }
 
     private var texturesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Divider()
             Text(labels.sectionTextures)
                 .linkpointFont(.headline)
@@ -6133,7 +6133,7 @@ struct RezStudioPlanWizardSheetView: View {
                 accessibilityIdentifier: "rez_studio_plan_upload_textures_toggle"
             )
             if uploadLocalTextures {
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Button(labels.quoteButton) {
                         requestQuote()
                     }
@@ -6173,8 +6173,8 @@ struct RezStudioPlanWizardSheetView: View {
     private func progressSection(
         _ progress: StudioPlanRezProgress
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+            HStack(spacing: theme.spacing(.regular)) {
                 ProgressView()
                 Text(labels.phaseMessage(progress))
                     .fontWeight(.medium)
@@ -6198,7 +6198,7 @@ struct RezStudioPlanWizardSheetView: View {
     private func outcomeSection(
         _ outcome: StudioPlanRezOutcome
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             ForEach(
                 Array(labels.outcomeMessages(
                     outcome,
@@ -6232,7 +6232,7 @@ struct RezStudioPlanWizardSheetView: View {
         _ message: String, tone: Color
     ) -> some View {
         Text(message)
-            .padding(12)
+            .linkpointPadding(.regular)
             .frame(maxWidth: .infinity,
                    alignment: .leading)
             .background(
@@ -6790,7 +6790,7 @@ struct PrivacyShieldHeaderPillView: View {
         if state.isActive {
             Button(action: onTap) {
                 HStack(spacing: 4) {
-                    Image(systemName: "shield.fill")
+                    Image(systemName: LinkpointIcons.System.permissionsShield.systemName)
                         .accessibilityHidden(true)
                     Text(
                         PrivacyShieldBannerLabels
@@ -6799,7 +6799,7 @@ struct PrivacyShieldHeaderPillView: View {
                     .linkpointFont(.subheadline, weight: .semibold)
                     .lineLimit(1)
                 }
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .frame(minWidth: 48, minHeight: 48)
                 .background(
                     Capsule().fill(
@@ -6844,10 +6844,10 @@ struct PrivacyShieldScreenshotBannerView: View {
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "shield.fill")
+        HStack(alignment: .center, spacing: theme.spacing(.regular)) {
+            Image(systemName: LinkpointIcons.System.permissionsShield.systemName)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                 Text(
                     PrivacyShieldBannerLabels
                         .screenshotTitle(in: locale)
@@ -6872,7 +6872,7 @@ struct PrivacyShieldScreenshotBannerView: View {
                 "privacy_shield_screenshot_banner_enable"
             )
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
+                Image(systemName: LinkpointIcons.Action.close.systemName)
                     .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.linkpointFocusable)
@@ -6884,8 +6884,8 @@ struct PrivacyShieldScreenshotBannerView: View {
                 "privacy_shield_screenshot_banner_dismiss"
             )
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .linkpointPadding(.horizontal, .comfortable)
+        .linkpointPadding(.vertical, .regular)
         .frame(maxWidth: 460)
         .background(
             RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
@@ -6915,8 +6915,8 @@ struct PrivacyShieldRecordingLockedView: View {
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Image(systemName: "shield.fill")
+        HStack(alignment: .center, spacing: theme.spacing(.regular)) {
+            Image(systemName: LinkpointIcons.System.permissionsShield.systemName)
                 .accessibilityHidden(true)
             Text(
                 PrivacyShieldBannerLabels
@@ -6925,7 +6925,7 @@ struct PrivacyShieldRecordingLockedView: View {
             .linkpointFont(.caption)
             Spacer(minLength: 0)
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
+                Image(systemName: LinkpointIcons.Action.close.systemName)
                     .frame(minWidth: 48, minHeight: 48)
             }
             .buttonStyle(.linkpointFocusable)
@@ -6937,8 +6937,8 @@ struct PrivacyShieldRecordingLockedView: View {
                 "topbar_privacy_shield_recording_locked_dismiss"
             )
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .linkpointPadding(.horizontal, .comfortable)
+        .linkpointPadding(.vertical, .regular)
         .frame(maxWidth: 460)
         .background(
             RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
@@ -8550,8 +8550,8 @@ struct HopItineraryHudPillView: View {
     @Environment(\.linkpointTheme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button(action: onToggleCollapsed) {
                     Image(systemName: collapsed
                         ? "chevron.down" : "chevron.up")
@@ -8565,25 +8565,25 @@ struct HopItineraryHudPillView: View {
                 .accessibilityIdentifier(
                     HopHudPresentation.collapseToggleIdentifier)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         Text(presentation.progressLabel)
-                            .font(.caption.bold())
+                            .linkpointFont(.caption, weight: .bold)
                             .accessibilityIdentifier(
                                 HopHudPresentation.progressIdentifier)
                         Text(presentation.itineraryName)
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         if presentation.showsPausedBadge {
                             Text(labels.pausedBadge)
-                                .font(.caption2.weight(.semibold))
+                                .linkpointFont(.caption2, weight: .semibold)
                                 .accessibilityIdentifier(
                                     HopHudPresentation.pausedBadgeIdentifier)
                         }
                     }
                     Text(presentation.stopHeadline)
-                        .font(.subheadline.weight(.semibold))
+                        .linkpointFont(.subheadline, weight: .semibold)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityIdentifier(
@@ -8592,12 +8592,11 @@ struct HopItineraryHudPillView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button(action: onNextStop) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing(.micro)) {
                         Image(systemName: "safari")
-                            .font(.system(
-                                size: HopHudPresentation.iconSize))
+                            .linkpointFont(CGFloat(HopHudPresentation.iconSize))
                         Text(presentation.nextActionLabel)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .lineLimit(1)
                     }
                     .frame(
@@ -8612,15 +8611,15 @@ struct HopItineraryHudPillView: View {
             if !collapsed {
                 if let summary = presentation.deferredSummary {
                     Text(summary)
-                        .font(.caption2)
-                        .padding(.horizontal, 6)
+                        .linkpointFont(.caption2)
+                        .linkpointPadding(.horizontal, .compact)
                         .accessibilityIdentifier(
                             HopHudPresentation.deferredSummaryIdentifier)
                 }
                 HStack(spacing: HopHudPresentation.actionSpacing) {
                     Button(action: onSkipStop) {
                         Label(labels.skip, systemImage: "forward.end")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .frame(
                                 minHeight:
                                     HopHudPresentation.minTouchTarget)
@@ -8632,7 +8631,7 @@ struct HopItineraryHudPillView: View {
                         Label(
                             presentation.pauseActionLabel,
                             systemImage: paused ? "play" : "pause")
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .frame(
                                 minHeight:
                                     HopHudPresentation.minTouchTarget)
@@ -8640,8 +8639,8 @@ struct HopItineraryHudPillView: View {
                     .accessibilityIdentifier(
                         HopHudPresentation.pauseIdentifier)
                     Button(action: onExit) {
-                        Label(labels.exit, systemImage: "xmark")
-                            .font(.caption)
+                        Label(labels.exit, systemImage: LinkpointIcons.Action.close.systemName)
+                            .linkpointFont(.caption)
                             .frame(
                                 minHeight:
                                     HopHudPresentation.minTouchTarget)
@@ -9079,7 +9078,7 @@ struct HopPanelSheetView: View {
                             Text(row.name)
                             if let next = row.nextStopTitle {
                                 Text(next)
-                                    .font(.caption)
+                                    .linkpointFont(.caption)
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -9115,7 +9114,7 @@ struct HopPanelSheetView: View {
                         VStack(alignment: .leading) {
                             Text(row.title)
                             Text(row.subtitle)
-                                .font(.caption)
+                                .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -9340,12 +9339,12 @@ struct ShellTabBadgedIconView: View {
             isRightToLeft: layoutDirection == .rightToLeft)
         ZStack(alignment: .topTrailing) {
             Image(systemName: systemImage)
-                .font(.system(size: iconSizePt))
+                .linkpointFont(CGFloat(iconSizePt))
                 .offset(x: layout.iconXOffsetPt)
             if layout.isBadgeVisible,
                let badgeText = layout.badgeText {
                 Text(badgeText)
-                    .font(.caption2.bold())
+                    .linkpointFont(.caption2, weight: .bold)
                     .foregroundStyle(badgeContent)
                     .padding(
                         .horizontal,

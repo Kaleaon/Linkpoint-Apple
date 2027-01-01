@@ -117,7 +117,7 @@ struct BuildStudioStatusBanner: View {
     let status: BuildStudioStatus
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: theme.spacing(.regular)) {
             Image(systemName: status.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .foregroundStyle(status.isError ? theme.scheme.error.color : Color.accentColor)
                 .accessibilityHidden(true)
@@ -128,8 +128,8 @@ struct BuildStudioStatusBanner: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .linkpointPoliteStatus(status.message)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .linkpointPadding(.horizontal, .regular)
+        .linkpointPadding(.vertical, .regular)
         .background(
             status.isError ? theme.scheme.error.color.opacity(0.12) : Color.accentColor.opacity(0.14),
             in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
@@ -318,7 +318,7 @@ struct BuildStudioGridOptionsView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("world_gizmo_reset_grid_defaults")
             }
-            .padding(16)
+            .linkpointPadding(.relaxed)
         }
         .frame(minWidth: 300, idealWidth: 340, maxHeight: 540)
         .accessibilityIdentifier("world_gizmo_grid_options_popover")
@@ -619,7 +619,7 @@ struct BuildStudioSheetView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: theme.spacing(.comfortable)) {
                 buildStudioTabBar
 
                 switch selectedTab {
@@ -660,7 +660,7 @@ struct BuildStudioSheetView: View {
                     BuildStudioStatusBanner(status: status)
                 }
             }
-            .padding(16)
+            .linkpointPadding(.relaxed)
         }
         .linkpointSheetChrome(
             verbatimTitle: L10n.Shell.Typed.Sheet.buildStudioTitle.formatted(in: locale, ["target": target.label]),
@@ -674,7 +674,7 @@ struct BuildStudioSheetView: View {
                         applyEditSnapshot(restored)
                     }
                 } label: {
-                    Image(systemName: "arrow.uturn.backward")
+                    Image(systemName: LinkpointIcons.Action.undo.systemName)
                         .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 }
                 .disabled(!editHistory.canUndo)
@@ -687,7 +687,7 @@ struct BuildStudioSheetView: View {
                         applyEditSnapshot(restored)
                     }
                 } label: {
-                    Image(systemName: "arrow.uturn.forward")
+                    Image(systemName: LinkpointIcons.Action.redo.systemName)
                         .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                 }
                 .disabled(!editHistory.canRedo)
@@ -817,7 +817,7 @@ struct BuildStudioSheetView: View {
     // MARK: - Target Face Selector
 
     private var faceSelectorSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack {
                 Text(LocalizedStringKey("build.pbr.target_face"))
                     .linkpointFont(.headline)
@@ -867,7 +867,7 @@ struct BuildStudioSheetView: View {
             Text(label)
                 .linkpointFont(.subheadline)
                 .foregroundStyle(isSelected ? theme.scheme.onPrimary.color : Color.primary)
-                .padding(.horizontal, 12)
+                .linkpointPadding(.horizontal, .regular)
                 .frame(
                     minWidth: minTouchTarget,
                     minHeight: minTouchTarget
@@ -886,7 +886,7 @@ struct BuildStudioSheetView: View {
     // MARK: - Legacy Texture Tab
 
     private var legacyTextureSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             assetSelectorCard(
                 icon: "photo",
                 displayName: resolvedLegacyTextureDisplayName,
@@ -918,7 +918,7 @@ struct BuildStudioSheetView: View {
 
             localTextureSection
 
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: theme.spacing(.cozy)) {
                 // Bevel per-field adoption
                 // (session s2171): the build
                 // legacy texture Repeat U
@@ -1033,7 +1033,7 @@ struct BuildStudioSheetView: View {
                 accessibilityIdentifier: "build_legacy_fullbright"
             )
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 Text(L10n.Shell.BuildStudio.mapping.key)
                     .linkpointFont(.subheadline, weight: .semibold)
                     .foregroundStyle(.secondary)
@@ -1064,7 +1064,7 @@ struct BuildStudioSheetView: View {
             .frame(minHeight: minTouchTarget)
             .accessibilityIdentifier("build_legacy_bump_picker")
 
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button(L10n.Shell.Common.copy.key) {
                     copyLegacyTextureParameters()
                 }
@@ -1084,7 +1084,7 @@ struct BuildStudioSheetView: View {
             Button {
                 refreshLegacyTexture()
             } label: {
-                Label(L10n.World.actionTextureRefresh.key, systemImage: "arrow.clockwise")
+                Label(L10n.World.actionTextureRefresh.key, systemImage: LinkpointIcons.Action.refresh.systemName)
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
             }
             .buttonStyle(.bordered)
@@ -1116,7 +1116,7 @@ struct BuildStudioSheetView: View {
     }
 
     private var localTextureSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack {
                 Text(L10n.Shell.LocalCapture.localTextureSectionTitle.key)
                     .linkpointFont(.subheadline)
@@ -1126,8 +1126,8 @@ struct BuildStudioSheetView: View {
                     Text(L10n.Shell.LocalCapture.localTextureActiveBadge.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onPrimary.color)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .linkpointPadding(.horizontal, .cozy)
+                        .linkpointPadding(.vertical, .micro)
                         .background(Color.accentColor, in: Capsule())
                         .accessibilityIdentifier("build_local_texture_active_badge")
                 }
@@ -1135,7 +1135,7 @@ struct BuildStudioSheetView: View {
             Text(L10n.Shell.LocalCapture.localTextureSectionHint.key)
                 .linkpointFont(.caption)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button(L10n.Shell.LocalCapture.localTextureApplyBtn.key) {
                     showLocalTexturePicker = true
                 }
@@ -1162,7 +1162,7 @@ struct BuildStudioSheetView: View {
                 }
             }
         }
-        .padding(12)
+        .linkpointPadding(.regular)
         .linkpointCardSurface(.medium)
         .accessibilityIdentifier("build_local_texture_section")
     }
@@ -1524,7 +1524,7 @@ struct BuildStudioSheetView: View {
     }
 
     private var mediaSettingsCardSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack {
                 Text(L10n.Shell.MediaSettings.sectionTitle.key)
                     .linkpointFont(.subheadline, weight: .semibold)
@@ -1533,15 +1533,15 @@ struct BuildStudioSheetView: View {
                     Text(L10n.Shell.MediaSettings.activeBadge.key)
                         .linkpointFont(.caption)
                         .foregroundStyle(theme.scheme.onPrimary.color)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
+                        .linkpointPadding(.horizontal, .cozy)
+                        .linkpointPadding(.vertical, .micro)
                         .background(Color.accentColor, in: Capsule())
                         .accessibilityIdentifier("build_media_active_badge")
                 }
             }
 
             if mediaFetchInFlight {
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing(.compact)) {
                     ProgressView()
                     Text(L10n.Shell.MediaSettings.loadingStatus.key)
                         .linkpointFont(.caption)
@@ -1576,7 +1576,7 @@ struct BuildStudioSheetView: View {
             .disabled(mediaFetchInFlight)
             .accessibilityIdentifier("build_open_media_settings")
         }
-        .padding(12)
+        .linkpointPadding(.regular)
         .background(
             Color.primary.opacity(0.05),
             in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium)
@@ -1793,7 +1793,7 @@ struct BuildStudioSheetView: View {
     // MARK: - PBR Material Tab
 
     private var pbrMaterialSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             HStack {
                 Text(LocalizedStringKey("build.pbr.section_title"))
                     .linkpointFont(.headline)
@@ -1801,8 +1801,8 @@ struct BuildStudioSheetView: View {
                 Spacer(minLength: 0)
                 Text(pbrEditorState.faceState.label)
                     .linkpointFont(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.horizontal, .cozy)
+                    .linkpointPadding(.vertical, .micro)
                     .background(Color.primary.opacity(0.08), in: Capsule())
                     .accessibilityIdentifier("build_pbr_state_badge")
             }
@@ -1817,7 +1817,7 @@ struct BuildStudioSheetView: View {
             }
 
             // Base Material picker card
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 assetSelectorCard(
                     icon: "square.3.layers.3d",
                     displayName: resolvedBaseMaterialDisplayName,
@@ -1875,14 +1875,14 @@ struct BuildStudioSheetView: View {
                 Text(LocalizedStringKey("build.pbr.select_base_hint"))
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                     .accessibilityIdentifier("build_pbr_apply_base_prompt")
             }
 
             // PBR scalar overrides
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 pbrSliderRow(
                     title: "Metallic",
                     value: Binding(
@@ -1915,7 +1915,7 @@ struct BuildStudioSheetView: View {
             .opacity(pbrControlsEnabled ? 1.0 : 0.55)
 
             // 4 PBR Texture Slot rows
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 Text(LocalizedStringKey("build.pbr.texture_slots"))
                     .linkpointFont(.headline)
                     .linkpointHeading(.h3)
@@ -1957,13 +1957,13 @@ struct BuildStudioSheetView: View {
             }
         )
 
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Image(systemName: slot.systemImage)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(slot.label)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.primary)
@@ -1982,7 +1982,7 @@ struct BuildStudioSheetView: View {
                         pbrSlotManualUuidDrafts[slot] = ""
                         commitPbrEdit(.setTexture(slot: slot, assetId: nil))
                     } label: {
-                        Image(systemName: "trash")
+                        Image(systemName: LinkpointIcons.Action.deleteOutline.systemName)
                             .frame(
                                 minWidth: minTouchTarget,
                                 minHeight: minTouchTarget
@@ -2030,7 +2030,7 @@ struct BuildStudioSheetView: View {
             .accessibilityIdentifier("\(slot.accessibilityIdentifier)_manual_toggle")
 
             if isExpanded || pbrSlotErrors[slot] != nil {
-                HStack(alignment: .bottom, spacing: 8) {
+                HStack(alignment: .bottom, spacing: theme.spacing(.cozy)) {
                     // Bevel per-field adoption
                     // (session s2174): the PBR
                     // texture slot manual UUID
@@ -2096,7 +2096,7 @@ struct BuildStudioSheetView: View {
                 }
             }
         }
-        .padding(12)
+        .linkpointPadding(.regular)
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityIdentifier(slot.accessibilityIdentifier)
     }
@@ -2177,19 +2177,19 @@ struct BuildStudioSheetView: View {
         onUuidEdited: @escaping () -> Void,
         onBrowse: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.regular)) {
                 Image(systemName: icon)
                     .foregroundStyle(Color.accentColor)
                     .accessibilityHidden(true)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(displayName)
                         .linkpointFont(.body)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.horizontal, .cozy)
+                        .linkpointPadding(.vertical, .micro)
                         .background(Color.accentColor.opacity(0.12), in: Capsule())
                         .accessibilityIdentifier(nameIdentifier)
 
@@ -2265,7 +2265,7 @@ struct BuildStudioSheetView: View {
                     hasCallerSupportingText: false
                 )
                 if let resolvedError = errorDecision.defaultSupportingText {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing(.micro)) {
                         if errorDecision.showsErrorIcon {
                             Image(systemName: ThemedTextFieldErrorPolicy.errorIconSystemName)
                                 .foregroundStyle(theme.scheme.error.color)
@@ -2281,7 +2281,7 @@ struct BuildStudioSheetView: View {
                 }
             }
         }
-        .padding(12)
+        .linkpointPadding(.regular)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
         .accessibilityIdentifier(cardIdentifier)
     }
@@ -2351,7 +2351,7 @@ struct BuildStudioSheetView: View {
 
     private var buildStudioTabBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 ForEach(BuildStudioTab.allCases) { tab in
                     let isSelected = selectedTab == tab
                     Button {
@@ -2364,7 +2364,7 @@ struct BuildStudioSheetView: View {
                     } label: {
                         Label(tab.label, systemImage: tab.systemImage)
                             .linkpointFont(.caption, weight: .semibold)
-                            .padding(.horizontal, 10)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
@@ -2383,7 +2383,7 @@ struct BuildStudioSheetView: View {
     // MARK: - Create Tab
 
     private var createTabSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Text(L10n.Shell.BuildStudio.createPrim.key)
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
@@ -2401,7 +2401,7 @@ struct BuildStudioSheetView: View {
                     Button {
                         selectedCreatePreset = preset
                     } label: {
-                        VStack(spacing: 4) {
+                        VStack(spacing: theme.spacing(.micro)) {
                             Image(systemName: preset.systemImage)
                                 .linkpointFont(.body)
                             Text(preset.label)
@@ -2420,7 +2420,7 @@ struct BuildStudioSheetView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: theme.spacing(.regular)) {
                 Button {
                     rezSelectedPresetInFront()
                 } label: {
@@ -2499,7 +2499,7 @@ struct BuildStudioSheetView: View {
     // MARK: - General Tab
 
     private var generalTabSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             if target.localId <= 0 {
                 noObjectSelectedCard
             } else {
@@ -2854,7 +2854,7 @@ struct BuildStudioSheetView: View {
     // MARK: - Object Tab
 
     private var objectTabSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             if target.localId <= 0 {
                 noObjectSelectedCard
             } else {
@@ -2863,8 +2863,8 @@ struct BuildStudioSheetView: View {
                     .linkpointHeading(.h2)
 
                 if target.isAttachmentMode {
-                    HStack(spacing: 8) {
-                        Image(systemName: "paperclip")
+                    HStack(spacing: theme.spacing(.cozy)) {
+                        Image(systemName: LinkpointIcons.Comms.attach.systemName)
                             .foregroundStyle(Color.accentColor)
                             .accessibilityHidden(true)
                         Text(target.attachmentPointName ?? L10n.Shell.Outfits.attachment.localized(in: locale))
@@ -2896,7 +2896,7 @@ struct BuildStudioSheetView: View {
                     prefix: "build_obj_scale"
                 )
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button(L10n.Shell.Common.copy.key) {
                         copiedTransform = draftTransform()
                         status = BuildStudioStatus(message: "Copied transform.", isError: false)
@@ -2940,8 +2940,8 @@ struct BuildStudioSheetView: View {
                 if editLinked && target.linksetParts.count > 1 {
                     let currentPart = target.linksetParts.first(where: { $0.localId == target.localId })
                         ?? target.linksetParts[0]
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             Button {
                                 if let previous = WorldBuildSelectionState.stepLinkedPart(
                                     in: target.linksetParts,
@@ -2951,7 +2951,7 @@ struct BuildStudioSheetView: View {
                                     onSelectLinkedPart?(previous.localId)
                                 }
                             } label: {
-                                Label(L10n.Shell.BuildStudio.previousPart.key, systemImage: "chevron.backward")
+                                Label(L10n.Shell.BuildStudio.previousPart.key, systemImage: LinkpointIcons.Nav.chevronLeft.systemName)
                                     .linkpointFont(.caption, weight: .semibold)
                                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                             }
@@ -2983,7 +2983,7 @@ struct BuildStudioSheetView: View {
                                     onSelectLinkedPart?(next.localId)
                                 }
                             } label: {
-                                Label(L10n.Shell.BuildStudio.nextPart.key, systemImage: "chevron.forward")
+                                Label(L10n.Shell.BuildStudio.nextPart.key, systemImage: LinkpointIcons.Nav.chevronRight.systemName)
                                     .linkpointFont(.caption, weight: .semibold)
                                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                             }
@@ -3003,7 +3003,7 @@ struct BuildStudioSheetView: View {
                                     if part.localId == target.localId {
                                         Label(
                                             "#\(part.linkNumber) \(part.name)\(rootSuffix)",
-                                            systemImage: "checkmark"
+                                            systemImage: LinkpointIcons.Status.confirm.systemName
                                         )
                                     } else {
                                         Text("#\(part.linkNumber) \(part.name)\(rootSuffix)")
@@ -3011,7 +3011,7 @@ struct BuildStudioSheetView: View {
                                 }
                             }
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: theme.spacing(.cozy)) {
                                 Image(systemName: "list.bullet.indent")
                                     .accessibilityHidden(true)
                                 Text(L10n.Shell.BuildStudio.linkedPartPicker.key)
@@ -3027,7 +3027,7 @@ struct BuildStudioSheetView: View {
                                     .accessibilityHidden(true)
                             }
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                         }
                         .buttonStyle(.bordered)
                         .disabled(onSelectLinkedPart == nil)
@@ -3102,7 +3102,7 @@ struct BuildStudioSheetView: View {
                                     in: locale,
                                     values: ["count": "\(target.selectedLocalIds.count)"]
                                 ),
-                                systemImage: "link"
+                                systemImage: LinkpointIcons.Action.linkSlurl.systemName
                             )
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                         }
@@ -3120,7 +3120,7 @@ struct BuildStudioSheetView: View {
                                 performUnlink()
                             }
                         } label: {
-                            Label(L10n.Shell.BuildStudio.unlink.key, systemImage: "link.badge.plus")
+                            Label(L10n.Shell.BuildStudio.unlink.key, systemImage: LinkpointIcons.Action.unlink.systemName)
                                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                         }
                         .buttonStyle(.bordered)
@@ -3196,7 +3196,7 @@ struct BuildStudioSheetView: View {
             }
         )
 
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Text(L10n.Shell.BuildStudio.alignObjects.key)
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
@@ -3209,7 +3209,7 @@ struct BuildStudioSheetView: View {
 
             ForEach(WorldGizmoAxis.allCases) { axis in
                 let axisTitle = axisLabel(axis)
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing(.compact)) {
                     Text(axisTitle)
                         .linkpointFont(.caption, weight: .bold)
                         .frame(width: 22, alignment: .leading)
@@ -3245,7 +3245,7 @@ struct BuildStudioSheetView: View {
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
 
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 ForEach(WorldGizmoRulerMode.allCases) { mode in
                     let selected = gizmoSnap.rulerMode == mode
                     Button {
@@ -3280,7 +3280,7 @@ struct BuildStudioSheetView: View {
             Button {
                 showingGridOptionsPopover = true
             } label: {
-                Label(L10n.Shell.BuildStudio.gridOptions.key, systemImage: "slider.horizontal.3")
+                Label(L10n.Shell.BuildStudio.gridOptions.key, systemImage: LinkpointIcons.System.slidersHorizontal.systemName)
                     .frame(maxWidth: .infinity, minHeight: minTouchTarget)
             }
             .buttonStyle(.bordered)
@@ -3343,11 +3343,11 @@ struct BuildStudioSheetView: View {
         zText: Binding<String>,
         prefix: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
             Text(title)
                 .linkpointFont(.caption, weight: .semibold)
                 .foregroundStyle(.secondary)
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 // Bevel per-field adoption
                 // (session s2177): the
                 // BuildStudio vector triple
@@ -3640,7 +3640,7 @@ struct BuildStudioSheetView: View {
     }
 
     private var shapeTabSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             if target.localId <= 0 {
                 noObjectSelectedCard
             } else {
@@ -3741,7 +3741,7 @@ struct BuildStudioSheetView: View {
     // MARK: - Features Tab
 
     private var featuresTabSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             if target.localId <= 0 {
                 noObjectSelectedCard
             } else {
@@ -3757,7 +3757,7 @@ struct BuildStudioSheetView: View {
                 }
 
                 // Copy / Paste Features actions
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button {
                         copyFeatures()
                     } label: {
@@ -4398,7 +4398,7 @@ struct BuildStudioSheetView: View {
     // MARK: - Content Tab
 
     private var contentTabSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             if target.localId <= 0 {
                 noObjectSelectedCard
             } else {
@@ -4440,7 +4440,7 @@ struct BuildStudioSheetView: View {
                     capabilities: commerceInventoryStore.baseCapabilities
                 )
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button {
                         copyAllContentsToInventory()
                     } label: {
@@ -4454,7 +4454,7 @@ struct BuildStudioSheetView: View {
                     Button {
                         performDeRez(.take)
                     } label: {
-                        Label(L10n.Shell.BuildStudio.take.key, systemImage: "arrow.down.to.line")
+                        Label(L10n.Shell.BuildStudio.take.key, systemImage: LinkpointIcons.Action.downloadFromTop.systemName)
                             .frame(maxWidth: .infinity, minHeight: minTouchTarget)
                     }
                     .buttonStyle(.bordered)
@@ -4519,7 +4519,7 @@ struct BuildStudioSheetView: View {
     }
 
     private var noObjectSelectedCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             Text(L10n.Shell.BuildStudio.noObjectSelected.key)
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
@@ -4533,7 +4533,7 @@ struct BuildStudioSheetView: View {
             .frame(minHeight: minTouchTarget)
             .accessibilityIdentifier("build_go_to_create_tab")
         }
-        .padding(12)
+        .linkpointPadding(.regular)
         .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
     }
 }

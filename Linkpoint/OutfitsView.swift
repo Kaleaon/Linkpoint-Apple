@@ -203,7 +203,7 @@ private struct OutfitsContentView: View {
 
             if let notice = controller.lastNotice {
                 Section {
-                    HStack(alignment: .center, spacing: 12) {
+                    HStack(alignment: .center, spacing: theme.spacing(.regular)) {
                         Text(notice)
                             .linkpointFont(.footnote)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,8 +219,8 @@ private struct OutfitsContentView: View {
             }
 
             Section {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
+                HStack(spacing: theme.spacing(.cozy)) {
+                    Image(systemName: LinkpointIcons.Action.search.systemName)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .accessibilityHidden(true)
@@ -244,7 +244,7 @@ private struct OutfitsContentView: View {
                         Button {
                             outfitSearchQuery = ""
                         } label: {
-                            Image(systemName: "xmark.circle.fill")
+                            Image(systemName: LinkpointIcons.Action.clearInput.systemName)
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                                 .frame(minWidth: 44, minHeight: 44)
@@ -319,16 +319,16 @@ private struct OutfitsContentView: View {
                     let activeLocalId = commerceInventoryStore.localTextureRegistry.resolveBomOverride(
                         bakedSlot: channel.teSlot
                     )
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: theme.spacing(.regular)) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(channel.label)
                                 .linkpointFont(.subheadline, weight: .medium)
                             if activeLocalId != nil {
                                 Text(L10n.Shell.LocalCapture.localTextureActiveBadge.key)
                                     .linkpointFont(.caption)
                                     .foregroundStyle(theme.scheme.onPrimary.color)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
+                                    .linkpointPadding(.horizontal, .cozy)
+                                    .linkpointPadding(.vertical, .micro)
                                     .background(Color.accentColor, in: Capsule())
                                     .accessibilityIdentifier("outfits_bom_active_\(channel.rawValue)")
                             }
@@ -350,7 +350,7 @@ private struct OutfitsContentView: View {
                             .accessibilityIdentifier("outfits_bom_revert_\(channel.rawValue)")
                         }
                     }
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.vertical, .micro)
                 }
             } header: {
                 Text(L10n.Shell.LocalCapture.bomLocalSectionTitle.key)
@@ -399,13 +399,13 @@ private struct OutfitsContentView: View {
                 )
                 .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button {
                         sortAttachmentsByArc.toggle()
                     } label: {
                         Label(
                             L10n.Shell.Outfits.arcSort.localized(in: locale),
-                            systemImage: "arrow.up.arrow.down"
+                            systemImage: LinkpointIcons.Action.sort.systemName
                         )
                         .linkpointFont(.footnote, weight: sortAttachmentsByArc ? .semibold : .regular)
                         .foregroundStyle(
@@ -413,7 +413,7 @@ private struct OutfitsContentView: View {
                                 ? theme.scheme.onPrimaryContainer.color
                                 : theme.scheme.onSurfaceVariant.color
                         )
-                        .padding(.horizontal, 12)
+                        .linkpointPadding(.horizontal, .regular)
                         .frame(minHeight: 44)
                         .background(
                             Capsule()
@@ -480,7 +480,7 @@ private struct OutfitsContentView: View {
             }
 
             Section {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button {
                         lookbookFilter = .all
                     } label: {
@@ -491,7 +491,7 @@ private struct OutfitsContentView: View {
                                     ? theme.scheme.onPrimaryContainer.color
                                     : theme.scheme.onSurfaceVariant.color
                             )
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: 48)
                             .background(
                                 Capsule()
@@ -516,7 +516,7 @@ private struct OutfitsContentView: View {
                                     ? theme.scheme.onPrimaryContainer.color
                                     : theme.scheme.onSurfaceVariant.color
                             )
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: 48)
                             .background(
                                 Capsule()
@@ -627,32 +627,32 @@ private struct OutfitsContentView: View {
                                         renameOutfitText = entry.folder.name
                                         renamingOutfitFolder = entry.folder
                                     } label: {
-                                        Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
+                                        Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: LinkpointIcons.Action.edit.systemName)
                                     }
                                     Button(role: .destructive) {
                                         deletingOutfitFolder = entry.folder
                                     } label: {
-                                        Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
+                                        Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: LinkpointIcons.Action.deleteOutline.systemName)
                                     }
                                 }
                             )
                         }
                     }
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
                 } else {
                     ForEach(lookbookEntries) { entry in
                         let folder = entry.folder
-                        HStack(spacing: 8) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             Button {
                                 selectedOutfitFolder = folder
                             } label: {
-                                HStack(spacing: 10) {
+                                HStack(spacing: theme.spacing(.regular)) {
                                     OutfitMiniThumbnailView(
                                         folderId: folder.id,
                                         lookbookStore: lookbookStore
                                     )
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        HStack(spacing: 6) {
+                                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                                        HStack(spacing: theme.spacing(.compact)) {
                                             Text(folder.name)
                                                 .linkpointFont(.body)
                                                 .lineLimit(1)
@@ -660,8 +660,8 @@ private struct OutfitsContentView: View {
                                                 Text(L10n.Shell.Common.active.key)
                                                     .linkpointFont(.caption2, weight: .semibold)
                                                     .foregroundStyle(theme.scheme.onPrimary.color)
-                                                    .padding(.horizontal, 6)
-                                                    .padding(.vertical, 2)
+                                                    .linkpointPadding(.horizontal, .compact)
+                                                    .linkpointPadding(.vertical, .micro)
                                                     .background(
                                                         Capsule()
                                                             .fill(theme.scheme.primary.color)
@@ -670,8 +670,8 @@ private struct OutfitsContentView: View {
                                                     Text(L10n.Shell.Outfits.unsavedBadge.key)
                                                         .linkpointFont(.caption2, weight: .semibold)
                                                         .foregroundStyle(theme.scheme.onTertiaryContainer.color)
-                                                        .padding(.horizontal, 6)
-                                                        .padding(.vertical, 2)
+                                                        .linkpointPadding(.horizontal, .compact)
+                                                        .linkpointPadding(.vertical, .micro)
                                                         .background(
                                                             Capsule()
                                                                 .fill(theme.scheme.tertiaryContainer.color)
@@ -719,13 +719,13 @@ private struct OutfitsContentView: View {
                             Button(role: .destructive) {
                                 deletingOutfitFolder = folder
                             } label: {
-                                Label(L10n.Shell.Common.delete.key, systemImage: "trash")
+                                Label(L10n.Shell.Common.delete.key, systemImage: LinkpointIcons.Action.deleteOutline.systemName)
                             }
                             Button {
                                 renameOutfitText = folder.name
                                 renamingOutfitFolder = folder
                             } label: {
-                                Label(L10n.Shell.Outfits.rename.key, systemImage: "pencil")
+                                Label(L10n.Shell.Outfits.rename.key, systemImage: LinkpointIcons.Action.edit.systemName)
                             }
                             .tint(.accentColor)
                         }
@@ -754,12 +754,12 @@ private struct OutfitsContentView: View {
                                 renameOutfitText = folder.name
                                 renamingOutfitFolder = folder
                             } label: {
-                                Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
+                                Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: LinkpointIcons.Action.edit.systemName)
                             }
                             Button(role: .destructive) {
                                 deletingOutfitFolder = folder
                             } label: {
-                                Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
+                                Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: LinkpointIcons.Action.deleteOutline.systemName)
                             }
                         }
                         .accessibilityIdentifier("outfits_folder_\(folder.id.uuidString)")
@@ -803,7 +803,7 @@ private struct OutfitsContentView: View {
                         initialBrokenScope: .myOutfits
                     )
                 } label: {
-                    Image(systemName: "link")
+                    Image(systemName: LinkpointIcons.Action.linkSlurl.systemName)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel(L10n.Shell.LinkManager.auditBrokenLinksA11y.key)
@@ -816,7 +816,7 @@ private struct OutfitsContentView: View {
                         clientAoAdapter.startPoseStand()
                     }
                 } label: {
-                    Image(systemName: "figure.arms.open")
+                    Image(systemName: LinkpointIcons.System.accessibility.systemName)
                         .foregroundStyle(
                             clientAoAdapter.runtime.poseStandActive
                                 ? theme.accent.color
@@ -831,7 +831,7 @@ private struct OutfitsContentView: View {
                 Button {
                     showingAvatarHealthSheet = true
                 } label: {
-                    Image(systemName: "heart.text.square.fill")
+                    Image(systemName: LinkpointIcons.Status.healthSafety.systemName)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel(L10n.Shell.AvatarHealth.title.key)
@@ -840,7 +840,7 @@ private struct OutfitsContentView: View {
                 Button {
                     Task { await controller.refreshOutfitsInventory() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    Image(systemName: LinkpointIcons.Action.refresh.systemName)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel(L10n.Shell.Outfits.refreshOutfits.key)
@@ -1527,8 +1527,8 @@ private struct WornWearableRow: View {
                     if isMandatory {
                         Text(L10n.Shell.Outfits.required.key)
                             .linkpointFont(.caption2)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .compact)
+                            .linkpointPadding(.vertical, .micro)
                             .background(Color.secondary.opacity(0.16), in: Capsule())
                             .foregroundStyle(
                                 Color.primary.opacity(
@@ -1538,8 +1538,8 @@ private struct WornWearableRow: View {
                     } else if entry.slot.isBomLayer {
                         Text(L10n.Shell.Outfits.bom.key)
                             .linkpointFont(.caption2)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .compact)
+                            .linkpointPadding(.vertical, .micro)
                             .background(Color.accentColor.opacity(0.14), in: Capsule())
                     }
                 }
@@ -1563,7 +1563,7 @@ private struct WornWearableRow: View {
             Button {
                 onFindOriginal()
             } label: {
-                Image(systemName: "magnifyingglass.circle")
+                Image(systemName: LinkpointIcons.Status.noResults.systemName)
                     .linkpointFont(.body)
                     .frame(minWidth: 48, minHeight: 48)
                     .contentShape(Rectangle())
@@ -1580,7 +1580,7 @@ private struct WornWearableRow: View {
             Button {
                 onFindAllLinks()
             } label: {
-                Image(systemName: "link")
+                Image(systemName: LinkpointIcons.Action.linkSlurl.systemName)
                     .linkpointFont(.body)
                     .frame(minWidth: 44, minHeight: 48)
                     .contentShape(Rectangle())
@@ -1601,7 +1601,7 @@ private struct WornWearableRow: View {
                     Text(L10n.Shell.Outfits.edit.key)
                         .linkpointFont(.subheadline)
                         .frame(minWidth: 44, minHeight: 44)
-                        .padding(.horizontal, 8)
+                        .linkpointPadding(.horizontal, .cozy)
                 }
                 .buttonStyle(.borderedProminent)
                 .accessibilityLabel(
@@ -1621,7 +1621,7 @@ private struct WornWearableRow: View {
                 Text(L10n.Shell.Outfits.takeOff.key)
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
             }
             .buttonStyle(.bordered)
             .disabled(!canTakeOff)
@@ -1666,12 +1666,12 @@ private struct WornAttachmentRow: View {
 
     var body: some View {
         let displayName = WearableResolutionPolicy.isBlank(resolvedName) ? item.name : resolvedName
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: theme.spacing(.regular)) {
+            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                 Text(displayName)
                     .linkpointFont(.body)
                     .lineLimit(1)
-                HStack(spacing: 6) {
+                HStack(spacing: theme.spacing(.compact)) {
                     if let attachmentPointName, !attachmentPointName.isEmpty {
                         Text(attachmentPointName)
                             .linkpointFont(.caption2)
@@ -1710,7 +1710,7 @@ private struct WornAttachmentRow: View {
             Button {
                 onFindOriginal()
             } label: {
-                Image(systemName: "magnifyingglass.circle")
+                Image(systemName: LinkpointIcons.Status.noResults.systemName)
                     .linkpointFont(.body)
                     .frame(minWidth: 48, minHeight: 48)
                     .contentShape(Rectangle())
@@ -1727,7 +1727,7 @@ private struct WornAttachmentRow: View {
             Button {
                 onFindAllLinks()
             } label: {
-                Image(systemName: "link")
+                Image(systemName: LinkpointIcons.Action.linkSlurl.systemName)
                     .linkpointFont(.body)
                     .frame(minWidth: 44, minHeight: 48)
                     .contentShape(Rectangle())
@@ -1747,7 +1747,7 @@ private struct WornAttachmentRow: View {
                 Text(L10n.Shell.Outfits.move.key)
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
             }
             .buttonStyle(.bordered)
             .disabled(!livePacketsAvailable)
@@ -1764,7 +1764,7 @@ private struct WornAttachmentRow: View {
                 Text(L10n.Shell.Outfits.edit.key)
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
             }
             .buttonStyle(.bordered)
             .disabled(!canEdit)
@@ -1781,7 +1781,7 @@ private struct WornAttachmentRow: View {
                 Text(L10n.Shell.Outfits.detach.key)
                     .linkpointFont(.subheadline)
                     .frame(minWidth: 44, minHeight: 44)
-                    .padding(.horizontal, 8)
+                    .linkpointPadding(.horizontal, .cozy)
             }
             .buttonStyle(.bordered)
             .opacity(
@@ -1861,7 +1861,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             ZStack(alignment: .topTrailing) {
                 if let onSelect {
                     Button(action: onSelect) {
@@ -1877,13 +1877,13 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                         .linkpointCornerClip(.medium)
                 }
 
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing(.micro)) {
                     if entry.isActive {
                         Text(L10n.Shell.Common.active.key)
                             .linkpointFont(.caption2, weight: .semibold)
                             .foregroundStyle(theme.scheme.onPrimary.color)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .linkpointPadding(.horizontal, .cozy)
+                            .linkpointPadding(.vertical, .micro)
                             .background(
                                 Capsule()
                                     .fill(theme.scheme.primary.color)
@@ -1894,8 +1894,8 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                             Text(L10n.Shell.Outfits.unsavedBadge.key)
                                 .linkpointFont(.caption2, weight: .semibold)
                                 .foregroundStyle(theme.scheme.onTertiaryContainer.color)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 4)
+                                .linkpointPadding(.horizontal, .compact)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(
                                     Capsule()
                                         .fill(theme.scheme.tertiaryContainer.color)
@@ -1927,7 +1927,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
                     .accessibilityLabel(entry.isPinned ? "Unpin \(entry.folder.name)" : "Pin \(entry.folder.name)")
                     .outfitCardAccessibilityIdentifier(pinAccessibilityIdentifier)
                 }
-                .padding(4)
+                .linkpointPadding(.micro)
             }
 
             if let onSelect {
@@ -1943,7 +1943,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
 
             footer
         }
-        .padding(8)
+        .linkpointPadding(.cozy)
         .linkpointCardSurface(cornerRole: .medium)
         .linkpointCornerBorder(
             entry.isActive
@@ -1959,7 +1959,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
     }
 
     private var metadataLabels: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
             Text(entry.folder.name)
                 .linkpointFont(.subheadline, weight: .semibold)
                 .foregroundStyle(theme.scheme.onSurface.color)
@@ -1974,7 +1974,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
             .foregroundStyle(theme.scheme.onSurfaceVariant.color)
             .lineLimit(1)
         }
-        .padding(.horizontal, 4)
+        .linkpointPadding(.horizontal, .micro)
     }
 
     @ViewBuilder
@@ -2000,7 +2000,7 @@ struct OutfitLookbookCardView<Footer: View, ContextMenuContent: View>: View {
     private var fallbackThumbnail: some View {
         ZStack {
             theme.scheme.surfaceContainerHigh.color
-            VStack(spacing: 6) {
+            VStack(spacing: theme.spacing(.compact)) {
                 Image(systemName: "hanger")
                     .linkpointFont(.title2)
                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
@@ -2076,14 +2076,14 @@ private struct OutfitActionSheetView: View {
                     onReplace()
                 } label: {
                     Label {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(OutfitActionPolicy.FolderWearMode.replace.labelKey.key)
                             Text(L10n.Shell.Outfits.replaceDescription.key)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                        Image(systemName: LinkpointIcons.Status.loading.systemName)
                     }
                     .frame(minHeight: 44)
                 }
@@ -2098,14 +2098,14 @@ private struct OutfitActionSheetView: View {
                     onAdd()
                 } label: {
                     Label {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(OutfitActionPolicy.FolderWearMode.add.labelKey.key)
                             Text(L10n.Shell.Outfits.addDescription.key)
                                 .linkpointFont(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     } icon: {
-                        Image(systemName: "plus.circle")
+                        Image(systemName: LinkpointIcons.Action.addCircleOutline.systemName)
                     }
                     .frame(minHeight: 44)
                 }
@@ -2120,7 +2120,7 @@ private struct OutfitActionSheetView: View {
                     onTakeOffOutfit()
                 } label: {
                     Label {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(L10n.Shell.Outfits.takeOffOutfit.key)
                             Text(L10n.Shell.Outfits.takeOffOutfitDescription.key)
                                 .linkpointFont(.caption)
@@ -2144,7 +2144,7 @@ private struct OutfitActionSheetView: View {
                     onSaveCurrentLookHere()
                 } label: {
                     Label {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(L10n.Shell.Outfits.saveCurrentLookHere.key)
                             Text(
                                 isActive
@@ -2186,7 +2186,7 @@ private struct OutfitActionSheetView: View {
                 Button {
                     onRename()
                 } label: {
-                    Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: "pencil")
+                    Label(L10n.Shell.Outfits.renameOutfit.key, systemImage: LinkpointIcons.Action.edit.systemName)
                         .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("outfits_sheet_rename")
@@ -2194,7 +2194,7 @@ private struct OutfitActionSheetView: View {
                 Button(role: .destructive) {
                     onDelete()
                 } label: {
-                    Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: "trash")
+                    Label(L10n.Shell.Outfits.deleteOutfit.key, systemImage: LinkpointIcons.Action.deleteOutline.systemName)
                         .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("outfits_sheet_delete")
@@ -2204,7 +2204,7 @@ private struct OutfitActionSheetView: View {
                 Button {
                     onAddItemToOutfit()
                 } label: {
-                    Label(L10n.Shell.Outfits.addItemToOutfit.key, systemImage: "plus.circle")
+                    Label(L10n.Shell.Outfits.addItemToOutfit.key, systemImage: LinkpointIcons.Action.addCircleOutline.systemName)
                         .frame(minHeight: 44)
                 }
                 .accessibilityIdentifier("outfits_sheet_add_item")
@@ -2238,9 +2238,9 @@ private struct OutfitActionSheetView: View {
                             worn: wornWearables,
                             wornAttachmentIds: wornAttachmentIds
                         )
-                        HStack(spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
+                        HStack(spacing: theme.spacing(.cozy)) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                                HStack(spacing: theme.spacing(.compact)) {
                                     Text(actionState.resolvedName)
                                         .linkpointFont(.body)
                                         .lineLimit(1)
@@ -2248,8 +2248,8 @@ private struct OutfitActionSheetView: View {
                                         Text(L10n.Shell.Common.active.key)
                                             .linkpointFont(.caption2, weight: .semibold)
                                             .foregroundStyle(theme.scheme.onPrimaryContainer.color)
-                                            .padding(.horizontal, 6)
-                                            .padding(.vertical, 2)
+                                            .linkpointPadding(.horizontal, .compact)
+                                            .linkpointPadding(.vertical, .micro)
                                             .background(
                                                 Capsule()
                                                     .fill(theme.scheme.primaryContainer.color)
@@ -2279,7 +2279,7 @@ private struct OutfitActionSheetView: View {
                                     Text(primaryActionLabel(for: actionState.primaryAction))
                                         .linkpointFont(.footnote, weight: .medium)
                                         .frame(minWidth: 44, minHeight: 44)
-                                        .padding(.horizontal, 6)
+                                        .linkpointPadding(.horizontal, .compact)
                                 }
                                 .buttonStyle(.bordered)
                                 .disabled(!isPrimaryActionEnabled(for: actionState))
@@ -2294,7 +2294,7 @@ private struct OutfitActionSheetView: View {
                             Button {
                                 onFindOriginalItem(item)
                             } label: {
-                                Label(L10n.Shell.Inventory.findOriginal.key, systemImage: "magnifyingglass")
+                                Label(L10n.Shell.Inventory.findOriginal.key, systemImage: LinkpointIcons.Action.search.systemName)
                                     .linkpointFont(.footnote, weight: .medium)
                                     .frame(minHeight: 48)
                             }
@@ -2305,7 +2305,7 @@ private struct OutfitActionSheetView: View {
                             Button {
                                 onFindAllLinksItem(item)
                             } label: {
-                                Image(systemName: "link")
+                                Image(systemName: LinkpointIcons.Action.linkSlurl.systemName)
                                     .linkpointFont(.body)
                                     .frame(minWidth: 44, minHeight: 48)
                                     .contentShape(Rectangle())
@@ -2323,7 +2323,7 @@ private struct OutfitActionSheetView: View {
                                 Button(role: .destructive) {
                                     onRemoveItemFromOutfit(item)
                                 } label: {
-                                    Image(systemName: "trash")
+                                    Image(systemName: LinkpointIcons.Action.deleteOutline.systemName)
                                         .linkpointFont(.body)
                                         .frame(minWidth: 44, minHeight: 48)
                                         .contentShape(Rectangle())
@@ -2406,8 +2406,8 @@ private struct OutfitItemPickerSheetView: View {
 
         List {
             Section {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
+                HStack(spacing: theme.spacing(.cozy)) {
+                    Image(systemName: LinkpointIcons.Action.search.systemName)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                         .accessibilityHidden(true)
@@ -2460,7 +2460,7 @@ private struct OutfitItemPickerSheetView: View {
                         Button {
                             searchQuery = ""
                         } label: {
-                            Image(systemName: "xmark.circle.fill")
+                            Image(systemName: LinkpointIcons.Action.clearInput.systemName)
                                 .linkpointFont(.subheadline)
                                 .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                                 .frame(minWidth: 44, minHeight: 44)
@@ -2485,8 +2485,8 @@ private struct OutfitItemPickerSheetView: View {
                     ForEach(candidates) { item in
                         let alreadyInOutfit = existingTargets.contains(snapshot.linkTargetId(item))
                         let typeLabel = OutfitActionPolicy.outfitContentLabel(snapshot: snapshot, item: item)
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: theme.spacing(.regular)) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                 Text(item.name)
                                     .linkpointFont(.body)
                                     .lineLimit(1)
@@ -2500,8 +2500,8 @@ private struct OutfitItemPickerSheetView: View {
                                 Text(L10n.Shell.Outfits.inOutfit.key)
                                     .linkpointFont(.caption, weight: .semibold)
                                     .foregroundStyle(theme.scheme.onSurfaceVariant.color)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
+                                    .linkpointPadding(.horizontal, .cozy)
+                                    .linkpointPadding(.vertical, .micro)
                                     .background(
                                         Capsule()
                                             .fill(theme.scheme.surfaceContainerHigh.color)
@@ -2515,7 +2515,7 @@ private struct OutfitItemPickerSheetView: View {
                                     Text(L10n.Shell.Outfits.addToOutfit.key)
                                         .linkpointFont(.subheadline)
                                         .frame(minWidth: 44, minHeight: 44)
-                                        .padding(.horizontal, 8)
+                                        .linkpointPadding(.horizontal, .cozy)
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .disabled(controller.isBusy)

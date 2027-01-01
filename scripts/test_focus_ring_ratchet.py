@@ -309,6 +309,29 @@ class FocusRingRatchetTests(unittest.TestCase):
             self.assertIn("bare .focusable()", res.stderr)
             self.assertIn("WCAG F78", res.stderr)
 
+    def test_comments_between_focus_effect_disabled_and_focus_ring_do_not_exhaust_window(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            comment_block = "\n".join(f"                                // comment line {i}" for i in range(25))
+            _seed_repo(
+                root,
+                files={
+                    "Linkpoint/CommentedFocus.swift": f"""
+                    import SwiftUI
+                    struct CommentedFocus: View {{
+                        var body: some View {{
+                            TextField("Code", text: .constant(""))
+                                .focusEffectDisabled()
+{comment_block}
+                                .linkpointFocusRing(isFocused: true)
+                        }}
+                    }}
+                    """,
+                },
+            )
+            res = _run_check(root)
+            self.assertEqual(res.returncode, 0, msg=res.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

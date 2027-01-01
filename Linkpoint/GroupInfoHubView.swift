@@ -155,10 +155,10 @@ struct GroupInfoHubSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             if isMember {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(GroupInfoHubTab.allCases) { tab in
                             let isSelected = selectedTab == tab
                             Button {
@@ -168,7 +168,7 @@ struct GroupInfoHubSheet: View {
                                     .linkpointFont(.subheadline)
                                     .fontWeight(isSelected ? .semibold : .regular)
                                     .lineLimit(1)
-                                    .padding(.horizontal, 14)
+                                    .linkpointPadding(.horizontal, .comfortable)
                                     .frame(minHeight: 48)
                                     .background(
                                         isSelected ? theme.accent.opacity(0.2) : theme.cardSurface,
@@ -187,8 +187,8 @@ struct GroupInfoHubSheet: View {
                             .accessibilityIdentifier("group_info_tab_\(tab.rawValue)")
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.vertical, .cozy)
                 }
                 .accessibilityIdentifier("group_info_tab_picker")
             }
@@ -218,8 +218,8 @@ struct GroupInfoHubSheet: View {
                         .announcementOverride,
                     font: .footnote
                 )
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.bottom, .compact)
                 .accessibilityIdentifier("group_info_offline_banner")
             }
 
@@ -249,8 +249,8 @@ struct GroupInfoHubSheet: View {
                         .announcementOverride,
                     font: .footnote
                 )
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.bottom, .compact)
                 .accessibilityIdentifier("group_info_status_banner")
             }
 
@@ -284,7 +284,7 @@ struct GroupInfoHubSheet: View {
                 Button {
                     refreshCurrentTab()
                 } label: {
-                    Label(L10n.Shell.Groups.refreshInfo.key, systemImage: "arrow.clockwise")
+                    Label(L10n.Shell.Groups.refreshInfo.key, systemImage: LinkpointIcons.Action.refresh.systemName)
                 }
                 .frame(minHeight: 48)
                 .disabled(!isConnected)
@@ -398,12 +398,12 @@ struct GroupInfoHubSheet: View {
 
     private var generalTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: theme.spacing(.comfortable)) {
                 if isLoadingExternalProfile || socialChatStore.loadingGroupProfileIds.contains(groupId) {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
                 } else if let errorMessage = externalProfileError ?? socialChatStore.groupProfileErrorByGroup[groupId],
                           !errorMessage.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         Text(errorMessage)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -423,7 +423,7 @@ struct GroupInfoHubSheet: View {
 
                 if let profile {
                     if !profile.charter.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(L10n.Shell.Groups.charterHeading.key)
                                 .linkpointFont(.headline)
                                 .linkpointHeading(.h2)
@@ -433,7 +433,7 @@ struct GroupInfoHubSheet: View {
                         }
                     }
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         LabeledContent {
                             Text("\(profile.memberCount)")
                         } label: {
@@ -467,12 +467,12 @@ struct GroupInfoHubSheet: View {
                             }
                         }
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRole: .small)
 
                     if membership?.canEditGroupIdentity == true {
                         if isEditingSettings {
-                            VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                                 Text(L10n.Shell.Groups.editGroupSettings.key)
                                     .linkpointFont(.headline)
                                     .linkpointHeading(.h2)
@@ -560,7 +560,7 @@ struct GroupInfoHubSheet: View {
                                     bevelCornerSmallPt: theme.layout.cornerSmall
                                 )
 
-                                HStack(spacing: 10) {
+                                HStack(spacing: theme.spacing(.regular)) {
                                     Button(L10n.Shell.Groups.saveGroupSettings.key) {
                                         let trimmedFee = membershipFeeText.trimmingCharacters(in: .whitespacesAndNewlines)
                                         guard let parsedFee = Int(trimmedFee) else {
@@ -596,7 +596,7 @@ struct GroupInfoHubSheet: View {
                                     .accessibilityIdentifier("group_info_cancel_settings_button")
                                 }
                             }
-                            .padding(12)
+                            .linkpointPadding(.regular)
                             .linkpointCardSurface(cornerRole: .small)
                         } else {
                             Button {
@@ -605,7 +605,7 @@ struct GroupInfoHubSheet: View {
                                 membershipFeeText = "\(profile.membershipFee)"
                                 isEditingSettings = true
                             } label: {
-                                Label(L10n.Shell.Groups.editGroupSettings.key, systemImage: "pencil")
+                                Label(L10n.Shell.Groups.editGroupSettings.key, systemImage: LinkpointIcons.Action.edit.systemName)
                                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                             }
                             .buttonStyle(.bordered)
@@ -616,7 +616,7 @@ struct GroupInfoHubSheet: View {
                 }
 
                 if let membership {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         AccessibleSwitchRow(
                             title: L10n.Shell.Groups.receiveNotices.localized(in: locale),
                             isOn: Binding(
@@ -671,7 +671,7 @@ struct GroupInfoHubSheet: View {
                             accessibilityIdentifier: "group_info_show_in_profile_toggle"
                         )
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRole: .small)
 
                     Button {
@@ -689,7 +689,7 @@ struct GroupInfoHubSheet: View {
                     .disabled(!isConnected || isActiveTag)
                     .accessibilityIdentifier("group_info_activate_tag_button")
 
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         Text(L10n.Shell.Groups.activeRoleTitleHeading.key)
                             .linkpointFont(.headline)
                             .linkpointHeading(.h2)
@@ -706,7 +706,7 @@ struct GroupInfoHubSheet: View {
                         if socialChatStore.loadingGroupTitlesIds.contains(groupId) {
                             AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
                         } else if let titleError = socialChatStore.groupTitlesErrorByGroup[groupId], titles.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                                 Text(titleError)
                                     .linkpointFont(.footnote)
                                     .foregroundStyle(.secondary)
@@ -737,7 +737,7 @@ struct GroupInfoHubSheet: View {
                                             .linkpointFont(.body)
                                         Spacer()
                                         if choice.isSelected {
-                                            Image(systemName: "checkmark.circle.fill")
+                                            Image(systemName: LinkpointIcons.Comms.readReceipt.systemName)
                                                 .foregroundStyle(theme.extra.ok.color)
                                         }
                                     }
@@ -766,8 +766,8 @@ struct GroupInfoHubSheet: View {
             visibleCount: visibleMemberCount
         )
 
-        return VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        return VStack(spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 TextField(
                     L10n.Shell.Groups.searchMembersPlaceholder.key,
                     text: $memberSearchQuery
@@ -812,7 +812,7 @@ struct GroupInfoHubSheet: View {
                     Button {
                         showingBatchInvite = true
                     } label: {
-                        Label(L10n.Shell.Groups.inviteMembers.key, systemImage: "person.badge.plus")
+                        Label(L10n.Shell.Groups.inviteMembers.key, systemImage: LinkpointIcons.Avatar.addFriend.systemName)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
@@ -820,15 +820,15 @@ struct GroupInfoHubSheet: View {
                     .accessibilityIdentifier("group_info_members_invite_button")
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.top, .micro)
 
             if !hasAnyAdminPower {
                 Text(L10n.Shell.Groups.readOnlyNotice.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
+                    .linkpointPadding(.horizontal, .regular)
                     .accessibilityIdentifier("group_info_members_readonly_notice")
             }
 
@@ -836,7 +836,7 @@ struct GroupInfoHubSheet: View {
                 if socialChatStore.loadingGroupMembersIds.contains(groupId) && members.isEmpty {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
                 } else if let membersError = socialChatStore.groupMembersErrorByGroup[groupId], members.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         Text(membersError)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -862,21 +862,21 @@ struct GroupInfoHubSheet: View {
                         Button {
                             selectedMember = member
                         } label: {
-                            HStack(spacing: 10) {
+                            HStack(spacing: theme.spacing(.regular)) {
                                 Circle()
                                     .fill(member.isOnline ? theme.extra.ok.color : Color.secondary.opacity(0.4))
                                     .frame(width: 10, height: 10)
                                     .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                                    HStack(spacing: theme.spacing(.compact)) {
                                         Text(resolvedMemberName)
                                             .linkpointFont(.body)
                                             .fontWeight(.semibold)
                                         if member.isOwner {
                                             Text(L10n.Shell.Groups.ownerBadge.key)
                                                 .linkpointFont(.caption2)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
+                                                .linkpointPadding(.horizontal, .compact)
+                                                .linkpointPadding(.vertical, .micro)
                                                 .background(Color.accentColor.opacity(0.18))
                                                 .clipShape(RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                                         }
@@ -923,7 +923,7 @@ struct GroupInfoHubSheet: View {
     // MARK: - Roles Tab
 
     private var rolesTab: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: theme.spacing(.cozy)) {
             if membership?.canCreateRoles == true {
                 HStack {
                     Spacer()
@@ -937,22 +937,22 @@ struct GroupInfoHubSheet: View {
                     .disabled(!isConnected)
                     .accessibilityIdentifier("group_info_roles_create_button")
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.top, .micro)
             } else {
                 Text(L10n.Shell.Groups.readOnlyNotice.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.top, .micro)
             }
 
             List {
                 if socialChatStore.loadingGroupRolesIds.contains(groupId) && roles.isEmpty {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
                 } else if let rolesError = socialChatStore.groupRolesErrorByGroup[groupId], roles.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         Text(rolesError)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -970,9 +970,9 @@ struct GroupInfoHubSheet: View {
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(roles) { role in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                             HStack {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(role.name)
                                         .linkpointFont(.headline)
                                     if !role.title.isEmpty {
@@ -984,8 +984,8 @@ struct GroupInfoHubSheet: View {
                                 Spacer()
                                 Text("\(role.memberCount)")
                                     .linkpointFont(.caption)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
+                                    .linkpointPadding(.horizontal, .cozy)
+                                    .linkpointPadding(.vertical, .micro)
                                     .background(Color.secondary.opacity(0.16))
                                     .clipShape(Capsule())
                             }
@@ -1004,12 +1004,12 @@ struct GroupInfoHubSheet: View {
                             }
 
                             if membership?.canManageRoles == true {
-                                HStack(spacing: 8) {
+                                HStack(spacing: theme.spacing(.cozy)) {
                                     if membership?.canChangeRoleProperties == true || membership?.canChangeRoleAbilities == true {
                                         Button {
                                             editingRoleDraft = GroupRoleDraft.editing(role)
                                         } label: {
-                                            Label(L10n.Shell.Groups.editRole.key, systemImage: "pencil")
+                                            Label(L10n.Shell.Groups.editRole.key, systemImage: LinkpointIcons.Action.edit.systemName)
                                         }
                                         .buttonStyle(.bordered)
                                         .frame(minHeight: 48)
@@ -1046,7 +1046,7 @@ struct GroupInfoHubSheet: View {
                                                 }
                                             )
                                         } label: {
-                                            Label(L10n.Shell.Groups.deleteRole.key, systemImage: "trash")
+                                            Label(L10n.Shell.Groups.deleteRole.key, systemImage: LinkpointIcons.Action.deleteOutline.systemName)
                                         }
                                         .buttonStyle(.bordered)
                                         .frame(minHeight: 48)
@@ -1056,7 +1056,7 @@ struct GroupInfoHubSheet: View {
                                 }
                             }
                         }
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.vertical, .micro)
                         .accessibilityIdentifier("group_info_role_row_\(role.id.uuidString)")
                     }
                 }
@@ -1069,36 +1069,36 @@ struct GroupInfoHubSheet: View {
     // MARK: - Ban List Tab
 
     private var banListTab: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: theme.spacing(.cozy)) {
             if membership?.canBanMembers == true {
                 HStack {
                     Spacer()
                     Button {
                         showingAddBan = true
                     } label: {
-                        Label(L10n.Shell.Groups.banMember.key, systemImage: "hand.raised.fill")
+                        Label(L10n.Shell.Groups.banMember.key, systemImage: LinkpointIcons.Status.doNotDisturb.systemName)
                     }
                     .buttonStyle(.borderedProminent)
                     .frame(minHeight: 48)
                     .disabled(!isConnected)
                     .accessibilityIdentifier("group_info_bans_add_button")
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.top, .micro)
             } else {
                 Text(L10n.Shell.Groups.readOnlyNotice.key)
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 4)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.top, .micro)
             }
 
             List {
                 if socialChatStore.loadingGroupBansIds.contains(groupId) && bans.isEmpty {
                     AccessibleLoadingRow(L10n.Common.loading.localized(in: locale))
                 } else if let bansError = socialChatStore.groupBansErrorByGroup[groupId], bans.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         Text(bansError)
                             .linkpointFont(.footnote)
                             .foregroundStyle(.secondary)
@@ -1117,7 +1117,7 @@ struct GroupInfoHubSheet: View {
                 } else {
                     ForEach(bans) { ban in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                 Text(ban.displayName)
                                     .linkpointFont(.body)
                                     .fontWeight(.semibold)
@@ -1176,18 +1176,18 @@ struct GroupInfoHubSheet: View {
 
     private var landAndMoneyTab: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: theme.spacing(.relaxed)) {
                 groupOwnedParcelsSection
                 groupLandQuotaSection
                 groupAccountingSection
             }
-            .padding(12)
+            .linkpointPadding(.regular)
         }
         .accessibilityIdentifier("group_info_land_money_tab")
     }
 
     private var groupOwnedParcelsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Text(L10n.Shell.Groups.landParcelsHeading.key)
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
@@ -1197,7 +1197,7 @@ struct GroupInfoHubSheet: View {
             }
 
             if let landError = socialChatStore.groupLandErrorByGroup[groupId], !landError.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                     // ThemedInline adoption
                     // (c1172): land error
                     // .error assertive, no
@@ -1238,7 +1238,7 @@ struct GroupInfoHubSheet: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(ownedParcels) { parcel in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(parcel.name.isEmpty ? parcel.simName : parcel.name)
                                 .linkpointFont(.body)
@@ -1252,7 +1252,7 @@ struct GroupInfoHubSheet: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
 
-                        HStack(spacing: 8) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             Button {
                                 showParcelOnMap(parcel)
                             } label: {
@@ -1269,7 +1269,7 @@ struct GroupInfoHubSheet: View {
                             Button {
                                 teleportToParcel(parcel)
                             } label: {
-                                Label(L10n.Shell.Groups.teleportToParcel.key, systemImage: "location.north.fill")
+                                Label(L10n.Shell.Groups.teleportToParcel.key, systemImage: LinkpointIcons.World.navigation.systemName)
                             }
                             .buttonStyle(.borderedProminent)
                             .frame(minHeight: 48)
@@ -1280,7 +1280,7 @@ struct GroupInfoHubSheet: View {
                                     entityId: parcel.id) ?? "")
                         }
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRole: .small)
                     .accessibilityIdentifier(
                                 GroupRowAccessibilityPolicy.entityIdentifier(
@@ -1292,7 +1292,7 @@ struct GroupInfoHubSheet: View {
     }
 
     private var groupLandQuotaSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Text(L10n.Shell.Groups.landQuotaHeading.key)
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
@@ -1323,7 +1323,7 @@ struct GroupInfoHubSheet: View {
                 .accessibilityIdentifier("group_info_land_over_limit_banner")
             }
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 LabeledContent {
                     Text("\(landQuota.totalLandInUse) m²")
                 } label: {
@@ -1354,11 +1354,11 @@ struct GroupInfoHubSheet: View {
                     Text(L10n.Shell.Groups.maxAvailableContribution.key)
                 }
             }
-            .padding(12)
+            .linkpointPadding(.regular)
             .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_land_quota_summary")
 
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 // Bevel per-field adoption
                 // (mirror cycle 1236): the
                 // group land contribution
@@ -1434,13 +1434,13 @@ struct GroupInfoHubSheet: View {
                 .disabled(!isConnected || socialChatStore.updatingGroupContributionIds.contains(groupId))
                 .accessibilityIdentifier("group_info_contribution_update_button")
             }
-            .padding(12)
+            .linkpointPadding(.regular)
             .linkpointCardSurface(cornerRole: .small)
         }
     }
 
     private var groupAccountingSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
             Text(L10n.Shell.Groups.accountingHeading.key)
                 .linkpointFont(.headline)
                 .linkpointHeading(.h2)
@@ -1479,12 +1479,12 @@ struct GroupInfoHubSheet: View {
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("group_info_accounting_subtab_picker")
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Button {
                         accountingInterval += 1
                         refreshSelectedAccountingSubTab(force: true)
                     } label: {
-                        Label(L10n.Shell.Groups.accountingPeriodPrevious.key, systemImage: "arrow.backward")
+                        Label(L10n.Shell.Groups.accountingPeriodPrevious.key, systemImage: LinkpointIcons.Nav.back.systemName)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
@@ -1497,7 +1497,7 @@ struct GroupInfoHubSheet: View {
                         accountingInterval = max(0, accountingInterval - 1)
                         refreshSelectedAccountingSubTab(force: true)
                     } label: {
-                        Label(L10n.Shell.Groups.accountingPeriodNext.key, systemImage: "arrow.forward")
+                        Label(L10n.Shell.Groups.accountingPeriodNext.key, systemImage: LinkpointIcons.Nav.forward.systemName)
                     }
                     .buttonStyle(.bordered)
                     .frame(minHeight: 48)
@@ -1526,7 +1526,7 @@ struct GroupInfoHubSheet: View {
             accountingErrorRetryBlock(message: err)
         }
         if let summary = accountSummary {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 if !summary.startDate.isEmpty {
                     LabeledContent {
                         Text(summary.startDate)
@@ -1605,7 +1605,7 @@ struct GroupInfoHubSheet: View {
                     }
                 }
             }
-            .padding(12)
+            .linkpointPadding(.regular)
             .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_accounting_planning_card")
         } else if !socialChatStore.loadingGroupAccountSummaryIds.contains(groupId) {
@@ -1624,7 +1624,7 @@ struct GroupInfoHubSheet: View {
             accountingErrorRetryBlock(message: err)
         }
         if let details = accountDetails {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 if !details.startDate.isEmpty {
                     LabeledContent {
                         Text(details.startDate)
@@ -1650,7 +1650,7 @@ struct GroupInfoHubSheet: View {
                     }
                 }
             }
-            .padding(12)
+            .linkpointPadding(.regular)
             .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_accounting_details_card")
         } else if !socialChatStore.loadingGroupAccountDetailsIds.contains(groupId) {
@@ -1669,7 +1669,7 @@ struct GroupInfoHubSheet: View {
             accountingErrorRetryBlock(message: err)
         }
         if let sales = accountTransactions {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 if !sales.startDate.isEmpty {
                     LabeledContent {
                         Text(sales.startDate)
@@ -1684,7 +1684,7 @@ struct GroupInfoHubSheet: View {
                 } else {
                     ForEach(sales.items) { row in
                         HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                 Text(row.item.isEmpty ? row.user : row.item)
                                     .linkpointFont(.body)
                                     .fontWeight(.semibold)
@@ -1701,7 +1701,7 @@ struct GroupInfoHubSheet: View {
                     }
                 }
             }
-            .padding(12)
+            .linkpointPadding(.regular)
             .linkpointCardSurface(cornerRole: .small)
             .accessibilityIdentifier("group_info_accounting_sales_card")
         } else if !socialChatStore.loadingGroupAccountTransactionsIds.contains(groupId) {
@@ -1712,7 +1712,7 @@ struct GroupInfoHubSheet: View {
     }
 
     private func accountingErrorRetryBlock(message: String) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             // ThemedInline adoption
             // (s2107): accounting
             // error .error assertive,
@@ -2026,7 +2026,7 @@ private struct GroupMemberDetailSheet: View {
                                 }
                             )
                         } label: {
-                            Label(L10n.Shell.Groups.ejectMember.key, systemImage: "person.badge.minus")
+                            Label(L10n.Shell.Groups.ejectMember.key, systemImage: LinkpointIcons.Avatar.removeBlock.systemName)
                                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         }
                         .buttonStyle(.bordered)
@@ -2055,7 +2055,7 @@ private struct GroupMemberDetailSheet: View {
                                 }
                             )
                         } label: {
-                            Label(L10n.Shell.Groups.banMember.key, systemImage: "hand.raised.fill")
+                            Label(L10n.Shell.Groups.banMember.key, systemImage: LinkpointIcons.Status.doNotDisturb.systemName)
                                 .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                         }
                         .buttonStyle(.bordered)
@@ -2123,7 +2123,7 @@ private struct GroupBatchInviteSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: theme.spacing(.regular)) {
             if let validationMessage {
                 // ThemedInline adoption
                 // (c1174): batch-invite
@@ -2149,14 +2149,14 @@ private struct GroupBatchInviteSheet: View {
                         .announcementOverride,
                     font: .footnote
                 )
-                .padding(.horizontal, 12)
+                .linkpointPadding(.horizontal, .regular)
             }
 
             Text(L10n.Shell.Groups.batchInviteHint.key)
                 .linkpointFont(.footnote)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 12)
+                .linkpointPadding(.horizontal, .regular)
 
             Picker(L10n.Shell.Groups.selectRoleLabel.key, selection: $selectedRoleId) {
                 ForEach(assignableRoles) { role in
@@ -2164,10 +2164,10 @@ private struct GroupBatchInviteSheet: View {
                 }
             }
             .pickerStyle(.menu)
-            .padding(.horizontal, 12)
+            .linkpointPadding(.horizontal, .regular)
             .accessibilityIdentifier("group_batch_invite_role_picker")
 
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 // Bevel per-field adoption
                 // (session 2199): the
                 // group batch-invite UUID
@@ -2212,7 +2212,7 @@ private struct GroupBatchInviteSheet: View {
                 .frame(minHeight: 48)
                 .accessibilityIdentifier("group_batch_invite_add_uuid_button")
             }
-            .padding(.horizontal, 12)
+            .linkpointPadding(.horizontal, .regular)
 
             List(candidateResidents, id: \.id) { candidate in
                 AccessibleSwitchRow(
@@ -2261,8 +2261,8 @@ private struct GroupBatchInviteSheet: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(!socialChatStore.hasActiveSession || selectedResidentIds.isEmpty)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.bottom, .regular)
             .accessibilityIdentifier("group_batch_invite_send_button")
         }
         .linkpointFormSurface()
@@ -2311,7 +2311,7 @@ private struct GroupRoleEditorSheet: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 if let validationMessage {
                     // ThemedInline adoption
                     // (s2108): role-editor
@@ -2533,8 +2533,8 @@ private struct GroupBanAddSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 8) {
+        VStack(spacing: theme.spacing(.regular)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 // Bevel per-field adoption
                 // (session 2202): the
                 // group ban UUID well
@@ -2582,8 +2582,8 @@ private struct GroupBanAddSheet: View {
                 .disabled(!socialChatStore.hasActiveSession || UUID(uuidString: uuidInput.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
                 .accessibilityIdentifier("group_ban_uuid_submit_button")
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.top, .cozy)
 
             List(candidates, id: \.id) { candidate in
                 HStack {
@@ -2747,7 +2747,7 @@ struct ResidentGroupInvitePickerSheet: View {
                             }
                         }
                     } label: {
-                        Label(L10n.Shell.Groups.sendInvite.key, systemImage: "paperplane.fill")
+                        Label(L10n.Shell.Groups.sendInvite.key, systemImage: LinkpointIcons.Comms.send.systemName)
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .buttonStyle(.borderedProminent)

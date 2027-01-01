@@ -761,14 +761,14 @@ struct DesignPackPresenceChip: View {
             }
         }()
         Button(action: onSelect) {
-            HStack(spacing: 4) {
+            HStack(spacing: theme.spacing(.micro)) {
                 Image(systemName: Self.systemImage(for: status))
                     .linkpointFont(14)
                 Text(theme.header(status.shortLabel))
                     .linkpointFont(13, weight: .medium, design: theme.layout.bodyDesign)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .compact)
             .foregroundStyle(foreground)
             .background(background)
             .clipShape(RoundedRectangle(
@@ -853,7 +853,7 @@ struct DesignPackHeaderActions: View {
             collapseSecondary: collapseSecondaryHeaderActions,
             inputs: voiceInputs
         )
-        HStack(spacing: 4) {
+        HStack(spacing: theme.spacing(.micro)) {
             if voicePlan.placement == .inlineButton {
                 voiceInlineButton(plan: voicePlan, scheme: scheme)
             }
@@ -865,8 +865,8 @@ struct DesignPackHeaderActions: View {
                 Text(balance)
                     .linkpointFont(14, weight: .semibold, design: theme.layout.bodyDesign)
                     .foregroundStyle(scheme.primary.color)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.vertical, .compact)
                     .background(scheme.primaryContainer.color.opacity(0.55))
                     .clipShape(Capsule())
                     .overlay {
@@ -884,7 +884,7 @@ struct DesignPackHeaderActions: View {
             // account hub) into the overflow menu below.
             if !collapseSecondaryHeaderActions {
                 Button(action: onOpenAppearance) {
-                    Image(systemName: "paintpalette.fill")
+                    Image(systemName: LinkpointIcons.System.themeStudio.systemName)
                         .linkpointFont(18)
                         .foregroundStyle(scheme.onSurfaceVariant.color)
                         .frame(minWidth: 44, minHeight: 44)
@@ -904,7 +904,7 @@ struct DesignPackHeaderActions: View {
                                     .chromeTopbarAppearanceA11y,
                                     locale: locale
                                 ),
-                                systemImage: "paintpalette.fill"
+                                systemImage: LinkpointIcons.System.themeStudio.systemName
                             )
                         }
                         .accessibilityIdentifier(
@@ -942,7 +942,7 @@ struct DesignPackHeaderActions: View {
                                             presenceStatus.label,
                                     ]
                                 ),
-                                systemImage: "person.crop.circle.fill"
+                                systemImage: LinkpointIcons.Avatar.accountCircle.systemName
                             )
                         }
                         .accessibilityIdentifier(
@@ -950,7 +950,7 @@ struct DesignPackHeaderActions: View {
                         )
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: LinkpointIcons.Action.moreVertical.systemName)
                         .linkpointFont(18)
                         .foregroundStyle(scheme.onSurfaceVariant.color)
                         .frame(
@@ -970,9 +970,9 @@ struct DesignPackHeaderActions: View {
                 Button {
                     modalCoordinator?.present(.accountHub)
                 } label: {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing(.micro)) {
                         ZStack(alignment: .bottomTrailing) {
-                            Image(systemName: "person.crop.circle.fill")
+                            Image(systemName: LinkpointIcons.Avatar.accountCircle.systemName)
                                 .linkpointFont(22)
                                 .foregroundStyle(scheme.onSurfaceVariant.color)
                             MorePresenceIndicator(
@@ -986,8 +986,8 @@ struct DesignPackHeaderActions: View {
                             Text(presenceStatus.shortLabel)
                                 .linkpointFont(.caption2, weight: .semibold)
                                 .foregroundStyle(scheme.onSurface.color)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 2)
+                                .linkpointPadding(.horizontal, .compact)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(scheme.surfaceContainerHigh.color, in: Capsule())
                                 .overlay {
                                     Capsule().stroke(scheme.outlineVariant.color, lineWidth: 1)
@@ -1040,7 +1040,7 @@ struct DesignPackHeaderActions: View {
         return Button {
             modalCoordinator?.present(.voiceControls(plan))
         } label: {
-            HStack(spacing: 4) {
+            HStack(spacing: theme.spacing(.micro)) {
                 Image(systemName: plan.icon.systemImage)
                     .linkpointFont(.footnote, weight: .semibold)
                 Text(plan.label)
@@ -1048,8 +1048,8 @@ struct DesignPackHeaderActions: View {
                     .accessibleLineLimit(1)
             }
             .foregroundStyle(colors.foreground)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .compact)
             .background(colors.background, in: Capsule())
             .overlay {
                 Capsule().stroke(colors.border, lineWidth: 1)
@@ -1141,9 +1141,9 @@ struct AccountHubSheet: View {
                     verticalAlignment: .leading,
                     spacing: 10
                 ) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         ZStack(alignment: .bottomTrailing) {
-                            Image(systemName: "person.crop.circle.fill")
+                            Image(systemName: LinkpointIcons.Avatar.accountCircle.systemName)
                                 .linkpointFont(Self.avatarSize)
                                 .foregroundStyle(scheme.primary.color)
                             MorePresenceIndicator(
@@ -1153,7 +1153,7 @@ struct AccountHubSheet: View {
                                 surfaceColor: scheme.surfaceContainerLow.color
                             )
                         }
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(accountLabel)
                                 .linkpointHeading(.h1)
                                 .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
@@ -1169,7 +1169,7 @@ struct AccountHubSheet: View {
                     Button(action: onOpenMyProfile) {
                         Text(L10n.Shell.Design.myProfile.key)
                             .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minHeight: Self.actionMinHeight)
                     }
                     .background(scheme.primaryContainer.color)
@@ -1187,8 +1187,8 @@ struct AccountHubSheet: View {
                     MoreSectionTitleView(title: "Presence")
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Button(action: onOpenPresenceSettings) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "pencil")
+                        HStack(spacing: theme.spacing(.micro)) {
+                            Image(systemName: LinkpointIcons.Action.edit.systemName)
                                 .linkpointFont(16)
                             Text(L10n.Shell.Design.autoReply.key)
                                 .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
@@ -1222,8 +1222,8 @@ struct AccountHubSheet: View {
                         spacing: 8
                     ) {
                         Button(action: onTeleportBack) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "arrow.backward")
+                            HStack(spacing: theme.spacing(.compact)) {
+                                Image(systemName: LinkpointIcons.Nav.back.systemName)
                                     .linkpointFont(18)
                                 Text(L10n.Shell.Design.tpBack.key)
                                     .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
@@ -1234,10 +1234,10 @@ struct AccountHubSheet: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("topbar_teleport_back_button")
                         Button(action: onTeleportForward) {
-                            HStack(spacing: 6) {
+                            HStack(spacing: theme.spacing(.compact)) {
                                 Text(L10n.Shell.Design.tpForward.key)
                                     .linkpointFont(14, weight: .medium, design: layout.bodyDesign)
-                                Image(systemName: "arrow.forward")
+                                Image(systemName: LinkpointIcons.Nav.forward.systemName)
                                     .linkpointFont(18)
                             }
                             .frame(maxWidth: .infinity, minHeight: Self.actionMinHeight)
@@ -1250,11 +1250,11 @@ struct AccountHubSheet: View {
 
                 // Switch Alt & Quick Actions.
                 Button(action: onOpenAltSwitcher) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "arrow.triangle.2.circlepath")
+                    HStack(spacing: theme.spacing(.regular)) {
+                        Image(systemName: LinkpointIcons.Status.loading.systemName)
                             .linkpointFont(18)
                             .foregroundStyle(scheme.primary.color)
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(L10n.Shell.Design.switchAltAccount.key)
                                 .linkpointFont(15, weight: .medium, design: layout.bodyDesign)
                                 .foregroundStyle(scheme.onSurface.color)
@@ -1266,7 +1266,7 @@ struct AccountHubSheet: View {
                         }
                         Spacer()
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                 }
                 .buttonStyle(.plain)
                 .background(scheme.surfaceContainerHigh.color.opacity(Self.altRowBackgroundAlpha))
@@ -1289,7 +1289,7 @@ struct AccountHubSheet: View {
 
                 // Separated safe Log Out footer — never beside Theme.
                 Button(action: onLogout) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         DirectionalIcon(.signOut)
                             .linkpointFont(18)
                         Text(L10n.Shell.Design.logOut.key)
@@ -1450,7 +1450,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                     itemCount:
                         DesignPackTab.allCases.count)
             ZStack {
-                HStack(spacing: 0) {
+                HStack(spacing: theme.spacing(.none)) {
                     if context.isWide {
                         rail(docked: placement == .rail)
                     }
@@ -1580,9 +1580,9 @@ struct PipBoyConsoleShellView<Content: View>: View {
     ) -> some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        return VStack(spacing: 0) {
+        return VStack(spacing: theme.spacing(.none)) {
             // Top phosphor bezel hairline + status row.
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 Divider()
                     .background(scheme.primary.color)
                     .frame(height: PipBoyShellStyle.dividerThickness)
@@ -1591,7 +1591,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                     verticalAlignment: .leading,
                     spacing: 8
                 ) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(PipBoyShellStyle.bracketedTitle(context.title))
                             .linkpointHeading(.h1)
                             .linkpointFont(16, weight: .bold, design: layout.displayDesign)
@@ -1614,7 +1614,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
                 // Notched top tab bar (narrow) or hairline (wide).
                 if !context.isWide {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .bottom, spacing: 2) {
+                        HStack(alignment: .bottom, spacing: theme.spacing(.micro)) {
                             ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
                                 let active = context.selectedTab.compactSelection == tab
                                 Button {
@@ -1672,7 +1672,7 @@ struct PipBoyConsoleShellView<Content: View>: View {
             // or keyboard-hidden shows no bottom bar,
             // so telemetry never renders twice.
             if placement == .bottomBar {
-                VStack(spacing: 0) {
+                VStack(spacing: theme.spacing(.none)) {
                     Divider()
                         .background(scheme.primary.color.opacity(PipBoyShellStyle.telemetryDividerAlpha))
                         .frame(height: PipBoyShellStyle.telemetryDividerThickness)
@@ -1713,7 +1713,7 @@ private struct PipBoyTelemetryCellView: View {
     var body: some View {
         let scheme = theme.scheme
         if stacked {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                 Text(label)
                     .linkpointFont(
                         11, weight: .regular,
@@ -1814,7 +1814,7 @@ struct StargateCommandShellView<Content: View>: View {
     var body: some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             if context.isWide {
                 VStack(spacing: StargateShellStyle.tabSpacing) {
                     Text(StargateShellStyle.railHeaderText)
@@ -1830,7 +1830,7 @@ struct StargateCommandShellView<Content: View>: View {
                         Button {
                             context.onSelectTab(tab)
                         } label: {
-                            VStack(spacing: 2) {
+                            VStack(spacing: theme.spacing(.micro)) {
                                 Image(systemName: tab.systemImage)
                                     .linkpointFont(StargateShellStyle.tabIconSize)
                                 Text(theme.header(tab.localizedLabel(in: locale)))
@@ -1839,8 +1839,8 @@ struct StargateCommandShellView<Content: View>: View {
                             }
                             .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                             .frame(maxWidth: .infinity, minHeight: StargateShellStyle.tabMinHeight)
-                            .padding(.vertical, 6)
-                            .padding(.horizontal, 4)
+                            .linkpointPadding(.vertical, .compact)
+                            .linkpointPadding(.horizontal, .micro)
                             .background(active
                                 ? scheme.primaryContainer.color.opacity(StargateShellStyle.activeBackgroundAlpha)
                                 : scheme.surfaceContainer.color)
@@ -1875,19 +1875,19 @@ struct StargateCommandShellView<Content: View>: View {
                     .frame(width: StargateShellStyle.dividerThickness)
             }
 
-            VStack(spacing: 0) {
-                VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
+                VStack(spacing: theme.spacing(.none)) {
                     // 7-chevron telemetry strip across the top edge.
                     StargateChevronStripView(activeChevron: activeChevronIndex)
                         .frame(height: StargateShellStyle.chevronStripHeight)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 2)
+                        .linkpointPadding(.horizontal, .regular)
+                        .linkpointPadding(.vertical, .micro)
                     AccessibleAdaptiveStack(
                         horizontalAlignment: .center,
                         verticalAlignment: .leading,
                         spacing: 8
                     ) {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                             Text(context.title)
                                 .linkpointHeading(.h1)
                                 .linkpointFont(16, weight: .bold, design: layout.displayDesign)
@@ -1922,7 +1922,7 @@ struct StargateCommandShellView<Content: View>: View {
 
                 // Bottom dock (narrow, keyboard hidden).
                 if !context.isWide && !context.isKeyboardVisible {
-                    VStack(spacing: 0) {
+                    VStack(spacing: theme.spacing(.none)) {
                         Divider()
                             .background(scheme.primary.color.opacity(StargateShellStyle.dockDividerAlpha))
                             .frame(height: StargateShellStyle.dockDividerThickness)
@@ -1932,7 +1932,7 @@ struct StargateCommandShellView<Content: View>: View {
                                 Button {
                                     context.onSelectTab(tab)
                                 } label: {
-                                    VStack(spacing: 2) {
+                                    VStack(spacing: theme.spacing(.micro)) {
                                         Rectangle()
                                             .fill(active ? scheme.primary.color : scheme.outlineVariant.color.opacity(StargateShellStyle.dockInactiveBorderAlpha))
                                             .frame(
@@ -1947,8 +1947,8 @@ struct StargateCommandShellView<Content: View>: View {
                                     }
                                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                                     .frame(maxWidth: .infinity, minHeight: StargateShellStyle.dockTabMinHeight)
-                                    .padding(.vertical, 6)
-                                    .padding(.horizontal, 2)
+                                    .linkpointPadding(.vertical, .compact)
+                                    .linkpointPadding(.horizontal, .micro)
                                     .background(active
                                         ? scheme.primaryContainer.color.opacity(StargateShellStyle.dockActiveBackgroundAlpha)
                                         : .clear)
@@ -2079,16 +2079,16 @@ struct LiquidGlassShellView<Content: View>: View {
     var body: some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             if context.isWide {
-                VStack(spacing: 0) {
+                VStack(spacing: theme.spacing(.none)) {
                     VStack(spacing: LiquidGlassShellStyle.railTabSpacing) {
                         ForEach(DesignPackTab.allCases, id: \.self) { tab in
                             let active = context.selectedTab == tab
                             Button {
                                 context.onSelectTab(tab)
                             } label: {
-                                VStack(spacing: 2) {
+                                VStack(spacing: theme.spacing(.micro)) {
                                     Image(systemName: tab.systemImage)
                                         .linkpointFont(LiquidGlassShellStyle.pillIconSize)
                                     Text(tab.localizedLabel(in: locale))
@@ -2145,14 +2145,14 @@ struct LiquidGlassShellView<Content: View>: View {
                 .accessibilityIdentifier(LiquidGlassShellStyle.railIdentifier)
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 // Floating frosted capsule canopy.
                 AccessibleAdaptiveStack(
                     horizontalAlignment: .center,
                     verticalAlignment: .leading,
                     spacing: 8
                 ) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(context.title)
                             .linkpointHeading(.h1)
                             .linkpointFont(16, weight: .semibold, design: layout.displayDesign)
@@ -2199,7 +2199,7 @@ struct LiquidGlassShellView<Content: View>: View {
                             Button {
                                 context.onSelectTab(tab)
                             } label: {
-                                VStack(spacing: 2) {
+                                VStack(spacing: theme.spacing(.micro)) {
                                     Image(systemName: tab.systemImage)
                                         .linkpointFont(LiquidGlassShellStyle.dockPillIconSize)
                                     Text(tab.localizedLabel(in: locale))
@@ -2208,8 +2208,8 @@ struct LiquidGlassShellView<Content: View>: View {
                                 }
                                 .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                                 .frame(maxWidth: .infinity, minHeight: LiquidGlassShellStyle.dockPillMinHeight)
-                                .padding(.vertical, 6)
-                                .padding(.horizontal, 2)
+                                .linkpointPadding(.vertical, .compact)
+                                .linkpointPadding(.horizontal, .micro)
                                 .background(active
                                     ? scheme.primaryContainer.color.opacity(
                                         theme.resolvedSurfaceAlpha(
@@ -2341,7 +2341,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                         .iconSizePt(isCompressed: isCompressed))
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.vertical, .compact)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.localizedLabel(in: locale))
@@ -2352,7 +2352,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                     .accessibleLineLimit(CompressedRailItemLayoutPolicy
                         .labelMaxLines(isCompressed: isCompressed))
             }
-            .padding(.vertical, 6)
+            .linkpointPadding(.vertical, .compact)
             .padding(.horizontal, isCompressed
                 ? CompressedRailItemLayoutPolicy
                     .horizontalPaddingPt(
@@ -2377,12 +2377,12 @@ struct M3ExpressiveShellView<Content: View>: View {
         return Button {
             context.onSelectTab(tab)
         } label: {
-            VStack(spacing: 4) {
+            VStack(spacing: theme.spacing(.micro)) {
                 Image(systemName: tab.systemImage)
                     .linkpointFont(20)
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.vertical, .compact)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.localizedLabel(in: locale))
@@ -2390,8 +2390,8 @@ struct M3ExpressiveShellView<Content: View>: View {
                     .foregroundStyle(active ? scheme.primary.color : scheme.onSurfaceVariant.color)
                     .accessibleLineLimit(1)
             }
-            .padding(.vertical, 6)
-            .padding(.horizontal, 2)
+            .linkpointPadding(.vertical, .compact)
+            .linkpointPadding(.horizontal, .micro)
         }
         .modifier(TabInteractiveBorderHostModifier(
             layout: layout, cornerRadius: 12,
@@ -2407,7 +2407,7 @@ struct M3ExpressiveShellView<Content: View>: View {
     var body: some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             if context.isWide {
                 GeometryReader { proxy in
                     let compressed = CompressedRailItemLayoutPolicy
@@ -2417,7 +2417,7 @@ struct M3ExpressiveShellView<Content: View>: View {
                             itemMinHeight: 64,
                             topSpacing: M3ShellStyle.railTopSpacing,
                             itemSpacing: 4)
-                    VStack(spacing: 4) {
+                    VStack(spacing: theme.spacing(.micro)) {
                         Spacer()
                             .frame(height: M3ShellStyle.railTopSpacing)
                         ForEach(DesignPackTab.allCases, id: \.self) {
@@ -2432,14 +2432,14 @@ struct M3ExpressiveShellView<Content: View>: View {
                 .accessibilityIdentifier(M3ShellStyle.railIdentifier)
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 // Top app bar.
                 AccessibleAdaptiveStack(
                     horizontalAlignment: .center,
                     verticalAlignment: .leading,
                     spacing: 8
                 ) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(context.title)
                             .linkpointHeading(.h1)
                             .linkpointFont(22, weight: .bold, design: layout.displayDesign)
@@ -2455,8 +2455,8 @@ struct M3ExpressiveShellView<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     DesignPackHeaderActions(context: context)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .cozy)
                 .background(scheme.surfaceContainerLow.color)
 
                 // Content on a background surface with 24 pt top corners.
@@ -2472,11 +2472,11 @@ struct M3ExpressiveShellView<Content: View>: View {
 
                 // Bottom navigation bar (narrow, keyboard hidden).
                 if !context.isWide && !context.isKeyboardVisible {
-                    HStack(spacing: 0) {
+                    HStack(spacing: theme.spacing(.none)) {
                         ForEach(DesignPackTab.compactTabs, id: \.self) { dockItem($0) }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.horizontal, .cozy)
+                    .linkpointPadding(.vertical, .micro)
                     .background(scheme.surfaceContainerHigh.color)
                     .shadow(color: .black.opacity(0.18), radius: M3ShellStyle.dockElevation, x: 0, y: -2)
                     .accessibilityIdentifier(M3ShellStyle.dockIdentifier)
@@ -2538,7 +2538,7 @@ struct DefaultTabShellView<Content: View>: View {
                         .iconSizePt(isCompressed: isCompressed))
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.vertical, .compact)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.localizedLabel(in: locale))
@@ -2559,7 +2559,7 @@ struct DefaultTabShellView<Content: View>: View {
                     .horizontalPaddingPt(
                         isCompressed: true, microSpacingPt: 4)
                 : 6)
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
             .contentShape(Rectangle())
         }
         .modifier(TabInteractiveBorderHostModifier(
@@ -2580,12 +2580,12 @@ struct DefaultTabShellView<Content: View>: View {
         return Button {
             context.onSelectTab(tab)
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: theme.spacing(.micro)) {
                 Image(systemName: tab.systemImage)
                     .linkpointFont(DefaultTabShellStyle.tabIconSize)
                     .foregroundStyle(active ? scheme.onPrimaryContainer.color : scheme.onSurfaceVariant.color)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
                     .background(active ? scheme.primaryContainer.color : .clear)
                     .clipShape(Capsule())
                 Text(tab.localizedLabel(in: locale))
@@ -2598,8 +2598,8 @@ struct DefaultTabShellView<Content: View>: View {
                     .accessibleLineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: DefaultTabShellStyle.tabMinHeight)
-            .padding(.horizontal, 2)
-            .padding(.vertical, 4)
+            .linkpointPadding(.horizontal, .micro)
+            .linkpointPadding(.vertical, .micro)
             .contentShape(Rectangle())
         }
         .modifier(TabInteractiveBorderHostModifier(
@@ -2616,7 +2616,7 @@ struct DefaultTabShellView<Content: View>: View {
     var body: some View {
         let scheme = theme.scheme
         let layout = theme.layout
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             if context.isWide {
                 GeometryReader { proxy in
                     let compressed = CompressedRailItemLayoutPolicy
@@ -2628,7 +2628,7 @@ struct DefaultTabShellView<Content: View>: View {
                             topSpacing: DefaultTabShellStyle
                                 .railTopSpacing,
                             itemSpacing: 4)
-                    VStack(spacing: 4) {
+                    VStack(spacing: theme.spacing(.micro)) {
                         Spacer()
                             .frame(height: DefaultTabShellStyle.railTopSpacing)
                         ForEach(DesignPackTab.allCases, id: \.self) {
@@ -2650,7 +2650,7 @@ struct DefaultTabShellView<Content: View>: View {
                 .accessibilityIdentifier(DefaultTabShellStyle.railIdentifier)
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 let isWin95 = layout.navChrome == .win95Classic
                 let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
                 AccessibleAdaptiveStack(
@@ -2658,7 +2658,7 @@ struct DefaultTabShellView<Content: View>: View {
                     verticalAlignment: .leading,
                     spacing: 8
                 ) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(theme.header(context.title))
                             .linkpointHeading(.h1)
                             .linkpointFont(.title3, weight: layout.headlineWeight)
@@ -2683,8 +2683,8 @@ struct DefaultTabShellView<Content: View>: View {
                         .fixedSize(horizontal: true, vertical: false)
                         .layoutPriority(1)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .compact)
                 .background(scheme.surfaceContainerLow.color)
                 .overlay(alignment: .bottom) {
                     Rectangle()
@@ -2697,11 +2697,11 @@ struct DefaultTabShellView<Content: View>: View {
                     .background(scheme.background.color)
 
                 if !context.isWide && !context.isKeyboardVisible {
-                    HStack(spacing: 0) {
+                    HStack(spacing: theme.spacing(.none)) {
                         ForEach(DesignPackTab.compactTabs, id: \.self) { dockItem($0) }
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.horizontal, .compact)
+                    .linkpointPadding(.vertical, .micro)
                     .background(scheme.surfaceContainerHigh.color)
                     .overlay(alignment: .top) {
                         Rectangle()
@@ -2776,7 +2776,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
         return Button {
             context.onSelectTab(tab)
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: theme.spacing(.micro)) {
                 Image(systemName: tab.systemImage)
                     .linkpointFont(AdaptiveFallbackShellStyle.tabIconSize)
                 Text(theme.header(tab.localizedLabel(in: locale)))
@@ -2824,16 +2824,16 @@ struct AdaptiveFallbackShellView<Content: View>: View {
         let scheme = theme.scheme
         let layout = theme.layout
         let strokeWidth = max(layout.borderWidth, 0.5)
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             if AdaptiveFallbackShellStyle.navigationMode(isWide: context.isWide) == .sideRail {
-                VStack(spacing: 6) {
+                VStack(spacing: theme.spacing(.compact)) {
                     ForEach(DesignPackTab.allCases, id: \.self) { tab in
                         tabButton(tab, isRail: true)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 8)
+                .linkpointPadding(.horizontal, .compact)
+                .linkpointPadding(.vertical, .cozy)
                 .frame(width: AdaptiveFallbackShellStyle.railWidth)
                 .background(scheme.surfaceContainer.color)
                 .overlay(alignment: .trailing) {
@@ -2844,7 +2844,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                 .accessibilityIdentifier(AdaptiveFallbackShellStyle.railIdentifier)
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 // Top header bar.
                 let isWin95 = layout.navChrome == .win95Classic
                 let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
@@ -2853,7 +2853,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                     verticalAlignment: .leading,
                     spacing: 8
                 ) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(theme.header(context.title))
                             .linkpointHeading(.h1)
                             .linkpointFont(
@@ -2888,7 +2888,7 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                         .layoutPriority(1)
                 }
                 .padding(.horizontal, layout.spacingUnit)
-                .padding(.vertical, 6)
+                .linkpointPadding(.vertical, .compact)
                 .background(scheme.surfaceContainerLow.color)
                 .overlay(alignment: .bottom) {
                     Rectangle()
@@ -2907,13 +2907,13 @@ struct AdaptiveFallbackShellView<Content: View>: View {
                     isWide: context.isWide,
                     isKeyboardVisible: context.isKeyboardVisible
                 ) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: theme.spacing(.micro)) {
                         ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
                             tabButton(tab, isRail: false)
                         }
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.horizontal, .cozy)
+                    .linkpointPadding(.vertical, .compact)
                     .background(scheme.surfaceContainerHigh.color)
                     .overlay(alignment: .top) {
                         Rectangle()
@@ -3140,7 +3140,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
             Capsule()
                 .fill(active ? scheme.primaryContainer.color : .clear)
         case .underline:
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 Spacer(minLength: 0)
                 Rectangle()
                     .fill(active ? scheme.primary.color : .clear)
@@ -3225,7 +3225,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
             .foregroundStyle(tabForeground(active: active))
             .frame(maxWidth: .infinity, minHeight: 48)
             .padding(.horizontal, isCompressed ? 4 : 6)
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
             .background { tabBackground(active: active) }
             .contentShape(Rectangle())
         }
@@ -3250,7 +3250,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
         return Button {
             context.onSelectTab(tab)
         } label: {
-            VStack(spacing: 3) {
+            VStack(spacing: theme.spacing(.micro)) {
                 Image(systemName: tab.systemImage)
                     .linkpointFont(18)
                 Text(theme.header(tab.localizedLabel(in: locale)))
@@ -3263,8 +3263,8 @@ private struct CanonicalPackShellFrame<Content: View>: View {
             }
             .foregroundStyle(tabForeground(active: active))
             .frame(maxWidth: .infinity, minHeight: 48)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
+            .linkpointPadding(.horizontal, .micro)
+            .linkpointPadding(.vertical, .micro)
             .background { tabBackground(active: active) }
             .contentShape(Rectangle())
         }
@@ -3289,15 +3289,15 @@ private struct CanonicalPackShellFrame<Content: View>: View {
         let menuBarPlan = SplitCockpitHeaderPolicy.win95MenuBarTextPlan
         let displayTitle = (spec.headerPrefix ?? "") + theme.header(context.title)
 
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             AccessibleAdaptiveStack(
                 horizontalAlignment: .center,
                 verticalAlignment: .leading,
                 spacing: 8
             ) {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     if spec.headerDecoration == .macAquaTrafficLights {
-                        HStack(spacing: 5) {
+                        HStack(spacing: theme.spacing(.compact)) {
                             Circle().fill(scheme.error.color).frame(width: 10, height: 10)
                             Circle().fill(scheme.tertiary.color).frame(width: 10, height: 10)
                             Circle().fill(scheme.primary.color).frame(width: 10, height: 10)
@@ -3320,7 +3320,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
                             .accessibilityHidden(true)
                     }
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(displayTitle)
                             .linkpointHeading(.h1)
                             .linkpointFont(
@@ -3361,7 +3361,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
                     .layoutPriority(1)
             }
             .padding(.horizontal, layout.spacingUnit)
-            .padding(.vertical, 6)
+            .linkpointPadding(.vertical, .compact)
             .background(
                 spec.headerDecoration == .win95Titlebar
                     ? scheme.primary.color
@@ -3371,15 +3371,15 @@ private struct CanonicalPackShellFrame<Content: View>: View {
             )
 
             if spec.headerDecoration == .winampLed {
-                HStack(spacing: 3) {
+                HStack(spacing: theme.spacing(.micro)) {
                     ForEach(0 ..< 12, id: \.self) { index in
                         Rectangle()
                             .fill(index % 3 == 0 ? scheme.primary.color : scheme.tertiary.color.opacity(0.65))
                             .frame(height: 3)
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 2)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.vertical, .micro)
                 .background(scheme.surfaceContainerLowest.color)
                 .accessibilityHidden(true)
             }
@@ -3399,14 +3399,14 @@ private struct CanonicalPackShellFrame<Content: View>: View {
     private var topPivotStrip: some View {
         let scheme = theme.scheme
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 ForEach(DesignPackTab.compactTabs, id: \.self) { tab in
                     dockButton(tab)
                         .frame(minWidth: 72)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .micro)
         }
         .background(scheme.surfaceContainer.color)
         .overlay(alignment: .bottom) {
@@ -3427,7 +3427,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
             }
         }
         .padding(.horizontal, isFloating ? 10 : 6)
-        .padding(.vertical, 4)
+        .linkpointPadding(.vertical, .micro)
         .background(
             spec.navigationPlacement == .beveledTaskbar
                 ? scheme.surfaceContainerHighest.color
@@ -3462,7 +3462,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
         let showTopPivot = !context.isWide && spec.navigationPlacement == .topPivotBar
         let showBottomDock = !context.isWide && !context.isKeyboardVisible && !showTopPivot
 
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             if showRail {
                 GeometryReader { proxy in
                     let compressed = CompressedRailItemLayoutPolicy.isCompressed(
@@ -3472,7 +3472,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
                         topSpacing: 8,
                         itemSpacing: 4
                     )
-                    VStack(spacing: 4) {
+                    VStack(spacing: theme.spacing(.micro)) {
                         Spacer().frame(height: 8)
                         ForEach(DesignPackTab.allCases, id: \.self) { tab in
                             railButton(tab, isCompressed: compressed)
@@ -3495,7 +3495,7 @@ private struct CanonicalPackShellFrame<Content: View>: View {
                 .accessibilityIdentifier(spec.railIdentifier)
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: theme.spacing(.none)) {
                 headerBar
                 if showTopPivot {
                     topPivotStrip

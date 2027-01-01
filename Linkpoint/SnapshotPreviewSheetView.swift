@@ -755,7 +755,7 @@ enum SnapshotTemporaryFileIO {
         }
 
         private var studioSections: some View {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: theme.spacing(.relaxed)) {
                 previewCard
                 quickLookSection
                 resolutionSection
@@ -773,9 +773,9 @@ enum SnapshotTemporaryFileIO {
             #if canImport(UIKit)
                 ScrollView {
                     studioSections
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                        .padding(.bottom, 24)
+                        .linkpointPadding(.horizontal, .relaxed)
+                        .linkpointPadding(.top, .regular)
+                        .linkpointPadding(.bottom, .spacious)
                 }
                 .safeAreaInset(edge: .bottom) {
                     actionBar
@@ -833,7 +833,7 @@ enum SnapshotTemporaryFileIO {
                     }
                 }
             #elseif canImport(AppKit)
-                VStack(spacing: 0) {
+                VStack(spacing: theme.spacing(.none)) {
                     HStack {
                         Text(L10n.Shell.Ui.snapshotPreview.key)
                             .linkpointFont(.headline)
@@ -842,7 +842,7 @@ enum SnapshotTemporaryFileIO {
                         Button {
                             Task { await handleRetakeTapped() }
                         } label: {
-                            Label(SnapshotPreviewPolicy.refreshFrameLabel, systemImage: "arrow.clockwise")
+                            Label(SnapshotPreviewPolicy.refreshFrameLabel, systemImage: LinkpointIcons.Action.refresh.systemName)
                         }
                         .disabled(state.isBusy)
                         .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
@@ -855,19 +855,19 @@ enum SnapshotTemporaryFileIO {
                         .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                         .accessibilityIdentifier("snapshot_preview_close_button")
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
+                    .linkpointPadding(.horizontal, .spacious)
+                    .linkpointPadding(.vertical, .regular)
 
                     Divider()
 
                     ScrollView {
                         studioSections
-                            .padding(20)
+                            .linkpointPadding(.spacious)
                     }
 
                     Divider()
 
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Button(L10n.Shell.Ui.saveToDiskEllipsis.key) {
                             Task { await saveSnapshotToDisk() }
                         }
@@ -881,7 +881,7 @@ enum SnapshotTemporaryFileIO {
                         Button {
                             handlePrimaryDestinationAction()
                         } label: {
-                            HStack(spacing: 6) {
+                            HStack(spacing: theme.spacing(.compact)) {
                                 if state.isBusy {
                                     ProgressView()
                                         .controlSize(.small)
@@ -896,8 +896,8 @@ enum SnapshotTemporaryFileIO {
                         .accessibilityIdentifier("snapshot_upload_primary_button")
                         .linkpointPoliteStatus(state.isBusy ? state.primaryButtonTitle : nil)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
+                    .linkpointPadding(.horizontal, .spacious)
+                    .linkpointPadding(.vertical, .regular)
                 }
                 .frame(minWidth: 580, minHeight: 620)
             #endif
@@ -906,7 +906,7 @@ enum SnapshotTemporaryFileIO {
         // MARK: - Frozen Preview Card
 
         private var previewCard: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 previewFrame(cornerRadius: previewCornerRadius)
 
                 #if canImport(UIKit)
@@ -931,9 +931,9 @@ enum SnapshotTemporaryFileIO {
                         Button {
                             Task { await handleRetakeTapped() }
                         } label: {
-                            Label(SnapshotPreviewPolicy.refreshFrameLabel, systemImage: "arrow.clockwise")
+                            Label(SnapshotPreviewPolicy.refreshFrameLabel, systemImage: LinkpointIcons.Action.refresh.systemName)
                                 .linkpointFont(.caption)
-                                .padding(.horizontal, 10)
+                                .linkpointPadding(.horizontal, .regular)
                                 .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                         }
                         .buttonStyle(.bordered)
@@ -984,7 +984,7 @@ enum SnapshotTemporaryFileIO {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
                             #if canImport(UIKit)
-                                VStack(spacing: 8) {
+                                VStack(spacing: theme.spacing(.cozy)) {
                                     Image(systemName: "photo")
                                         .linkpointFont(.largeTitle)
                                         .foregroundStyle(.secondary)
@@ -1002,7 +1002,7 @@ enum SnapshotTemporaryFileIO {
                     .clipped()
 
                 // Crop / Fit corner toggle (default Crop)
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing(.micro)) {
                     ForEach(SnapshotPreviewPolicy.FramingMode.allCases, id: \.self) { mode in
                         #if canImport(UIKit)
                             Button {
@@ -1014,7 +1014,7 @@ enum SnapshotTemporaryFileIO {
                                 Text(mode.label)
                                     .linkpointFont(.caption)
                                     .fontWeight(state.framingMode == mode ? .semibold : .regular)
-                                    .padding(.horizontal, 12)
+                                    .linkpointPadding(.horizontal, .regular)
                                     .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                                     .background(
                                         state.framingMode == mode
@@ -1042,7 +1042,7 @@ enum SnapshotTemporaryFileIO {
                             } label: {
                                 Text(mode.label)
                                     .linkpointFont(.caption)
-                                    .padding(.horizontal, 12)
+                                    .linkpointPadding(.horizontal, .regular)
                                     .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                                     .background(
                                         state.framingMode == mode
@@ -1062,7 +1062,7 @@ enum SnapshotTemporaryFileIO {
                         #endif
                     }
                 }
-                .padding(8)
+                .linkpointPadding(.cozy)
             }
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
 
@@ -1086,10 +1086,10 @@ enum SnapshotTemporaryFileIO {
         // MARK: - Resolution & Custom Dimensions
 
         private var resolutionSection: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 AccessibleSectionHeader("Resolution")
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SnapshotPreviewPolicy.Resolution.allCases, id: \.self) { preset in
                             AccessibleFilterChip(
                                 label: preset.label,
@@ -1107,8 +1107,8 @@ enum SnapshotTemporaryFileIO {
                 }
 
                 if state.resolution == .custom {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+                        HStack(spacing: theme.spacing(.regular)) {
                             AccessibleLabeledField(
                                 SnapshotPreviewPolicy.customWidthLabel,
                                 accessibilityIdentifier: "snapshot_custom_width_field"
@@ -1163,7 +1163,7 @@ enum SnapshotTemporaryFileIO {
                         .disabled(state.isBusy)
                         .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
             }
@@ -1172,10 +1172,10 @@ enum SnapshotTemporaryFileIO {
         // MARK: - Format & JPEG Quality
 
         private var formatSection: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 AccessibleSectionHeader("Local Format")
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SnapshotPreviewPolicy.LocalFormat.allCases, id: \.self) { fmt in
                             AccessibleFilterChip(
                                 label: fmt.label,
@@ -1208,7 +1208,7 @@ enum SnapshotTemporaryFileIO {
                         enabled: !state.isBusy,
                         accessibilityIdentifier: "snapshot_jpeg_quality_slider"
                     )
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
             }
@@ -1217,10 +1217,10 @@ enum SnapshotTemporaryFileIO {
         // MARK: - Core Image Filter Presets
 
         private var filterSection: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 AccessibleSectionHeader(SnapshotPreviewPolicy.filterSectionTitle)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SnapshotPreviewPolicy.ImageFilter.allCases, id: \.self) { preset in
                             AccessibleFilterChip(
                                 label: preset.label,
@@ -1245,7 +1245,7 @@ enum SnapshotTemporaryFileIO {
         @ViewBuilder
         private var metadataSection: some View {
             #if canImport(UIKit)
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                     AccessibleSectionHeader("Details")
 
                     AccessibleLabeledField(L10n.Shell.Ui.snapshotName.key) {
@@ -1311,7 +1311,7 @@ enum SnapshotTemporaryFileIO {
                     }
                 }
             #elseif canImport(AppKit)
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                     AccessibleSectionHeader("Details")
                     AccessibleLabeledField(
                         L10n.Shell.Ui.snapshotName.key,
@@ -1367,17 +1367,17 @@ enum SnapshotTemporaryFileIO {
         @ViewBuilder
         private var quickLookSection: some View {
             #if canImport(UIKit)
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) {
                             quickLookExpanded.toggle()
                         }
                     } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: theme.spacing(.regular)) {
                             Image(systemName: "camera.aperture")
                                 .foregroundStyle(.tint)
                                 .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                 Text(L10n.Shell.Docked.snapshotQuickLookTitle.key)
                                     .linkpointFont(.subheadline)
                                     .fontWeight(.semibold)
@@ -1427,11 +1427,11 @@ enum SnapshotTemporaryFileIO {
                         )
                     }
                 }
-                .padding(12)
+                .linkpointPadding(.regular)
                 .linkpointCardSurface(cornerRadius: sectionCornerRadius)
             #elseif canImport(AppKit)
                 DisclosureGroup(L10n.Shell.Docked.snapshotQuickLookTitle.key, isExpanded: $quickLookExpanded) {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         DepthOfFieldControlsContent(
                             identifiers: DepthOfFieldControlIdentifiers(
                                 toggle: "snapshot_dof_toggle",
@@ -1451,7 +1451,7 @@ enum SnapshotTemporaryFileIO {
                             showStudioLightDetails: false
                         )
                     }
-                    .padding(.top, 8)
+                    .linkpointPadding(.top, .cozy)
                 }
                 .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                 .accessibilityIdentifier("snapshot_quick_look_toggle")
@@ -1461,9 +1461,9 @@ enum SnapshotTemporaryFileIO {
         // MARK: - Capture Options
 
         private var captureOptionsSection: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 AccessibleSectionHeader(SnapshotPreviewPolicy.captureOptionsSectionTitle)
-                VStack(spacing: 4) {
+                VStack(spacing: theme.spacing(.micro)) {
                     AccessibleSwitchRow(
                         title: SnapshotPreviewPolicy.hideHudsLabel,
                         isOn: Binding(
@@ -1539,8 +1539,8 @@ enum SnapshotTemporaryFileIO {
                     )
                     .frame(minHeight: SnapshotPreviewPolicy.minimumTouchTarget)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.vertical, .compact)
                 .linkpointCardSurface(cornerRadius: sectionCornerRadius)
             }
         }
@@ -1548,10 +1548,10 @@ enum SnapshotTemporaryFileIO {
         // MARK: - Destination, Postcard Fields & Fee
 
         private var destinationAndFeeSection: some View {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 AccessibleSectionHeader(SnapshotPreviewPolicy.destinationSectionTitle)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(SnapshotPreviewPolicy.Destination.allCases, id: \.self) { dest in
                             AccessibleFilterChip(
                                 label: dest.label,
@@ -1579,14 +1579,14 @@ enum SnapshotTemporaryFileIO {
                             .foregroundStyle(state.hasActiveQuote ? Color.accentColor : .primary)
                             .accessibilityIdentifier("snapshot_fee_label")
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("snapshot_destination_fee_row")
                 }
 
                 if state.destination == .profileFeed, let location = state.locationMetadata, location.isValid {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         AccessibleSwitchRow(
                             title: L10n.Shell.Ui.includeLocation.localized(in: locale),
                             isOn: Binding(
@@ -1607,13 +1607,13 @@ enum SnapshotTemporaryFileIO {
                                 .accessibilityIdentifier("snapshot_profile_feed_location_text")
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.horizontal, .regular)
+                    .linkpointPadding(.vertical, .compact)
                     .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
 
                 if state.destination == .postcardEmail {
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                         AccessibleLabeledField(
                             SnapshotPreviewPolicy.postcardRecipientLabel,
                             accessibilityIdentifier: "snapshot_postcard_recipient_field"
@@ -1673,12 +1673,12 @@ enum SnapshotTemporaryFileIO {
                             .disabled(state.isBusy)
                         }
                     }
-                    .padding(12)
+                    .linkpointPadding(.regular)
                     .linkpointCardSurface(cornerRadius: sectionCornerRadius)
                 }
 
                 if let notice = state.inlineNotice {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                         // s2129: ThemedInline
                         // adoption; snapshot
                         // unavailable notice
@@ -1705,7 +1705,7 @@ enum SnapshotTemporaryFileIO {
                             .accessibilityIdentifier("snapshot_unavailable_notice")
 
                         if state.destination == .profileFeed || state.destination == .postcardEmail {
-                            HStack(spacing: 8) {
+                            HStack(spacing: theme.spacing(.cozy)) {
                                 Button(SnapshotPreviewPolicy.fallbackLocalSaveLabel) {
                                     state.selectDestination(.localSave)
                                 }
@@ -1849,7 +1849,7 @@ enum SnapshotTemporaryFileIO {
             // MARK: - Dual Action Bar (iOS)
 
             private var actionBar: some View {
-                HStack(spacing: 12) {
+                HStack(spacing: theme.spacing(.regular)) {
                     Button {
                         Task { await handleSaveToPhotosTapped() }
                     } label: {
@@ -1863,7 +1863,7 @@ enum SnapshotTemporaryFileIO {
                     Button {
                         handlePrimaryDestinationAction()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: theme.spacing(.compact)) {
                             if state.isBusy {
                                 ProgressView()
                                     .controlSize(.small)
@@ -1880,8 +1880,8 @@ enum SnapshotTemporaryFileIO {
                     .accessibilityIdentifier("snapshot_upload_primary_button")
                     .linkpointPoliteStatus(state.isBusy ? state.primaryButtonTitle : nil)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .regular)
                 .background(theme.translucentBarStyle(reduceTransparency: reduceTransparency))
             }
         #endif

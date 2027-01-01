@@ -602,41 +602,45 @@ struct OxpExportSheetView: View {
     private let minTouchTarget: CGFloat = 48
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let errorMessage {
-                        BuildStudioStatusBanner(status: BuildStudioStatus(message: errorMessage, isError: true))
-                    }
-
-                    if let audit {
-                        summarySection(audit)
-                        if !audit.blockedPrims.isEmpty || !audit.blockedTextures.isEmpty {
-                            blockedItemsSection(audit)
-                        }
-                        if audit.skippedContentsCount > 0 {
-                            Text(
-                                L10n.Shell.BuildStudio.oxpSkippedContentsNotice.formatted(
-                                    in: locale,
-                                    values: ["count": "\(audit.skippedContentsCount)"]
-                                )
-                            )
-                            .linkpointFont(.footnote)
-                            .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if let progress {
-                        progressSection(progress)
-                    }
-
-                    actionControls
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.spacing(.comfortable)) {
+                if let errorMessage {
+                    BuildStudioStatusBanner(status: BuildStudioStatus(message: errorMessage, isError: true))
                 }
-                .padding(16)
+
+                if let audit {
+                    summarySection(audit)
+                    if !audit.blockedPrims.isEmpty || !audit.blockedTextures.isEmpty {
+                        blockedItemsSection(audit)
+                    }
+                    if audit.skippedContentsCount > 0 {
+                        Text(
+                            L10n.Shell.BuildStudio.oxpSkippedContentsNotice.formatted(
+                                in: locale,
+                                values: ["count": "\(audit.skippedContentsCount)"]
+                            )
+                        )
+                        .linkpointFont(.footnote)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let progress {
+                    progressSection(progress)
+                }
+
+                actionControls
             }
+            .linkpointPadding(.comfortable)
         }
+        .linkpointSheetChrome(
+            title: L10n.Shell.BuildStudio.oxpExportTitle,
+            dismissLabel: L10n.Common.close,
+            onDismiss: {
+                exportTask?.cancel()
+                onDismiss()
+            }
+        )
         .onAppear {
             audit = closures.buildExportAudit()
         }
@@ -663,26 +667,8 @@ struct OxpExportSheetView: View {
         .accessibilityIdentifier("oxp_export_sheet")
     }
 
-    private var headerBar: some View {
-        HStack {
-            Text(L10n.Shell.BuildStudio.oxpExportTitle.key)
-                .linkpointFont(.headline)
-                .linkpointHeading(.h1)
-            Spacer()
-            Button(L10n.Common.close.key) {
-                exportTask?.cancel()
-                onDismiss()
-            }
-            .buttonStyle(.bordered)
-            .frame(minHeight: minTouchTarget)
-            .accessibilityIdentifier("oxp_export_close")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
     private func summarySection(_ audit: OxpExportAudit) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
             Text(
                 L10n.Shell.BuildStudio.oxpExportablePrims.formatted(
                     in: locale,
@@ -712,7 +698,7 @@ struct OxpExportSheetView: View {
 
     private func blockedItemsSection(_ audit: OxpExportAudit) -> some View {
         let allBlocked = audit.blockedPrims + audit.blockedTextures
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             Text(
                 L10n.Shell.BuildStudio.oxpBlockedItems.formatted(
                     in: locale,
@@ -723,14 +709,14 @@ struct OxpExportSheetView: View {
             .foregroundStyle(theme.scheme.error.color)
 
             ForEach(allBlocked) { item in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(item.label)
                         .linkpointFont(.caption, weight: .semibold)
                     Text(item.reason.message)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(8)
+                .linkpointPadding(.cozy)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     theme.scheme.error.color.opacity(0.08),
@@ -741,7 +727,7 @@ struct OxpExportSheetView: View {
     }
 
     private func progressSection(_ progress: OxpTransferProgress) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
             ProgressView(value: progress.fractionCompleted)
             Text(progress.message)
                 .linkpointFont(.caption)
@@ -750,7 +736,7 @@ struct OxpExportSheetView: View {
     }
 
     private var actionControls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: theme.spacing(.regular)) {
             if exportTask != nil {
                 Button(L10n.Common.cancel.key, role: .cancel) {
                     exportTask?.cancel()
@@ -833,42 +819,46 @@ struct OxpImportSheetView: View {
     private let minTouchTarget: CGFloat = 48
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if isQuoting {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text(L10n.Shell.BuildStudio.oxpImportQuoting.key)
-                                .linkpointFont(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    } else if let parseError {
-                        BuildStudioStatusBanner(status: BuildStudioStatus(message: parseError, isError: true))
-                    } else if let preview {
-                        previewSection(preview)
+        ScrollView {
+            VStack(alignment: .leading, spacing: theme.spacing(.comfortable)) {
+                if isQuoting {
+                    HStack(spacing: theme.spacing(.regular)) {
+                        ProgressView()
+                        Text(L10n.Shell.BuildStudio.oxpImportQuoting.key)
+                            .linkpointFont(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-
-                    if let progress {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ProgressView(value: progress.fractionCompleted)
-                            Text(progress.message)
-                                .linkpointFont(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if let outcome {
-                        outcomeSection(outcome)
-                    }
-
-                    actionControls
+                } else if let parseError {
+                    BuildStudioStatusBanner(status: BuildStudioStatus(message: parseError, isError: true))
+                } else if let preview {
+                    previewSection(preview)
                 }
-                .padding(16)
+
+                if let progress {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
+                        ProgressView(value: progress.fractionCompleted)
+                        Text(progress.message)
+                            .linkpointFont(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                if let outcome {
+                    outcomeSection(outcome)
+                }
+
+                actionControls
             }
+            .linkpointPadding(.comfortable)
         }
+        .linkpointSheetChrome(
+            title: L10n.Shell.BuildStudio.oxpImportTitle,
+            dismissLabel: L10n.Common.close,
+            onDismiss: {
+                importTask?.cancel()
+                onDismiss()
+            }
+        )
         .task {
             await loadPreview()
         }
@@ -878,26 +868,8 @@ struct OxpImportSheetView: View {
         .accessibilityIdentifier("oxp_import_sheet")
     }
 
-    private var headerBar: some View {
-        HStack {
-            Text(L10n.Shell.BuildStudio.oxpImportTitle.key)
-                .linkpointFont(.headline)
-                .linkpointHeading(.h1)
-            Spacer()
-            Button(L10n.Common.close.key) {
-                importTask?.cancel()
-                onDismiss()
-            }
-            .buttonStyle(.bordered)
-            .frame(minHeight: minTouchTarget)
-            .accessibilityIdentifier("oxp_import_close")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-    }
-
     private func previewSection(_ preview: OxpImportPreview) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             Text(
                 L10n.Shell.BuildStudio.oxpImportLinksets.formatted(
                     in: locale,
@@ -962,7 +934,7 @@ struct OxpImportSheetView: View {
     }
 
     private func outcomeSection(_ outcome: OxpImportOutcome) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             let banner = outcome.isFullSuccess
                 ? BuildStudioStatus(
                     message: "Imported \(outcome.rezzedPrimCount) prim(s) and \(outcome.uploadedTextureCount) texture(s).",
@@ -977,7 +949,7 @@ struct OxpImportSheetView: View {
             BuildStudioStatusBanner(status: banner)
 
             ForEach(outcome.failures) { failure in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(failure.label)
                         .linkpointFont(.caption, weight: .semibold)
                     Text(failure.detail)
@@ -999,7 +971,7 @@ struct OxpImportSheetView: View {
     }
 
     private var actionControls: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: theme.spacing(.regular)) {
             if importTask != nil {
                 Button(L10n.Common.cancel.key, role: .cancel) {
                     importTask?.cancel()

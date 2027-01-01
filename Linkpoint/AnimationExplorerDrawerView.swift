@@ -154,7 +154,7 @@ struct AnimationExplorerDrawerView: View {
     // MARK: - Segmented Tabs
 
     private var segmentedTabsBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing(.cozy)) {
             tabButton(
                 tab: .active,
                 label: formattedCountLabel(L10n.Shell.AnimationExplorer.tabActive, count: activeRows.count),
@@ -182,7 +182,7 @@ struct AnimationExplorerDrawerView: View {
                 .linkpointFont(.subheadline, weight: isSelected ? .semibold : .medium)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .background(
                     RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(isSelected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.1))
@@ -207,7 +207,7 @@ struct AnimationExplorerDrawerView: View {
     private var rowsSection: some View {
         let rows = visibleRows
         if rows.isEmpty {
-            VStack(spacing: 8) {
+            VStack(spacing: theme.spacing(.cozy)) {
                 Text(
                     (selectedTab == .active
                         ? L10n.Shell.AnimationExplorer.emptyActive
@@ -217,13 +217,13 @@ struct AnimationExplorerDrawerView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 20)
+                .linkpointPadding(.vertical, .spacious)
             }
             .accessibilityIdentifier("animation_explorer_empty")
         } else {
             let nowMs = Int64(Date().timeIntervalSince1970 * 1_000)
             ScrollView {
-                LazyVStack(spacing: 0) {
+                LazyVStack(spacing: theme.spacing(.none)) {
                     ForEach(rows) { row in
                         rowItem(row, nowMs: nowMs)
                         Divider()
@@ -258,12 +258,12 @@ struct AnimationExplorerDrawerView: View {
         }()
         let metadataLine = "\(statusWord) · \(priorityLabel) · \(tailLabel)"
 
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button {
                     expandedRowKey = isExpanded ? nil : row.key
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(row.sourceName)
                             .linkpointFont(isExpanded ? .body : .subheadline, weight: isExpanded ? .semibold : .medium)
                             .foregroundStyle(row.hasKnownSource ? .primary : .secondary)
@@ -285,7 +285,7 @@ struct AnimationExplorerDrawerView: View {
                     } label: {
                         Text(L10n.Shell.AnimationExplorer.actionStop.key)
                             .linkpointFont(.caption, weight: .semibold)
-                            .padding(.horizontal, 12)
+                            .linkpointPadding(.horizontal, .regular)
                             .frame(minWidth: minTouchTarget, minHeight: minTouchTarget)
                             .background(
                                 RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
@@ -303,9 +303,9 @@ struct AnimationExplorerDrawerView: View {
                 expandedActionsRow(for: row)
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 4)
+        .linkpointPadding(horizontal: .micro, vertical: .compact)
         .background(isExpanded ? Color.secondary.opacity(0.08) : Color.clear)
+        .linkpointCornerClip(.small)
     }
 
     private func expandedActionsRow(for row: AnimationExplorerRow) -> some View {
@@ -313,9 +313,9 @@ struct AnimationExplorerDrawerView: View {
         let blacklistEnabled = row.canRevokeOrBlacklist && !row.isBlacklisted
 
         return LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 112), spacing: 8)],
+            columns: [GridItem(.adaptive(minimum: 112), spacing: theme.spacing(.cozy))],
             alignment: .leading,
-            spacing: 8
+            spacing: theme.spacing(.cozy)
         ) {
             actionChipButton(
                 label: (row.isPreviewing
@@ -388,7 +388,7 @@ struct AnimationExplorerDrawerView: View {
                 .foregroundStyle(fgColor)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: minTouchTarget)
-                .padding(.horizontal, 10)
+                .linkpointPadding(.horizontal, .regular)
                 .background(
                     RoundedRectangle(cornerRadius: theme.layout.cornerSmall)
                         .fill(isEmphasized && !isDisabled ? Color.accentColor.opacity(0.14) : Color.clear)
@@ -417,7 +417,7 @@ struct AnimationExplorerDrawerView: View {
                     !isConnected && statusMessage == nil ? theme.scheme.error.color : Color.secondary
                 )
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
+                .linkpointPadding(.top, .micro)
                 .linkpointPoliteStatus()
                 .accessibilityIdentifier("animation_explorer_status")
         }

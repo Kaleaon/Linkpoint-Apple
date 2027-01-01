@@ -259,11 +259,11 @@ struct RadarScreenView: View {
                 selfPosition: snapshot?.selfPosition
             )
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: theme.spacing(.relaxed)) {
                     navigationAutoPilotBanner
                     if let statusBanner = statusBanner ?? teleportStore.lastRadarAlertBanner ?? navigation.lastNavigationNotice,
                        !statusBanner.isEmpty {
-                        HStack(spacing: 8) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             Text(statusBanner)
                                 .linkpointFont(.footnote)
                                 .foregroundStyle(.secondary)
@@ -277,8 +277,8 @@ struct RadarScreenView: View {
                             .linkpointFont(.footnote)
                             .frame(minWidth: 48, minHeight: 48)
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .linkpointPadding(.horizontal, .regular)
+                        .linkpointPadding(.vertical, .compact)
                         .linkpointCardSurface(.small)
                         .linkpointPoliteStatus(statusBanner)
                         .accessibilityIdentifier("radar_status_banner")
@@ -475,7 +475,7 @@ struct RadarScreenView: View {
                     }
                 )
             } else {
-                VStack(spacing: 12) {
+                VStack(spacing: theme.spacing(.regular)) {
                     Text(L10n.Shell.Radar.teleportSessionEnded.key)
                         .linkpointFont(.body)
                     Button(L10n.Shell.Common.done.key) { activeModal = nil }
@@ -489,8 +489,8 @@ struct RadarScreenView: View {
         @ViewBuilder
         private var navigationAutoPilotBanner: some View {
             if navigation.autoPilotState != .idle {
-                HStack(spacing: 12) {
-                    Image(systemName: "figure.walk")
+                HStack(spacing: theme.spacing(.regular)) {
+                    Image(systemName: LinkpointIcons.Avatar.walk.systemName)
                         .accessibilityHidden(true)
                     Text(navigationAutoPilotBannerText)
                         .linkpointFont(.subheadline)
@@ -505,7 +505,7 @@ struct RadarScreenView: View {
                     .frame(minHeight: 44)
                     .accessibilityLabel(L10n.Shell.Radar.stopAutopilotA11y.key)
                 }
-                .padding(12)
+                .linkpointPadding(.regular)
                 .background(theme.scheme.primaryContainer.color.opacity(0.35), in: RoundedRectangle(cornerRadius: theme.layout.cornerMedium))
                 .accessibilityIdentifier("radar_autopilot_banner")
             }
@@ -706,7 +706,7 @@ struct RadarScreenView: View {
                             Spacer(minLength: 0)
                         }
                     }
-                    .padding(8)
+                    .linkpointPadding(.cozy)
                     .allowsHitTesting(false)
                 }
                 .contentShape(Rectangle())
@@ -742,7 +742,7 @@ struct RadarScreenView: View {
         }
 
         private var polarRingLegend: some View {
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: theme.spacing(.micro)) {
                 Text(RadarDistanceBand.whisper.ringLabelKey.key)
                     .linkpointFont(.caption2)
                     .fontWeight(.semibold)
@@ -756,8 +756,8 @@ struct RadarScreenView: View {
                     .fontWeight(.semibold)
                     .foregroundStyle(theme.scheme.tertiary.color)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .linkpointPadding(.horizontal, .cozy)
+            .linkpointPadding(.vertical, .micro)
             .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
             .accessibilityLabel(RadarPolarScopeCopy.ringLegendAccessibility.key)
             .accessibilityIdentifier("radar_polar_ring_legend")
@@ -769,8 +769,8 @@ struct RadarScreenView: View {
                 .fontWeight(.medium)
                 .lineLimit(1)
                 .foregroundStyle(theme.scheme.onSurface.color)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .linkpointPadding(.horizontal, .cozy)
+                .linkpointPadding(.vertical, .micro)
                 .background(theme.scheme.surfaceContainerLow.color.opacity(0.9), in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
                 .accessibilityLabel(summary.accessibilityLabel)
                 .accessibilityIdentifier("radar_nearest_target_readout")
@@ -813,7 +813,7 @@ struct RadarScreenView: View {
                 filteredResidents = filterSortedResidents
             }
 
-            return VStack(alignment: .leading, spacing: 10) {
+            return VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(
                         L10n.Shell.Radar.nearbyResidentsCount.formatted(
@@ -831,7 +831,7 @@ struct RadarScreenView: View {
                     }
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Image(systemName: LinkpointIcons.Action.search.systemName)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -845,13 +845,12 @@ struct RadarScreenView: View {
                     .disabled(hideNames)
                     .accessibilityIdentifier("radar_search_input")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .linkpointPadding(horizontal: .regular, vertical: .cozy)
                 .frame(minHeight: 44)
-                .background(theme.scheme.surfaceContainerHigh.color, in: RoundedRectangle(cornerRadius: 10))
+                .linkpointCornerBackground(theme.scheme.surfaceContainerHigh.color, cornerRole: .medium)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(RadarAvatarFilter.allCases) { filterOption in
                             if !(hideLocation && filterOption == .sameAltitude) {
                                 let isSelected = activeFilter == filterOption
@@ -861,8 +860,8 @@ struct RadarScreenView: View {
                                     Text(filterLabelKey(for: filterOption))
                                         .linkpointFont(.caption)
                                         .fontWeight(isSelected ? .semibold : .regular)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 8)
+                                        .linkpointPadding(.horizontal, .regular)
+                                        .linkpointPadding(.vertical, .cozy)
                                         .frame(minHeight: 44)
                                         .background(
                                             isSelected
@@ -901,7 +900,7 @@ struct RadarScreenView: View {
                                 }
                             }
                         } label: {
-                            HStack(spacing: 4) {
+                            HStack(spacing: theme.spacing(.micro)) {
                                 LinkpointIconImage(LinkpointIcons.Action.sort)
                                     .linkpointFont(.caption)
                                     .accessibilityHidden(true)
@@ -909,8 +908,8 @@ struct RadarScreenView: View {
                                     .linkpointFont(.caption)
                                     .fontWeight(.semibold)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .linkpointPadding(.horizontal, .regular)
+                            .linkpointPadding(.vertical, .cozy)
                             .frame(minHeight: 44)
                             .background(theme.scheme.secondaryContainer.color, in: Capsule())
                             .foregroundStyle(theme.scheme.onSecondaryContainer.color)
@@ -937,7 +936,7 @@ struct RadarScreenView: View {
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
                 } else {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: theme.spacing(.cozy)) {
                         ForEach(filteredResidents) { resident in
                             let isFollowing = followingId != nil && resident.uuid == followingId
                             let isExpanded = expandedResidentId == resident.id
@@ -1026,17 +1025,17 @@ struct RadarScreenView: View {
                 ? theme.scheme.error.color
                 : (resolvedSetColor ?? theme.scheme.onSurface.color)
 
-            return VStack(alignment: .leading, spacing: 8) {
+            return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 Button {
                     expandedResidentId = isExpanded ? nil : resident.id
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         Image(systemName: isBlocked ? "xmark.square" : (resident.isFriend ? "diamond.fill" : "circle.fill"))
                             .foregroundStyle(markerColor)
                             .accessibilityHidden(true)
 
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                            HStack(spacing: theme.spacing(.compact)) {
                                 Text(rowDisplayName)
                                     .linkpointFont(.body)
                                     .foregroundStyle(nameColor)
@@ -1045,16 +1044,16 @@ struct RadarScreenView: View {
                                     Text(L10n.Shell.Radar.friend.key)
                                         .linkpointFont(.caption2)
                                         .fontWeight(.semibold)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .linkpointPadding(.horizontal, .compact)
+                                        .linkpointPadding(.vertical, .micro)
                                         .background(theme.scheme.primaryContainer.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onPrimaryContainer.color)
                                 } else if resident.isParty {
                                     Text(L10n.Shell.Radar.party.key)
                                         .linkpointFont(.caption2)
                                         .fontWeight(.semibold)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .linkpointPadding(.horizontal, .compact)
+                                        .linkpointPadding(.vertical, .micro)
                                         .background(theme.scheme.secondaryContainer.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                                 }
@@ -1062,15 +1061,15 @@ struct RadarScreenView: View {
                                     Text(L10n.Shell.Radar.following.key)
                                         .linkpointFont(.caption2)
                                         .fontWeight(.semibold)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .linkpointPadding(.horizontal, .compact)
+                                        .linkpointPadding(.vertical, .micro)
                                         .background(theme.scheme.tertiaryContainer.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onTertiaryContainer.color)
                                 }
                                 if let ageBadge = resident.ageBadgeText {
-                                    HStack(spacing: 3) {
+                                    HStack(spacing: theme.spacing(.micro)) {
                                         if resident.isYoungAvatarAlert {
-                                            Image(systemName: "exclamationmark.triangle.fill")
+                                            Image(systemName: LinkpointIcons.Status.warning.systemName)
                                                 .linkpointFont(.caption2)
                                                 .accessibilityHidden(true)
                                         }
@@ -1079,8 +1078,8 @@ struct RadarScreenView: View {
                                             .fontWeight(.semibold)
                                             .monospacedDigit()
                                     }
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
+                                    .linkpointPadding(.horizontal, .compact)
+                                    .linkpointPadding(.vertical, .micro)
                                     .background(
                                         resident.isYoungAvatarAlert
                                             ? theme.scheme.errorContainer.color
@@ -1101,8 +1100,8 @@ struct RadarScreenView: View {
                                     Text(L10n.Shell.Radar.statusTyping.key)
                                         .linkpointFont(.caption2)
                                         .fontWeight(.semibold)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .linkpointPadding(.horizontal, .compact)
+                                        .linkpointPadding(.vertical, .micro)
                                         .background(theme.scheme.tertiaryContainer.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onTertiaryContainer.color)
                                 }
@@ -1110,8 +1109,8 @@ struct RadarScreenView: View {
                                     Text(L10n.Shell.Radar.statusSitting.key)
                                         .linkpointFont(.caption2)
                                         .fontWeight(.semibold)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
+                                        .linkpointPadding(.horizontal, .compact)
+                                        .linkpointPadding(.vertical, .micro)
                                         .background(theme.scheme.surfaceContainerHigh.color, in: Capsule())
                                         .foregroundStyle(theme.scheme.onSurfaceVariant.color)
                                 }
@@ -1125,7 +1124,7 @@ struct RadarScreenView: View {
                             if !isBlocked && !memberSets.isEmpty {
                                 ContactSetBadgesRow(sets: memberSets)
                             }
-                            HStack(spacing: 6) {
+                            HStack(spacing: theme.spacing(.compact)) {
                                 if let bearing = resident.bearingWord {
                                     Text(bearing)
                                         .linkpointFont(.caption)
@@ -1147,7 +1146,7 @@ struct RadarScreenView: View {
 
                         Spacer(minLength: 8)
 
-                        HStack(spacing: 4) {
+                        HStack(spacing: theme.spacing(.micro)) {
                             Text(resident.distanceText)
                                 .linkpointFont(.subheadline)
                                 .monospacedDigit()
@@ -1157,8 +1156,8 @@ struct RadarScreenView: View {
                                     .linkpointFont(.caption)
                                     .fontWeight(.semibold)
                                     .monospacedDigit()
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
+                                    .linkpointPadding(.horizontal, .compact)
+                                    .linkpointPadding(.vertical, .micro)
                                     .background(theme.scheme.secondaryContainer.color, in: Capsule())
                                     .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                             }
@@ -1187,8 +1186,8 @@ struct RadarScreenView: View {
                     )
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .cozy)
             .linkpointCardSurface(.medium)
             .contextMenu {
                 ForEach(RadarAvatarInlineAction.allCases) { action in
@@ -1217,7 +1216,7 @@ struct RadarScreenView: View {
             showingModeration: Bool,
             moderationAvailability: RadarModerationAvailability
         ) -> some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 112), spacing: 6)],
                     alignment: .leading,
@@ -1250,7 +1249,7 @@ struct RadarScreenView: View {
                         moderationBarResidentIds.insert(resident.id)
                     }
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         Image(systemName: "shield.lefthalf.filled")
                             .accessibilityHidden(true)
                         Text((showingModeration ? RadarPolarScopeCopy.moderationBarHide : RadarPolarScopeCopy.moderationBarShow).key)
@@ -1312,7 +1311,7 @@ struct RadarScreenView: View {
 
         private func nearbyObjectsList(snapshot: MinimapSnapshot?, polarObjects: [RadarPolarObject]) -> some View {
             let selfZ = snapshot?.selfPosition?.z
-            return VStack(alignment: .leading, spacing: 10) {
+            return VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 Text("\(RadarPolarScopeCopy.nearbyObjectsHeading.localized(in: locale)) (\(polarObjects.count))")
                     .linkpointFont(.headline)
                     .linkpointHeading(.h2)
@@ -1322,20 +1321,20 @@ struct RadarScreenView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: theme.spacing(.cozy)) {
                         ForEach(polarObjects.prefix(25)) { obj in
                             let isExpanded = expandedObjectLocalId == obj.localId
                             let elevationBadge = RadarPolarScopeModel.formatElevationBadge(targetZ: obj.z, selfZ: selfZ)
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                                 Button {
                                     expandedObjectLocalId = isExpanded ? nil : obj.localId
                                 } label: {
-                                    HStack(spacing: 12) {
+                                    HStack(spacing: theme.spacing(.regular)) {
                                         Image(systemName: "square.fill")
                                             .linkpointFont(.caption)
                                             .foregroundStyle(theme.scheme.tertiary.color)
                                             .accessibilityHidden(true)
-                                        VStack(alignment: .leading, spacing: 2) {
+                                        VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                             Text(obj.displayName)
                                                 .linkpointFont(.body)
                                                 .foregroundStyle(theme.scheme.onSurface.color)
@@ -1346,7 +1345,7 @@ struct RadarScreenView: View {
                                                 .foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 8)
-                                        HStack(spacing: 4) {
+                                        HStack(spacing: theme.spacing(.micro)) {
                                             Text(obj.distanceText)
                                                 .linkpointFont(.subheadline)
                                                 .monospacedDigit()
@@ -1356,8 +1355,8 @@ struct RadarScreenView: View {
                                                     .linkpointFont(.caption)
                                                     .fontWeight(.semibold)
                                                     .monospacedDigit()
-                                                    .padding(.horizontal, 5)
-                                                    .padding(.vertical, 2)
+                                                    .linkpointPadding(.horizontal, .compact)
+                                                    .linkpointPadding(.vertical, .micro)
                                                     .background(theme.scheme.secondaryContainer.color, in: Capsule())
                                                     .foregroundStyle(theme.scheme.onSecondaryContainer.color)
                                             }
@@ -1394,8 +1393,8 @@ struct RadarScreenView: View {
                                     }
                                 }
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .linkpointPadding(.horizontal, .regular)
+                            .linkpointPadding(.vertical, .cozy)
                             .linkpointCardSurface(.medium)
                             .contextMenu {
                                 ForEach(RadarObjectInlineAction.allCases) { action in
@@ -1665,11 +1664,11 @@ struct RadarScreenView: View {
         }
 
         private var radarAlertSettingsCard: some View {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 Button {
                     showAlertSettings.toggle()
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         Image(systemName: "bell.badge")
                             .foregroundStyle(theme.scheme.primary.color)
                             .accessibilityHidden(true)
@@ -1692,13 +1691,13 @@ struct RadarScreenView: View {
                     radarAlertToggleControls
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .cozy)
             .linkpointCardSurface(.medium)
         }
 
         private var radarAlertToggleControls: some View {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 AccessibleSwitchRow(
                     title: L10n.Shell.Radar.alertChatEnter.localized(in: locale),
                     isOn: radarAlertBinding(\.reportChatRangeEnter),
@@ -1862,7 +1861,7 @@ struct RadarScreenView: View {
 
         var body: some View {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: theme.spacing(.relaxed)) {
                     headerSection
                     if let feedbackMessage {
                         Text(feedbackMessage)
@@ -1903,8 +1902,8 @@ struct RadarScreenView: View {
         }
 
         private var headerSection: some View {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Text(resident.displayName)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
@@ -1912,8 +1911,8 @@ struct RadarScreenView: View {
                         Text(L10n.Shell.Radar.friend.key)
                             .linkpointFont(.caption)
                             .fontWeight(.semibold)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .compact)
+                            .linkpointPadding(.vertical, .micro)
                             .background(.quaternary, in: Capsule())
                     }
                 }
@@ -1937,11 +1936,11 @@ struct RadarScreenView: View {
 
         private var instantMessageSection: some View {
             let disabledReason = availability.disabledReason(for: .instantMessage)
-            return VStack(alignment: .leading, spacing: 8) {
+            return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                 Text(L10n.Shell.Radar.instantMessage.key)
                     .linkpointFont(.subheadline)
                     .fontWeight(.semibold)
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     TextField(
                         L10n.Shell.Radar.messagePlaceholder.formatted(
                             in: locale,
@@ -2014,7 +2013,7 @@ struct RadarScreenView: View {
         }
 
         private var actionButtonsSection: some View {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 actionRow(
                     title: L10n.Shell.Radar.payLinden.localized(in: locale),
                     systemImage: "dollarsign.circle",
@@ -2026,7 +2025,7 @@ struct RadarScreenView: View {
 
                 actionRow(
                     title: L10n.Shell.Radar.teleportToAvatar.localized(in: locale),
-                    systemImage: "location.fill",
+                    systemImage: LinkpointIcons.World.locateSelf.systemName,
                     action: .teleportToAvatar,
                     identifier: "radar_action_teleport"
                 ) {
@@ -2039,7 +2038,7 @@ struct RadarScreenView: View {
                 }
 
                 Button(action: onWalkTo) {
-                    Label(L10n.Shell.Radar.walkTo.key, systemImage: "figure.walk.motion")
+                    Label(L10n.Shell.Radar.walkTo.key, systemImage: LinkpointIcons.Avatar.animation.systemName)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
                 .buttonStyle(.bordered)
@@ -2090,7 +2089,7 @@ struct RadarScreenView: View {
                 if let uuid = resident.uuid {
                     if !isSelfAvatar {
                         Divider()
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                             Text(L10n.Shell.QuickPrefs.avatarRender.key)
                                 .linkpointFont(.subheadline)
                                 .fontWeight(.semibold)
@@ -2154,7 +2153,7 @@ struct RadarScreenView: View {
             perform: @escaping () -> Void
         ) -> some View {
             let disabledReason = availability.disabledReason(for: action)
-            return VStack(alignment: .leading, spacing: 4) {
+            return VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                 Button(action: perform) {
                     Label(title, systemImage: systemImage)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

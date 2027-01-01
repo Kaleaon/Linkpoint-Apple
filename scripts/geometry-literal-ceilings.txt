@@ -1,0 +1,166 @@
+# Fail-closed, zero-slack, downward-only per-file ceiling ratchet for hardcoded
+# SwiftUI geometry literals (`cornerRadius:`, `spacing:`, `.padding(...)`) under
+# Linkpoint/.
+#
+# Enforced by scripts/check-geometry-literals.py (pass --previous-ceilings
+# <merge-base copy> in CI to reject new entries and raised ceilings as upward
+# re-baselines; a missing ratchet file or unreadable --previous-ceilings file
+# fails closed).
+#
+# Rules:
+#   * Do NOT add new files or raise ceilings here. Use semantic geometry helpers
+#     (`theme.spacing(...)`, `.linkpointPadding(...)`, `.linkpointCornerClip(...)`,
+#     `.linkpointCardSurface(...)`) instead.
+#   * Ceilings must equal the actual geometry literal count exactly: when a
+#     file's count drops, lower its ceiling in the same change (and mirror the
+#     update in LinkpointTests/ThemedSurfaceTypographyTests.swift); when it
+#     reaches zero, remove the entry.
+#   * Entries must be sorted lexicographically with no duplicates.
+#
+# Format: <repo-relative-path> <max_geometry_literals>
+Linkpoint/AbuseReportSheetView.swift 9
+Linkpoint/AccessibleControls.swift 30
+Linkpoint/AccountCreationView.swift 4
+Linkpoint/AdaptiveSplitCockpit.swift 6
+Linkpoint/AppContentDispatcher.swift 9
+Linkpoint/AppUpdateViews.swift 1
+Linkpoint/AppearancePreview.swift 6
+Linkpoint/AppearanceViews.swift 35
+Linkpoint/AssetStreamingView.swift 1
+Linkpoint/AssetUploadViews.swift 44
+Linkpoint/AttachmentPointPickerSheet.swift 1
+Linkpoint/AvatarComplexitySummaryView.swift 7
+Linkpoint/AvatarHealthSheetView.swift 20
+Linkpoint/BackgroundSessionSettingsView.swift 11
+Linkpoint/BeaconsPanelView.swift 2
+Linkpoint/BoundedFlowActionRowPolicy.swift 2
+Linkpoint/BuildStudioSheetView.swift 11
+Linkpoint/CacheSettingsView.swift 1
+Linkpoint/CalendarEventComposerView.swift 4
+Linkpoint/CameraTextureCaptureSheetView.swift 13
+Linkpoint/CameraView.swift 3
+Linkpoint/ChangeThumbnailSheetView.swift 8
+Linkpoint/ChatAutoReplaceSettingsView.swift 7
+Linkpoint/ChatAutoReplaceUndoBanner.swift 4
+Linkpoint/ChatIntelligenceViews.swift 20
+Linkpoint/ChatLogHistoryView.swift 9
+Linkpoint/ChatModernisation.swift 4
+Linkpoint/ChatScreenView.swift 35
+Linkpoint/ClientAoSettings.swift 3
+Linkpoint/CockpitDragDropHost.swift 5
+Linkpoint/ContactSetsViews.swift 30
+Linkpoint/ContactsView.swift 12
+Linkpoint/CrashReportPopup.swift 8
+Linkpoint/CustomThemeStudioView.swift 27
+Linkpoint/DesignPackShells.swift 21
+Linkpoint/DeveloperSettingsView.swift 2
+Linkpoint/DiagnosticsSummary.swift 7
+Linkpoint/DiagnosticsViews.swift 7
+Linkpoint/DirectorViews.swift 4
+Linkpoint/DockedPanelHostViews.swift 17
+Linkpoint/DockedSessionWindow.swift 10
+Linkpoint/EventKitCalendarCoordinator.swift 1
+Linkpoint/ExperiencesViews.swift 24
+Linkpoint/FeaturedDesignCombo.swift 6
+Linkpoint/FriendsScreenView.swift 31
+Linkpoint/GamepadMappingView.swift 21
+Linkpoint/GestureEditorSheetView.swift 4
+Linkpoint/GesturesSheet.swift 7
+Linkpoint/GraphicsSettingsView.swift 10
+Linkpoint/GridSearchView.swift 38
+Linkpoint/GroupInfoHubView.swift 3
+Linkpoint/GyroCameraController.swift 1
+Linkpoint/HelpAndAboutView.swift 5
+Linkpoint/HudMacroStripOverlayView.swift 7
+Linkpoint/HudPrecisionLoupeOverlayView.swift 11
+Linkpoint/InventoryAssetPickerSheetView.swift 24
+Linkpoint/InventoryItemPropertiesSheetView.swift 24
+Linkpoint/InventoryLandmarkInspectorSheet.swift 16
+Linkpoint/InventoryLinkManagerSheetView.swift 27
+Linkpoint/InventorySharePickerSheetView.swift 3
+Linkpoint/InventoryShoppingToolsViews.swift 27
+Linkpoint/LSLEditorSheetView.swift 22
+Linkpoint/LanguagePickerSheet.swift 10
+Linkpoint/LanguageSettingsView.swift 2
+Linkpoint/LindeXQuoteService.swift 1
+Linkpoint/LindenPaymentModal.swift 27
+Linkpoint/LindenSpendGuardrailsSettingsView.swift 3
+Linkpoint/LinkpointApp.swift 50
+Linkpoint/LocalTexturePickerSheetView.swift 9
+Linkpoint/LocalTextureSketchpadSheetView.swift 9
+Linkpoint/LodDebugOverlay.swift 3
+Linkpoint/LoginPackChrome.swift 1
+Linkpoint/LoginView.swift 47
+Linkpoint/MacroConsoleView.swift 1
+Linkpoint/MarketplaceListingsSheetView.swift 37
+Linkpoint/MarketplacePolicy.swift 1
+Linkpoint/McpControlCenterView.swift 20
+Linkpoint/MediaSettingsSheetView.swift 25
+Linkpoint/MessagesView.swift 27
+Linkpoint/MicSoundRecorderSheetView.swift 8
+Linkpoint/MoreHubStyle.swift 15
+Linkpoint/MotionInterpolationView.swift 4
+Linkpoint/MuteAndBlacklistView.swift 12
+Linkpoint/NarrowRowMigrationPolicy.swift 3
+Linkpoint/NotificationCenterViews.swift 39
+Linkpoint/NotificationPresentationViews.swift 51
+Linkpoint/ObjectContentsWorkspaceView.swift 3
+Linkpoint/OfflineCompanionHubView.swift 18
+Linkpoint/OfflineOutboxReviewSheet.swift 14
+Linkpoint/OmnifilterViews.swift 6
+Linkpoint/OnboardingViews.swift 18
+Linkpoint/OutfitLookbookSheetView.swift 26
+Linkpoint/OutfitsView.swift 6
+Linkpoint/PaidGroupInviteConfirmationSheet.swift 5
+Linkpoint/ParcelInfoView.swift 5
+Linkpoint/ParcelMediaFilterViews.swift 7
+Linkpoint/ParcelVideoPlayerSheetView.swift 9
+Linkpoint/PhotoToolsLookControlsView.swift 8
+Linkpoint/PresenceViews.swift 10
+Linkpoint/QuickPrefsViews.swift 31
+Linkpoint/RecentPeopleView.swift 25
+Linkpoint/RecordingConsentView.swift 2
+Linkpoint/RegionEstateView.swift 9
+Linkpoint/ReliabilityPrimitives.swift 9
+Linkpoint/ResidentProfileSheet.swift 41
+Linkpoint/ResidentSocialActionsSection.swift 13
+Linkpoint/RlvaAuditSheetView.swift 5
+Linkpoint/RoutinesAndRulesView.swift 35
+Linkpoint/SavedAccountsSheet.swift 4
+Linkpoint/ScriptDebugConsoleView.swift 10
+Linkpoint/ScriptDialogView.swift 5
+Linkpoint/ScriptInfoView.swift 3
+Linkpoint/SearchActionsViews.swift 18
+Linkpoint/SessionRecoveryBannerView646.swift 2
+Linkpoint/SettingsBackupView.swift 3
+Linkpoint/SettingsThemeStyle.swift 2
+Linkpoint/ShapeStudioSheet.swift 27
+Linkpoint/SharedChatComponents.swift 27
+Linkpoint/SharedMediaSheetView.swift 18
+Linkpoint/SheetChromeModifier.swift 6
+Linkpoint/ShoppingSheetsViews.swift 27
+Linkpoint/SoundExplorerView.swift 7
+Linkpoint/SoundSettingsView.swift 23
+Linkpoint/SpotShadowView.swift 2
+Linkpoint/SystemDialogPolicy.swift 4
+Linkpoint/TeleportProgressView.swift 8
+Linkpoint/TextModeView.swift 3
+Linkpoint/ThemedToolChrome.swift 11
+Linkpoint/TranscriptSearchViews.swift 14
+Linkpoint/ViewerNoticeBannerView.swift 5
+Linkpoint/ViewerUriSheets.swift 2
+Linkpoint/ViewportParcelStatusPill.swift 15
+Linkpoint/VisualLensCropOverlayView.swift 10
+Linkpoint/VisualLensSheetView.swift 24
+Linkpoint/VoiceControlsView.swift 1
+Linkpoint/VoiceLiveCaptionOverlayView.swift 6
+Linkpoint/VoiceMixerView.swift 16
+Linkpoint/VoiceModerationView.swift 1
+Linkpoint/VoiceSharedComponents.swift 8
+Linkpoint/WorldBottomEndCluster.swift 10
+Linkpoint/WorldChatBar.swift 16
+Linkpoint/WorldCockpit.swift 1
+Linkpoint/WorldInputSettings.swift 5
+Linkpoint/WorldMapView.swift 9
+Linkpoint/WorldMovementPad.swift 4
+Linkpoint/WorldToolsMenu.swift 11
