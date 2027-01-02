@@ -3,7 +3,7 @@
 // Do not edit by hand. Run `python3 scripts/generate-design-tokens.py` to regenerate.
 //
 // sourceCommit: d1a14d75fa9206f8deb30e7917ff8fde9026a03f
-// contentHash: sha256:8324f6ec05ece5f516928ead5e1876682b19c1d59563c6712d07d00cc4d72c66
+// contentHash: sha256:007e56e541ddc5a380d72a9afdd966fd830a60dc3fd8a775c534789822ca8e9f
 
 import Foundation
 
@@ -11,7 +11,7 @@ import Foundation
 enum GeneratedDesignTokens {
     static let schemaVersion: Int = 7
     static let sourceCommit: String = "d1a14d75fa9206f8deb30e7917ff8fde9026a03f"
-    static let contentHash: String = "sha256:8324f6ec05ece5f516928ead5e1876682b19c1d59563c6712d07d00cc4d72c66"
+    static let contentHash: String = "sha256:007e56e541ddc5a380d72a9afdd966fd830a60dc3fd8a775c534789822ca8e9f"
 
     enum Density {
         static let minTouchTargetPt: Double = 48.0

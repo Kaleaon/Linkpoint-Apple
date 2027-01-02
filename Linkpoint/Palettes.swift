@@ -2,7 +2,7 @@
 // scripts/generate_design_tokens.py — DO NOT EDIT BY HAND.
 // Schema version: 6
 // Source commit: d51a9027bce16e7e0d274a165305fe76c5df89b3
-// Content hash: sha256:fec87e7e2312acbf08d6a2b98b1d532a6dc30c0287c8a095594bfc524e7bcb39
+// Content hash: sha256:91c821fabcb9fdb4581362c7b152d851c732f7b3844d69d8ad72c1a783f5332a
 
 import Foundation
 
@@ -10,7 +10,7 @@ import Foundation
 enum Palettes {
     static let schemaVersion: Int = 6
     static let sourceCommit: String = "d51a9027bce16e7e0d274a165305fe76c5df89b3"
-    static let contentHash: String = "sha256:fec87e7e2312acbf08d6a2b98b1d532a6dc30c0287c8a095594bfc524e7bcb39"
+    static let contentHash: String = "sha256:91c821fabcb9fdb4581362c7b152d851c732f7b3844d69d8ad72c1a783f5332a"
 
     private static let desktopAdaptation0 = DesktopAdaptation(
         windowChrome: DesktopWindowChromeTokens(
@@ -3408,7 +3408,7 @@ enum Palettes {
                 "surf2": 0xFF0E333C,
                 "ink": 0xFFE0FFF9,
                 "ink2": 0xFFA3DCD5,
-                "muted": 0xFF557B94,
+                "muted": 0xFF7E9BAE,
                 "pri": 0xFF00E5CC,
                 "onpri": 0xFF001F1C,
                 "priC": 0xFF009E8E,
@@ -3422,7 +3422,7 @@ enum Palettes {
                 "outv": 0xFF669E98,
                 "ok": 0xFF00E5CC,
                 "onok": 0xFF001F1C,
-                "err": 0xFFF46672,
+                "err": 0xFFF46975,
                 "onerr": 0xFF000000,
                 "warn": 0xFFF0A30A,
                 "onwarn": 0xFF000000,
