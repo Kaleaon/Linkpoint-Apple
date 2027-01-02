@@ -2,16 +2,16 @@
 // LinkpointTests/Resources/canonical-tokens.json (schema v7).
 // Do not edit by hand. Run `python3 scripts/generate-design-tokens.py` to regenerate.
 //
-// sourceCommit: d1a14d75fa9206f8deb30e7917ff8fde9026a03f
-// contentHash: sha256:1fb5f4f6b8e917eb69dc93c0dee7432d79cac45331fd3d18095ef38b730c1f29
+// sourceCommit: ea2b123fe59a39080c049fd273b01083516a5ca7
+// contentHash: sha256:df79fb2e75a9456737d9902c1a7822795f636e604e6595c0a413bdb12eac916f
 
 import Foundation
 
 /// Canonical density and tactile bevel tokens generated from `linkpoint-design` schema v7.
 enum GeneratedDesignTokens {
     static let schemaVersion: Int = 7
-    static let sourceCommit: String = "d1a14d75fa9206f8deb30e7917ff8fde9026a03f"
-    static let contentHash: String = "sha256:1fb5f4f6b8e917eb69dc93c0dee7432d79cac45331fd3d18095ef38b730c1f29"
+    static let sourceCommit: String = "ea2b123fe59a39080c049fd273b01083516a5ca7"
+    static let contentHash: String = "sha256:df79fb2e75a9456737d9902c1a7822795f636e604e6595c0a413bdb12eac916f"
 
     enum Density {
         static let minTouchTargetPt: Double = 48.0
