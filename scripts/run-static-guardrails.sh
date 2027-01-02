@@ -30,6 +30,8 @@
 #  24. Form-factor & guardrail contract adapter unit tests (python3 -m unittest tools/ci/test_form_factor_and_guardrail_contracts.py)
 #  25. Canonical schema v6 design-token codegen parity (python3 scripts/generate_design_tokens.py --check)
 #  26. Design-token codegen unit tests (python3 -m unittest scripts/test_generate_design_tokens.py)
+#  27. Geometry literal ratchet (python3 scripts/check-geometry-literals.py)
+#  28. Geometry literal ratchet unit tests (python3 -m unittest scripts/test_check_geometry_literals.py)
 #
 # Usage:
 #   sh scripts/run-static-guardrails.sh
@@ -216,8 +218,21 @@ run_guardrail "Verify canonical schema v6 design-token codegen parity" \
 run_guardrail "Run design-token codegen unit tests" \
   python3 -m unittest scripts/test_generate_design_tokens.py
 
+if [ -n "$MERGE_BASE" ] && git cat-file -e "${MERGE_BASE}:scripts/geometry-literal-ceilings.txt" 2>/dev/null; then
+  PREV_GEOMETRY_CEILINGS="${TMP_DIR}/previous_geometry_literal_ceilings.txt"
+  git show "${MERGE_BASE}:scripts/geometry-literal-ceilings.txt" > "$PREV_GEOMETRY_CEILINGS"
+  run_guardrail "Enforce geometry literal ratchet (base-ref diff)" \
+    python3 scripts/check-geometry-literals.py --previous-ceilings "$PREV_GEOMETRY_CEILINGS"
+else
+  run_guardrail "Enforce geometry literal ratchet" \
+    python3 scripts/check-geometry-literals.py
+fi
+
+run_guardrail "Run geometry literal ratchet unit tests" \
+  python3 -m unittest scripts/test_check_geometry_literals.py
+
 if [ "$FAILED_COUNT" -gt 0 ]; then
-  echo "FAIL: $FAILED_COUNT of 26 static guardrail(s) failed:" >&2
+  echo "FAIL: $FAILED_COUNT of 28 static guardrail(s) failed:" >&2
   printf '%s\n' "$FAILED_LABELS" | while IFS= read -r failed_label; do
     [ -n "$failed_label" ] || continue
     echo "  - $failed_label" >&2
@@ -225,4 +240,4 @@ if [ "$FAILED_COUNT" -gt 0 ]; then
   exit 1
 fi
 
-echo "OK: all 26 static guardrails passed."
+echo "OK: all 28 static guardrails passed."

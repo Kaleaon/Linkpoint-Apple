@@ -278,6 +278,12 @@ def main(argv: list[str]) -> int:
         cleaned = strip_comments_and_strings(raw_text)
         clean_lines = cleaned.splitlines()
         orig_lines = raw_text.splitlines()
+        code_line_indices = [
+            i for i, line in enumerate(clean_lines) if line.strip()
+        ]
+        code_pos_by_line = {
+            line_idx: pos for pos, line_idx in enumerate(code_line_indices)
+        }
 
         for idx, (clean_line, orig_line) in enumerate(zip(clean_lines, orig_lines)):
             line_no = idx + 1
@@ -288,9 +294,16 @@ def main(argv: list[str]) -> int:
                 adoption_counts[key] += 1
                 adopted_files.add(rel_posix)
 
-            window_start = max(0, idx - WINDOW_RADIUS)
-            window_end = min(len(clean_lines), idx + WINDOW_RADIUS + 1)
-            window_text = "\n".join(clean_lines[window_start:window_end])
+            code_pos = code_pos_by_line.get(idx)
+            if code_pos is not None:
+                code_start = max(0, code_pos - WINDOW_RADIUS)
+                code_end = min(len(code_line_indices), code_pos + WINDOW_RADIUS + 1)
+                window_text = "\n".join(
+                    clean_lines[code_line_indices[p]]
+                    for p in range(code_start, code_end)
+                )
+            else:
+                window_text = ""
 
             if focusable_pattern.search(clean_line):
                 if not ring_companion_pattern.search(window_text):

@@ -2134,6 +2134,19 @@ private struct LinkpointCornerClipModifier: ViewModifier {
     }
 }
 
+/// Shared bevel highlight and shadow color tokens for decorative skeuomorph
+/// overlays so views route specular highlights and drop shadows through
+/// `Theme.swift` instead of raw `Color.white` / `Color.black` literals.
+enum LinkpointBevelTokens {
+    static func highlight(opacity: Double) -> Color {
+        Color.white.opacity(opacity)
+    }
+
+    static func shadow(opacity: Double) -> Color {
+        Color.black.opacity(opacity)
+    }
+}
+
 private struct LinkpointCornerBackgroundModifier<S: ShapeStyle>: ViewModifier {
     @Environment(\.linkpointTheme) private var theme
     let fill: S

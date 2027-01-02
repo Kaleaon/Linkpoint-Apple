@@ -141,7 +141,7 @@ struct EepEditorDrawerView: View {
     // MARK: - Tab Picker
 
     private var tabBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing(.compact)) {
             ForEach(EepEditorTab.allCases, id: \.self) { tab in
                 ThemedHudChip(
                     label: tab.label,
@@ -163,7 +163,7 @@ struct EepEditorDrawerView: View {
 
     private var scrollableControls: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 switch sessionState.activeTab {
                 case .sky:
                     skyTabContent
@@ -173,7 +173,7 @@ struct EepEditorDrawerView: View {
                     dayCycleTabContent
                 }
             }
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
         }
         .frame(maxHeight: 280)
     }
@@ -400,7 +400,7 @@ struct EepEditorDrawerView: View {
         }
 
         ThemedSectionTitle(title: "Day Cycle Mode & Scrubber")
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing(.cozy)) {
             ThemedHudChip(
                 label: "Fixed Sky/Water",
                 active: !sessionState.draft.useFourPhaseCycle,
@@ -429,7 +429,7 @@ struct EepEditorDrawerView: View {
 
         // Five selectable altitude tracks: Water + Sky 1..4
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 ForEach(EepDayCycleTrack.allCases) { track in
                     let isSelected = selectedTrack == track
                     ThemedHudChip(
@@ -451,7 +451,7 @@ struct EepEditorDrawerView: View {
         .accessibilityIdentifier("eep_daycycle_track_tabs")
 
         // Interactive keyframe timeline with draggable markers (0.0...1.0)
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
             HStack {
                 Text(
                     L10n.Shell.Ui.eepDayCycleFramesCount.formatted(
@@ -514,7 +514,7 @@ struct EepEditorDrawerView: View {
         }
 
         // Keyframe actions: Add, Delete, Load Preset
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing(.compact)) {
             Button {
                 clearAssetFocus()
                 if let payload = sessionState.addDayCycleKeyframe() {
@@ -573,7 +573,7 @@ struct EepEditorDrawerView: View {
         }
 
         // Track actions: Clone, Load, Clear
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing(.compact)) {
             Menu {
                 ForEach(EepDayCycleTrack.skyTracks.filter { $0 != selectedTrack }) { sourceTrack in
                     Button {
@@ -644,7 +644,7 @@ struct EepEditorDrawerView: View {
         }
 
         // Transport controls: Step Back, Play/Pause, Step Forward
-        HStack(spacing: 8) {
+        HStack(spacing: theme.spacing(.cozy)) {
             Button {
                 clearAssetFocus()
                 sessionState.pauseDayCyclePlayback()
@@ -808,10 +808,10 @@ struct EepEditorDrawerView: View {
 
     @ViewBuilder
     private var localPresetsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             ThemedSectionTitle(title: "Local Presets")
 
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(alignment: .bottom, spacing: theme.spacing(.cozy)) {
                 AccessibleLabeledField(
                     "Preset Name",
                     accessibilityLabel: "Preset name",
@@ -906,7 +906,7 @@ struct EepEditorDrawerView: View {
             )
             .accessibilityIdentifier("eep_save_inventory_asset_button")
 
-            HStack(spacing: 6) {
+            HStack(spacing: theme.spacing(.compact)) {
                 ForEach(EepSaveAssetTarget.allCases, id: \.self) { target in
                     ThemedHudChip(
                         label: target.label,
@@ -924,14 +924,14 @@ struct EepEditorDrawerView: View {
 
             if !savedPresets.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         ForEach(savedPresets) { preset in
-                            HStack(spacing: 4) {
+                            HStack(spacing: theme.spacing(.micro)) {
                                 Button {
                                     clearAssetFocus()
                                     onApplyPreset(preset)
                                 } label: {
-                                    HStack(spacing: 4) {
+                                    HStack(spacing: theme.spacing(.micro)) {
                                         Text(preset.name)
                                             .linkpointFont(.footnote)
                                             .lineLimit(1)
@@ -990,8 +990,8 @@ struct EepEditorDrawerView: View {
 
     private var actionFooter: some View {
         let minTouchHeight = CGFloat(EepSettingsPolicy.minTouchTargetPoints)
-        return VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        return VStack(spacing: theme.spacing(.cozy)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button {
                     clearAssetFocus()
                     let decision = EepSettingsPolicy.applyDecision(

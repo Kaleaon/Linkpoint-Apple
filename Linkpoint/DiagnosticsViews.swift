@@ -731,11 +731,11 @@ struct DiagnosticsArcSectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(presentation.title)
-                .font(.headline)
+                .linkpointFont(.headline)
                 .accessibilityIdentifier("diagnostics_arc_title")
             if let unavailableText = presentation.unavailableText {
                 Text(unavailableText)
-                    .font(.caption)
+                    .linkpointFont(.caption)
                     .frame(minHeight: 44, alignment: .leading)
                     .accessibilityIdentifier(
                         "diagnostics_arc_unavailable"
@@ -753,23 +753,23 @@ struct DiagnosticsArcSectionView: View {
             }
             if let topTitle = presentation.topTitle {
                 Text(topTitle)
-                    .font(.subheadline)
+                    .linkpointFont(.subheadline)
                     .accessibilityIdentifier("diagnostics_arc_top_title")
             }
             ForEach(presentation.topRows, id: \.identifier) { row in
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text(row.scoreText)
-                            .font(.body.bold())
+                            .linkpointFont(.body, weight: .bold)
                             .monospacedDigit()
                         Spacer(minLength: 8)
                         Text(row.detailText)
-                            .font(.caption)
+                            .linkpointFont(.caption)
                             .monospacedDigit()
                     }
                     if !row.badges.isEmpty {
                         Text(row.badges.joined(separator: " · "))
-                            .font(.caption2)
+                            .linkpointFont(.caption2)
                     }
                 }
                 .frame(minHeight: 44, alignment: .leading)

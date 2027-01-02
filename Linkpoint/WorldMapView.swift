@@ -93,7 +93,7 @@ struct MapTabView: View {
                 .accessibilityLabel(L10n.Shell.WorldMap.searchA11y.key)
             }
             .padding(.horizontal)
-            .padding(.vertical, 8)
+            .linkpointPadding(.vertical, .cozy)
 
             Divider()
 
@@ -133,7 +133,7 @@ struct MapTabView: View {
                         .padding(.horizontal)
                         Spacer()
                     }
-                    .padding(.top, 12)
+                    .linkpointPadding(.top, .regular)
                     .accessibilityIdentifier("rlva_world_map_blocked")
                 } else {
                     WorldMapView(onOpenSearch: { showingSearch = true })
@@ -179,7 +179,7 @@ struct MapTabView: View {
             } label: {
                 Label(item.titleKey.key, systemImage: item.systemImage)
                     .linkpointFont(.subheadline)
-                    .padding(.horizontal, 12)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
@@ -191,7 +191,7 @@ struct MapTabView: View {
             } label: {
                 Label(item.titleKey.key, systemImage: item.systemImage)
                     .linkpointFont(.subheadline)
-                    .padding(.horizontal, 12)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
             }
             .buttonStyle(.bordered)
@@ -227,7 +227,7 @@ struct WorldMapView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             controlsBar
             AccessibleDirectionalPanBar(
                 accessibilityIdPrefix: "world_map_pan",
@@ -243,7 +243,7 @@ struct WorldMapView: View {
                 }
             )
             .padding(.horizontal)
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
             mapCanvas
             if let selected = navigation.selectedMapTap {
                 selectedRegionCard(selected)
@@ -269,11 +269,11 @@ struct WorldMapView: View {
 
     private var controlsBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Button {
                     navigation.teleportBack()
                 } label: {
-                    Label(L10n.Shell.Docked.back.key, systemImage: "chevron.backward")
+                    Label(L10n.Shell.Docked.back.key, systemImage: LinkpointIcons.Nav.chevronLeft.systemName)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -283,7 +283,7 @@ struct WorldMapView: View {
                 Button {
                     navigation.teleportForward()
                 } label: {
-                    Label(L10n.Shell.Docked.forward.key, systemImage: "chevron.forward")
+                    Label(L10n.Shell.Docked.forward.key, systemImage: LinkpointIcons.Nav.chevronRight.systemName)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -293,7 +293,7 @@ struct WorldMapView: View {
                 Button {
                     navigation.centerWorldMapOnCurrentRegion()
                 } label: {
-                    Label(L10n.Shell.WorldMap.center.key, systemImage: "location.fill")
+                    Label(L10n.Shell.WorldMap.center.key, systemImage: LinkpointIcons.World.locateSelf.systemName)
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -320,7 +320,7 @@ struct WorldMapView: View {
                 Button {
                     showingLegend = true
                 } label: {
-                    Label(L10n.Shell.WorldMap.legend.key, systemImage: "line.3.horizontal.decrease.circle")
+                    Label(L10n.Shell.WorldMap.legend.key, systemImage: LinkpointIcons.Action.clearAll.systemName)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.bordered)
@@ -330,14 +330,14 @@ struct WorldMapView: View {
                 Button {
                     onOpenSearch()
                 } label: {
-                    Label(L10n.Shell.WorldMap.directory.key, systemImage: "list.bullet.rectangle")
+                    Label(L10n.Shell.WorldMap.directory.key, systemImage: LinkpointIcons.Layout.viewList.systemName)
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
                 .accessibilityLabel(L10n.Shell.WorldMap.directoryA11y.key)
             }
             .padding(.horizontal)
-            .padding(.vertical, 6)
+            .linkpointPadding(.vertical, .compact)
         }
     }
 
@@ -524,10 +524,10 @@ struct WorldMapView: View {
                     .linkpointFont(.caption2)
                     .lineLimit(1)
                     .foregroundStyle(mapPalette.badgeForeground.color)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 2)
+                    .linkpointPadding(.horizontal, .micro)
+                    .linkpointPadding(.vertical, .micro)
                     .background(mapPalette.badgeBackground, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall))
-                    .padding(3)
+                    .linkpointPadding(.micro)
             }
         }
         .frame(width: tileSize, height: tileSize)
@@ -585,7 +585,7 @@ struct WorldMapView: View {
             Image(systemName: overlaySymbolName(for: item.category))
                 .linkpointFont(.caption)
                 .foregroundStyle(overlayAccentColor(for: item.category))
-                .padding(3)
+                .linkpointPadding(.micro)
                 .background(
                     theme.scrimSurfaceColor(
                         mapPalette.overlayScrimRGB,
@@ -793,18 +793,18 @@ struct WorldMapView: View {
             teleportTarget = nil
         }
         let cardTitle = overlayItem?.displayTitle ?? regionName
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(cardTitle)
                         .linkpointFont(.headline)
                         .linkpointHeading(.h2)
                     if let overlayItem {
-                        HStack(spacing: 6) {
+                        HStack(spacing: theme.spacing(.compact)) {
                             Text(overlayCategoryTitle(for: overlayItem.category, item: overlayItem))
                                 .linkpointFont(.caption)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .linkpointPadding(.horizontal, .compact)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(theme.scheme.surfaceContainer.color, in: Capsule())
                             if overlayItem.category == .landForSale {
                                 Text(
@@ -827,15 +827,15 @@ struct WorldMapView: View {
                             }
                         }
                     }
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         Text(coordsText)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                         if let rating {
                             Text(rating)
                                 .linkpointFont(.caption)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .linkpointPadding(.horizontal, .compact)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(theme.scheme.surfaceContainer.color, in: Capsule())
                         }
                         if let agents, agents > 0 {
@@ -872,8 +872,8 @@ struct WorldMapView: View {
                     ForEach(Array(flagLabels.enumerated()), id: \.offset) { _, label in
                         Text(label)
                             .linkpointFont(.caption)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .linkpointPadding(.horizontal, .compact)
+                            .linkpointPadding(.vertical, .micro)
                             .background(theme.scheme.surfaceContainer.color, in: Capsule())
                     }
                 }
@@ -893,12 +893,12 @@ struct WorldMapView: View {
     }
 
     private var quickSlurlBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .bottom, spacing: theme.spacing(.cozy)) {
             AccessibleLabeledField(L10n.Shell.WorldMap.slurlA11y.key) {
                 TextField(L10n.Shell.WorldMap.slurlPlaceholder.key, text: $slurlInput)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .padding(.horizontal, 12)
+                    .linkpointPadding(.horizontal, .regular)
                     .frame(minHeight: 44)
                     .background(theme.scheme.surfaceContainer.color, in: RoundedRectangle(cornerRadius: theme.layout.cornerSmall)) // linkpoint-theme-opt-out: bevel-hosted text field well
                     // Bevel per-field adoption (c1199):
@@ -935,7 +935,7 @@ struct WorldMapView: View {
             .accessibilityLabel(L10n.Shell.Docked.teleportToDestinationA11y.key)
         }
         .padding(.horizontal)
-        .padding(.vertical, 8)
+        .linkpointPadding(.vertical, .cozy)
     }
 }
 
@@ -958,7 +958,7 @@ private struct WorldMapLegendSheet: View {
         List {
             Section {
                 ForEach(allowedCategories) { category in
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         legendSwatch(for: category)
                         AccessibleSwitchRow(
                             title: title(for: category),
@@ -1000,12 +1000,12 @@ private struct WorldMapLegendSheet: View {
                 }
                 .accessibilityHidden(true)
         case .infohubs:
-            Image(systemName: "info.circle.fill")
+            Image(systemName: LinkpointIcons.Status.info.systemName)
                 .linkpointFont(.body)
                 .foregroundStyle(theme.extra.info.color)
                 .accessibilityHidden(true)
         case .landForSale:
-            Image(systemName: "dollarsign.circle.fill")
+            Image(systemName: LinkpointIcons.World.payLinden.systemName)
                 .linkpointFont(.body)
                 .foregroundStyle(theme.extra.badge.color)
                 .accessibilityHidden(true)
@@ -1192,7 +1192,7 @@ struct MapLandmarksSectionView: View {
                         statusMessage = L10n.Shell.WorldMap.createLandmarkFailed.localized(in: locale)
                     }
                 } label: {
-                    Label(L10n.Shell.WorldMap.createLandmarkHere.key, systemImage: "mappin.and.ellipse")
+                    Label(L10n.Shell.WorldMap.createLandmarkHere.key, systemImage: LinkpointIcons.World.addLocation.systemName)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
@@ -1207,7 +1207,7 @@ struct MapLandmarksSectionView: View {
 
             Section(L10n.Shell.WorldMap.savedLandmarksCount.formatted(in: locale, values: ["count": "\(landmarks.count)"])) {
                 if landmarks.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                         Text(L10n.Shell.WorldMap.noLandmarksSaved.key)
                             .linkpointFont(.headline)
                             .linkpointHeading(.h2)
@@ -1215,11 +1215,11 @@ struct MapLandmarksSectionView: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.vertical, .compact)
                 } else {
                     ForEach(landmarks) { landmark in
-                        HStack(spacing: 12) {
-                            Image(systemName: "mappin.circle.fill")
+                        HStack(spacing: theme.spacing(.regular)) {
+                            Image(systemName: LinkpointIcons.World.locationPlace.systemName)
                                 .foregroundStyle(.tint)
                                 .accessibilityHidden(true)
                             Text(landmark.name)
@@ -1285,8 +1285,8 @@ struct TeleportRegionHealthBadge: View {
             Label(labelKey.key, systemImage: health.badgeIconName)
                 .linkpointFont(.caption2)
                 .foregroundStyle(tint)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .linkpointPadding(.horizontal, .cozy)
+                .linkpointPadding(.vertical, .micro)
                 .background(.quaternary, in: Capsule())
                 .accessibilityIdentifier("teleport-region-health-badge")
         }
@@ -1325,7 +1325,7 @@ struct MapDestinationGuideSectionView: View {
 
     var body: some View {
         @Bindable var bindableStore = store
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             searchAndFilterHeader(searchQuery: $bindableStore.searchQuery)
             Divider()
             destinationContent
@@ -1353,8 +1353,8 @@ struct MapDestinationGuideSectionView: View {
     // MARK: - Search & Filter Controls
 
     private func searchAndFilterHeader(searchQuery: Binding<String>) -> some View {
-        VStack(spacing: 8) {
-            HStack(alignment: .bottom, spacing: 8) {
+        VStack(spacing: theme.spacing(.cozy)) {
+            HStack(alignment: .bottom, spacing: theme.spacing(.cozy)) {
                 // Bevel per-field
                 // adoption (s2242): the
                 // destination guide
@@ -1399,7 +1399,7 @@ struct MapDestinationGuideSectionView: View {
                     Button {
                         store.searchQuery = ""
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: LinkpointIcons.Action.clearInput.systemName)
                             .foregroundStyle(.secondary)
                             .frame(minWidth: 44, minHeight: 44)
                     }
@@ -1408,11 +1408,11 @@ struct MapDestinationGuideSectionView: View {
                 }
             }
             .padding(.horizontal)
-            .padding(.top, 8)
+            .linkpointPadding(.top, .cozy)
 
             if store.availableCategories.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         ForEach(store.availableCategories, id: \.self) { category in
                             categoryChip(category)
                         }
@@ -1422,17 +1422,17 @@ struct MapDestinationGuideSectionView: View {
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     ForEach(DestinationGuideMaturity.allCases) { maturity in
                         maturityChip(maturity)
                     }
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 8)
+                .linkpointPadding(.bottom, .cozy)
             }
 
             if let status = store.statusMessage, !status.isEmpty {
-                HStack(spacing: 8) {
+                HStack(spacing: theme.spacing(.cozy)) {
                     Image(systemName: "wifi.exclamationmark")
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
@@ -1447,7 +1447,7 @@ struct MapDestinationGuideSectionView: View {
                     .frame(minWidth: 44, minHeight: 44)
                 }
                 .padding(.horizontal)
-                .padding(.bottom, 8)
+                .linkpointPadding(.bottom, .cozy)
             }
         }
     }
@@ -1463,8 +1463,8 @@ struct MapDestinationGuideSectionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding()
         } else if store.items.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "sparkles")
+            VStack(spacing: theme.spacing(.regular)) {
+                Image(systemName: LinkpointIcons.System.effectsSparkle.systemName)
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -1475,7 +1475,7 @@ struct MapDestinationGuideSectionView: View {
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .linkpointPadding(.horizontal, .spacious)
                 Button(L10n.Common.retry.key) {
                     triggerLoad(forceRefresh: true)
                 }
@@ -1485,8 +1485,8 @@ struct MapDestinationGuideSectionView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding()
         } else if store.filteredItems.isEmpty {
-            VStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
+            VStack(spacing: theme.spacing(.regular)) {
+                Image(systemName: LinkpointIcons.Action.search.systemName)
                     .linkpointFont(.largeTitle)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -1497,14 +1497,14 @@ struct MapDestinationGuideSectionView: View {
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                    .linkpointPadding(.horizontal, .spacious)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding()
         } else {
             List(store.filteredItems) { destination in
                 destinationCard(destination)
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
             }
             .listStyle(.insetGrouped)
             .linkpointFormSurface()
@@ -1515,29 +1515,29 @@ struct MapDestinationGuideSectionView: View {
     }
 
     private func destinationCard(_ destination: DestinationGuideItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
+        VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+            HStack(alignment: .top, spacing: theme.spacing(.regular)) {
                 destinationThumbnail(for: destination)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(destination.name)
                         .linkpointFont(.headline)
                     Text(destinationSubtitle(destination))
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
-                    HStack(spacing: 6) {
+                    HStack(spacing: theme.spacing(.compact)) {
                         Text(maturityTitle(destination.maturityLevel))
                             .linkpointFont(.caption2)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .linkpointPadding(.horizontal, .cozy)
+                            .linkpointPadding(.vertical, .micro)
                             .background(.quaternary, in: Capsule())
 
                         if let count = destination.visitorCount, count > 0 {
-                            Label("\(count)", systemImage: "person.2.fill")
+                            Label("\(count)", systemImage: LinkpointIcons.Nav.friendsGroups.systemName)
                                 .linkpointFont(.caption2)
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
+                                .linkpointPadding(.horizontal, .cozy)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(.quaternary, in: Capsule())
                                 .accessibilityLabel(
                                     L10n.Shell.WorldMap.destinationGuideVisitorsA11y.formatted(
@@ -1733,7 +1733,7 @@ struct MapTeleportHistorySectionView: View {
                     Button {
                         navigation.teleportBack()
                     } label: {
-                        Label(L10n.Shell.Docked.back.key, systemImage: "chevron.backward")
+                        Label(L10n.Shell.Docked.back.key, systemImage: LinkpointIcons.Nav.chevronLeft.systemName)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
@@ -1743,7 +1743,7 @@ struct MapTeleportHistorySectionView: View {
                     Button {
                         navigation.teleportForward()
                     } label: {
-                        Label(L10n.Shell.Docked.forward.key, systemImage: "chevron.forward")
+                        Label(L10n.Shell.Docked.forward.key, systemImage: LinkpointIcons.Nav.chevronRight.systemName)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                     .buttonStyle(.bordered)
@@ -1783,7 +1783,7 @@ struct MapTeleportHistorySectionView: View {
                             }
                         } label: {
                             HStack(spacing: 12) {
-                                Image(systemName: "clock.arrow.circlepath")
+                                Image(systemName: LinkpointIcons.Nav.history.systemName)
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -1830,7 +1830,7 @@ struct MapTeleportHistorySectionView: View {
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    .padding(.vertical, 6)
+                    .linkpointPadding(.vertical, .compact)
                 }
             }
         }

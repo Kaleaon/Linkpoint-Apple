@@ -423,7 +423,7 @@ struct ParcelInfoView: View {
                     SafariMediaSheetView(url: item.url)
                         .ignoresSafeArea()
                 #else
-                    VStack(spacing: 12) {
+                    VStack(spacing: theme.spacing(.regular)) {
                         Text(item.url.absoluteString)
                             .linkpointFont(.footnote)
                         Button(L10n.Shell.Ui.openInBrowser.key) {
@@ -452,11 +452,11 @@ struct ParcelInfoView: View {
     private var parcelListContent: some View {
         if controlState.bannerVisible {
             Section {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "lock.fill")
+                HStack(alignment: .top, spacing: theme.spacing(.regular)) {
+                    Image(systemName: LinkpointIcons.System.locked.systemName)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(LocalizedStringKey("parcel.read_only_mode"))
                             .linkpointFont(.subheadline)
                             .fontWeight(.semibold)
@@ -465,7 +465,7 @@ struct ParcelInfoView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 4)
+                .linkpointPadding(.vertical, .micro)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(ParcelAdminGatingPolicy.readOnlyBannerAccessibilityId)
             }
@@ -543,7 +543,7 @@ struct ParcelInfoView: View {
             } label: {
                 Label(
                     ParcelObjectOwnersCopy.manageObjectOwners,
-                    systemImage: "person.3.fill"
+                    systemImage: LinkpointIcons.Avatar.nearbyGroup.systemName
                 )
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
@@ -606,7 +606,7 @@ struct ParcelInfoView: View {
             parcelFlagsSection(parcel)
         } else {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
                     Text(ParcelAdminGatingPolicy.waitingMessage)
                         .linkpointFont(.body)
                         .foregroundStyle(.secondary)
@@ -616,7 +616,7 @@ struct ParcelInfoView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 8)
+                .linkpointPadding(.vertical, .cozy)
                 .accessibilityIdentifier("parcel_waiting_message")
             } header: {
                 Text(LocalizedStringKey("docked.parcel_details"))
@@ -837,7 +837,7 @@ struct ParcelInfoView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 8)
+                .linkpointPadding(.vertical, .cozy)
                 .accessibilityIdentifier(
                     "parcel_experiences_unsupported"
                 )
@@ -847,7 +847,7 @@ struct ParcelInfoView: View {
                         LandExperiencesPolicy.loadingKey
                     )
                 )
-                .padding(.vertical, 8)
+                .linkpointPadding(.vertical, .cozy)
                 .accessibilityIdentifier(
                     "parcel_experiences_loading"
                 )
@@ -913,11 +913,11 @@ struct ParcelInfoView: View {
                         id: \.self
                     ) { uuid in
                         let resolvedName = experienceStore.profile(for: uuid)?.displayName ?? uuid.uuidString
-                        HStack(spacing: 8) {
+                        HStack(spacing: theme.spacing(.cozy)) {
                             Button {
                                 inspectedExperience = ExperienceProfileSheetTarget(id: uuid)
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                     Text(resolvedName)
                                         .linkpointFont(.body)
                                         .foregroundStyle(.primary)
@@ -975,7 +975,7 @@ struct ParcelInfoView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
                 } else {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         // Bevel per-field adoption
                         // (mirror c1250): the parcel
                         // experiences add-by-UUID
@@ -1031,7 +1031,7 @@ struct ParcelInfoView: View {
                 if !experiencesState.keyIds.isEmpty
                     || !estateAllowedExperienceIds.isEmpty
                     || !estateBlockedExperienceIds.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                         Text(L10n.Shell.Experiences.estateReadOnlyTitle.key)
                             .linkpointFont(.subheadline, weight: .semibold)
                             .accessibilityAddTraits(.isHeader)
@@ -1048,7 +1048,7 @@ struct ParcelInfoView: View {
                             ids: estateBlockedExperienceIds
                         )
                     }
-                    .padding(.top, 8)
+                    .linkpointPadding(.top, .cozy)
                     .accessibilityIdentifier("parcel_estate_experiences_list")
                 }
                 if let experiencesMessage {
@@ -1073,7 +1073,7 @@ struct ParcelInfoView: View {
     @ViewBuilder
     private func estateExperienceGroup(title: String, ids: [UUID]) -> some View {
         if !ids.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                 Text("\(title) (\(ids.count))")
                     .linkpointFont(.caption, weight: .semibold)
                     .foregroundStyle(.secondary)
@@ -1165,7 +1165,7 @@ struct ParcelInfoView: View {
             } else {
                 infoRow("Parcel", value: parcel.displayName)
                 if !parcel.descriptionText.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         Text(L10n.Parcel.description.key)
                             .linkpointFont(.caption)
                             .foregroundStyle(.secondary)
@@ -1173,7 +1173,7 @@ struct ParcelInfoView: View {
                             .linkpointFont(.body)
                             .textSelection(.enabled)
                     }
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
                 }
             }
             if let regionName, !regionName.isEmpty {
@@ -1222,7 +1222,7 @@ struct ParcelInfoView: View {
                 } label: {
                     Label(
                         canBuyLand ? "Buy Land" : "Buy Land (Unavailable)",
-                        systemImage: "cart.fill"
+                        systemImage: LinkpointIcons.Inventory.shoppingCart.systemName
                     )
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -1235,7 +1235,7 @@ struct ParcelInfoView: View {
                 } label: {
                     Label(
                         canBuyForGroup ? "Buy for Group" : "Buy for Group (Unavailable)",
-                        systemImage: "person.3.fill"
+                        systemImage: LinkpointIcons.Avatar.nearbyGroup.systemName
                     )
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -1272,7 +1272,7 @@ struct ParcelInfoView: View {
                             ? L10n.Parcel.sellLandUnavailable
                             : parcel.isForSale ? L10n.Parcel.editLandSale : L10n.Parcel.sellLand)
                             .localized(in: locale),
-                        systemImage: "tag.fill"
+                        systemImage: LinkpointIcons.Inventory.tag.systemName
                     )
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -1287,7 +1287,7 @@ struct ParcelInfoView: View {
                         Label(
                             (canSellLand ? L10n.Parcel.cancelSale : L10n.Parcel.cancelSaleUnavailable)
                                 .localized(in: locale),
-                            systemImage: "xmark.circle.fill"
+                            systemImage: LinkpointIcons.Action.clearInput.systemName
                         )
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
@@ -1303,7 +1303,7 @@ struct ParcelInfoView: View {
                 } label: {
                     Label(
                         canDeedToGroup ? "Deed to Group" : "Deed to Group (Unavailable)",
-                        systemImage: "doc.text.fill"
+                        systemImage: LinkpointIcons.Inventory.notecard.systemName
                     )
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 }
@@ -1379,7 +1379,7 @@ struct ParcelInfoView: View {
                     infoRow("Covenant ID", value: covenantId.uuidString)
                 }
                 let covenantBody = effectiveCovenantText(for: parcel)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                     Text(LandCommerceCopy.covenantTermsTitle)
                         .linkpointFont(.caption)
                         .foregroundStyle(.secondary)
@@ -1387,7 +1387,7 @@ struct ParcelInfoView: View {
                         .linkpointFont(.body)
                         .textSelection(.enabled)
                 }
-                .padding(.vertical, 4)
+                .linkpointPadding(.vertical, .micro)
                 .accessibilityIdentifier("parcel_covenant_text")
 
                 if capabilities.fetchEstateCovenant {
@@ -1396,7 +1396,7 @@ struct ParcelInfoView: View {
                     } label: {
                         Label(
                             refreshingCovenant ? LandCommerceCopy.refreshingCovenant : LandCommerceCopy.refreshCovenant,
-                            systemImage: "arrow.clockwise"
+                            systemImage: LinkpointIcons.Action.refresh.systemName
                         )
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
@@ -1624,7 +1624,7 @@ struct ParcelInfoView: View {
             Section {
                 ForEach(parcel.flagLabels(locale: locale), id: \.self) { label in
                     HStack {
-                        Image(systemName: "checkmark.circle.fill")
+                        Image(systemName: LinkpointIcons.Comms.readReceipt.systemName)
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
                         Text(label)
@@ -1645,12 +1645,12 @@ struct ParcelInfoView: View {
         let isMuted = parcelAudioPlayer.isParcelMuted
         let streamMetadata = parcelAudioPlayer.streamMetadata
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack {
                 Text(LocalizedStringKey("parcel.audio_stream"))
                     .foregroundStyle(.secondary)
                 Spacer()
-                HStack(spacing: 4) {
+                HStack(spacing: theme.spacing(.micro)) {
                     if differentiateWithoutColor {
                         Image(systemName: audioStatusIconName(for: state))
                             .linkpointFont(.caption, weight: .semibold)
@@ -1665,12 +1665,12 @@ struct ParcelInfoView: View {
             }
 
             if streamMetadata.hasTrackInfo {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Image(systemName: "music.note")
+                HStack(alignment: .firstTextBaseline, spacing: theme.spacing(.compact)) {
+                    Image(systemName: LinkpointIcons.Media.musicNote.systemName)
                         .linkpointFont(.footnote, weight: .semibold)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                         if let trackTitle = streamMetadata.trackTitle {
                             Text(trackTitle)
                                 .linkpointFont(.subheadline, weight: .semibold)
@@ -1723,7 +1723,7 @@ struct ParcelInfoView: View {
                     .accessibilityIdentifier("parcel_audio_failed_notice")
             }
 
-            HStack(spacing: 12) {
+            HStack(spacing: theme.spacing(.regular)) {
                 Button {
                     let nextEnabled = !isPlayingOrLoading
                     if voiceStore.soundAudioSettings.parcelStreamEnabled != nextEnabled {
@@ -1787,7 +1787,7 @@ struct ParcelInfoView: View {
             )
             .accessibilityIdentifier("parcel_audio_stream_volume")
         }
-        .padding(.vertical, 4)
+        .linkpointPadding(.vertical, .micro)
     }
 
     @ViewBuilder
@@ -1802,7 +1802,7 @@ struct ParcelInfoView: View {
             }
             return false
         }()
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
             HStack {
                 Text(LocalizedStringKey("parcel.media"))
                     .foregroundStyle(.secondary)
@@ -1838,15 +1838,15 @@ struct ParcelInfoView: View {
                 }
             }
 
-            HStack(spacing: 10) {
+            HStack(spacing: theme.spacing(.regular)) {
                 Button {
                     openValidatedParcelMedia(mediaUrl)
                 } label: {
                     if isDirectVideo {
-                        Label(L10n.Shell.SharedMedia.playVideo.key, systemImage: "play.rectangle.fill")
+                        Label(L10n.Shell.SharedMedia.playVideo.key, systemImage: LinkpointIcons.Media.ondemandVideo.systemName)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     } else {
-                        Label(L10n.Settings.openMedia.key, systemImage: "globe")
+                        Label(L10n.Settings.openMedia.key, systemImage: LinkpointIcons.System.language.systemName)
                             .frame(maxWidth: .infinity, minHeight: 44)
                     }
                 }
@@ -1864,7 +1864,7 @@ struct ParcelInfoView: View {
                 .accessibilityIdentifier("parcel_media_safari_button")
             }
         }
-        .padding(.vertical, 4)
+        .linkpointPadding(.vertical, .micro)
     }
 
     private func openValidatedParcelMedia(_ rawUrl: String) {
@@ -2235,7 +2235,7 @@ struct ParcelInfoView: View {
     }
 
     private func infoRow(_ label: String, value: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: theme.spacing(.regular)) {
             Text(label)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -2404,7 +2404,7 @@ private struct ParcelAccessListSheetView: View {
                 } else {
                     ForEach(activeEntries) { entry in
                         HStack {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                                 Text(entry.displayName)
                                     .linkpointFont(.body)
                                 Text(entry.id.uuidString)
@@ -2421,7 +2421,7 @@ private struct ParcelAccessListSheetView: View {
                                 .frame(minHeight: 44)
                             }
                         }
-                        .padding(.vertical, 2)
+                        .linkpointPadding(.vertical, .micro)
                     }
                 }
             } header: {
@@ -2584,7 +2584,7 @@ private struct ParcelObjectOwnersSheetView: View {
         List {
             if let notice = unsupportedNoticeText {
                 Section {
-                    Label(notice, systemImage: "exclamationmark.triangle")
+                    Label(notice, systemImage: LinkpointIcons.Status.warningAmber.systemName)
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("parcel_object_owners_unsupported_notice")
@@ -2604,7 +2604,7 @@ private struct ParcelObjectOwnersSheetView: View {
 
             Section {
                 if teleportStore.parcelObjectOwnersLoading {
-                    Label(ParcelObjectOwnersCopy.loadingOwners, systemImage: "arrow.clockwise")
+                    Label(ParcelObjectOwnersCopy.loadingOwners, systemImage: LinkpointIcons.Action.refresh.systemName)
                         .linkpointFont(.subheadline)
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44)
@@ -2659,7 +2659,7 @@ private struct ParcelObjectOwnersSheetView: View {
                 Button {
                     refreshOwners()
                 } label: {
-                    Label(ParcelObjectOwnersCopy.refresh, systemImage: "arrow.clockwise")
+                    Label(ParcelObjectOwnersCopy.refresh, systemImage: LinkpointIcons.Action.refresh.systemName)
                         .frame(minHeight: 44)
                 }
                 .disabled(teleportStore.parcelObjectOwnersLoading || !capabilities.parcelObjectOwners)
@@ -2712,8 +2712,8 @@ private struct ParcelObjectOwnersSheetView: View {
                         if entry.isGroupOwned {
                             Text(ParcelObjectOwnersCopy.groupBadge)
                                 .linkpointFont(.caption2, weight: .semibold)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
+                                .linkpointPadding(.horizontal, .compact)
+                                .linkpointPadding(.vertical, .micro)
                                 .background(Color.secondary.opacity(0.18), in: Capsule())
                         }
                     }
@@ -3029,7 +3029,7 @@ private struct SellLandSheetView: View {
             LabeledContent(L10n.Shell.Docked.parcelTitle.key, value: parcel.displayName)
                 .frame(minHeight: 44)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 Text(L10n.Parcel.sellLandPriceLabel.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
@@ -3043,7 +3043,7 @@ private struct SellLandSheetView: View {
                     .accessibilityIdentifier("sell_land_price_field")
             }
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 Text(L10n.Parcel.sellLandBuyerLabel.key)
                     .linkpointFont(.subheadline)
                     .foregroundStyle(.secondary)
@@ -3072,8 +3072,8 @@ private struct SellLandSheetView: View {
     @ViewBuilder
     private var confirmationSection: some View {
         Section {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
+            HStack(alignment: .top, spacing: theme.spacing(.regular)) {
+                Image(systemName: LinkpointIcons.Status.warning.systemName)
                     .foregroundStyle(theme.extra.warn.color)
                     .accessibilityHidden(true)
                 Text(
@@ -3083,7 +3083,7 @@ private struct SellLandSheetView: View {
                 )
                 .linkpointFont(.footnote)
             }
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
 
             LabeledContent(L10n.Shell.Docked.parcelTitle.key, value: parcel.displayName)
                 .frame(minHeight: 44)
@@ -3113,7 +3113,7 @@ private struct SellLandSheetView: View {
                 Button {
                     submitSaleUpdate()
                 } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: theme.spacing(.cozy)) {
                         if submitting {
                             ProgressView()
                                 .accessibilityHidden(true)
@@ -3463,9 +3463,9 @@ private struct BuyLandSheetView: View {
 
             if let shortfallAmount {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.circle.fill")
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+                        HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
+                            Image(systemName: LinkpointIcons.Status.badgeAlert.systemName)
                                 .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .accessibilityHidden(true)
                             Text(LandCommerceCopy.shortfallMessage(shortfallAmount, locale: locale))
@@ -3488,7 +3488,7 @@ private struct BuyLandSheetView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
                 }
             }
 
@@ -3653,7 +3653,7 @@ private struct BuyLandSheetView: View {
     private var covenantSectionBody: some View {
         switch covenantLoadState {
         case .loading:
-            HStack(spacing: 10) {
+            HStack(spacing: theme.spacing(.regular)) {
                 ProgressView()
                     .accessibilityHidden(true)
                 Text(LandCommerceCopy.loadingCovenant)
@@ -3665,7 +3665,7 @@ private struct BuyLandSheetView: View {
             .accessibilityIdentifier("buy_land_covenant_loading")
 
         case .notRequired:
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: theme.spacing(.compact)) {
                 if let estate = covenantReply?.estateName, !estate.isEmpty {
                     Text(estate)
                         .linkpointFont(.subheadline, weight: .semibold)
@@ -3674,11 +3674,11 @@ private struct BuyLandSheetView: View {
                     .linkpointFont(.footnote)
                     .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
             .accessibilityIdentifier("buy_land_covenant_not_required")
 
         case .loaded:
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
                 if let estate = covenantReply?.estateName ?? parcel.estateName, !estate.isEmpty {
                     Text(estate)
                         .linkpointFont(.subheadline, weight: .semibold)
@@ -3696,12 +3696,12 @@ private struct BuyLandSheetView: View {
                     accessibilityIdentifier: "buy_land_covenant_accept_toggle"
                 )
             }
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
 
         case .failed(let messageKey, let detail):
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+            VStack(alignment: .leading, spacing: theme.spacing(.regular)) {
+                HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
+                    Image(systemName: LinkpointIcons.Status.warning.systemName)
                         .foregroundStyle(theme.statusChromeColor(.warning, colourblindPreset: colourblindPreset, highContrast: highContrast))
                         .accessibilityHidden(true)
                     Text(localizedPolicyMessage(key: messageKey, detail: detail))
@@ -3715,7 +3715,7 @@ private struct BuyLandSheetView: View {
                     applyClearingEdit(.covenantRetry)
                     startCovenantRequest(isRetry: true)
                 } label: {
-                    Label(LandCommerceCopy.retryLabel, systemImage: "arrow.clockwise")
+                    Label(LandCommerceCopy.retryLabel, systemImage: LinkpointIcons.Action.refresh.systemName)
                         .linkpointFont(.subheadline, weight: .semibold)
                         .frame(
                             maxWidth: BuyLandCovenantPurchaseErrorPolicy.retryIsFullWidth ? .infinity : nil,
@@ -3725,12 +3725,12 @@ private struct BuyLandSheetView: View {
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier(BuyLandCovenantPurchaseErrorPolicy.retryAccessibilityIdentifier)
             }
-            .padding(.vertical, 4)
+            .linkpointPadding(.vertical, .micro)
         }
     }
 
     private var bottomActionArea: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             if !validationSummary.isEmpty {
                 let warnTokens = theme.statusTokens(
                     for: .warning,
@@ -3738,8 +3738,8 @@ private struct BuyLandSheetView: View {
                     highContrast: highContrast,
                     containerAlpha: 0.12
                 )
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "info.circle.fill")
+                HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
+                    Image(systemName: LinkpointIcons.Status.info.systemName)
                         .foregroundStyle(warnTokens.containerForeground.color)
                         .accessibilityHidden(true)
                     Text(validationSummary)
@@ -3750,8 +3750,8 @@ private struct BuyLandSheetView: View {
                             alignment: .leading
                         )
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .regular)
                 .background(warnTokens.containerBackground.color)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(
@@ -3767,8 +3767,8 @@ private struct BuyLandSheetView: View {
                     highContrast: highContrast,
                     containerAlpha: 0.12
                 )
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
+                HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
+                    Image(systemName: LinkpointIcons.Status.warning.systemName)
                         .foregroundStyle(errorTokens.containerForeground.color)
                         .accessibilityHidden(true)
                     Text(submissionErrorBanner)
@@ -3776,8 +3776,8 @@ private struct BuyLandSheetView: View {
                         .foregroundStyle(errorTokens.containerForeground.color)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .regular)
                 .background(errorTokens.containerBackground.color)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(BuyLandCovenantPurchaseErrorPolicy.submissionErrorAccessibilityIdentifier)
@@ -3803,8 +3803,8 @@ private struct BuyLandSheetView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(!canSubmitPurchase)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .linkpointPadding(.horizontal, .relaxed)
+            .linkpointPadding(.vertical, .regular)
             .accessibilityIdentifier("buy_land_confirm_button")
         }
         .background(
@@ -4146,8 +4146,8 @@ private struct BuyParcelPassSheetView: View {
 
             if let shortfallAmount {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.cozy)) {
+                        HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
                             Image(systemName: LinkpointIcons.Status.badgeAlert.systemName)
                                 .foregroundStyle(theme.statusChromeColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast))
                                 .accessibilityHidden(true)
@@ -4171,7 +4171,7 @@ private struct BuyParcelPassSheetView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 4)
+                    .linkpointPadding(.vertical, .micro)
                 }
             }
 
@@ -4239,7 +4239,7 @@ private struct BuyParcelPassSheetView: View {
     }
 
     private var bottomActionArea: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: theme.spacing(.none)) {
             if let submissionErrorBanner {
                 let errorTokens = theme.statusTokens(
                     for: .error,
@@ -4247,7 +4247,7 @@ private struct BuyParcelPassSheetView: View {
                     highContrast: highContrast,
                     containerAlpha: 0.12
                 )
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .top, spacing: theme.spacing(.cozy)) {
                     Image(systemName: LinkpointIcons.Status.warning.systemName)
                         .foregroundStyle(errorTokens.containerForeground.color)
                         .accessibilityHidden(true)
@@ -4256,8 +4256,8 @@ private struct BuyParcelPassSheetView: View {
                         .foregroundStyle(errorTokens.containerForeground.color)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .linkpointPadding(.horizontal, .relaxed)
+                .linkpointPadding(.vertical, .regular)
                 .background(errorTokens.containerBackground.color)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("buy_pass_error_banner")
@@ -4279,8 +4279,8 @@ private struct BuyParcelPassSheetView: View {
             }
             .buttonStyle(.borderedProminent)
             .disabled(!canSubmitPassPurchase)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .linkpointPadding(.horizontal, .relaxed)
+            .linkpointPadding(.vertical, .regular)
             .accessibilityIdentifier("buy_pass_confirm_button")
         }
         .background(
@@ -4608,7 +4608,7 @@ private struct ParcelGridSelectorSheetView: View {
                         .linkpointFont(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
-                    HStack(spacing: 12) {
+                    HStack(spacing: theme.spacing(.regular)) {
                         ProgressView()
                         Text(L10n.Parcel.gridSelectorWaitingOverlay.key)
                             .linkpointFont(.footnote)
@@ -4852,7 +4852,7 @@ private struct ParcelGridSelectorSheetView: View {
         value: Int
     ) -> some View {
         let edgeName = labelKey.localized(in: locale)
-        HStack(spacing: 12) {
+        HStack(spacing: theme.spacing(.regular)) {
             Text(labelKey.key)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -4863,7 +4863,7 @@ private struct ParcelGridSelectorSheetView: View {
             Button {
                 selection = selection.adjusted(edge: edge, deltaMetres: -ParcelGridSelection.gridStepMetres)
             } label: {
-                Image(systemName: "minus")
+                Image(systemName: LinkpointIcons.Action.decrease.systemName)
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.bordered)
@@ -4873,7 +4873,7 @@ private struct ParcelGridSelectorSheetView: View {
             Button {
                 selection = selection.adjusted(edge: edge, deltaMetres: ParcelGridSelection.gridStepMetres)
             } label: {
-                Image(systemName: "plus")
+                Image(systemName: LinkpointIcons.Action.add.systemName)
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.bordered)

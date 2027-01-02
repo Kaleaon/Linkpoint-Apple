@@ -967,7 +967,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 textScale: Double(textScale)
             )
             let partition = ReflowOverflowPolicy.partition(overflowActions, collapsed: collapsed)
-            HStack(spacing: 4) {
+            HStack(spacing: theme.spacing(.micro)) {
                 ForEach(partition.inline, id: \.identifier) { action in
                     Button(role: action.isDestructive ? .destructive : nil) {
                         onOverflowAction?(action.identifier)
@@ -979,7 +979,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                                     ? theme.statusColor(.error, colourblindPreset: colourblindPreset, highContrast: highContrast)
                                     : tint
                             )
-                            .padding(.horizontal, 8)
+                            .linkpointPadding(.horizontal, .cozy)
                             .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
                                    minHeight: ReflowOverflowPolicy.minTouchTarget)
                     }
@@ -999,7 +999,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                             .accessibilityIdentifier(action.identifier)
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: LinkpointIcons.Action.moreVertical.systemName)
                             .linkpointFont(18)
                             .foregroundStyle(tint)
                             .frame(minWidth: ReflowOverflowPolicy.minTouchTarget,
@@ -1016,12 +1016,12 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// (Android: `tool_panel_close`, 48 dp min). `tint` is the
     /// per-branch close colour from the Kotlin.
     private func closeButton(tint: Color) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: theme.spacing(.micro)) {
             headerActionControls(tint: tint)
             if let onClose {
                 let minTarget = max(48, CGFloat(panelChromeStyle.closeTouchTarget))
                 Button(action: onClose) {
-                    Image(systemName: "xmark")
+                    Image(systemName: LinkpointIcons.Action.close.systemName)
                         .linkpointFont(CGFloat(panelChromeStyle.closeIconSize ?? 18))
                         .foregroundStyle(tint)
                 }
@@ -1112,10 +1112,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// spacing), topStart radius 20 on the accent block,
     /// bottomStart 20 on the tertiary block.
     private var lcarsBranch: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             GeometryReader { proxy in
                 let total = max(proxy.size.height - 6, 0)
-                VStack(spacing: 3) {
+                VStack(spacing: theme.spacing(.micro)) {
                     UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 0)
                         .fill(accent.color)
                         .frame(height: total * 1.4 / 2.8)
@@ -1126,10 +1126,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                         .fill(scheme.tertiary.color)
                         .frame(height: total * 0.8 / 2.8)
                 }
-                .padding(.vertical, 4)
+                .linkpointPadding(.vertical, .micro)
             }
             .frame(width: 14)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                 HStack {
                     // T-6: the LCARS title is uppercased AT RENDER
                     // TIME by the branch itself (`title.uppercase()`),
@@ -1140,15 +1140,15 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                     headerActions
                     closeButton(tint: header.foreground.color)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .linkpointPadding(.horizontal, .regular)
+                .linkpointPadding(.vertical, .compact)
                 .background(accent.color)
                 if showBody {
                     if let subtitle {
                         subtitleText(subtitle.uppercased(), style: .caption, color: scheme.secondary.color)
                             .tracking(1.2)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 4)
+                            .linkpointPadding(.horizontal, .regular)
+                            .linkpointPadding(.vertical, .micro)
                     }
                     contentColumn(horizontal: 12, vertical: 12, spacing: 8)
                 }
@@ -1161,7 +1161,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// accent strip on top (the only difference between the
     /// two arms).
     private var terminalBranch: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
             if pack.navChrome == .pipBoy {
                 Rectangle()
                     .fill(accent.color)
@@ -1175,16 +1175,16 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: header.foreground.color)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .linkpointPadding(.horizontal, .regular)
+            .linkpointPadding(.vertical, .compact)
             .background(accent.color.opacity(0.14))
             if showBody {
                 Divider()
                     .background(accent.color.opacity(0.5))
                 if let subtitle {
                     subtitleText("// \(subtitle)")
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .linkpointPadding(.horizontal, .regular)
+                        .linkpointPadding(.vertical, .micro)
                 }
                 contentColumn(horizontal: 10, vertical: 10, spacing: 8)
             }
@@ -1195,12 +1195,12 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// lowercase light oversized title. The subtitle colour is
     /// the accent contrast-checked against the surface.
     private var topPivotBranch: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
             Rectangle()
                 .fill(accent.color)
                 .frame(height: 4)
             HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                     titleText(title.lowercased(), style: .title3, weight: .light)
                     if let subtitle {
                         subtitleText(
@@ -1213,10 +1213,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: header.foreground.color)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 6)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
+            .linkpointPadding(.leading, .comfortable)
+            .linkpointPadding(.trailing, .compact)
+            .linkpointPadding(.top, .regular)
+            .linkpointPadding(.bottom, .micro)
             if showBody {
                 contentColumn(horizontal: 14, vertical: 10, spacing: 10)
             }
@@ -1227,13 +1227,13 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// uppercase header. The close button tints
     /// onSurfaceVariant, as in the Kotlin.
     private var leftRailBranch: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: theme.spacing(.none)) {
             Rectangle()
                 .fill(accent.color)
                 .frame(width: 3)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                         // T-6: uppercased at render time by the branch.
                         titleText(title.uppercased(), style: .callout, tracking: 1.4)
                         if let subtitle {
@@ -1244,10 +1244,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                     headerActions
                     closeButton(tint: scheme.onSurfaceVariant.color)
                 }
-                .padding(.leading, 12)
-                .padding(.trailing, 6)
-                .padding(.top, 8)
-                .padding(.bottom, 6)
+                .linkpointPadding(.leading, .regular)
+                .linkpointPadding(.trailing, .compact)
+                .linkpointPadding(.top, .cozy)
+                .linkpointPadding(.bottom, .compact)
                 if showBody {
                     Divider()
                         .background(scheme.outlineVariant.color)
@@ -1263,9 +1263,9 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// "serif masthead" but sets no serif typeface in code —
     /// no serif font is applied here either.
     private var editorialBranch: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
             HStack {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                     titleText(title, style: .title2)
                     if let subtitle {
                         subtitleText(subtitle)
@@ -1275,10 +1275,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: header.foreground.color)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 6)
-            .padding(.top, 10)
-            .padding(.bottom, 6)
+            .linkpointPadding(.leading, .comfortable)
+            .linkpointPadding(.trailing, .compact)
+            .linkpointPadding(.top, .regular)
+            .linkpointPadding(.bottom, .compact)
             if showBody {
                 Divider()
                     .background(scheme.onSurface.color.opacity(0.7))
@@ -1299,12 +1299,12 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     private var orbitalBranch: some View {
         let orbitalHeaderBg = ColorContrast.blend(scheme.surfaceContainerHigh, accent, fraction: 0.10)
         let orbitalAccentFg = ColorContrast.ensureMinContrast(fg: accent, bg: orbitalHeaderBg)
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+        return VStack(alignment: .leading, spacing: theme.spacing(.none)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 Circle()
                     .fill(accent.color)
                     .frame(width: 10, height: 10)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                     // T-6: uppercased at render time by the branch.
                     titleText(title.uppercased(), style: .subheadline, tracking: 1.1)
                     if let subtitle {
@@ -1315,10 +1315,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: orbitalAccentFg.color)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 8)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .linkpointPadding(.leading, .comfortable)
+            .linkpointPadding(.trailing, .cozy)
+            .linkpointPadding(.top, .regular)
+            .linkpointPadding(.bottom, .cozy)
             .background(accent.color.opacity(0.10))
             if showBody {
                 Divider()
@@ -1331,9 +1331,9 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// COMPACT_DOCK: tight spatial header for maximum canvas
     /// visibility. Close button tints onSurfaceVariant.
     private var compactDockBranch: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
             HStack {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                     titleText(title, style: .subheadline)
                     if let subtitle {
                         subtitleText(subtitle)
@@ -1343,10 +1343,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: scheme.onSurfaceVariant.color)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
+            .linkpointPadding(.leading, .regular)
+            .linkpointPadding(.trailing, .compact)
+            .linkpointPadding(.top, .cozy)
+            .linkpointPadding(.bottom, .compact)
             if showBody {
                 Divider()
                     .background(scheme.outlineVariant.color.opacity(0.45))
@@ -1359,12 +1359,12 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// accent block, bold tracked uppercase title, 1.25 pt
     /// divider at accent α0.55. Subtitle is uppercased.
     private var stargateBranch: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(accent.color)
                     .frame(width: 14, height: 6)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                     // T-6: title AND subtitle uppercase at render
                     // time by the branch (`title.uppercase()` /
                     // `subtitle.uppercase()`), not via the pack flag.
@@ -1377,10 +1377,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: header.foreground.color)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 6)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
+            .linkpointPadding(.leading, .regular)
+            .linkpointPadding(.trailing, .compact)
+            .linkpointPadding(.top, .cozy)
+            .linkpointPadding(.bottom, .compact)
             .background(accent.color.opacity(0.14))
             if showBody {
                 Divider()
@@ -1396,7 +1396,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
     /// the 4×22 accent bar + 10 pt spacer and a bold title —
     /// the only differences between the three arms.
     private var dockBranch: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
             HStack {
                 if pack.navChrome == .m3Expressive {
                     Capsule()
@@ -1405,7 +1405,7 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                     Spacer()
                         .frame(width: 10)
                 }
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: theme.spacing(.none)) {
                     titleText(
                         title,
                         style: .headline,
@@ -1419,10 +1419,10 @@ struct ThemedToolPanel<HeaderActions: View, Content: View>: View {
                 headerActions
                 closeButton(tint: scheme.onSurfaceVariant.color)
             }
-            .padding(.leading, 16)
-            .padding(.trailing, 8)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            .linkpointPadding(.leading, .relaxed)
+            .linkpointPadding(.trailing, .cozy)
+            .linkpointPadding(.top, .regular)
+            .linkpointPadding(.bottom, .cozy)
             if showBody {
                 Divider()
                     .background(scheme.outlineVariant.color.opacity(0.45))
@@ -1502,13 +1502,13 @@ struct ThemedHudChipLabel: View {
             navChrome: pack.navChrome, accent: accent, scheme: scheme, active: active
         )
         let displayLabel = pack.uppercaseHeaders ? label.uppercased() : label
-        HStack(spacing: 6) {
+        HStack(spacing: theme.spacing(.compact)) {
             if let systemImage {
                 Image(systemName: systemImage)
                     .linkpointFont(16)
                     .foregroundStyle(colors.foreground.color)
             }
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: theme.spacing(.micro)) {
                 Text(displayLabel)
                     .linkpointFont(.callout)
                     .fontWeight(active || pack.navChrome == .lcarsSplitFrame ? .bold : .semibold)
@@ -1545,8 +1545,8 @@ struct ThemedHudChipLabel: View {
                     .accessibilityHidden(badge.pillHiddenFromAccessibility)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .linkpointPadding(.horizontal, .regular)
+        .linkpointPadding(.vertical, .cozy)
         .frame(
             minWidth: AccessibleControlsDefaults.resolvedControlMinHeight(minWidth),
             minHeight: AccessibleControlsDefaults.resolvedControlMinHeight(minHeight)
@@ -1805,8 +1805,8 @@ struct ThemedSectionTitle: View {
     private var scheme: LinkpointScheme { theme.scheme }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: theme.spacing(.none)) {
+            HStack(spacing: theme.spacing(.cozy)) {
                 switch pack.navChrome {
                 case .lcarsSplitFrame:
                     Capsule()
@@ -2138,10 +2138,10 @@ struct SkeuomorphBevelHostOverlay: View {
             shape.fill(
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(
-                            plan.alphas.topSheen),
-                        Color.black.opacity(
-                            plan.alphas.bottomSheen),
+                        LinkpointBevelTokens.highlight(
+                            opacity: plan.alphas.topSheen),
+                        LinkpointBevelTokens.shadow(
+                            opacity: plan.alphas.bottomSheen),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -2150,10 +2150,10 @@ struct SkeuomorphBevelHostOverlay: View {
             shape.stroke(
                 LinearGradient(
                     colors: [
-                        Color.white.opacity(
-                            plan.alphas.topArc),
-                        Color.black.opacity(
-                            plan.alphas.bottomArc),
+                        LinkpointBevelTokens.highlight(
+                            opacity: plan.alphas.topArc),
+                        LinkpointBevelTokens.shadow(
+                            opacity: plan.alphas.bottomArc),
                     ],
                     startPoint: .top,
                     endPoint: .bottom

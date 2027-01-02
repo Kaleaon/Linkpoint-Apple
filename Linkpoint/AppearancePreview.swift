@@ -360,9 +360,9 @@ private struct SkeuomorphPreviewCardBevelOverlay: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(alphas.topSheen),
-                            Color.black.opacity(
-                                alphas.bottomSheen
+                            LinkpointBevelTokens.highlight(opacity: alphas.topSheen),
+                            LinkpointBevelTokens.shadow(
+                                opacity: alphas.bottomSheen
                             ),
                         ],
                         startPoint: .top,
@@ -373,8 +373,8 @@ private struct SkeuomorphPreviewCardBevelOverlay: View {
                 .stroke(
                     LinearGradient(
                         colors: [
-                            Color.white.opacity(alphas.topArc),
-                            Color.black.opacity(alphas.bottomArc),
+                            LinkpointBevelTokens.highlight(opacity: alphas.topArc),
+                            LinkpointBevelTokens.shadow(opacity: alphas.bottomArc),
                         ],
                         startPoint: .top,
                         endPoint: .bottom

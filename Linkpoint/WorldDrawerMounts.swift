@@ -89,6 +89,7 @@ enum WorldDrawerGeometry {
     /// Renders nothing while an object pick is open.
     struct WorldDrawerMount: View {
         @Environment(VoiceStore.self) private var voiceStore
+        @Environment(\.linkpointTheme) private var theme
         @Binding var cockpit: WorldCockpitState
 
         /// The app-level D261 client-side AO store + session adapter
@@ -139,6 +140,7 @@ enum WorldDrawerGeometry {
                     case .quickPrefs:
                         QuickPrefsView()
                             .linkpointScreenSurface()
+                            .linkpointCornerClip(.large)
                             .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                             .linkpointOverlayPane(.quickPrefs)
                             .linkpointNonModalPanelFocus(
@@ -151,6 +153,7 @@ enum WorldDrawerGeometry {
                     case .ao:
                         ClientAoSettingsView(store: aoStore, adapter: aoAdapter)
                             .linkpointScreenSurface()
+                            .linkpointCornerClip(.large)
                             .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                             .linkpointOverlayPane(.ao)
                             .linkpointNonModalPanelFocus(
@@ -246,6 +249,7 @@ enum WorldDrawerGeometry {
                             }
                         )
                         .linkpointScreenSurface()
+                        .linkpointCornerClip(.large)
                         .frame(maxWidth: WorldDrawerGeometry.drawerMaxWidth)
                         .linkpointOverlayPane(.scriptDebug)
                         .linkpointNonModalPanelFocus(
@@ -284,8 +288,8 @@ enum WorldDrawerGeometry {
                 }
             }
             .padding(.top, WorldDrawerGeometry.drawerTopOffset)
-            .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
-            .padding(.bottom, bottomClearance)
+            .linkpointPadding(.horizontal, .regular)
+            .padding(.bottom, max(bottomClearance, theme.spacing(.regular)))
         }
     }
 
@@ -294,6 +298,7 @@ enum WorldDrawerGeometry {
     /// Renders nothing while an object pick is open or when `cockpit.canOpenEepEditor` is false.
     struct WorldTrailingDrawerMount: View {
         @Environment(VoiceStore.self) private var voiceStore
+        @Environment(\.linkpointTheme) private var theme
         @Binding var cockpit: WorldCockpitState
         @Binding var eepSession: EepEditorSessionState
         var worldInput: WorldInputController?
@@ -349,8 +354,8 @@ enum WorldDrawerGeometry {
                 }
             }
             .padding(.top, WorldDrawerGeometry.eepDrawerTopOffset)
-            .padding(.horizontal, WorldDrawerGeometry.horizontalInset)
-            .padding(.bottom, bottomClearance)
+            .linkpointPadding(.horizontal, .regular)
+            .padding(.bottom, max(bottomClearance, theme.spacing(.regular)))
         }
     }
 #endif
