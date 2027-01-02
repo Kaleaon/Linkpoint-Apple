@@ -2,7 +2,7 @@
 // scripts/generate_design_tokens.py — DO NOT EDIT BY HAND.
 // Schema version: 6
 // Source commit: d51a9027bce16e7e0d274a165305fe76c5df89b3
-// Content hash: sha256:91c821fabcb9fdb4581362c7b152d851c732f7b3844d69d8ad72c1a783f5332a
+// Content hash: sha256:f59878d54e40bc035794d27e4149572c4b705efd86c3814b525cf4cfe3962b31
 
 import Foundation
 import SwiftUI
@@ -11,7 +11,7 @@ import SwiftUI
 enum LayoutPacks {
     static let schemaVersion: Int = 6
     static let sourceCommit: String = "d51a9027bce16e7e0d274a165305fe76c5df89b3"
-    static let contentHash: String = "sha256:91c821fabcb9fdb4581362c7b152d851c732f7b3844d69d8ad72c1a783f5332a"
+    static let contentHash: String = "sha256:f59878d54e40bc035794d27e4149572c4b705efd86c3814b525cf4cfe3962b31"
 
     static let defaultDesktopAdaptation = DesktopAdaptation(
         windowChrome: DesktopWindowChromeTokens(

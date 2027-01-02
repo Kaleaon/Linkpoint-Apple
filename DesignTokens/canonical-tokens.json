@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 6,
   "sourceCommit": "d51a9027bce16e7e0d274a165305fe76c5df89b3",
-  "contentHash": "sha256:91c821fabcb9fdb4581362c7b152d851c732f7b3844d69d8ad72c1a783f5332a",
+  "contentHash": "sha256:f59878d54e40bc035794d27e4149572c4b705efd86c3814b525cf4cfe3962b31",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -2608,7 +2608,7 @@
         "onpri": "#FFFFFF",
         "priC": "#000080",
         "onpriC": "#FFFFFF",
-        "sec": "#2B5785",
+        "sec": "#1A3450",
         "onsec": "#FFFFFF",
         "sec2": "#333333",
         "bdg": "#000080",
@@ -2737,7 +2737,7 @@
         "onpri": "#FFF4E0",
         "priC": "#7A4A21",
         "onpriC": "#FFEFD5",
-        "sec": "#635D4C",
+        "sec": "#5D5747",
         "onsec": "#F5F2E4",
         "sec2": "#6E5234",
         "bdg": "#9A3700",
