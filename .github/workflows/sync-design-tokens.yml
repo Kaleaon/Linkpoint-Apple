@@ -1,0 +1,175 @@
+name: Sync Design Tokens
+
+on:
+  repository_dispatch:
+    types:
+      - linkpoint-design-release
+  schedule:
+    - cron: "25 7 * * *"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Specific Kaleaon/linkpoint-design release tag (blank = latest release)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-design-tokens
+  cancel-in-progress: false
+
+jobs:
+  sync-design-tokens:
+    name: Download Release Bundle, Verify & Update Rolling PR
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out Linkpoint-Apple
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Resolve target linkpoint-design release tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TAG: ${{ github.event.client_payload.release_tag }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          TAG="${INPUT_TAG:-${DISPATCH_TAG:-}}"
+          if [ -z "${TAG}" ]; then
+            RELEASE_OUT="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release.XXXXXX")"
+            RELEASE_ERR="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release-err.XXXXXX")"
+            trap 'rm -f "${RELEASE_OUT}" "${RELEASE_ERR}"' EXIT
+
+            if gh api -i repos/Kaleaon/linkpoint-design/releases/latest >"${RELEASE_OUT}" 2>"${RELEASE_ERR}"; then
+              TAG="$(python3 -c '
+          import json, sys
+          raw = sys.stdin.read()
+          while raw.startswith("HTTP/"):
+              sep = "\r\n\r\n" if "\r\n\r\n" in raw else "\n\n"
+              if sep not in raw:
+                  raw = ""
+                  break
+              raw = raw.split(sep, 1)[1]
+          data = json.loads(raw)
+          tag = data.get("tag_name") if isinstance(data, dict) else ""
+          print(tag.strip() if isinstance(tag, str) else "")
+          ' < "${RELEASE_OUT}")"
+              if [ -z "${TAG}" ]; then
+                echo "::error::GitHub API returned HTTP 200 for Kaleaon/linkpoint-design/releases/latest without a tag_name."
+                exit 1
+              fi
+            else
+              RELEASE_STATUS="$(awk '/^HTTP\// {status=$2} END {print status}' "${RELEASE_OUT}" | tr -d '\r')"
+              if [ "${RELEASE_STATUS}" = "404" ]; then
+                echo "::notice::No published release found in Kaleaon/linkpoint-design yet (HTTP 404); skipping sync."
+                echo "has_release=false" >> "${GITHUB_OUTPUT}"
+                exit 0
+              fi
+              echo "::error::Failed to query Kaleaon/linkpoint-design/releases/latest (HTTP ${RELEASE_STATUS:-unknown})."
+              cat "${RELEASE_ERR}" >&2
+              exit 1
+            fi
+          fi
+          echo "has_release=true" >> "${GITHUB_OUTPUT}"
+          echo "release_tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download and apply release bundle assets
+        if: steps.resolve.outputs.has_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          BUNDLE_DIR="${RUNNER_TEMP}/linkpoint-design-bundle"
+          rm -rf "${BUNDLE_DIR}"
+          mkdir -p "${BUNDLE_DIR}"
+          gh release download "${RELEASE_TAG}" \
+            --repo Kaleaon/linkpoint-design \
+            --dir "${BUNDLE_DIR}" \
+            --pattern "*.json"
+          python3 tools/ci/sync_design_release.py apply --bundle-dir "${BUNDLE_DIR}"
+          python3 tools/ci/sync_design_release.py verify-manifest
+
+      - name: Open or update rolling sync pull request
+        if: steps.resolve.outputs.has_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN || github.token }}
+          RELEASE_TAG: ${{ steps.resolve.outputs.release_tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+            echo "Apple design contracts are already up to date with ${RELEASE_TAG}."
+            exit 0
+          fi
+
+          SYNC_BRANCH="sync/linkpoint-design-tokens"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "${SYNC_BRANCH}"
+          git add LinkpointTests/Resources/
+
+          if git diff --cached --quiet; then
+            echo "No staged design-token changes to commit."
+            exit 0
+          fi
+
+          git commit \
+            -m "chore(design): sync linkpoint-design ${RELEASE_TAG}" \
+            -m "Synchronizes canonical tokens, icon registry, navigation taxonomy, screen catalog, and release manifest from Kaleaon/linkpoint-design release ${RELEASE_TAG}." \
+            -m "Design-Sync-Origin: linkpoint-design" \
+            -m "Design-Sync-Direction: downstream" \
+            -m "Design-Sync-Release: ${RELEASE_TAG}" \
+            -m "Skip-Design-Upstream-Sync: true"
+
+          ORIGIN_URL="$(git remote get-url origin)"
+          if [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}" ] &&
+             [ "${ORIGIN_URL}" != "https://github.com/${GITHUB_REPOSITORY}.git" ]; then
+            echo "::error::Unexpected origin; refusing design token sync authentication."
+            exit 1
+          fi
+          ASKPASS_FILE="$(mktemp "${RUNNER_TEMP}/sync-design-tokens-askpass.XXXXXX")"
+          trap 'rm -f "${ASKPASS_FILE}"' EXIT
+          cat > "${ASKPASS_FILE}" <<'ASKPASS'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "${GH_TOKEN}" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 700 "${ASKPASS_FILE}"
+          export GIT_ASKPASS="${ASKPASS_FILE}" GIT_TERMINAL_PROMPT=0
+          export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=http.followRedirects GIT_CONFIG_VALUE_0=false
+          export GIT_CONFIG_KEY_1=credential.helper GIT_CONFIG_VALUE_1=''
+
+          git push --force origin "HEAD:refs/heads/${SYNC_BRANCH}"
+
+          PR_TITLE="chore(design): sync linkpoint-design ${RELEASE_TAG}"
+          PR_BODY="$(printf '%s\n' \
+            "Automated downstream sync from [\`Kaleaon/linkpoint-design\` release \`${RELEASE_TAG}\`](https://github.com/Kaleaon/linkpoint-design/releases/tag/${RELEASE_TAG})." \
+            "" \
+            "- Verified SHA-256 checksums against \`manifest.json\`" \
+            "- Updated \`LinkpointTests/Resources/\` and \`release-manifest.json\`" \
+            "- Tagged with \`Design-Sync-Origin: linkpoint-design\` trailer to prevent upstream echo loops")"
+
+          EXISTING_PR="$(gh pr list --repo "${REPO}" --state open --head "${SYNC_BRANCH}" --base main --json number --jq '.[0].number // empty')"
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" --repo "${REPO}" --title "${PR_TITLE}" --body "${PR_BODY}"
+            echo "Updated rolling sync PR #${EXISTING_PR}."
+          else
+            gh pr create --repo "${REPO}" --base main --head "${SYNC_BRANCH}" --title "${PR_TITLE}" --body "${PR_BODY}"
+            echo "Created rolling sync PR on branch ${SYNC_BRANCH}."
+          fi

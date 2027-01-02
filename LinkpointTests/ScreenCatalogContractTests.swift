@@ -1,5 +1,10 @@
 import Foundation
 import XCTest
+#if canImport(LinkpointCore)
+    @testable import LinkpointCore
+#else
+    @testable import Linkpoint
+#endif
 
 /// Contract tests verifying parity between the vendored `screen-catalog.json`
 /// catalog (mirrored from `linkpoint-design/docs/screen-catalog.json`) and
@@ -44,27 +49,67 @@ final class ScreenCatalogContractTests: XCTestCase {
         let appleOverlays: [AppleOverlay]?
     }
 
-    private func loadBundledScreenCatalogData() throws -> Data {
+    private struct ReleaseManifestContract: Decodable {
+        struct BundleEntry: Decodable {
+            let file: String
+            let schemaVersion: Int?
+            let sha256: String
+            let bytes: Int?
+        }
+
+        let schemaVersion: Int
+        let sourceRepository: String?
+        let sourceCommit: String
+        let releaseTag: String?
+        let bundles: [String: BundleEntry]
+    }
+
+    private func loadBundledResourceData(name: String, extension ext: String) throws -> Data {
         #if SWIFT_PACKAGE
             let bundle = Bundle.module
         #else
             let bundle = Bundle(for: Self.self)
         #endif
         if let url = bundle.url(
-            forResource: "screen-catalog",
-            withExtension: "json",
+            forResource: name,
+            withExtension: ext,
             subdirectory: "Resources"
         ) ?? bundle.url(
-            forResource: "screen-catalog",
-            withExtension: "json"
+            forResource: name,
+            withExtension: ext
         ) {
             return try Data(contentsOf: url)
         }
         let fallbackURL = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .appendingPathComponent("Resources")
-            .appendingPathComponent("screen-catalog.json")
+            .appendingPathComponent("\(name).\(ext)")
         return try Data(contentsOf: fallbackURL)
+    }
+
+    private func loadBundledScreenCatalogData() throws -> Data {
+        try loadBundledResourceData(name: "screen-catalog", extension: "json")
+    }
+
+    private func loadBundledReleaseManifestData() throws -> Data {
+        try loadBundledResourceData(name: "release-manifest", extension: "json")
+    }
+
+    private static func sha256Hex(_ data: Data) -> String {
+        AutoBugReporter.sha256Bytes(data)
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    private static func verifyBundleHash(
+        data: Data,
+        expectedSha256: String,
+        expectedBytes: Int?
+    ) -> Bool {
+        if let expectedBytes, data.count != expectedBytes {
+            return false
+        }
+        return sha256Hex(data) == expectedSha256.lowercased()
     }
 
     private func linkpointSourceDirectory() -> URL {
@@ -131,5 +176,70 @@ final class ScreenCatalogContractTests: XCTestCase {
                 "Apple overlay '\(overlay.id)' references missing Apple source '\(overlay.appleSource)'"
             )
         }
+    }
+
+    func testVendoredScreenCatalogMatchesReleaseManifestHash() throws {
+        let manifestData = try loadBundledReleaseManifestData()
+        let manifest = try JSONDecoder().decode(ReleaseManifestContract.self, from: manifestData)
+
+        XCTAssertEqual(manifest.schemaVersion, 1)
+        XCTAssertEqual(
+            manifest.sourceCommit.count,
+            40,
+            "release-manifest.json sourceCommit must be a 40-character hexadecimal SHA"
+        )
+        XCTAssertTrue(
+            manifest.sourceCommit.allSatisfy(\.isHexDigit),
+            "release-manifest.json sourceCommit must contain only hexadecimal characters"
+        )
+
+        let entry = try XCTUnwrap(
+            manifest.bundles["screen-catalog.json"],
+            "release-manifest.json must declare a 'screen-catalog.json' bundle entry"
+        )
+        XCTAssertEqual(entry.file, "screen-catalog.json")
+
+        let catalogData = try loadBundledScreenCatalogData()
+        if let expectedBytes = entry.bytes {
+            XCTAssertEqual(
+                catalogData.count,
+                expectedBytes,
+                "Vendored screen-catalog.json byte count does not match release-manifest.json"
+            )
+        }
+        XCTAssertTrue(
+            Self.verifyBundleHash(
+                data: catalogData,
+                expectedSha256: entry.sha256,
+                expectedBytes: entry.bytes
+            ),
+            "Vendored screen-catalog.json SHA-256 (\(Self.sha256Hex(catalogData))) does not match release-manifest.json (\(entry.sha256))"
+        )
+    }
+
+    func testReleaseManifestHashVerificationRejectsDivergedPayload() throws {
+        let manifestData = try loadBundledReleaseManifestData()
+        let manifest = try JSONDecoder().decode(ReleaseManifestContract.self, from: manifestData)
+        let entry = try XCTUnwrap(manifest.bundles["screen-catalog.json"])
+
+        var divergedData = try loadBundledScreenCatalogData()
+        divergedData.append(contentsOf: "\n".utf8)
+
+        XCTAssertFalse(
+            Self.verifyBundleHash(
+                data: divergedData,
+                expectedSha256: entry.sha256,
+                expectedBytes: entry.bytes
+            ),
+            "Diverged screen-catalog.json payload must fail release-manifest.json verification"
+        )
+        XCTAssertFalse(
+            Self.verifyBundleHash(
+                data: divergedData,
+                expectedSha256: entry.sha256,
+                expectedBytes: nil
+            ),
+            "Diverged screen-catalog.json payload must fail SHA-256 verification even without byte-length check"
+        )
     }
 }
